@@ -114,8 +114,10 @@ reducer (`check/events.ts`) folds each event into one state: the messages, the o
 latest recommendation, the loan, the confirmed term, the ceiling with its source, the check's two
 finances figures, the offers awaiting their lender, and whether a turn is running. A
 `question.asked` event becomes a question entry in the messages, and a `chart.shown` event a chart
-entry, which `check/MarketChart.tsx` draws as a line (the prime) or as bars around zero (the CPI's
-monthly change), with a hidden table of the values for screen readers. A `scenario.shown` event
+entry, which `check/MarketChart.tsx` draws as steps (the prime, with its first, highest and latest
+values printed) or as bars around zero (the CPI's monthly change), over a grid labelled at every
+round value and at each January, with a hidden table of the values for screen readers. A
+`scenario.shown` event
 becomes a scenario entry, which `check/ScenarioTable.tsx` draws as a table titled with the scenario
 ("אם המדד יעלה 5% בשנה והפריים לא ישתנה"), one row per option named as its card names it, with its
 highest payment and its total, each today and then on the scenario. A scenario figure is red when

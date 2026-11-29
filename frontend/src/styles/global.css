@@ -1688,8 +1688,23 @@ button.primary:disabled,
   direction: ltr;
 }
 
-.market-chart .axis {
+.market-chart .grid {
   stroke: var(--line);
+  stroke-dasharray: 2 3;
+}
+
+.market-chart .grid.axis {
+  stroke-dasharray: none;
+}
+
+.market-chart .axis-label.year {
+  text-anchor: middle;
+}
+
+.market-chart .value-label {
+  fill: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .market-chart .axis-label {
