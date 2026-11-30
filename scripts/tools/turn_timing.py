@@ -9,14 +9,17 @@ calls each turn made from the agent's log, where every answered call writes one 
 Core building blocks:
 - TestAgent: the agent process, its log file and the signed-in HTTP client
 - SCENARIOS and steps_of: the scenarios a run can follow, and a scenario's steps, each a request
-  the page would send
+  the page would send, with a question the person types after them when the run asks one
+- _answer_problems: the amounts in the answer to that question that no stored figure explains
 - run_once: one run of the scenario on a new check, with its turns' times, calls and facts
 - report: each run's turns, then each turn's median and slowest time across the runs
 """
 
 import argparse
+import itertools
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -50,7 +53,8 @@ PROVIDER_REQUEST = "HTTP Request: POST https://api.openai.com/"
 class Step:
     """One request the page would send, named for the report. method and path take the check's
     id; body is the request's JSON; ceiling is the payment ceiling the step leaves on the check,
-    which the recommendation it leads to must fit."""
+    which the recommendation it leads to must fit; checks_answer marks the question typed after
+    the scenario, whose reply's amounts are checked against the stored figures."""
 
     name: str
     method: str
@@ -59,6 +63,7 @@ class Step:
     takes_turn: bool
     ceiling: Decimal | None = None
     checks_recommendation: bool = False
+    checks_answer: bool = False
 
 
 @dataclass(frozen=True)
@@ -72,6 +77,9 @@ class Scenario:
     tracks: list[dict[str, object]]
     ceilings: list[int]
 
+
+# The name of the step that types the run's question after the scenario.
+QUESTION_STEP = "question"
 
 SCENARIOS = {
     "one-track": Scenario(
@@ -94,7 +102,7 @@ SCENARIOS = {
 }
 
 
-def steps_of(scenario: Scenario) -> list[Step]:
+def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
     steps = [
         Step(
             "opening",
@@ -143,6 +151,19 @@ def steps_of(scenario: Scenario) -> list[Step]:
                 checks_recommendation=True,
             )
         )
+    if question is not None:
+        steps.append(
+            Step(
+                QUESTION_STEP,
+                "POST",
+                "/messages",
+                {"text": question},
+                takes_turn=True,
+                ceiling=steps[-1].ceiling,
+                checks_recommendation=True,
+                checks_answer=True,
+            )
+        )
     return steps
 
 
@@ -160,6 +181,8 @@ class Turn:
     seconds: float
     calls: list[Call]
     refused: list[str]
+    tools: list[str]
+    replies: list[str]
     problems: list[str] = field(default_factory=list)
 
 
@@ -173,7 +196,8 @@ class TestAgent:
         public_file = workdir / "public.pem"
         public_file.write_bytes(
             private_key.public_key().public_bytes(
-                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+                serialization.Encoding.PEM,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
             )
         )
         self._private_key = private_key
@@ -251,7 +275,12 @@ class TestAgent:
             if start != -1:
                 call, _ = decoder.raw_decode(line, start)
                 calls.append(
-                    Call(call["kind"], call["seconds"], call["reasoning_tokens"], call["cost"])
+                    Call(
+                        call["kind"],
+                        call["seconds"],
+                        call["reasoning_tokens"],
+                        call["cost"],
+                    )
                 )
         # Every answered call sent at least one request, so fewer request lines than calls means
         # the log no longer shows them, and a refusal would go unseen.
@@ -268,15 +297,30 @@ class TestAgent:
         self._process.wait(timeout=30)
 
 
-def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> tuple[int, float]:
-    """Reads the check's events after after_seq until the turn that follows ends; returns the
-    last event's seq and the seconds from the turn's start to its end, by the events' own
-    times."""
+@dataclass
+class TurnEvents:
+    """What the event stream showed of one turn: the last event's seq, the seconds from the
+    turn's start to its end by the events' own times, the tools the model called and the
+    replies the person read."""
+
+    seq: int
+    seconds: float
+    tools: list[str]
+    replies: list[str]
+
+
+def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnEvents:
+    """Reads the check's events after after_seq until the turn that follows ends."""
     started = None
+    tools: list[str] = []
+    replies: list[str] = []
     headers = {"Last-Event-ID": str(after_seq)}
     deadline = time.monotonic() + TURN_TIMEOUT_SECONDS
     with client.stream(
-        "GET", f"/api/checks/{check_id}/events", headers=headers, timeout=TURN_TIMEOUT_SECONDS
+        "GET",
+        f"/api/checks/{check_id}/events",
+        headers=headers,
+        timeout=TURN_TIMEOUT_SECONDS,
     ) as stream:
         seq = after_seq
         event_type = None
@@ -287,13 +331,17 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> tuple
                 seq = int(line[4:])
             elif line.startswith("event: "):
                 event_type = line[7:]
+            elif line.startswith("data: ") and event_type == "turn.step":
+                tools.extend(json.loads(line[6:])["tools"])
+            elif line.startswith("data: ") and event_type == "message.assistant":
+                replies.append(json.loads(line[6:])["text"])
             elif line.startswith("data: ") and event_type == "turn.status":
                 data = json.loads(line[6:])
                 at = _seconds_of(data["at"])
                 if data["status"] == "running":
                     started = at
                 elif started is not None:
-                    return seq, at - started
+                    return TurnEvents(seq, at - started, tools, replies)
     raise SystemExit(f"the event stream of check {check_id} closed before its turn ended")
 
 
@@ -337,6 +385,46 @@ def _recommendation_problems(
     return []
 
 
+# A shekel amount as a reply writes it: digits grouped by commas, next to ₪ on either side.
+_SHEKELS = re.compile(r"(?:₪\s*([\d,]+(?:\.\d+)?))|(?:([\d,]+(?:\.\d+)?)\s*₪)")
+
+
+def _numbers_in(value: object) -> list[Decimal]:
+    """Every number a stored figure holds, nested values included."""
+    if isinstance(value, dict):
+        return [number for item in value.values() for number in _numbers_in(item)]
+    if isinstance(value, list):
+        return [number for item in value for number in _numbers_in(item)]
+    if isinstance(value, str) and re.fullmatch(r"-?\d+(?:\.\d+)?", value):
+        return [Decimal(value)]
+    return []
+
+
+def _answer_problems(view: dict[str, Any], replies: list[str]) -> list[str]:
+    """The shekel amounts in the replies that no stored value explains, to the whole shekel: a
+    figure of an option, the loan amount, the ceiling, or the difference between two of them."""
+    known = {
+        number.quantize(Decimal(1))
+        for option in view["options"]
+        for number in _numbers_in(option["figures"])
+    }
+    recommendation = view["recommendation"]
+    for key in ("loan_amount", "payment_ceiling"):
+        if recommendation[key] is not None:
+            known.add(Decimal(recommendation[key]).quantize(Decimal(1)))
+    explained = known | {abs(a - b) for a, b in itertools.combinations(known, 2)}
+    amounts = [
+        Decimal((match.group(1) or match.group(2)).replace(",", ""))
+        for reply in replies
+        for match in _SHEKELS.finditer(reply)
+    ]
+    return [
+        f"{amount:,} ₪ matches no stored figure"
+        for amount in amounts
+        if not any(abs(amount - value) <= 1 for value in explained)
+    ]
+
+
 def _track(option: dict[str, Any]) -> str:
     (track,) = option["loan"]["tracks"]
     if track["rate_kind"] == "prime":
@@ -345,13 +433,15 @@ def _track(option: dict[str, Any]) -> str:
     return f"fixed {track['annual_rate']} {linked}"
 
 
-def run_once(agent: TestAgent, scenario: Scenario, log_offset: int) -> tuple[list[Turn], int]:
+def run_once(
+    agent: TestAgent, scenario: Scenario, question: str | None, log_offset: int
+) -> tuple[list[Turn], int]:
     client = agent.client
     check_id = client.post("/api/checks").raise_for_status().json()["id"]
     turns = []
     try:
         seq = 0
-        for step in steps_of(scenario):
+        for step in steps_of(scenario, question):
             response = client.request(
                 step.method, f"/api/checks/{check_id}{step.path}", json=step.body
             )
@@ -359,12 +449,15 @@ def run_once(agent: TestAgent, scenario: Scenario, log_offset: int) -> tuple[lis
                 raise SystemExit(f"{step.name}: {response.status_code} {response.text}")
             if not step.takes_turn:
                 continue
-            seq, seconds = _wait_for_turn(client, check_id, seq)
+            events = _wait_for_turn(client, check_id, seq)
+            seq = events.seq
             calls, refused, log_offset = agent.model_calls_after(log_offset)
-            turn = Turn(step.name, seconds, calls, refused)
+            turn = Turn(step.name, events.seconds, calls, refused, events.tools, events.replies)
             if step.checks_recommendation:
                 view = client.get(f"/api/checks/{check_id}").raise_for_status().json()
                 turn.problems = _recommendation_problems(view, len(scenario.tracks), step.ceiling)
+                if step.checks_answer:
+                    turn.problems += _answer_problems(view, events.replies)
             turns.append(turn)
     finally:
         client.delete(f"/api/checks/{check_id}")
@@ -375,16 +468,20 @@ def _turn_line(turn: Turn) -> str:
     calls = ", ".join(f"{c.kind} {c.seconds:.1f}s/{c.reasoning_tokens}" for c in turn.calls)
     facts = "ok" if not turn.problems else "WRONG: " + "; ".join(turn.problems)
     refused = f"  REFUSED by the provider: {', '.join(turn.refused)}" if turn.refused else ""
-    return (
+    line = (
         f"  {turn.name:<17}{turn.seconds:>6.1f} s  [{calls or 'no model call'}]  {facts}{refused}"
     )
+    if turn.name != QUESTION_STEP:
+        return line
+    replies = "\n".join(f"      {text}" for reply in turn.replies for text in reply.splitlines())
+    return f"{line}\n    tools: {', '.join(turn.tools) or 'none'}\n    answer:\n{replies}"
 
 
-def report(scenario: Scenario, runs: list[list[Turn]]) -> int:
+def report(scenario: Scenario, question: str | None, runs: list[list[Turn]]) -> int:
     """Prints the summary and returns the number of turns whose facts were wrong."""
     print("\nsummary (seconds per turn across the runs)")
     print(f"  {'turn':<17}{'median':>8}{'slowest':>9}{'calls':>7}{'reasoning':>11}")
-    for index, step in enumerate(s for s in steps_of(scenario) if s.takes_turn):
+    for index, step in enumerate(s for s in steps_of(scenario, question) if s.takes_turn):
         turns = [run[index] for run in runs]
         seconds = [t.seconds for t in turns]
         calls = statistics.median(len(t.calls) for t in turns)
@@ -410,6 +507,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--runs", type=int, required=True)
     parser.add_argument("--scenario", choices=SCENARIOS, required=True)
     parser.add_argument("--pause", type=int, required=True)
+    parser.add_argument("--ask")
     arguments = parser.parse_args(argv)
     runs_wanted = arguments.runs
     scenario = SCENARIOS[arguments.scenario]
@@ -423,7 +521,7 @@ def main(argv: list[str]) -> int:
             for number in range(1, runs_wanted + 1):
                 if number > 1:
                     time.sleep(arguments.pause)
-                turns, log_offset = run_once(agent, scenario, log_offset)
+                turns, log_offset = run_once(agent, scenario, arguments.ask, log_offset)
                 print(f"run {number}: {sum(t.seconds for t in turns):.1f} s")
                 for turn in turns:
                     print(_turn_line(turn))
@@ -431,7 +529,7 @@ def main(argv: list[str]) -> int:
                 sys.stdout.flush()
         finally:
             agent.stop()
-    return 1 if report(scenario, runs) else 0
+    return 1 if report(scenario, arguments.ask, runs) else 0
 
 
 if __name__ == "__main__":

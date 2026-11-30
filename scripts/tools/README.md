@@ -11,10 +11,11 @@ acts on the stack's EC2 instance. Each prints its full usage with `--help`.
   database with production's and migrates it (`--copy-live` alone does it for this machine's
   database), and `--demo-check <check-id>`, which writes a check's
   stored events to the recording `demo.html` replays.
-- `turn-timing.sh [--scenario S] [--runs N] [--pause S]` — runs one fixed scenario N times
-  against the local stack with the real model and prints each turn's time, each model call's
-  seconds and reasoning tokens, and whether each recommendation is the cheapest option that fits
-  the ceiling; local only, since it starts an agent of its own that signs in with a test key.
+- `turn-timing.sh [--scenario S] [--ask TEXT] [--runs N] [--pause S]` — runs one fixed scenario N
+  times against the local stack with the real model and prints each turn's time, each model
+  call's seconds and reasoning tokens, and whether each recommendation is the cheapest option that
+  fits the ceiling; `--ask` adds a typed turn after the scenario and prints its tools and answer;
+  local only, since it starts an agent of its own that signs in with a test key.
 - `lock.sh` — recompiles `mcp-server/requirements.txt` and `backend/requirements.txt` inside each
   Dockerfile's Python image; run it after editing a dependency list.
 
