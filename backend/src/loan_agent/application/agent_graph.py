@@ -7,8 +7,10 @@ each check's conversation is one checkpoint thread.
   AgentGraph; a reply's tool calls skip the tool node and are refused when an argument holds a
   NUL character, and a prompt the provider's usage filter flags is sent once more; before a model
   call made while the card no longer describes the check, code recommends and records it as a
-  recommend call; every call but a turn's first runs on the follow-up model, which thinks less,
-  and every call publishes a live turn.step event when it starts and when it chooses tools
+  recommend call, and the model reads the conversation without the recommend calls recorded
+  before the person's latest message; every call but a turn's first runs on the follow-up model,
+  which thinks less, and every call publishes a live turn.step event when it starts and when it
+  chooses tools
 - code_call: a call code made, with its result, recorded in the conversation as if the model had
   made it, so the model reads it as its own
 - check_config: the run configuration naming the person and the check, with the turn's step
@@ -33,7 +35,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from importlib.resources import files
-from typing import Annotated, Any, Final, Literal, Self
+from typing import Annotated, Any, Final, Literal, Self, cast
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
@@ -767,6 +769,31 @@ def code_call(name: str, args: dict[str, Any], result: str) -> list[AIMessage | 
     return [AIMessage("", tool_calls=[call]), ToolMessage(result, name=name, tool_call_id=call_id)]
 
 
+def _without_earlier_recommendations(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
+    """The conversation as the model reads it: without the recommendations code recorded before
+    the person's latest message. Such a result describes the check as it was, and with it in
+    view the model reasons at length before a call as plain as saving a new ceiling. The turn's
+    own recommendation stays, since the reply is written from it."""
+    turn_start = max(
+        index for index, message in enumerate(messages) if isinstance(message, HumanMessage)
+    )
+    earlier = {
+        call["id"]
+        for message in messages[:turn_start]
+        if _by_code(message)
+        for call in cast(AIMessage, message).tool_calls
+        if call["name"] == RECOMMEND
+    }
+    return [
+        message
+        for message in messages
+        if not (
+            (_by_code(message) and cast(AIMessage, message).tool_calls[0]["id"] in earlier)
+            or (isinstance(message, ToolMessage) and message.tool_call_id in earlier)
+        )
+    ]
+
+
 def _model_calls_this_turn(messages: Sequence[BaseMessage]) -> int:
     """How many replies the model gave since the person's message that started the turn."""
     count = 0
@@ -948,7 +975,11 @@ def build_agent_graph(
             recorded = code_call(RECOMMEND, {}, await check_tools.recommend())
         messages = [*state["messages"], *recorded]
         block = await turn_state(configurable[_USER_ID], configurable[_CHECK_ID], tool_deps)
-        conversation = [SystemMessage(SYSTEM_PROMPT), SystemMessage(block), *messages]
+        conversation = [
+            SystemMessage(SYSTEM_PROMPT),
+            SystemMessage(block),
+            *_without_earlier_recommendations(messages),
+        ]
         step = _model_calls_this_turn(messages) + 1
         chosen = reading if step == 1 else following
         check_id = configurable[_CHECK_ID]

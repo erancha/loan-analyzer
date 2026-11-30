@@ -1246,7 +1246,7 @@ async def test_a_turn_leaving_a_recommendation_without_a_ceiling_ends_with_its_q
     await checks.send(PERSON, check.id, "2,000")
     await checks.drain()
     said = [m for m in model.received[1] if isinstance(m, AIMessage)]
-    assert "payment_ceiling" in str(said[-1].content)
+    assert said[-1].content == REPLY
     asked = [e for e in await stored(world, check.id) if e[0] == "question.asked"]
     assert len(asked) == 1
 

@@ -157,11 +157,6 @@ OPENING_CARD_ANSWERED = (
     "The screen's opening card saved the loan, its purpose and amount, and showed the term "
     "card. The person's answer to that card arrives as the next message."
 )
-# What the model's conversation records of the runner's question: the page words it itself.
-CEILING_ASKED = (
-    "The screen asked the person for their payment ceiling (field payment_ceiling), with a skip "
-    "and a 'תכנון ההחזר' choice for help working it out; their answer arrives as the next message."
-)
 # What the model's conversation records of the runner's shorter-term card, by its term.
 SHORTER_TERM_OFFERED = (
     "The screen showed a term card for {term_months} months, the shortest term at which the "
@@ -621,7 +616,7 @@ class CheckRunner:
                     raise AssertionError(f"unrequested stream part {part['type']!r}")
             await self._offer_shorter_term_when_due(user_id, check_id, config)
             await self._offer_scenario_when_due(check_id, config)
-            await self._ask_ceiling_when_due(user_id, check_id, config)
+            await self._ask_ceiling_when_due(user_id, check_id)
         except Exception:
             log.exception("turn failed", check_id=check_id)
             await self._report_failure(check_id)
@@ -684,14 +679,12 @@ class CheckRunner:
             self._graph, config, [AIMessage(SCENARIO_OFFERED.format(movement=movement))]
         )
 
-    async def _ask_ceiling_when_due(
-        self, user_id: str, check_id: str, config: RunnableConfig
-    ) -> None:
+    async def _ask_ceiling_when_due(self, user_id: str, check_id: str) -> None:
         """Asks for the payment ceiling once a check has a recommendation and no ceiling, unless
         the check was asked before (a clone keeps its source's asking), or the turn already ends
         with a question of the model's or with an offer's reading the person answers first.
-        The conversation records the question, so the model reads the next message as its
-        answer."""
+        The page words the question and sends it back with the answer, so the model reads both
+        in the person's next message."""
         check = await self._checks.get(user_id, check_id)
         if check.payment_ceiling is not None:
             return
@@ -707,7 +700,6 @@ class CheckRunner:
         ):
             return
         await self._sink.emit(check_id, QUESTION_ASKED, CEILING_QUESTION)
-        await record_exchange(self._graph, config, [AIMessage(CEILING_ASKED)])
 
     async def _answer_term_ceiling(
         self, user_id: str, check_id: str, text: str, payment_ceiling: Decimal

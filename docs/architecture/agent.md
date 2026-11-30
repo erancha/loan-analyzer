@@ -230,8 +230,11 @@ missing, of another amount or ceiling, names an option no longer among them, or 
 of them: an offer just saved, by a tool or by the page, a term or an amount changed, a ceiling
 set. Then `recommend` runs, with no model call, and the conversation records it as a `recommend`
 call with its result, made in the model's place (`code_call`), so the model writes its reply from
-that result. It reads the loan and the ceiling from the stored check, and the amount the person
-asked for is the amount recommended: nothing sizes it. Its rule:
+that result. A later turn reads the conversation without the recommendations recorded before the
+person's latest message: each describes the check as it was, and with them in view the model
+reasons at length before a call as plain as saving a new ceiling. `recommend` reads the loan and
+the ceiling from the stored check, and the amount the person asked for is the amount recommended:
+nothing sizes it. Its rule:
 
 - only options of the check's loan amount and term count. Offers count at any term, since saving
   the term prices an open offer at it, and saving a real offer removes the examples;

@@ -1212,6 +1212,23 @@ async def test_code_recommends_an_option_no_recommendation_covers_before_the_mod
     ]
 
 
+async def test_a_later_turn_reads_the_conversation_without_the_earlier_recommendation(
+    world: World,
+) -> None:
+    await offer_saved_by_the_page(world)
+    model = ScriptedChatModel(replies=[AIMessage("ההמלצה מוכנה"), AIMessage("בבקשה")])
+    graph = run(world, model)
+    await graph.ainvoke(said("אישור: 80,000 ₪ באותם תנאים אצל אוויס"), check_config(PERSON, CHECK))
+
+    state = await graph.ainvoke(said("תודה"), check_config(PERSON, CHECK))
+
+    recommending, later = model.received
+    assert [m.name for m in tool_messages(recommending)] == [RECOMMEND]
+    assert tool_messages(later) == []
+    assert not any(isinstance(m, AIMessage) and m.tool_calls for m in later)
+    assert [m.name for m in tool_messages(state["messages"])] == [RECOMMEND]
+
+
 async def test_a_turn_that_opens_with_codes_recommendation_reads_the_person_on_its_first_call(
     world: World,
 ) -> None:
