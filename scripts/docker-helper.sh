@@ -60,12 +60,12 @@ do_stop() {
 }
 
 do_stop_metrics() {
-  case "$#:${1:-}" in
-    0:)             metrics_compose down --remove-orphans ;;
-    1:-v|1:--volumes) metrics_compose down --remove-orphans -v
-                    drop_metrics_schema ;;
-    *) echo "With --metrics, --stop takes only --volumes: $*" >&2; exit 2 ;;
-  esac
+  if [ -n "$METRICS_STOP_VOLUMES" ]; then
+    metrics_compose down --remove-orphans -v
+    drop_metrics_schema
+  else
+    metrics_compose down --remove-orphans
+  fi
 }
 
 # Removes everything the preview owns after one typed confirmation: its containers, volumes and
@@ -184,11 +184,23 @@ if [ "${DEPLOY_METRICS:-}" = 1 ]; then
          "not $mode" >&2
        exit 2 ;;
   esac
+  if [ "$mode" = --stop ]; then
+    case "$#:${1:-}" in
+      0:)               METRICS_STOP_VOLUMES="" ;;
+      1:-v|1:--volumes) METRICS_STOP_VOLUMES=1 ;;
+      *) echo "With --metrics, --stop takes only --volumes: $*" >&2; exit 2 ;;
+    esac
+  fi
+fi
+if [ "$mode" = --delete-stack ] && [ "$TARGET" != ec2 ]; then
+  echo "--delete-stack needs --ec2 before it" >&2
+  exit 2
 fi
 
+# Every refusal of the arguments above comes before the settings are read, so a wrong command is
+# reported as one on a checkout with no settings files too.
 load_settings
 if [ "$mode" = --delete-stack ]; then
-  [ "$TARGET" = ec2 ] || { echo "--delete-stack needs --ec2 before it" >&2; exit 2; }
   if [ "${DEPLOY_PREVIEW:-}" = 1 ]; then delete_preview
   elif [ "${DEPLOY_METRICS:-}" = 1 ]; then delete_metrics
   else delete_ec2_stack; fi
@@ -201,7 +213,7 @@ fi
 require_docker
 case "$mode" in
   --stop)
-    if [ "${DEPLOY_METRICS:-}" = 1 ]; then do_stop_metrics "$@"; else do_stop "$@"; fi ;;
+    if [ "${DEPLOY_METRICS:-}" = 1 ]; then do_stop_metrics; else do_stop "$@"; fi ;;
   --logs) do_logs "$@" ;;
   --ps)   "$COMPOSE" ps "$@" ;;
   --costs) do_costs "$@" ;;

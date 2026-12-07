@@ -124,7 +124,7 @@ def test_the_database_passwords_reach_postgres_only_hashed() -> None:
     sent = _run(
         "bash",
         "-c",
-        f'source "{SCRIPTS / "common.sh"}"; load_settings >/dev/null;'
+        f'source "{SCRIPTS / "common.sh"}";'
         " METRICS_DB_PASSWORD=reader-plain; METRICS_GUEST_DB_PASSWORD=guest-plain;"
         " db_psql() { cat; }; apply_metrics_schema",
     )
