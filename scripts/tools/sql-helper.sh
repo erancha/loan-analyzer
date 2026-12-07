@@ -56,11 +56,16 @@
 #   # yourself by your latest activity):
 #   ./scripts/tools/sql-helper.sh --ec2 --people
 #   ./scripts/tools/sql-helper.sh --ec2 --reset <account-id>
-#   # give a test account another person's checks to replay their session:
-#   ./scripts/tools/sql-helper.sh --ec2 --clone <their-account-id> <test-account-id>
+#   # give one of your accounts, holding no records, another person's checks to replay their
+#   # session:
+#   ./scripts/tools/sql-helper.sh --ec2 --clone <their-account-id> <your-account-id>
 #   # move the data to a replaced instance:
 #   ./scripts/tools/sql-helper.sh --ec2 --backup backup/loan.dump
 #   ./scripts/tools/sql-helper.sh --ec2 --restore backup/loan.dump
+#
+# No dump holds the metrics schemas (deploy.sh --metrics): --backup and --copy-live leave them
+# out, and --restore and --copy-live remove them from the target, whose tables they replace;
+# ./scripts/deploy.sh --metrics builds them again in seconds, since they store nothing.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../common.sh
@@ -172,6 +177,28 @@ if [[ "$TARGET" == ec2 ]]; then use_ec2; fi
 require_docker
 
 PSQL=(psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1)
+# Every dump leaves the metrics schemas out: their views hold no data and their grants name roles
+# a restore's target may lack; deploy.sh --metrics builds them again.
+PG_DUMP=(pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom)
+for schema in "${METRICS_SCHEMAS[@]}"; do PG_DUMP+=(--exclude-schema="$schema"); done
+
+# Prints 1 when the target's database holds any of the metrics schemas.
+has_metrics_schema() {
+  local names
+  names="$(printf "'%s'," "${METRICS_SCHEMAS[@]}")"
+  compose exec -T db "${PSQL[@]}" -At -c "SELECT (count(*) > 0)::int FROM pg_namespace
+    WHERE nspname IN (${names%,})" < /dev/null
+}
+
+# Removes the metrics schemas and roles from the target, whose tables a restore replaces.
+drop_target_metrics() {
+  compose exec -T db "${PSQL[@]}" -q < "$METRICS_DROP_SQL"
+}
+
+rebuild_metrics_note() {
+  echo "The metrics views were removed and are not part of a dump; build them again:" \
+    "./scripts/deploy.sh --metrics"
+}
 
 # Reads no input, so a confirmation that follows it still reads the answer typed or piped in.
 schema_revision() {
@@ -183,16 +210,21 @@ if [[ "$DUMP_MODE" == backup ]]; then
   # looks like a backup. The dump holds every person's data, so only its owner may read it.
   draft="$(mktemp "$DUMP_FILE.XXXXXX")"
   trap 'rm -f "$draft"' ERR
-  compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom > "$draft"
+  compose exec -T db "${PG_DUMP[@]}" > "$draft"
   mv "$draft" "$DUMP_FILE"
   echo "Wrote $DUMP_FILE ($(du -h "$DUMP_FILE" | cut -f1))."
 elif [[ "$DUMP_MODE" == restore ]]; then
   echo "This replaces every table of database '$POSTGRES_DB' ($TARGET) with the backup's."
   read -r -p "Type the database's name to continue: " answer
   [[ "$answer" == "$POSTGRES_DB" ]] || { echo "Not restored." >&2; exit 1; }
+  # The metrics views name the tables a restore drops and creates, which Postgres refuses while
+  # they exist, so they go first.
+  had_metrics="$(has_metrics_schema)"
+  if [[ "$had_metrics" == 1 ]]; then drop_target_metrics; fi
   compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
     --clean --if-exists --no-owner --single-transaction < "$DUMP_FILE"
   echo "Restored $DUMP_FILE; restart the agent: ./scripts/deploy.sh"
+  if [[ "$had_metrics" == 1 ]]; then rebuild_metrics_note; fi
 elif [[ -n "$COPY_LIVE" ]]; then
   if [[ -n "$PREVIEW" ]]; then
     copy_name="the preview's database"
@@ -206,7 +238,7 @@ elif [[ -n "$COPY_LIVE" ]]; then
       { echo "Production's database is not running on the instance; deploy it first:" \
           "./scripts/deploy.sh --ec2" >&2; exit 1; }
     live_dump() {
-      docker exec "$live_db" pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom
+      docker exec "$live_db" "${PG_DUMP[@]}"
     }
   else
     copy_name="this machine's database"
@@ -214,7 +246,7 @@ elif [[ -n "$COPY_LIVE" ]]; then
     # stdout carries only the dump, which streams through the instance's SSH connection.
     live_dump() {
       ( use_ec2 >&2
-        compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom )
+        compose exec -T db "${PG_DUMP[@]}" )
     }
   fi
   echo "The schema revision of $copy_name: $(schema_revision)"
@@ -223,6 +255,9 @@ elif [[ -n "$COPY_LIVE" ]]; then
   [[ "$answer" == "$POSTGRES_DB" ]] || { echo "Nothing copied." >&2; exit 1; }
   # The target's own schema goes first: a restore drops only the objects production's dump
   # holds, and a table only the target's newer migrations made would make the migration fail.
+  # The metrics schemas read the public schema's tables, so they go first, by their own file.
+  had_metrics="$(has_metrics_schema)"
+  if [[ "$had_metrics" == 1 ]]; then drop_target_metrics; fi
   compose exec -T db "${PSQL[@]}" -q -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
   live_dump |
     compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner \
@@ -236,6 +271,7 @@ elif [[ -n "$COPY_LIVE" ]]; then
   fi
   echo "After the migration: $(schema_revision)"
   compose restart agent
+  if [[ "$had_metrics" == 1 ]]; then rebuild_metrics_note; fi
 elif [[ -n "$RESET_PERSON" ]]; then
   if [[ "$RESET_PERSON" == '*' ]]; then whom="everyone"; else whom="account $RESET_PERSON"; fi
   # A mistyped account ID would otherwise report a reset that deleted nothing.

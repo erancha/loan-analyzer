@@ -1,0 +1,10 @@
+# Loads every dashboard file of this folder; the files are part of the image, so a dashboard
+# changes by a deploy, never by an edit in the browser.
+apiVersion: 1
+
+providers:
+  - name: loan-simulator
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

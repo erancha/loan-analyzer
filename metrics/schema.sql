@@ -1,0 +1,268 @@
+-- What the dashboards read, in two schemas over check_events.
+--
+-- metrics holds regular views that compute each metric of docs/metrics.md per round trip, per
+-- check and per person. The role metrics_reader, which the owner's Grafana data source signs in
+-- as, reads them and nothing else, so no message text is within its reach.
+--
+-- metrics_public holds totals per day that name no person and no check, built on the metrics
+-- views. The role metrics_guest, which the public dashboard's data source signs in as, reads
+-- only these: a visitor may send any query through Grafana, so what this role may read is what
+-- the public can see.
+--
+-- The metrics stack's deploy applies this file on every run (scripts/deploy.sh --metrics) and
+-- sets both roles' passwords.
+--
+-- The views name columns of check_events, so Postgres refuses a migration that drops or retypes
+-- one of them until the view stops naming it; docs/development.md gives the order.
+--
+-- Every view takes a day as a day in Israel. The events a clone copied (copied) are no one's
+-- activity: they count in no round trip and for no person, and only tell which steps a check has.
+
+BEGIN;
+
+-- Both schemas are dropped and created whole, since a replaced view may not change a column's
+-- type or order, and no view this file no longer defines may outlive it. They hold no data.
+DROP SCHEMA IF EXISTS metrics_public CASCADE;
+DROP SCHEMA IF EXISTS metrics CASCADE;
+CREATE SCHEMA metrics;
+CREATE SCHEMA metrics_public;
+
+-- The day in Israel a moment falls on: the one place in SQL that names the time zone, which the
+-- dashboard's own setting repeats for its range picker. It is in the public schema because the
+-- public panels call it to turn the chosen range into days.
+CREATE FUNCTION metrics_public.day_of(timestamptz) RETURNS date
+  LANGUAGE sql STABLE AS $$ SELECT ($1 AT TIME ZONE 'Asia/Jerusalem')::date $$;
+
+-- What one bar of a chart over time covers, chosen from the days the range touches so that a
+-- chart holds at most about thirty bars: a day up to a month, a week up to six months, a month
+-- up to two years, a quarter beyond.
+CREATE FUNCTION metrics_public.bar_unit(first_day date, last_day date) RETURNS text
+  LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN last_day - first_day <= 31 THEN 'day'
+              WHEN last_day - first_day <= 184 THEN 'week'
+              WHEN last_day - first_day <= 731 THEN 'month'
+              ELSE 'quarter' END
+$$;
+
+-- One row per bar of a chart over the range, a bar with no activity included: its label, and the
+-- days of the range it covers, so the first and the last bar hold only the range's own days. A
+-- week starts on Sunday, as in Israel, and is labelled by that day.
+CREATE FUNCTION metrics_public.bars(range_start timestamptz, range_end timestamptz)
+  RETURNS TABLE (starts date, label text, first_day date, last_day date)
+  LANGUAGE sql STABLE AS $$
+  WITH span AS (
+    SELECT metrics_public.day_of(range_start) AS first_day,
+           metrics_public.day_of(range_end) AS last_day
+  ),
+  unit AS (
+    SELECT first_day, last_day, metrics_public.bar_unit(first_day, last_day) AS unit FROM span
+  ),
+  first_bar AS (
+    SELECT *, CASE unit WHEN 'quarter' THEN interval '3 months'
+                        ELSE ('1 ' || unit)::interval END AS step,
+           CASE unit WHEN 'week' THEN first_day - extract(dow FROM first_day)::int
+                        ELSE date_trunc(unit, first_day)::date END AS first_start
+    FROM unit
+  )
+  SELECT bar::date,
+         to_char(bar, CASE unit WHEN 'month' THEN 'YYYY-MM' WHEN 'quarter' THEN 'YYYY "Q"Q'
+                                ELSE 'YYYY-MM-DD' END),
+         greatest(bar::date, first_day),
+         least((bar + step)::date - 1, last_day)
+  FROM first_bar, generate_series(first_start::timestamp, last_day, step) AS bar
+$$;
+
+-- One row per event, without its type or content: who did anything, in which check, and when.
+CREATE VIEW metrics.events AS
+SELECT check_id, user_id, created_at AS at, metrics_public.day_of(created_at) AS day
+FROM public.check_events
+WHERE NOT copied;
+
+-- One row per round trip: from a person's message or card answer to the end of the app's
+-- response, the turn.status event that starts the handling to the first one that ends it. Each
+-- event is numbered with the round trips started up to it on its check, so a round trip's events
+-- are one group and every event is read once.
+CREATE VIEW metrics.round_trips AS
+WITH numbered AS (
+  SELECT check_id, seq, type, data, user_id, created_at,
+         type = 'turn.status' AND data->>'status' = 'running' AS starts,
+         type = 'turn.status' AND data->>'status' = 'idle' AS ends,
+         -- The agent stores message.counted right before the running status of a round trip
+         -- that involves the AI, and of no other.
+         lag(type) OVER (PARTITION BY check_id ORDER BY seq) = 'message.counted' AS after_counted,
+         count(*) FILTER (WHERE type = 'turn.status' AND data->>'status' = 'running')
+           OVER (PARTITION BY check_id ORDER BY seq) AS trip
+  FROM public.check_events
+  WHERE NOT copied
+),
+placed AS (
+  -- An event belongs to its round trip up to the trip's first end; what follows it, such as the
+  -- next message, belongs to the next round trip.
+  SELECT *,
+         count(*) FILTER (WHERE ends) OVER (PARTITION BY check_id, trip ORDER BY seq
+           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) = 0 AS inside
+  FROM numbered
+  WHERE trip > 0
+),
+grouped AS (
+  SELECT check_id, trip, min(user_id) AS user_id,
+         min(created_at) FILTER (WHERE starts) AS started,
+         min(created_at) FILTER (WHERE ends AND inside) AS ended,
+         coalesce(bool_or(after_counted) FILTER (WHERE starts), false) AS marked_ai,
+         -- A round trip the agent's process stopped in is failed too: the agent's next start
+         -- stores turn.failed for it, so its span up to that start is never a response time.
+         coalesce(bool_or(type = 'turn.failed') FILTER (WHERE inside), false) AS failed,
+         count(*) FILTER (WHERE inside AND type = 'option.saved'
+                          AND data->>'source' = 'example')::integer AS example_options
+  FROM placed
+  GROUP BY check_id, trip
+),
+-- The steps of each check's AI conversation that LangGraph recorded from its own loop (input and
+-- loop), as opposed to the steps the app's code wrote (update). A loop always starts with an AI
+-- call, so a round trip with such a step in its span involved the AI.
+ai_steps AS (
+  SELECT thread_id AS check_id, (checkpoint->>'ts')::timestamptz AS at
+  FROM public.checkpoints
+  WHERE checkpoint_ns = '' AND metadata->>'source' IN ('input', 'loop')
+),
+-- When the agent first stored message.counted, its statement that a round trip involves the AI.
+-- Before it, the checkpoints tell instead; on the round trips that carry the marker, the two agree
+-- in production's data of 2026-12-06 (18 of 18).
+marker AS (
+  SELECT min(created_at) AS since FROM public.check_events WHERE type = 'message.counted'
+),
+spanned AS (
+  SELECT grouped.*,
+         coalesce(ended, lead(started) OVER (PARTITION BY check_id ORDER BY trip),
+                  'infinity'::timestamptz) AS span_end
+  FROM grouped
+),
+stepped AS (
+  SELECT spanned.check_id, spanned.trip, bool_or(ai_steps.at IS NOT NULL) AS ran_ai
+  FROM spanned
+  LEFT JOIN ai_steps ON ai_steps.check_id = spanned.check_id
+    AND ai_steps.at BETWEEN spanned.started AND spanned.span_end
+  GROUP BY spanned.check_id, spanned.trip
+),
+decided AS (
+  SELECT spanned.*,
+         CASE WHEN marker.since IS NOT NULL AND spanned.started >= marker.since
+              THEN spanned.marked_ai ELSE stepped.ran_ai END AS uses_ai
+  FROM spanned
+  JOIN stepped USING (check_id, trip)
+  CROSS JOIN marker
+)
+SELECT check_id, user_id, started, metrics_public.day_of(started) AS day, ended,
+       uses_ai, failed,
+       CASE WHEN uses_ai AND NOT failed
+            THEN round(extract(epoch FROM ended - started)::numeric, 3) END AS response_seconds,
+       example_options
+FROM decided;
+
+-- One row per check: the steps it has, and for a check with no recommendation over a real offer,
+-- the latest step it stopped at. A check cloned in the app is a check like any other. It opens
+-- when it is cloned, which the check.cloned event its source keeps tells, so that event is read
+-- as the clone's, and it has the steps its copied events hold. A check with copied events alone
+-- and no such event is not listed.
+CREATE VIEW metrics.checks AS
+WITH placed AS (
+  SELECT *, CASE WHEN type = 'check.cloned' THEN data->>'clone_id' ELSE check_id END AS subject
+  FROM public.check_events
+),
+steps AS (
+  SELECT subject AS check_id,
+         min(user_id) FILTER (WHERE NOT copied) AS user_id,
+         min(created_at) FILTER (WHERE NOT copied) AS opened,
+         max(created_at) FILTER (WHERE NOT copied) AS last_event,
+         bool_or(type = 'loan.set') AS has_loan,
+         bool_or(type = 'term.set') AS has_term,
+         bool_or(type = 'offer.awaiting'
+                 OR (type = 'option.saved' AND data->>'source' = 'offer')) AS has_offer,
+         bool_or(type = 'recommendation.presented'
+                 AND 'offer' IN (data->'preferred'->>'source', data->'alternative'->>'source'))
+           AS has_recommendation
+  FROM placed
+  GROUP BY subject
+)
+SELECT check_id, user_id, opened, metrics_public.day_of(opened) AS day,
+       last_event, has_loan, has_term, has_offer, has_recommendation,
+       CASE WHEN has_recommendation THEN NULL
+            WHEN has_offer THEN 'offer'
+            WHEN has_term THEN 'term'
+            WHEN has_loan THEN 'loan'
+            ELSE 'opened' END AS stopped_at
+FROM steps
+WHERE opened IS NOT NULL;
+
+CREATE VIEW metrics.people AS
+SELECT user_id, min(created_at) AS first_event,
+       metrics_public.day_of(min(created_at)) AS first_day
+FROM public.check_events
+WHERE NOT copied
+GROUP BY user_id;
+
+-- The totals of a day: of the checks opened on it, how many have each step, and of the round trips
+-- started on it, how many involved the AI, how many did not, and how many asked for examples.
+CREATE VIEW metrics_public.days AS
+WITH opened AS (
+  SELECT day, count(*) AS checks_opened,
+         count(*) FILTER (WHERE has_loan) AS with_loan,
+         count(*) FILTER (WHERE has_term) AS with_term,
+         count(*) FILTER (WHERE has_offer) AS with_offer,
+         count(*) FILTER (WHERE has_recommendation) AS with_recommendation
+  FROM metrics.checks
+  GROUP BY day
+),
+sent AS (
+  SELECT day, count(*) AS round_trips,
+         count(*) FILTER (WHERE uses_ai) AS ai_round_trips,
+         count(*) FILTER (WHERE NOT uses_ai) AS non_ai_round_trips,
+         count(*) FILTER (WHERE example_options > 0) AS examples_requested
+  FROM metrics.round_trips
+  GROUP BY day
+)
+SELECT day,
+       coalesce(checks_opened, 0) AS checks_opened,
+       coalesce(with_loan, 0) AS with_loan,
+       coalesce(with_term, 0) AS with_term,
+       coalesce(with_offer, 0) AS with_offer,
+       coalesce(with_recommendation, 0) AS with_recommendation,
+       coalesce(round_trips, 0) AS round_trips,
+       coalesce(ai_round_trips, 0) AS ai_round_trips,
+       coalesce(non_ai_round_trips, 0) AS non_ai_round_trips,
+       coalesce(examples_requested, 0) AS examples_requested
+FROM opened FULL JOIN sent USING (day);
+
+-- One row per AI round trip that ended with an answer, with its day and response time and nothing
+-- else: a median over a range of days cannot be built from the days' medians.
+CREATE VIEW metrics_public.response_times AS
+SELECT day, response_seconds
+FROM metrics.round_trips
+WHERE response_seconds IS NOT NULL;
+
+DO $$
+DECLARE
+  role_name text;
+BEGIN
+  FOREACH role_name IN ARRAY ARRAY['metrics_reader', 'metrics_guest'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+      EXECUTE format('CREATE ROLE %I LOGIN', role_name);
+    END IF;
+  END LOOP;
+END
+$$;
+
+-- Any query a dashboard sends runs as one of these roles, the public's included, so a slow
+-- query ends after five seconds and a role holds at most five of the database's connections.
+-- Each data source opens at most four.
+ALTER ROLE metrics_reader CONNECTION LIMIT 5;
+ALTER ROLE metrics_reader SET statement_timeout = '5s';
+ALTER ROLE metrics_guest CONNECTION LIMIT 5;
+ALTER ROLE metrics_guest SET statement_timeout = '5s';
+
+GRANT USAGE ON SCHEMA metrics TO metrics_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA metrics TO metrics_reader;
+GRANT USAGE ON SCHEMA metrics_public TO metrics_reader, metrics_guest;
+GRANT SELECT ON ALL TABLES IN SCHEMA metrics_public TO metrics_reader, metrics_guest;
+
+COMMIT;

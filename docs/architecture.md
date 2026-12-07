@@ -1,16 +1,15 @@
 # Architecture
 
 This document details the architecture the [README](../README.md) summarizes: the Compose
-services the stack runs, the loan engine, the agent and the page, how the stack is reached on
-EC2, where the data lives and how the code is laid out. Each section is a summary that links the
-topic document holding the detail; each founding decision has a record under [adr/](adr/).
-How to run the stack is in [Development & deployment](development.md), and how each part is
-tested in [Testing](testing.md).
+services, the engine, the agent, the page, EC2, the metrics dashboard, storage and the code's
+layout. Each section summarizes and links the topic document holding the detail; each founding
+decision has a record under [adr/](adr/). Running the stack is in
+[Development & deployment](development.md), testing it in [Testing](testing.md).
 
 **Contents:** [The parts](#the-parts) · [The loan engine](#the-loan-engine) ·
 [The agent](#the-agent) · [The page](#the-page) · [Configuration](#configuration) ·
-[The edge](#the-edge) · [Host or guest on EC2](#host-or-guest-on-ec2) · [Storage](#storage) ·
-[Codebase structure](#codebase-structure)
+[The edge](#the-edge) · [Host or guest on EC2](#host-or-guest-on-ec2) ·
+[The dashboard](#the-dashboard) · [Storage](#storage) · [Codebase structure](#codebase-structure)
 
 ```mermaid
 flowchart LR
@@ -25,6 +24,7 @@ flowchart LR
     E --> M[(Stored market data)]
   end
   M -.->|daily refresh| S["Bank of Israel and<br/>Central Bureau of Statistics"]
+  G["Grafana - metrics/<br/>its own Compose project"] -->|"views only"| DB
   style AGENT fill:#eff6ff,stroke:#1d4ed8
   style ENGINE fill:#eff6ff,stroke:#1d4ed8
 ```
@@ -54,17 +54,13 @@ route a service answers is in [API endpoints](api.md), the work no request waits
 
 An MCP server that takes loans and returns numbers. It stores nothing personal and receives no
 sign-in credentials: the person's Google token stays with the agent ([sign-in.md](sign-in.md)).
-The engine is a service of its own so that every figure comes from code that any MCP client, MCP
-Inspector included, can call
-([ADR 0001](adr/0001-loan-engine-is-a-standalone-mcp-server.md)). Its tools and resources are in
-[API endpoints](api.md#loan-engine-mcp-server-engine-service), its formulas and policy numbers
-in [Domain rules](domain-rules.md), and the published series it prices over in
-[Market data](market-data.md).
-
-A worst case replays every stretch of past months as long as the loan's term that starts in the
-last ten years, so it names a period a borrower recalls
-([ADR 0002](adr/0002-worst-case-is-a-ten-year-historical-replay.md));
-[Domain rules](domain-rules.md#historical-replay) has the replay.
+The engine is a service of its own so that every figure comes from code any MCP client can call
+([ADR 0001](adr/0001-loan-engine-is-a-standalone-mcp-server.md)). Its tools are in
+[API endpoints](api.md#loan-engine-mcp-server-engine-service), its formulas in
+[Domain rules](domain-rules.md), its series in [Market data](market-data.md). A worst case replays
+every stretch of past months as long as the loan's term starting in the last ten years, so it
+names a period a borrower recalls
+([ADR 0002](adr/0002-worst-case-is-a-ten-year-historical-replay.md)).
 
 ## The agent
 
@@ -90,19 +86,16 @@ events are in [architecture/agent.md](architecture/agent.md).
 ## The page
 
 A React app in `frontend/` that the agent serves from the same origin as its API. It holds no
-data the agent does not hold: one event stream per open check feeds a reducer, and
-the conversation and the recommendation card render from the reducer's state. The layout, the
-data flow, where each figure on the card comes from and how the build reaches the agent image are
-in [architecture/page.md](architecture/page.md). Serving the page from the agent keeps page and API
+data the agent does not hold: one event stream per open check feeds a reducer the conversation
+and the card render from. [architecture/page.md](architecture/page.md) has the layout, the data
+flow, the card's sources and the build. Serving the page from the agent keeps page and API
 on one origin, which the sign-in cookie needs ([ADR 0008](adr/0008-page-served-by-the-agent.md)).
 
 ## Configuration
 
-Both services read their settings from environment variables, which the scripts export from three
-files under `scripts/lib/` before they call Compose: the committed `stack-params.sh`, and the
-gitignored `params.sh` (this deployment's own settings) and `secrets.sh`. Each container receives
-only the keys it reads. The files, the keys and the tests that keep them in line are in
-[Development & deployment](development.md#configuration).
+The services read environment variables that the scripts export from `scripts/lib/`: the
+committed `stack-params.sh` and the gitignored `params.sh` and `secrets.sh`; each container gets
+only the keys it reads ([Development & deployment](development.md#configuration)).
 
 ## The edge
 
@@ -115,20 +108,26 @@ changes and how images and settings reach it.
 
 ## Host or guest on EC2
 
-The instance serves the other Docker Compose repos too: one stack is its host, with the instance
-its own, and the others join it as guests, each with its own port and CloudFront distribution
-([ADR 0014](adr/0014-any-docker-repo-can-host-the-instance.md)). A preview of the working tree
-runs beside production as one more guest, with its own address, Compose project and database, so
-a change is tried on the real host, and production's next schema migration rehearsed on a copy of
-its data, before production runs it ([ADR 0013](adr/0013-a-preview-runs-beside-production.md),
+One stack is the instance's host, and other Docker Compose repos join it as guests, each with its
+own port and CloudFront address ([ADR 0014](adr/0014-any-docker-repo-can-host-the-instance.md)).
+A preview of the working tree is a guest with its own database, so a change and production's next
+migration run on the real host first ([ADR 0013](adr/0013-a-preview-runs-beside-production.md),
 [The preview on EC2](development.md#the-preview-on-ec2)).
+
+## The dashboard
+
+Grafana shows use and speed per day from views over `check_events`, which alone its roles read.
+A Compose project of its own, and on EC2 one more guest, it goes up and down without touching the
+loan simulator ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md));
+[Metrics](metrics.md) defines every panel, the views and what the public sees.
 
 ## Storage
 
 Every table, its keys and what it holds are in [Data model](data-model.md).
 
 - **Postgres** (the `db` service, volume `db-data`) holds the agent's tables beside LangGraph's
-  checkpoint tables ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)).
+  checkpoint tables ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)), and the
+  metrics views.
 - **Market data** is one JSON file in the engine's `engine-data` volume.
 - **The page** keeps only browser conveniences, in `sessionStorage` and `localStorage`.
 
@@ -143,6 +142,7 @@ Each Python package is in layers whose imports point inwards
   `platform` layers, `alembic/` migrations, its tests and the Dockerfile that also builds the page.
 - `frontend/` — the page: `src/` with `api/`, `auth/`, `shell/`, `check/` and `demo/`, and its
   Vitest tests beside the components.
+- `metrics/` — the dashboard: the views' SQL, Grafana's Dockerfile and its provisioning files.
 - `scripts/` — the operational scripts and `common.sh`, which they share ([Development &
   deployment](development.md#deployment-scripts-scripts)).
 - `docs/` — this document, the topic documents, `architecture/` for the agent and the page, and

@@ -26,6 +26,14 @@ export AGENT_HOST_PORT="8101"
 # the host.
 export DB_HOST_PORT="8102"
 
+# ── Metrics ──────────────────────────────────────────────────────────────────────
+# Read by docker-compose.metrics.yml only, for the metrics stack (deploy.sh --metrics): the port
+# Grafana listens on inside its container.
+export METRICS_PORT="3000"
+# The loopback port the dashboard is published on; on the EC2 instance, the port CloudFront
+# reaches it at. It must be free on the host.
+export METRICS_HOST_PORT="8103"
+
 # ── EC2 ──────────────────────────────────────────────────────────────────────────
 # Read by scripts/lib/ec2.sh only, for deploy.sh --ec2. The stack's name on main; any other
 # branch deploys EC2_STACK-fb.
@@ -55,6 +63,17 @@ fi
 # The port CloudFront reaches this stack at on the instance; every stack on the instance has its
 # own.
 export EC2_ORIGIN_PORT="${AGENT_HOST_PORT}"
+
+# ── Metrics stack on EC2 ─────────────────────────────────────────────────────────
+# DEPLOY_METRICS=1, which the scripts export for --metrics and clear otherwise, selects the
+# metrics stack: on the EC2 instance, a guest stack with its own CloudFront address in front of
+# Grafana's port. It keeps the loan simulator's Compose project name, since its deploy reaches
+# the loan simulator's database through it; Grafana's own project is named in
+# docker-compose.metrics.yml.
+if [[ "${DEPLOY_METRICS:-}" == 1 ]]; then
+  export STACK_NAME="$EC2_STACK-metrics"
+  export EC2_ORIGIN_PORT="${METRICS_HOST_PORT}"
+fi
 
 # ── Engine access ────────────────────────────────────────────────────────────────
 # The Host header values the engine answers, comma separated, none empty: the address inside the

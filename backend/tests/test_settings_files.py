@@ -40,7 +40,10 @@ COMPOSE_ONLY_KEYS = {
 GUARD_ONLY_KEYS = {"LICENSE_CONTACT"}
 # Read by scripts/lib/ec2.sh only, for deploy.sh --ec2.
 EC2_ONLY_KEYS = {"EC2_STACK", "EC2_HOST_STACK", "EC2_ORIGIN_PORT", "EC2_INSTANCE_TYPE"}
-NOT_THE_AGENTS_KEYS = COMPOSE_ONLY_KEYS | GUARD_ONLY_KEYS | EC2_ONLY_KEYS
+# Read by the metrics stack only: docker-compose.metrics.yml and the scripts that deploy it.
+METRICS_SECRET_KEYS = {"METRICS_DB_PASSWORD", "METRICS_GUEST_DB_PASSWORD", "METRICS_ADMIN_PASSWORD"}
+METRICS_ONLY_KEYS = {"METRICS_PORT", "METRICS_HOST_PORT"} | METRICS_SECRET_KEYS
+NOT_THE_AGENTS_KEYS = COMPOSE_ONLY_KEYS | GUARD_ONLY_KEYS | EC2_ONLY_KEYS | METRICS_ONLY_KEYS
 ENGINE_PREFIX = "ENGINE_"
 AGENT_ENGINE_KEYS = {"ENGINE_URL"}
 
@@ -83,7 +86,7 @@ def test_every_settings_field_is_documented() -> None:
 
 
 def test_every_compose_only_key_is_documented() -> None:
-    assert COMPOSE_ONLY_KEYS <= _documented_keys()
+    assert COMPOSE_ONLY_KEYS | METRICS_ONLY_KEYS <= _documented_keys()
 
 
 def test_no_agent_key_is_unknown() -> None:
@@ -97,11 +100,15 @@ def test_no_agent_key_is_unknown() -> None:
 
 def test_no_secret_is_committed_in_the_stack_parameters() -> None:
     committed = set(_ASSIGNMENT.findall(STACK_PARAMS.read_text(encoding="utf-8")))
-    secret = {
-        name.upper()
-        for name, field in Settings.model_fields.items()
-        if "SecretStr" in str(field.annotation)
-    } | {"POSTGRES_PASSWORD"}
+    secret = (
+        {
+            name.upper()
+            for name, field in Settings.model_fields.items()
+            if "SecretStr" in str(field.annotation)
+        }
+        | {"POSTGRES_PASSWORD"}
+        | METRICS_SECRET_KEYS
+    )
     assert not committed & secret
 
 
@@ -152,6 +159,8 @@ def test_init_env_writes_the_agent_settings_it_owns(
     settings = Settings()  # type: ignore[call-arg]
     password = env["POSTGRES_PASSWORD"]
     assert len(password) == 32
+    generated = {password} | {env[key] for key in METRICS_SECRET_KEYS}
+    assert len(generated) == 4 and all(len(value) == 32 for value in generated)
     assert settings.database_url.get_secret_value() == (
         f"postgresql+psycopg://{env['POSTGRES_USER']}:{password}"
         f"@127.0.0.1:{env['DB_HOST_PORT']}/{env['POSTGRES_DB']}"

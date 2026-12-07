@@ -1,8 +1,8 @@
 # Data model
 
 This document details the storage that [Architecture](architecture.md#storage) summarizes: every
-table of the agent's Postgres, its keys and what it holds, the engine's market data file and what
-the page keeps in the browser.
+table of the agent's Postgres, its keys and what it holds, the metrics views, the engine's market
+data file and what the page keeps in the browser.
 
 ## Postgres
 
@@ -35,6 +35,12 @@ Each table, with its primary key and its index:
 - `deleted_event_times` (`id`; `user_id`, `type`, `created_at`) — the times of a deleted check's
   counted messages (`message.counted`), kept only while the turn cap's window still counts them
   ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
+
+The metrics dashboard reads two schemas of regular views over `check_events`, which store nothing
+and are created by its deploy, not by the migration: `metrics` (per round trip, per check, per
+person, read by the role `metrics_reader`) and `metrics_public` (totals per day, read by
+`metrics_reader` and `metrics_guest`). Neither role reads any table.
+[Metrics](metrics.md#the-views) lists the views.
 
 ## Market data
 

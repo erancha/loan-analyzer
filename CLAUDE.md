@@ -49,19 +49,25 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   bash syntax check, ruff, mypy, import-linter and pytest for `mcp-server/` and `backend/`;
   oxlint, `tsc`, Vitest and the Vite build for `frontend/`.
 - `init-env.sh [--force]` — creates each missing gitignored `scripts/lib/secrets.sh`,
-  `params.sh` and `aws-config.sh` from its `.example.sh`, with a generated token and database
-  password; an existing file is kept unless `--force` is given.
+  `params.sh` and `aws-config.sh` from its `.example.sh`, with a generated token and generated
+  passwords; an existing file is kept unless `--force` is given, so an older `secrets.sh` gets
+  the metrics stack's three `METRICS_` passwords by hand from `secrets.example.sh`.
 - `deploy.sh` — runs `init-env.sh` first and stops on a list of every required setting still
   blank, then builds and runs Postgres (with its schema migration), the engine and the agent in
   Docker Compose, and returns once the agent answers; `--ec2` does it on the stack's EC2
   instance behind CloudFront (`template-ec2.yaml`, `docker-compose.ec2.yml`), in the account of
   the gitignored `lib/aws-config.sh`; `--ec2 --preview` runs the working tree beside it as the
   guest stack `loan-simulator-preview` (its own address, database and ports; `DEPLOY_PREVIEW` of
-  `stack-params.sh` selects it).
-- `docker-helper.sh [--ec2 [--preview]]` — `--stop [--volumes] [--images]`, `--logs [-e]`,
-  `--ps`, `--costs [--since <age>]` (model spend by day and kind, summed by `lib/docker_helper.py`,
-  the same file in every Docker repo); `--ec2 --delete-stack` deletes the EC2 stack (a host's
-  leaves its disk).
+  `stack-params.sh` selects it). `[--ec2] --metrics` runs Grafana (`docs/metrics.md`) in its own
+  Compose project beside the running stack, recreating none of its containers; on EC2 it is the
+  guest stack `loan-simulator-metrics` (`DEPLOY_METRICS`). It applies `metrics/schema.sql` (the
+  views and roles Grafana reads) and sets up the public organization (`lib/deploy_metrics.py`),
+  which visitors see with no credentials, locally and on EC2.
+  A migration that drops a column a view names is refused: change the view first.
+- `docker-helper.sh [--ec2] [--preview | --metrics]` — `--stop [--volumes] [--images]`,
+  `--logs [-e]`, `--ps`, `--costs [--since <age>]` (model spend by day and kind, summed by
+  `lib/docker_helper.py`, the same file in every Docker repo); `--ec2 --delete-stack` deletes the
+  EC2 stack (a host's leaves its disk; with `--preview` or `--metrics`, that guest alone).
 - `lib/ec2.sh` — the EC2 target: the stack's deploy, SSH with an Instance Connect key, Compose
   against the instance's daemon. The stack is a host, with an instance of its own, or a guest on
   another Docker Compose repo's instance (`EC2_HOST_STACK` of `params.sh`); `template-ec2.yaml`,
@@ -72,7 +78,8 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   `--backup <file>`, `--restore <file>`, `--people`, `--reset <account-id>`, `--reset-all`,
   `--clone <from> <to>` (refuses a target with records), `--demo-check <id>`; `--ec2 --preview`
   acts on the preview, and `--ec2 --preview --copy-live` copies production's database into it
-  and migrates it; `--copy-live` alone does the same into the local database.
+  and migrates it; `--copy-live` alone does the same into the local database. No dump holds the
+  metrics schemas; `deploy.sh --metrics` builds them again after a restore or a copy.
 - `tools/lock.sh` — recompiles each component's `requirements.txt` inside its Dockerfile's
   Python image after editing a dependency list.
 - `tools/turn-timing.sh [--scenario one-track|two-tracks] [--ask TEXT] [--runs N] [--pause S]` —

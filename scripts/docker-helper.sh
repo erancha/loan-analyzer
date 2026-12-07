@@ -4,6 +4,10 @@
 # delete its EC2 stack. Bringing it up is deploy.sh's job.
 # With --ec2 as the first argument it acts on the stack's EC2 instance instead of this machine;
 # --ec2 --preview acts on the preview beside it (deploy.sh --ec2 --preview).
+# --metrics, after --ec2 when given, acts on the metrics stack instead (deploy.sh --metrics): it
+# takes --stop [--volumes], --logs, --ps and, with --ec2, --delete-stack, which removes the
+# metrics stack alone after one confirmation; none of them touches the loan simulator's
+# containers.
 #
 #   ./scripts/docker-helper.sh --stop [--volumes] [--images]
 #       Stop and remove the stack's containers and network. The engine-data volume (market data)
@@ -11,6 +15,8 @@
 #       survive a restart; --volumes (alias -v) also removes both. --images, with --ec2 only,
 #       also removes the images this repo built for the instance (Postgres's is shared, so it
 #       stays).
+#       With --metrics: stops Grafana; --volumes also removes Grafana's own records and the
+#       metrics schema with its role from the database, when the database is running.
 #   ./scripts/docker-helper.sh --logs [-e|--errors]
 #       Follow the stack's logs live (last 200 lines). -e filters to ERROR/EXCEPTION/FATAL lines.
 #   ./scripts/docker-helper.sh --ps
@@ -48,9 +54,18 @@ do_stop() {
     esac
     shift
   done
-  compose "${down[@]}"
+  "$COMPOSE" "${down[@]}"
   # shellcheck disable=SC2046  # one image name per word, none with spaces
   if [ -n "$images" ]; then docker image rm $(ec2_built_images); fi
+}
+
+do_stop_metrics() {
+  case "$#:${1:-}" in
+    0:)             metrics_compose down --remove-orphans ;;
+    1:-v|1:--volumes) metrics_compose down --remove-orphans -v
+                    drop_metrics_schema ;;
+    *) echo "With --metrics, --stop takes only --volumes: $*" >&2; exit 2 ;;
+  esac
 }
 
 # Removes everything the preview owns after one typed confirmation: its containers, volumes and
@@ -89,10 +104,35 @@ delete_preview() {
   fi
 }
 
+# Removes everything the metrics stack owns after one typed confirmation: Grafana's container,
+# its records and its image on the instance, the metrics schemas and roles in production's
+# database, then the guest stack (port rule and CloudFront distribution). The loan simulator's
+# containers are not touched.
+delete_metrics() {
+  local answer
+  load_aws_config
+  resolve_ec2_stack
+  resolve_ec2_host
+  echo "This deletes the metrics stack $STACK_NAME: Grafana and its records on the instance, the"
+  echo "metrics views and roles in production's database, and its stack with its port rule and"
+  echo "CloudFront distribution."
+  read -r -p "Type the stack's name to continue: " answer
+  [ "$answer" = "$STACK_NAME" ] || die "Not deleted."
+  COMPOSE_FILES+=("$EC2_COMPOSE_FILE")
+  use_metrics_ec2
+  open_ec2_docker
+  metrics_compose down --remove-orphans -v --rmi all
+  drop_metrics_schema
+  aws cloudformation delete-stack --stack-name "$STACK_NAME"
+  echo "Waiting for the stack to be deleted (a distribution takes several minutes)..."
+  aws cloudformation wait stack-delete-complete --stack-name "$STACK_NAME"
+  echo "The metrics stack is deleted."
+}
+
 do_logs() {
   case "${1:-}" in
-    "")           compose logs -f --tail=200 ;;
-    -e|--errors)  compose logs -f --tail=200 | grep -Eai '(error|exception|fatal)' ;;
+    "")           "$COMPOSE" logs -f --tail=200 ;;
+    -e|--errors)  "$COMPOSE" logs -f --tail=200 | grep -Eai '(error|exception|fatal)' ;;
     *) echo "Unknown --logs option '$1'" >&2; exit 1 ;;
   esac
 }
@@ -114,32 +154,56 @@ do_costs() {
 
 TARGET=local
 if [ "${1:-}" = --ec2 ]; then TARGET=ec2; shift; fi
-# Only --preview selects the preview, never a value left in the calling shell.
-unset DEPLOY_PREVIEW
-if [ "${1:-}" = --preview ]; then
-  [ "$TARGET" = ec2 ] || { echo "--preview needs --ec2 before it" >&2; exit 2; }
-  export DEPLOY_PREVIEW=1
-  shift
-fi
+# Only --preview and --metrics select the preview and the metrics stack, never a value left in
+# the calling shell.
+unset DEPLOY_PREVIEW DEPLOY_METRICS
+# The Compose project the commands act on: the loan simulator's, or the metrics stack's.
+COMPOSE=compose
+case "${1:-}" in
+  --preview)
+    [ "$TARGET" = ec2 ] || { echo "--preview needs --ec2 before it" >&2; exit 2; }
+    export DEPLOY_PREVIEW=1
+    shift ;;
+  --metrics)
+    export DEPLOY_METRICS=1
+    COMPOSE=metrics_compose
+    shift ;;
+esac
 mode="${1:-}"
 case "$mode" in
   -h|--help) print_help; exit 0 ;;
   "")        print_help; exit 1 ;;
+  --preview|--metrics)
+    echo "--preview and --metrics select different stacks; give one of them" >&2; exit 2 ;;
 esac
 shift
+if [ "${DEPLOY_METRICS:-}" = 1 ]; then
+  case "$mode" in
+    --stop|--logs|--ps|--delete-stack) ;;
+    *) echo "With --metrics the command is --stop [--volumes], --logs, --ps or --delete-stack," \
+         "not $mode" >&2
+       exit 2 ;;
+  esac
+fi
 
 load_settings
 if [ "$mode" = --delete-stack ]; then
   [ "$TARGET" = ec2 ] || { echo "--delete-stack needs --ec2 before it" >&2; exit 2; }
-  if [ "${DEPLOY_PREVIEW:-}" = 1 ]; then delete_preview; else delete_ec2_stack; fi
+  if [ "${DEPLOY_PREVIEW:-}" = 1 ]; then delete_preview
+  elif [ "${DEPLOY_METRICS:-}" = 1 ]; then delete_metrics
+  else delete_ec2_stack; fi
   exit 0
 fi
-if [ "$TARGET" = ec2 ]; then use_ec2; fi
+if [ "$TARGET" = ec2 ]; then
+  use_ec2
+  use_metrics_ec2
+fi
 require_docker
 case "$mode" in
-  --stop) do_stop "$@" ;;
+  --stop)
+    if [ "${DEPLOY_METRICS:-}" = 1 ]; then do_stop_metrics "$@"; else do_stop "$@"; fi ;;
   --logs) do_logs "$@" ;;
-  --ps)   compose ps "$@" ;;
+  --ps)   "$COMPOSE" ps "$@" ;;
   --costs) do_costs "$@" ;;
   *) echo "Unknown command: $mode (expected --stop | --logs | --ps | --costs | --delete-stack;" \
        "see -h)" >&2

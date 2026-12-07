@@ -21,3 +21,17 @@ export DATABASE_URL=""
 
 # Required: the provider's API key for LLM_MODEL of params.sh. Fill in by hand.
 export LLM_API_KEY=""
+
+# Required by the metrics stack only (deploy.sh --metrics): the password of the database role
+# metrics_reader, which Grafana signs in to Postgres as; every metrics deploy sets the role's
+# password to this value. init-env.sh writes a generated value.
+export METRICS_DB_PASSWORD=""
+
+# Required by the metrics stack only: the password of the database role metrics_guest, which the
+# public dashboard's data source signs in to Postgres as; every metrics deploy sets it.
+# init-env.sh writes a generated value.
+export METRICS_GUEST_DB_PASSWORD=""
+
+# Required by the metrics stack only: the password of Grafana's admin user, the dashboard's
+# sign-in on the EC2 instance. init-env.sh writes a generated value.
+export METRICS_ADMIN_PASSWORD=""

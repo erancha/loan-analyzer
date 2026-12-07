@@ -70,6 +70,7 @@ loan engine, the agent (the service that runs the conversations) and the page.
   engine
 - **Runtime** — Docker Compose: Postgres, a migration run, the engine and the agent, on the
   workstation or on one EC2 instance behind CloudFront (CloudFormation)
+- **Metrics** — Grafana over Postgres views, in a Compose project of its own
 - **Tests** — pytest with Testcontainers, ruff, mypy and import-linter; Vitest and oxlint for the
   page; GitHub Actions runs every target
 
@@ -130,7 +131,8 @@ walk-through and the tests.
   bearer token and database password; `deploy.sh` runs it first
 - `test.sh` — the checks and tests of the engine, the agent and the page
 - `deploy.sh` — builds and starts Postgres, the engine and the agent in Docker; `--ec2` does it
-  on one EC2 instance behind CloudFront, and `--ec2 --preview` runs the working tree beside it
+  on one EC2 instance behind CloudFront, `--ec2 --preview` runs the working tree beside it, and
+  `--metrics` runs the metrics dashboard beside the stack
 - `docker-helper.sh` — stops the stack, follows its logs, shows its status or sums its model
   spend; `--ec2` acts on the EC2 instance
 
@@ -153,13 +155,15 @@ Each script's header comment is its full documentation, and `--help` prints it.
 - [Data model](docs/data-model.md) — every table, its keys and indexes, and the other stores
 - [Market data](docs/market-data.md) — the published series and what happens when one is down
 - [Sign-in](docs/sign-in.md) — how sign-in works and how to set up the Google side
+- [Metrics](docs/metrics.md) — what each panel of the dashboard counts, the views behind it and
+  what the public sees
 - [Development & deployment](docs/development.md) — the settings files, the tests, the
   scripts, the addresses and MCP Inspector
 - [Testing](docs/testing.md) — what each test layer proves
 - [Decisions](docs/adr/) — one record per founding decision: the engine, the worst case, the
   agent, storage, sign-in, the model setting, Compose, the page, EC2, the loan-first flow,
   reading a vague offer in code, the instance shared by several repos, the preview, who may sign
-  in, and the recommendation chosen in code
+  in, the recommendation chosen in code, and the dashboard as a stack of its own
 
 ## License
 

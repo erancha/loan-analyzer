@@ -1,0 +1,16 @@
+# What changes when the metrics stack runs on the EC2 instance; scripts/deploy.sh --ec2 --metrics
+# passes this file after docker-compose.metrics.yml. The image is built on the deployer's machine
+# for the instance's ARM processor under its own tag. Grafana is published on the instance's
+# address, where the security group admits only CloudFront to this port; people reach it over
+# HTTPS that ends at CloudFront, so its sign-in cookie is marked Secure. Grafana starts again
+# after the instance stops and starts.
+services:
+  grafana:
+    image: loan-metrics:ec2
+    platform: linux/arm64
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: ${METRICS_PUBLIC_URL:?set by scripts/deploy.sh}
+      GF_SECURITY_COOKIE_SECURE: "true"
+    ports: !override
+      - "${METRICS_HOST_PORT:?set in stack-params.sh}:${METRICS_PORT:?set in stack-params.sh}"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared helpers for the loan-simulator scripts: repo paths, help text, the settings files under
-# scripts/lib/, compose access, and venv provisioning for the engine and the agent.
+# scripts/lib/, compose access for the loan simulator's stack and the metrics stack, and venv
+# provisioning for the engine and the agent.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,6 +20,19 @@ AWS_CONFIG_FILE="$ROOT/scripts/lib/aws-config.sh"
 # The Compose files of the target: docker-compose.yml alone on this machine; use_ec2 of
 # lib/ec2.sh adds the instance's override.
 COMPOSE_FILES=("$ROOT/docker-compose.yml")
+# The metrics stack (deploy.sh --metrics): Grafana in a Compose project of its own, and the
+# schemas of views it reads in the loan simulator's database, with the roles it signs in as.
+METRICS_COMPOSE_FILES=("$ROOT/docker-compose.metrics.yml")
+# Its override on the EC2 instance.
+METRICS_EC2_COMPOSE_FILE="$ROOT/docker-compose.metrics.ec2.yml"
+# Every schema metrics/schema.sql creates; no dump holds them.
+METRICS_SCHEMAS=(metrics metrics_public)
+METRICS_ROLE='metrics_reader'
+METRICS_GUEST_ROLE='metrics_guest'
+METRICS_SCHEMA_SQL="$ROOT/metrics/schema.sql"
+METRICS_DROP_SQL="$ROOT/metrics/drop.sql"
+# The longest a deploy waits for Grafana to become healthy.
+METRICS_START_SECONDS=300
 # Print the calling script's header comment block as --help text (single source of usage docs).
 print_help() { awk 'NR==1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"; }
 
@@ -35,9 +49,9 @@ load_settings() {
   source "$STACK_PARAMS_FILE"
   source_checked_file "$PARAMS_FILE" assert_addresses_untracked
   source_checked_file "$SECRETS_FILE" assert_secrets_untracked
-  # The preview runs on production's instance: production's own when production is the host, else
-  # the instance production is a guest on.
-  if [[ "${DEPLOY_PREVIEW:-}" == 1 ]]; then
+  # The preview and the metrics stack run on production's instance: production's own when
+  # production is the host, else the instance production is a guest on.
+  if [[ "${DEPLOY_PREVIEW:-}" == 1 || "${DEPLOY_METRICS:-}" == 1 ]]; then
     export HOST_STACK_NAME="${EC2_HOST_STACK:-$EC2_STACK}"
   fi
 }
@@ -66,6 +80,16 @@ require_docker() {
     || { echo "Docker is not reachable; start it and retry." >&2; exit 1; }
 }
 
+# Runs docker compose from the repo root on the files of the named array.
+compose_on() {  # files_array_name compose_args...
+  local -n compose_files="$1"
+  shift
+  local file
+  local -a files=()
+  for file in "${compose_files[@]}"; do files+=(-f "$file"); done
+  (cd "$ROOT" && docker compose "${files[@]}" "$@")
+}
+
 # Compose reads the ${...} values and the keys each service lists in its environment from this
 # shell, so the settings are loaded first, and with them the version and commit date the agent
 # image's page shows (lib/build-info.sh).
@@ -74,10 +98,92 @@ compose() {
   local build_info line
   build_info="$("$ROOT/scripts/lib/build-info.sh")"
   while IFS= read -r line; do export "$line"; done <<< "$build_info"
-  local file
-  local -a files=()
-  for file in "${COMPOSE_FILES[@]}"; do files+=(-f "$file"); done
-  (cd "$ROOT" && docker compose "${files[@]}" "$@")
+  compose_on COMPOSE_FILES "$@"
+}
+
+# Compose on the metrics stack's project; compose above stays on the loan simulator's.
+metrics_compose() {
+  load_settings
+  compose_on METRICS_COMPOSE_FILES "$@"
+}
+
+# The metrics stack's passwords, all in secrets.sh. The two database passwords are written into
+# SQL statements, so they are held to the characters init-env.sh generates.
+METRICS_SECRETS=(METRICS_DB_PASSWORD METRICS_GUEST_DB_PASSWORD METRICS_ADMIN_PASSWORD)
+METRICS_DB_SECRETS=(METRICS_DB_PASSWORD METRICS_GUEST_DB_PASSWORD)
+
+# Stops, naming each with its file, when a password the metrics stack needs is blank or holds a
+# character an SQL statement would not keep.
+require_metrics_settings() {
+  local key
+  collect_missing_settings secrets.sh "${METRICS_SECRETS[@]}"
+  if [ "${#MISSING_SETTINGS[@]}" -gt 0 ]; then
+    echo "The metrics stack's passwords are not set. Copy the METRICS_ lines from" \
+      "scripts/lib/secrets.example.sh to secrets.sh and give each a value: openssl rand -hex 16" >&2
+  fi
+  require_collected_settings
+  for key in "${METRICS_DB_SECRETS[@]}"; do
+    [[ "${!key}" =~ ^[A-Za-z0-9]+$ ]] ||
+      die "$key of secrets.sh may hold letters and digits only; generate one: openssl rand -hex 16"
+  done
+}
+
+# Runs psql in the loan simulator's database container, as the database's owner; SQL comes
+# through stdin.
+db_psql() {
+  compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q "$@"
+}
+
+# Stops unless the loan simulator's database runs on the target, since the metrics stack reads it
+# and joins its network.
+require_app_stack() {  # the deploy command that starts it
+  [ -n "$(compose ps -q --status running db)" ] ||
+    die "The loan simulator's stack is not running; start it first: $1"
+}
+
+# Creates or updates the metrics schemas and sets the passwords the two Grafana data sources sign
+# in to Postgres with. Postgres receives each password as its SCRAM verifier only
+# (lib/scram_verifier.py), so no server log can hold it; the passwords travel through stdin, so
+# they appear on no command line.
+apply_metrics_schema() {
+  local reader guest
+  reader="$(python3 "$ROOT/scripts/lib/scram_verifier.py" <<< "$METRICS_DB_PASSWORD")"
+  guest="$(python3 "$ROOT/scripts/lib/scram_verifier.py" <<< "$METRICS_GUEST_DB_PASSWORD")"
+  { cat "$METRICS_SCHEMA_SQL"
+    printf "ALTER ROLE %s PASSWORD '%s';\n" "$METRICS_ROLE" "$reader"
+    printf "ALTER ROLE %s PASSWORD '%s';\n" "$METRICS_GUEST_ROLE" "$guest"
+  } | db_psql
+}
+
+# Sets Grafana's admin password to METRICS_ADMIN_PASSWORD on every deploy, since Grafana reads
+# its admin password setting only when it first creates its database. The password goes through
+# stdin, so it appears on no command line.
+reset_metrics_admin_password() {
+  metrics_compose exec -T grafana grafana cli admin reset-admin-password --password-from-stdin \
+    <<< "$METRICS_ADMIN_PASSWORD" >/dev/null
+}
+
+# Selects the metrics stack's files on the EC2 instance, once use_ec2 or resolve_ec2_host has set
+# EC2_URL: its override, and the address Grafana serves at, which the override requires.
+use_metrics_ec2() {
+  METRICS_COMPOSE_FILES+=("$METRICS_EC2_COMPOSE_FILE")
+  export METRICS_PUBLIC_URL="$EC2_URL"
+}
+
+# Sets up the public dashboard's organization, data source and dashboard in the running Grafana
+# at the given address (lib/deploy_metrics.py).
+setup_public_dashboard() {  # url
+  METRICS_URL="$1" python3 "$ROOT/scripts/lib/deploy_metrics.py"
+}
+
+# Removes the metrics schema and its role from a running database; a stopped one keeps them until
+# the next deploy or removal.
+drop_metrics_schema() {
+  if [ -n "$(compose ps -q --status running db)" ]; then
+    db_psql < "$METRICS_DROP_SQL"
+  else
+    echo "The loan simulator's database is not running, so the metrics schema stays in it." >&2
+  fi
 }
 
 # Waits up to about a minute until the URL answers with any HTTP status; the engine's /mcp answers

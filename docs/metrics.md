@@ -1,0 +1,123 @@
+# Metrics
+
+This document details the metrics dashboard that [Architecture](architecture.md#the-dashboard)
+summarizes: what each panel counts and from which events, the views that compute it, what the
+public sees, the limits of the numbers, and where the dashboard answers. How the stack is
+deployed and removed is in [Development & deployment](development.md#the-metrics-stack); why it is
+a stack of its own is in [ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md).
+
+**Contents:** [The metrics](#the-metrics) · [The views](#the-views) ·
+[The public dashboard](#the-public-dashboard) · [Limits](#limits) ·
+[Where it answers](#where-it-answers)
+
+## The metrics
+
+Every metric comes from `check_events`, the event log every check keeps
+([Events](architecture/agent.md#events)). A check cloned in the app is a check like any other: it
+opens when it is cloned and has the steps of its source. The events it copied (`copied`) are no
+round trips and no one's activity, so what was done once is counted once. A day is a day in Israel,
+and every panel counts the whole days the chosen range touches, so panels side by side cover the
+same span; the default range is the last seven days, today included, and the range menu offers whole
+days only, from the last 3 days to the last 5 years. A chart over time has one bar per day up to a
+month, per week (from Sunday) up to six months, per month up to two years and per quarter beyond,
+and a bar for each of them, with or without activity; its title names which. An open dashboard
+refreshes every 30 seconds, and its menu offers 30 seconds, 1, 5 or 10 minutes; Grafana refuses any
+refresh shorter than 30 seconds, an address that asks for one included, since every refresh runs
+each panel's query on the loan simulator's database.
+
+A **round trip** is one exchange: everything from a person's action, a typed message or an answer
+on a card, until the app has finished responding and waits for the person again, however many
+steps it took in between. It starts with a `turn.status` event of status `running` and ends with
+the next `turn.status` of status `idle` on the same check. An **AI round trip** is one whose
+response involved the AI, in one call or several. The agent marks it by storing `message.counted`
+right before its `running`; for the round trips before the agent stored that marker (2026-11-26 in
+production), the check's LangGraph checkpoints tell instead: a step of the AI's own loop (source
+`input` or `loop`) within the round trip's span means the AI ran, while a step the app's code
+wrote (source `update`) does not. On every round trip that carries the marker, the two agreed in
+production's data on 2026-12-06. A **non-AI round trip** is one the app's own code answered, as it
+does most card answers. A round trip's **response time** runs from its start to its end.
+
+| Panel | What it counts | The question it answers |
+|---|---|---|
+| People | People with any event in the range | How many people used the app? |
+| New people | People whose first event ever is in the range | Is the app reaching anyone new? |
+| Returning people | People with an event in the range whose first event is before it | Do people come back? |
+| Checks opened | Checks whose first event is in the range | How much is the app used? |
+| Round trips | Round trips started in the range | How much do people do in a check? |
+| AI round trips | The round trips among them that involved the AI | How many responses needed the AI, the ones that cost money? |
+| Non-AI round trips | The round trips among them the app's code answered | How much is answered with no AI call? |
+| Failed AI round trips | AI round trips with a `turn.failed` before their end, one a restart cut short included, since the agent's next start stores `turn.failed` for it | How often does the app fail a person? |
+| Examples requested | Round trips that saved example options (`option.saved` with source `example`), once per round trip however many it saved | How often do people ask for example offers? |
+| Round trips per day, week, month or quarter | The same three counts over time: a bar's height is its round trips, split into AI and non-AI | When is the app used, and how much of that needs the AI? |
+| Median response time, Slowest response time | The response times of the AI round trips that ended with an answer, over the range | How long do people wait for an answer? |
+| AI response times per day, week, month or quarter | The same, over time: a median and a slowest bar each | Is the app getting faster or slower? |
+| Checks with | Of the checks opened in the range, how many have a loan (`loan.set`), a term (`term.set`), a real offer (`option.saved` with source `offer`, or `offer.awaiting`) and a recommendation over at least one real offer (`recommendation.presented`) | How far do checks get? |
+| Unfinished checks stopped at | Of those with no such recommendation, the latest of offer, term and loan each has, or "opened" | Where do people stop? |
+| Checks | One row per check opened in the range: the account ID, when it opened, the steps it has, its round trips, AI round trips and slowest response time | What happened in a given check? |
+
+Response times count AI round trips that ended with an answer only. A non-AI round trip takes a
+few milliseconds and a failed one may span a deploy's minutes, so neither shifts them. Each step
+of "Checks with" is counted by itself, since a check may hold a recommendation over examples
+before any real offer; examples are neither an offer nor a recommendation.
+
+## The views
+
+[`metrics/schema.sql`](../metrics/schema.sql) computes the metrics as regular views, which store
+nothing and are current on every read. The metrics deploy applies it each time it runs.
+
+- `metrics.events` — every event's person, check and time, without its type or content.
+- `metrics.round_trips` — one row per round trip: its check, person, start and end, whether it
+  involved the AI, whether it failed, its response time and the example options it saved.
+- `metrics.checks` — one row per check: its person, when it opened, the steps it has and where it
+  stopped.
+- `metrics.people` — each person's first event.
+- `metrics_public.days` — the totals of each day: checks opened, checks with each step, round
+  trips, AI and non-AI round trips, and requests for examples.
+- `metrics_public.response_times` — one row per AI round trip that ended with an answer, with its
+  day and response time; a median over a range of days cannot be built from the days' medians.
+
+The public views are built on the others, so each definition is written once. No view holds a
+message's text. The owner's data source signs in to Postgres as `metrics_reader`, which reads both
+schemas and no table; `backend/tests/metrics/` checks each definition on seeded events.
+
+## The public dashboard
+
+The owner shows the dashboard live without showing who used the app. The public dashboard has
+eight panels: the round trips (the three counts in one panel, and over time), the response times
+(median, slowest, over time), Checks with, Checks opened and Examples requested. The People
+counts, Failed AI round trips, Unfinished checks stopped at and the Checks table are the owner's
+alone.
+
+A viewer of a Grafana organization can send any query to its data sources, so hiding panels alone
+would protect nothing. The public dashboard lives in a Grafana organization of its own, `Public`,
+whose one data source signs in as `metrics_guest`, which reads only `metrics_public`: totals per
+day that name no person and no check. On a day with one active person, those totals describe that
+person's day, without naming them. A visitor needs no credentials, on this machine as on the EC2
+instance: Grafana admits anyone, read-only, to this organization alone, so whatever a visitor
+asks for, the database answers only what `metrics_guest` may read. Each organization opens on its
+own dashboard.
+
+[`scripts/lib/deploy_metrics.py`](../scripts/lib/deploy_metrics.py) derives the public dashboard
+from the one dashboard file by keeping the panels of its list of public titles, so the public
+panels are defined once. Each keeps its columns and moves up into the rows the owner's own panels
+leave. Grafana refuses to start on a provisioning file that names an
+organization not yet created, so the deploy creates the organization, its data source and its
+dashboard through Grafana's HTTP API after Grafana starts, and updates them on later deploys.
+
+## Limits
+
+- A deleted check's events are deleted with it, so a past day's numbers shrink when someone
+  deletes a check.
+- A sign-in that takes no action stores no event, so "People" counts people who did something.
+- A clone made with `sql-helper.sh --clone` copies a person's events with their original times,
+  so it counts as the target account's activity on those days.
+
+## Where it answers
+
+- **On this machine**: `http://localhost:8103` after `./scripts/deploy.sh --metrics`.
+- **On the EC2 instance**: the CloudFront address `./scripts/deploy.sh --ec2 --metrics` prints.
+
+At either address a visitor sees the public dashboard with no credentials. The owner signs in,
+through Grafana's sign-in link (`/login`), as `admin` with `METRICS_ADMIN_PASSWORD` of
+`secrets.sh`, sees the fourteen panels at `/d/loan-simulator`, and switches between the two
+organizations in Grafana's menu.

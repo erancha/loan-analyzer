@@ -8,12 +8,13 @@
 #   ./scripts/init-env.sh --force     # replace every file, hand-filled keys included
 #   -h, --help                        # show this help
 #
-# In secrets.sh the bearer token is 48 hex characters and the database password 32, both from
-# openssl, and the agent's database URL is written from the ports and database names of
-# scripts/lib/stack-params.sh. LLM_API_KEY of secrets.sh, and LLM_MODEL and GOOGLE_CLIENT_ID of
-# params.sh, stay blank for you to fill in (docs/sign-in.md for the last). Each file is readable by
-# its owner only. If a written value fails its check, the files stay as they were. Then run
-# ./scripts/deploy.sh; MCP Inspector's bearer token field takes the token (README).
+# In secrets.sh the bearer token is 48 hex characters and the database password and the metrics
+# stack's three passwords 32 each, all from openssl, and the agent's database URL is written from
+# the ports and database names of scripts/lib/stack-params.sh. LLM_API_KEY of secrets.sh, and
+# LLM_MODEL and GOOGLE_CLIENT_ID of params.sh, stay blank for you to fill in (docs/sign-in.md for
+# the last). Each file is readable by its owner only. If a written value fails its check, the
+# files stay as they were. Then run ./scripts/deploy.sh; MCP Inspector's bearer token field takes
+# the token (README).
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
@@ -64,7 +65,10 @@ if [ -n "$secrets_draft" ]; then
   sed -i "s|^export ENGINE_BEARER_TOKEN=.*|export ENGINE_BEARER_TOKEN=\"$token\"|;
           s|^export POSTGRES_PASSWORD=.*|export POSTGRES_PASSWORD=\"$db_password\"|;
           s|^export DATABASE_URL=.*|export DATABASE_URL=\"$database_url\"|" "$secrets_draft"
-  for key in ENGINE_BEARER_TOKEN POSTGRES_PASSWORD DATABASE_URL; do
+  for key in "${METRICS_SECRETS[@]}"; do
+    sed -i "s|^export $key=.*|export $key=\"$(openssl rand -hex 16)\"|" "$secrets_draft"
+  done
+  for key in ENGINE_BEARER_TOKEN POSTGRES_PASSWORD DATABASE_URL "${METRICS_SECRETS[@]}"; do
     # The draft is sourced in a subshell, so a key the example lacks reads as unset here.
     ( unset "$key"
       # shellcheck source=/dev/null
@@ -78,7 +82,7 @@ fi
 [ -z "$params_draft" ] || mv "$params_draft" "$PARAMS_FILE"
 [ -z "$aws_draft" ] || mv "$aws_draft" "$AWS_CONFIG_FILE"
 [ -z "$secrets_draft" ] \
-  || echo "Created scripts/lib/secrets.sh with a generated bearer token and database password."
+  || echo "Created scripts/lib/secrets.sh with a generated bearer token and generated passwords."
 [ -z "$params_draft" ] || echo "Created scripts/lib/params.sh."
 [ -z "$aws_draft" ] || echo "Created scripts/lib/aws-config.sh (needed for deploy.sh --ec2 only)."
 # The reminder is for a file this run created; a kept file was filled in before.

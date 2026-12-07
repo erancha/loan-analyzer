@@ -1,0 +1,68 @@
+# The metrics stack: Grafana over the loan simulator's Postgres, as a Compose project of its own,
+# so it starts and stops without recreating the agent, the engine or the database. It joins the
+# loan simulator's network, where it reaches Postgres as db, and reads only the views of the
+# metrics schema (metrics/schema.sql). scripts/deploy.sh --metrics runs it; the scripts export the
+# ${...} values from the settings files under scripts/lib/, so a bare docker compose call has
+# none of them. The port binds to this machine's loopback interface only, since Docker otherwise
+# publishes on every host interface.
+name: loan-simulator-metrics
+
+services:
+  grafana:
+    build:
+      context: metrics
+    image: loan-metrics:local
+    environment:
+      # Read by the data source's provisioning file.
+      METRICS_DB_PASSWORD: ${METRICS_DB_PASSWORD:?set in secrets.sh}
+      POSTGRES_DB: ${POSTGRES_DB:?set in stack-params.sh}
+      DB_PORT: ${DB_PORT:?set in stack-params.sh}
+      GF_SERVER_HTTP_PORT: ${METRICS_PORT:?set in stack-params.sh}
+      GF_SECURITY_ADMIN_PASSWORD: ${METRICS_ADMIN_PASSWORD:?set in secrets.sh}
+      # A visitor needs no credentials and reads, without changing anything, the public
+      # organization alone, the one scripts/lib/deploy_metrics.py creates (PUBLIC_ORG), whose one
+      # data source reads only per-day totals. Grafana admits visitors without sign-in to one
+      # organization only, so the owner signs in as admin to see both.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_NAME: Public
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # The shortest automatic refresh Grafana allows any dashboard, whatever a viewer asks for:
+      # each refresh runs every panel's query on the loan simulator's database. It equals the
+      # dashboard's default refresh and the shortest choice of its refresh menu.
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 30s
+      # The stack alerts on nothing and installs no plugin, and each costs memory and start time.
+      GF_UNIFIED_ALERTING_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Grafana otherwise reports usage and asks its vendor for new versions.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    ports:
+      - "127.0.0.1:${METRICS_HOST_PORT:?set in stack-params.sh}:\
+        ${METRICS_PORT:?set in stack-params.sh}"
+    # Grafana's own records (its users and their sessions); the dashboard is in the image.
+    volumes:
+      - grafana-data:/var/lib/grafana
+    # Grafana 13 needs about 250 MB of its own and fails to start under 256 MB; the rest of the
+    # limit is file cache the kernel gives back. The limit keeps a fault in Grafana from taking
+    # the memory of the loan simulator beside it.
+    mem_limit: 512m
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:${METRICS_PORT}/api/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      # A first start creates Grafana's own database, which takes about a minute here and longer
+      # on the instance; failures in this time do not count.
+      start_period: 180s
+
+networks:
+  # The network of the loan simulator's Compose project, which that project creates.
+  app:
+    name: loan-simulator_default
+    external: true
+
+volumes:
+  grafana-data:

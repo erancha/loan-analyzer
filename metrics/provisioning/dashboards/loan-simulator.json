@@ -1,0 +1,830 @@
+{
+  "uid": "loan-simulator",
+  "title": "Loan simulator",
+  "tags": [],
+  "timezone": "Asia/Jerusalem",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 0,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6d/d",
+    "to": "now/d"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m",
+      "10m"
+    ],
+    "quick_ranges": [
+      {
+        "display": "Last 3 days",
+        "from": "now-2d/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last 7 days",
+        "from": "now-6d/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last 14 days",
+        "from": "now-13d/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last month",
+        "from": "now-1M/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last 2 months",
+        "from": "now-2M/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last 6 months",
+        "from": "now-6M/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last year",
+        "from": "now-1y/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last 2 years",
+        "from": "now-2y/d",
+        "to": "now/d"
+      },
+      {
+        "display": "Last 5 years",
+        "from": "now-5y/d",
+        "to": "now/d"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "bar",
+        "type": "query",
+        "hide": 2,
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "loan-simulator-db"
+        },
+        "refresh": 2,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "query": "SELECT metrics_public.bar_unit(metrics_public.day_of($__timeFrom()), metrics_public.day_of($__timeTo()))"
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "People",
+      "description": "People with any event on the range's days (whole days in Israel).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(DISTINCT user_id) FROM metrics.events WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "New people",
+      "description": "People whose first event ever is in the range.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM metrics.people WHERE first_day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Returning people",
+      "description": "People with an event in the range whose first event is before it.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(DISTINCT e.user_id) FROM metrics.events e JOIN metrics.people p USING (user_id) WHERE e.day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo()) AND p.first_day < metrics_public.day_of($__timeFrom())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Failed AI round trips",
+      "description": "AI round trips that ended in a failure, one a restart cut short included.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM metrics.round_trips WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo()) AND failed",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "barchart",
+      "title": "Round trips per $bar",
+      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. The bar's height is the round trips started in it, split into those that involved the AI and those the app's own code answered.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 18,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT b.label AS bar, coalesce(sum(d.ai_round_trips), 0) AS \"AI\", coalesce(sum(d.non_ai_round_trips), 0) AS \"non-AI\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.days d ON d.day BETWEEN b.first_day AND b.last_day GROUP BY b.starts, b.label ORDER BY b.starts",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "0",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "AI"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "non-AI"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "bar",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "stacking": "normal",
+        "showValue": "never",
+        "xTickLabelSpacing": 100
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Round trips",
+      "description": "Everything a person sent, a message or a card answer, each counted once from the person's action to the end of the app's response: all of them, those whose response involved the AI, however many AI calls it took, and those the app's own code answered.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 4,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(round_trips), 0) AS \"all\", coalesce(sum(ai_round_trips), 0) AS \"AI\", coalesce(sum(non_ai_round_trips), 0) AS \"non-AI\" FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 7,
+      "type": "barchart",
+      "title": "AI response times per $bar",
+      "description": "One pair of bars per day in Israel, or per week, month or quarter on a longer range, over the AI round trips that ended with an answer.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 18,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT b.label AS bar, percentile_cont(0.5) WITHIN GROUP (ORDER BY r.response_seconds) AS \"median\", max(r.response_seconds) AS \"slowest\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.response_times r ON r.day BETWEEN b.first_day AND b.last_day GROUP BY b.starts, b.label ORDER BY b.starts",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "–",
+          "unit": "s",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "bar",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "stacking": "none",
+        "xTickLabelSpacing": 100
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Median response time",
+      "description": "The median time from a person's action to the end of the app's response, over the AI round trips that ended with an answer.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 10,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY response_seconds) FROM metrics_public.response_times WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "–",
+          "unit": "s",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Slowest response time",
+      "description": "The longest response time of the AI round trips that ended with an answer.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 13,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT max(response_seconds) FROM metrics_public.response_times WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "–",
+          "unit": "s",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 10,
+      "type": "bargauge",
+      "title": "Checks with",
+      "description": "Of the checks opened in the range, how many have each step. Examples are neither an offer nor a recommendation.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 18,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(with_loan), 0) AS \"a loan\", coalesce(sum(with_term), 0) AS \"a term\", coalesce(sum(with_offer), 0) AS \"a real offer\", coalesce(sum(with_recommendation), 0) AS \"a recommendation\" FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Checks opened",
+      "description": "Checks whose first event is in the range.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 16,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(checks_opened), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Examples requested",
+      "description": "Round trips that saved example offers.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 19,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(examples_requested), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 13,
+      "type": "bargauge",
+      "title": "Unfinished checks stopped at",
+      "description": "Of the checks opened in the range with no recommendation over a real offer, the latest step each has.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE stopped_at = 'opened') AS \"opened\", count(*) FILTER (WHERE stopped_at = 'loan') AS \"a loan\", count(*) FILTER (WHERE stopped_at = 'term') AS \"a term\", count(*) FILTER (WHERE stopped_at = 'offer') AS \"a real offer\" FROM metrics.checks WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Checks",
+      "description": "One row per check opened in the range. A person is an account ID.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-simulator-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-simulator-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT c.user_id AS \"person\", c.opened AS \"opened\", c.has_loan AS \"loan\", c.has_term AS \"term\", c.has_offer AS \"real offer\", c.has_recommendation AS \"recommendation\", count(r.started) AS \"round trips\", count(r.started) FILTER (WHERE r.uses_ai) AS \"AI round trips\", max(r.response_seconds) AS \"slowest response (s)\" FROM metrics.checks c LEFT JOIN metrics.round_trips r USING (check_id) WHERE c.day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo()) GROUP BY c.check_id, c.user_id, c.opened, c.has_loan, c.has_term, c.has_offer, c.has_recommendation ORDER BY c.opened DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}

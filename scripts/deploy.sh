@@ -12,6 +12,17 @@
 #                                ports (DEPLOY_PREVIEW of stack-params.sh); production's containers,
 #                                images and database are untouched, and like any guest deploy it
 #                                may point the host stack's SSH rule at this machine's address
+#   ./scripts/deploy.sh --metrics
+#                                the metrics stack on this machine: Grafana, with the dashboard
+#                                of docs/metrics.md, at localhost:METRICS_HOST_PORT, where a
+#                                visitor sees the public dashboard with no credentials and the
+#                                owner signs in as admin. It creates or updates the metrics schemas of views in
+#                                the loan simulator's database, which must be running, and
+#                                recreates none of the loan simulator's containers
+#   ./scripts/deploy.sh --ec2 --metrics
+#                                the same beside production on the EC2 instance, as the guest
+#                                stack loan-simulator-metrics with its own CloudFront address
+#                                (DEPLOY_METRICS of stack-params.sh)
 #   -h, --help                   show this help
 #
 # Before the agent starts, a one-shot container (the migrate service) brings the agent's Postgres
@@ -48,27 +59,31 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
 
 TARGET=local
-# Only --preview selects the preview, never a value left in the calling shell.
-unset DEPLOY_PREVIEW
+# Only --preview and --metrics select the preview and the metrics stack, never a value left in
+# the calling shell.
+unset DEPLOY_PREVIEW DEPLOY_METRICS
 case "${1:-}" in
   -h|--help) print_help; exit 0 ;;
-  --ec2)     TARGET=ec2 ;;
-  "")        ;;
-  *)         print_help >&2; exit 2 ;;
+  --ec2)     TARGET=ec2; shift ;;
 esac
-case "${2:-}" in
-  --preview) [[ "$TARGET" == ec2 && $# -eq 2 ]] || { print_help >&2; exit 2; }
-             export DEPLOY_PREVIEW=1 ;;
-  "")        [[ $# -le 1 ]] || { print_help >&2; exit 2; } ;;
-  *)         print_help >&2; exit 2 ;;
+case "$#:${1:-}" in
+  0:)          ;;
+  1:--preview) [[ "$TARGET" == ec2 ]] || { print_help >&2; exit 2; }
+               export DEPLOY_PREVIEW=1 ;;
+  1:--metrics) export DEPLOY_METRICS=1 ;;
+  *)           print_help >&2; exit 2 ;;
 esac
 
 "$SCRIPT_DIR/init-env.sh"
 load_settings
-collect_missing_settings stack-params.sh ENGINE_URL
-collect_missing_settings secrets.sh DATABASE_URL ENGINE_BEARER_TOKEN LLM_API_KEY
-collect_missing_settings params.sh LLM_MODEL GOOGLE_CLIENT_ID
-require_collected_settings
+if [[ "${DEPLOY_METRICS:-}" == 1 ]]; then
+  require_metrics_settings
+else
+  collect_missing_settings stack-params.sh ENGINE_URL
+  collect_missing_settings secrets.sh DATABASE_URL ENGINE_BEARER_TOKEN LLM_API_KEY
+  collect_missing_settings params.sh LLM_MODEL GOOGLE_CLIENT_ID
+  require_collected_settings
+fi
 require_docker
 
 deploy_local() {
@@ -116,4 +131,62 @@ deploy_ec2() {
   echo "  stop it or tail logs:  $helper --stop | --logs"
 }
 
-"deploy_$TARGET"
+dashboard_answers_at() {  # the address Grafana serves at
+  echo "The dashboard answers at $1: a visitor sees the public dashboard with no credentials;"
+  echo "  the owner signs in as admin with METRICS_ADMIN_PASSWORD (docs/metrics.md)."
+}
+
+deploy_metrics_local() {
+  local url="http://localhost:$METRICS_HOST_PORT"
+  require_app_stack ./scripts/deploy.sh
+  echo "Creating the metrics schema, then building and starting Grafana..."
+  apply_metrics_schema
+  # Waits until Grafana's healthcheck passes; a first start creates its database first.
+  metrics_compose up -d --build --wait --wait-timeout "$METRICS_START_SECONDS"
+  wait_for_http "$url/api/health" \
+    || { echo "Grafana did not answer on $url; see ./scripts/docker-helper.sh --metrics --logs" >&2
+         exit 1; }
+  reset_metrics_admin_password
+  setup_public_dashboard "$url"
+  dashboard_answers_at "$url"
+  echo "  stop it or tail logs:  ./scripts/docker-helper.sh --metrics --stop | --logs"
+}
+
+# The guest stack and its CloudFront distribution are created first: the instance's Docker
+# daemon, where the loan simulator's database is checked, is reached through stacks that only
+# deploy_ec2_stack brings up to date (the host's SSH rule follows this machine's address).
+deploy_metrics_ec2() {
+  local helper="./scripts/docker-helper.sh --ec2 --metrics"
+  load_aws_config
+  resolve_ec2_stack
+  deploy_ec2_stack
+  resolve_ec2_host
+  COMPOSE_FILES+=("$EC2_COMPOSE_FILE")
+  use_metrics_ec2
+
+  prepare_ec2_host
+  # The image is built on this machine's Docker daemon, so the instance's is opened for this
+  # check alone, and closed again when the subshell ends.
+  ( open_ec2_docker
+    require_app_stack "./scripts/deploy.sh --ec2" )
+  echo "Building Grafana's image for linux/arm64 on this machine..."
+  metrics_compose build
+  echo "Loading the image into the instance's Docker daemon..."
+  # shellcheck disable=SC2046  # one image name per word, none with spaces
+  docker save $(metrics_compose config --images | grep ':ec2$') | gzip |
+    ssh_ec2 "$EC2_HOST_USER@$EC2_HOST" 'gunzip | docker load'
+
+  open_ec2_docker
+  echo "Creating the metrics schema in production's database, then starting Grafana..."
+  apply_metrics_schema
+  metrics_compose up -d --no-build --wait --wait-timeout "$METRICS_START_SECONDS"
+  docker image prune -f >/dev/null
+  wait_for_http "$EC2_URL/api/health" \
+    || { echo "Grafana did not answer on $EC2_URL; see $helper --logs" >&2; exit 1; }
+  reset_metrics_admin_password
+  setup_public_dashboard "$EC2_URL"
+  dashboard_answers_at "$EC2_URL"
+  echo "  stop it or tail logs:  $helper --stop | --logs"
+}
+
+if [[ "${DEPLOY_METRICS:-}" == 1 ]]; then "deploy_metrics_$TARGET"; else "deploy_$TARGET"; fi
