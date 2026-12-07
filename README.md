@@ -13,6 +13,9 @@ inflation moved as in the worst stretch of the last ten years; the page shows bo
 account can sign in, and the stack runs on one machine under Docker Compose. This repo holds the
 loan engine, the agent (the service that runs the conversations) and the page.
 
+**[Live usage dashboard](https://d1np7q9s2r11ww.cloudfront.net)**: how much the simulator is used
+and how fast it answers, day by day, open to anyone with no sign-in.
+
 **Contents:** [Overview](#overview) · [Tech stack](#tech-stack) · [Architecture](#architecture) ·
 [Getting started](#getting-started) · [Scripts](#scripts) · [Details](#details) ·
 [License](#license)
@@ -21,7 +24,8 @@ loan engine, the agent (the service that runs the conversations) and the page.
 
 - **Sign-in and chat**: a person signs in with a Google account and chats with the assistant in
   Hebrew, on a right-to-left page. Any Google account can sign in, and each person sees only
-  their own checks.
+  their own checks. Each person may send 20 messages per 24 hours as shipped; a setting gives
+  the people it lists by email address a limit of their own.
 - **Offers first**: a check opens with a card for the loan's goal (car, renovation or general)
   and its amount, typed or worked out from a price less the money put in. A terms card proposes
   a term with its first payment (with a stated monthly limit, the shortest term that fits it;
@@ -51,11 +55,12 @@ loan engine, the agent (the service that runs the conversations) and the page.
   assistant offers a longer term or names the largest loan that fits. A term the person picks that
   fits today and passes the ceiling only in the worst past window stands, with that warning; the
   "קיצור תקופה" and "הארכת תקופה" chips compare the term with two shorter or longer ones.
-- **Message limit**: each person may send 20 messages per 24 hours as shipped; the operator can
-  set another limit for a person by email.
 - **Market data**: refreshed daily from public sources: the Bank of Israel rate and its average
   rate on new consumer loans, and the consumer price index of the Central Bureau of Statistics
   (CBS).
+- **A public usage dashboard**: open to anyone, with no sign-in. It charts the exchanges with
+  the assistant and the AI's response times over time, and how far checks get, as totals only.
+  The site's administrator has a second dashboard, behind a password, with the non-public data.
 
 ## Tech stack
 
