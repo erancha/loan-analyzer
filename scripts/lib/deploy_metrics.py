@@ -1,12 +1,12 @@
 """Sets up the public dashboard in a running Grafana, for scripts/deploy.sh --metrics.
 
-The public dashboard is the owner's dashboard reduced to the panels of PUBLIC_PANELS. It lives in
-a Grafana organization of its own, whose one data source signs in to Postgres as metrics_guest,
-the role that reads only per-day totals; on the EC2 instance a visitor sees it with no
-credentials. Each organization opens on its own dashboard. Grafana refuses to start when a
-provisioning file names an organization that does not exist yet, so the organization, its data
-source and its dashboard are made through Grafana's HTTP API after it starts; every step finds
-what an earlier deploy made and updates it, so the deploy can run again.
+The public dashboard is the owner's dashboard reduced to the panels of PUBLIC_PANELS. It lives in a
+Grafana organization of its own, whose one data source signs in to Postgres as metrics_guest, the
+role that reads only per-day totals; a visitor sees it with no credentials. Each organization opens
+on its own dashboard. Grafana refuses to start when a provisioning file names an organization that
+does not exist yet, so the organization, its data source and its dashboard are made through
+Grafana's HTTP API after it starts; every step finds what an earlier deploy made and updates it, so
+the deploy can run again.
 
 Building blocks:
 - public_dashboard: the reduction of the owner's dashboard, its panels moved up to the top
@@ -28,8 +28,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 DASHBOARD_FILE = ROOT / "metrics" / "provisioning" / "dashboards" / "loan-simulator.json"
 
-# The panels a visitor sees, by title, in the order of the owner's dashboard; the owner decided
-# them on 2026-12-06. Every one reads only the metrics_public views.
+# The panels a visitor sees, by title, in the order of the owner's dashboard. Every one reads
+# only the metrics_public views.
 PUBLIC_PANELS = (
     "Round trips per $bar",
     "Round trips",

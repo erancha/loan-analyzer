@@ -1,7 +1,7 @@
 # The metrics stack: Grafana over the loan simulator's Postgres, as a Compose project of its own,
 # so it starts and stops without recreating the agent, the engine or the database. It joins the
 # loan simulator's network, where it reaches Postgres as db, and reads only the views of the
-# metrics schema (metrics/schema.sql). scripts/deploy.sh --metrics runs it; the scripts export the
+# metrics schemas (metrics/schema.sql). scripts/deploy.sh --metrics runs it; the scripts export the
 # ${...} values from the settings files under scripts/lib/, so a bare docker compose call has
 # none of them. The port binds to this machine's loopback interface only, since Docker otherwise
 # publishes on every host interface.

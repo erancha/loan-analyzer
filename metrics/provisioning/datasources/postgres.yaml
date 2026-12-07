@@ -1,6 +1,6 @@
-# The dashboard's one data source: the loan simulator's Postgres, reached inside the Compose
-# network as the role metrics_reader, which reads only the views of the metrics schema. Grafana
-# fills the $NAME values from its container's environment when it starts.
+# The owner's dashboard's one data source: the loan simulator's Postgres, reached inside the
+# Compose network as the role metrics_reader, which reads only the views of the metrics schemas.
+# Grafana fills the $NAME values from its container's environment when it starts.
 apiVersion: 1
 
 datasources:

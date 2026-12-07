@@ -82,11 +82,10 @@ schemas and no table; `backend/tests/metrics/` checks each definition on seeded 
 
 ## The public dashboard
 
-The owner shows the dashboard live without showing who used the app. The public dashboard has
-eight panels: the round trips (the three counts in one panel, and over time), the response times
-(median, slowest, over time), Checks with, Checks opened and Examples requested. The People
-counts, Failed AI round trips, Unfinished checks stopped at and the Checks table are the owner's
-alone.
+The owner shows the dashboard live without showing who used the app. The public dashboard shows the
+round trips (the three counts in one panel, and over time), the response times (median, slowest,
+over time), Checks with, Checks opened and Examples requested. The People counts, Failed AI round
+trips, Unfinished checks stopped at and the Checks table are the owner's alone.
 
 A viewer of a Grafana organization can send any query to its data sources, so hiding panels alone
 would protect nothing. The public dashboard lives in a Grafana organization of its own, `Public`,
@@ -118,6 +117,6 @@ dashboard through Grafana's HTTP API after Grafana starts, and updates them on l
 - **On the EC2 instance**: the CloudFront address `./scripts/deploy.sh --ec2 --metrics` prints.
 
 At either address a visitor sees the public dashboard with no credentials. The owner signs in,
-through Grafana's sign-in link (`/login`), as `admin` with `METRICS_ADMIN_PASSWORD` of
-`secrets.sh`, sees the fourteen panels at `/d/loan-simulator`, and switches between the two
-organizations in Grafana's menu.
+through Grafana's sign-in link (`/login`), as `admin` with `METRICS_ADMIN_PASSWORD` of `secrets.sh`,
+sees the owner's dashboard at `/d/loan-simulator`, and switches between the two organizations in
+Grafana's menu.

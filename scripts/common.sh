@@ -176,13 +176,13 @@ setup_public_dashboard() {  # url
   METRICS_URL="$1" python3 "$ROOT/scripts/lib/deploy_metrics.py"
 }
 
-# Removes the metrics schema and its role from a running database; a stopped one keeps them until
-# the next deploy or removal.
+# Removes the metrics schemas and their roles from a running database; a stopped one keeps them
+# until the next deploy or removal.
 drop_metrics_schema() {
   if [ -n "$(compose ps -q --status running db)" ]; then
     db_psql < "$METRICS_DROP_SQL"
   else
-    echo "The loan simulator's database is not running, so the metrics schema stays in it." >&2
+    echo "The loan simulator's database is not running, so the metrics schemas stay in it." >&2
   fi
 }
 

@@ -16,7 +16,7 @@
 #       also removes the images this repo built for the instance (Postgres's is shared, so it
 #       stays).
 #       With --metrics: stops Grafana; --volumes also removes Grafana's own records and the
-#       metrics schema with its role from the database, when the database is running.
+#       metrics schemas with their roles from the database, when the database is running.
 #   ./scripts/docker-helper.sh --logs [-e|--errors]
 #       Follow the stack's logs live (last 200 lines). -e filters to ERROR/EXCEPTION/FATAL lines.
 #   ./scripts/docker-helper.sh --ps
