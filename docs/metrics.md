@@ -77,15 +77,17 @@ nothing and are current on every read. The metrics deploy applies it each time i
   day and response time; a median over a range of days cannot be built from the days' medians.
 
 The public views are built on the others, so each definition is written once. No view holds a
-message's text. The owner's data source signs in to Postgres as `metrics_reader`, which reads both
-schemas and no table; `backend/tests/metrics/` checks each definition on seeded events.
+message's text. The data source of the dashboard the site's administrator signs in to reads as
+the Postgres role `metrics_reader`, which reads both schemas and no table;
+`backend/tests/metrics/` checks each definition on seeded events.
 
 ## The public dashboard
 
-The owner shows the dashboard live without showing who used the app. The public dashboard shows the
-round trips (the three counts in one panel, and over time), the response times (median, slowest,
-over time), Checks with, Checks opened and Examples requested. The People counts, Failed AI round
-trips, Unfinished checks stopped at and the Checks table are the owner's alone.
+The site's administrator shows the dashboard live without showing who used the app. The public
+dashboard shows the round trips (the three counts in one panel, and over time), the response
+times (median, slowest, over time), Checks with, Checks opened and Examples requested. The People
+counts, Failed AI round trips, Unfinished checks stopped at and the Checks table are the
+administrator's alone.
 
 A viewer of a Grafana organization can send any query to its data sources, so hiding panels alone
 would protect nothing. The public dashboard lives in a Grafana organization of its own, `Public`,
@@ -98,10 +100,10 @@ own dashboard.
 
 [`scripts/lib/deploy_metrics.py`](../scripts/lib/deploy_metrics.py) derives the public dashboard
 from the one dashboard file by keeping the panels of its list of public titles, so the public
-panels are defined once. Each keeps its columns and moves up into the rows the owner's own panels
-leave. Grafana refuses to start on a provisioning file that names an
-organization not yet created, so the deploy creates the organization, its data source and its
-dashboard through Grafana's HTTP API after Grafana starts, and updates them on later deploys.
+panels are defined once. Each keeps its columns and moves up into the rows the administrator's
+own panels leave. Grafana refuses to start on a provisioning file that names an organization not
+yet created, so the deploy creates the organization, its data source and its dashboard through
+Grafana's HTTP API after Grafana starts, and updates them on later deploys.
 
 ## Limits
 
@@ -116,7 +118,7 @@ dashboard through Grafana's HTTP API after Grafana starts, and updates them on l
 - **On this machine**: `http://localhost:8103` after `./scripts/deploy.sh --metrics`.
 - **On the EC2 instance**: the CloudFront address `./scripts/deploy.sh --ec2 --metrics` prints.
 
-At either address a visitor sees the public dashboard with no credentials. The owner signs in,
-through Grafana's sign-in link (`/login`), as `admin` with `METRICS_ADMIN_PASSWORD` of `secrets.sh`,
-sees the owner's dashboard at `/d/loan-simulator`, and switches between the two organizations in
-Grafana's menu.
+At either address a visitor sees the public dashboard with no credentials. The site's
+administrator signs in, through Grafana's sign-in link (`/login`), as `admin` with
+`METRICS_ADMIN_PASSWORD` of `secrets.sh`, sees the administrator's dashboard at
+`/d/loan-simulator`, and switches between the two organizations in Grafana's menu.

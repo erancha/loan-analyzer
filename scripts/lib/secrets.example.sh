@@ -32,6 +32,7 @@ export METRICS_DB_PASSWORD=""
 # init-env.sh writes a generated value.
 export METRICS_GUEST_DB_PASSWORD=""
 
-# Required by the metrics stack only: the password of Grafana's admin user, whom the owner signs
-# in as to see the owner's dashboard. init-env.sh writes a generated value.
+# Required by the metrics stack only: the password of Grafana's admin user, whom the site's
+# administrator signs in as to see the administrator's dashboard. init-env.sh writes a generated
+# value.
 export METRICS_ADMIN_PASSWORD=""

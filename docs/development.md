@@ -233,10 +233,9 @@ stopping or deleting it recreates no container of the loan simulator, which must
   organization with its dashboard. The dashboard answers at `http://localhost:8103`.
 - `./scripts/deploy.sh --ec2 --metrics` does the same on the EC2 instance as the guest stack
   `loan-simulator-metrics` (`DEPLOY_METRICS` of `stack-params.sh`), with its own CloudFront
-  address. Grafana runs under a 512 MB limit and uses about 250 MB
-  of its own.
-- On both, a visitor sees the public dashboard with no credentials; the owner signs in as `admin`
-  with `METRICS_ADMIN_PASSWORD` to see the owner's dashboard.
+  address. Grafana runs under a 512 MB limit and uses about 250 MB of its own.
+- On both, a visitor sees the public dashboard with no credentials; the site's administrator
+  signs in as `admin` with `METRICS_ADMIN_PASSWORD` to see the administrator's dashboard.
 - `./scripts/docker-helper.sh [--ec2] --metrics --stop | --logs | --ps`; `--stop --volumes` also
   removes Grafana's records and the metrics schemas and roles. `--ec2 --metrics --delete-stack`
   removes all of it and the guest stack after its name is typed.

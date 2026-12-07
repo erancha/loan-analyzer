@@ -1,15 +1,15 @@
 """Sets up the public dashboard in a running Grafana, for scripts/deploy.sh --metrics.
 
-The public dashboard is the owner's dashboard reduced to the panels of PUBLIC_PANELS. It lives in a
-Grafana organization of its own, whose one data source signs in to Postgres as metrics_guest, the
-role that reads only per-day totals; a visitor sees it with no credentials. Each organization opens
-on its own dashboard. Grafana refuses to start when a provisioning file names an organization that
-does not exist yet, so the organization, its data source and its dashboard are made through
-Grafana's HTTP API after it starts; every step finds what an earlier deploy made and updates it, so
-the deploy can run again.
+The public dashboard is the administrator's dashboard reduced to the panels of PUBLIC_PANELS. It
+lives in a Grafana organization of its own, whose one data source signs in to Postgres as
+metrics_guest, the role that reads only per-day totals; a visitor sees it with no credentials. Each
+organization opens on its own dashboard. Grafana refuses to start when a provisioning file names
+an organization that does not exist yet, so the organization, its data source and its dashboard are
+made through Grafana's HTTP API after it starts; every step finds what an earlier deploy made and
+updates it, so the deploy can run again.
 
 Building blocks:
-- public_dashboard: the reduction of the owner's dashboard, its panels moved up to the top
+- public_dashboard: the reduction of the administrator's dashboard, its panels moved up to the top
 - Grafana: the few HTTP API calls the setup needs, as the admin user
 - main: the setup, reading the address, the passwords and the database's name from the
   environment the deploy script exports
@@ -28,8 +28,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 DASHBOARD_FILE = ROOT / "metrics" / "provisioning" / "dashboards" / "loan-simulator.json"
 
-# The panels a visitor sees, by title, in the order of the owner's dashboard. Every one reads
-# only the metrics_public views.
+# The panels a visitor sees, by title, in the order of the administrator's dashboard. Every one
+# reads only the metrics_public views.
 PUBLIC_PANELS = (
     "Round trips per $bar",
     "Round trips",
@@ -41,8 +41,8 @@ PUBLIC_PANELS = (
     "Examples requested",
 )
 PUBLIC_ORG = "Public"
-# The organization Grafana creates on its first start, which holds the owner's dashboard.
-OWNER_ORG_ID = 1
+# The organization Grafana creates on its first start, which holds the administrator's dashboard.
+ADMIN_ORG_ID = 1
 PUBLIC_DATA_SOURCE_UID = "loan-simulator-public-db"
 PUBLIC_DASHBOARD_UID = "loan-simulator-public"
 GUEST_ROLE = "metrics_guest"
@@ -50,8 +50,8 @@ GRID_WIDTH = 24
 
 
 def public_dashboard(full: dict[str, Any]) -> dict[str, Any]:
-    """The owner's dashboard with the public panels alone, each on the public data source, in the
-    owner's columns and moved up into the rows the owner's own panels leave."""
+    """The administrator's dashboard with the public panels alone, each on the public data source,
+    in its own columns and moved up into the rows the other panels leave."""
     by_title = {panel["title"]: panel for panel in full["panels"]}
     missing = [title for title in PUBLIC_PANELS if title not in by_title]
     if missing:
@@ -150,8 +150,8 @@ def main() -> None:
         org=org,
     )
     # Each organization opens on its own dashboard; a home dashboard file would be every
-    # organization's, the owner's panels included.
-    for org_id, uid in ((OWNER_ORG_ID, full["uid"]), (org, PUBLIC_DASHBOARD_UID)):
+    # organization's, the administrator's panels included.
+    for org_id, uid in ((ADMIN_ORG_ID, full["uid"]), (org, PUBLIC_DASHBOARD_UID)):
         grafana.call("PUT", "/api/org/preferences", {"homeDashboardUID": uid}, org=org_id)
     print(f"The public dashboard is in Grafana's organization {PUBLIC_ORG!r} (id {org}).")
 

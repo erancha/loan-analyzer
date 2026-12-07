@@ -1,5 +1,5 @@
-"""The public dashboard is the owner's dashboard reduced to the public panels, and none of its
-queries reaches a view that names a person or a check."""
+"""The public dashboard is the administrator's dashboard reduced to the public panels, and none of
+its queries reaches a view that names a person or a check."""
 
 import importlib.util
 import json
@@ -77,7 +77,7 @@ def test_the_public_panels_do_not_overlap() -> None:
         taken |= cells
 
 
-def test_the_public_panels_keep_the_owners_columns_and_start_at_the_top() -> None:
+def test_the_public_panels_keep_the_administrators_columns_and_start_at_the_top() -> None:
     source = {panel["title"]: panel["gridPos"] for panel in FULL["panels"]}
     for panel in PUBLIC["panels"]:
         grid = panel["gridPos"]
@@ -158,6 +158,6 @@ def test_each_organization_opens_on_its_own_dashboard(monkeypatch: pytest.Monkey
     }
 
 
-def test_the_public_dashboard_refreshes_as_the_owners_does() -> None:
+def test_the_public_dashboard_refreshes_as_the_administrators_does() -> None:
     assert PUBLIC["refresh"] == FULL["refresh"]
     assert PUBLIC["timepicker"] == FULL["timepicker"]

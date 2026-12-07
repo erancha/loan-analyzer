@@ -1,8 +1,8 @@
 -- What the dashboards read, in two schemas over check_events.
 --
 -- metrics holds regular views that compute each metric of docs/metrics.md per round trip, per
--- check and per person. The role metrics_reader, which the owner's Grafana data source signs in
--- as, reads them and nothing else, so no message text is within its reach.
+-- check and per person. The role metrics_reader, which the administrator's Grafana data source
+-- signs in as, reads them and nothing else, so no message text is within its reach.
 --
 -- metrics_public holds totals per day that name no person and no check, built on the metrics
 -- views. The role metrics_guest, which the public dashboard's data source signs in as, reads

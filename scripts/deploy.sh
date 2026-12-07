@@ -16,10 +16,10 @@
 #                                the metrics stack on this machine: Grafana, with the dashboard
 #                                of docs/metrics.md, at localhost:METRICS_HOST_PORT, where a
 #                                visitor sees the public dashboard with no credentials and the
-#                                owner signs in as admin. It creates or updates the metrics
-#                                schemas of views in the loan simulator's database, which must
-#                                be running, and recreates none of the loan simulator's
-#                                containers
+#                                site's administrator signs in as admin. It creates or updates
+#                                the metrics schemas of views in the loan simulator's database,
+#                                which must be running, and recreates none of the loan
+#                                simulator's containers
 #   ./scripts/deploy.sh --ec2 --metrics
 #                                the same beside production on the EC2 instance, as the guest
 #                                stack loan-simulator-metrics with its own CloudFront address
@@ -134,7 +134,7 @@ deploy_ec2() {
 
 dashboard_answers_at() {  # the address Grafana serves at
   echo "The dashboard answers at $1: a visitor sees the public dashboard with no credentials;"
-  echo "  the owner signs in as admin with METRICS_ADMIN_PASSWORD (docs/metrics.md)."
+  echo "  the site's administrator signs in as admin with METRICS_ADMIN_PASSWORD (docs/metrics.md)."
 }
 
 deploy_metrics_local() {

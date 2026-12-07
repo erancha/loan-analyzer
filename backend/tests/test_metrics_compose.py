@@ -1,7 +1,7 @@
 """Checks how docker-compose.metrics.yml wires Grafana: a Compose project of its own that joins
 the loan simulator's network, publishes on the loopback interface, holds its dashboard in its
-image, and admits a viewer without sign-in: to the owner's organization on this machine, to the
-public one on the EC2 instance."""
+image, and admits a viewer without sign-in to the public organization alone, on this machine as
+on the EC2 instance."""
 
 import importlib.util
 from pathlib import Path
@@ -80,7 +80,7 @@ GRAFANA_EC2 = EC2["services"]["grafana"]
 
 
 def test_each_organization_chooses_its_own_home_dashboard() -> None:
-    """A home dashboard file would show every organization the owner's panels."""
+    """A home dashboard file would show every organization the administrator's panels."""
     assert "GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH" not in GRAFANA["environment"]
 
 
