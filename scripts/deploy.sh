@@ -127,8 +127,8 @@ deploy_ec2() {
     || { echo "the agent did not answer on $EC2_URL/health; see $helper --logs" >&2
          exit 1; }
   echo "The agent answers at $EC2_URL (health: /health, ready: /ready)."
-  echo "  Register it with Google once: $EC2_URL as an authorized JavaScript origin and"
-  echo "  $EC2_URL/ as an authorized redirect URI of the OAuth client (docs/sign-in.md)."
+  echo "  Register it with Google once: $EC2_URL/ as an authorized redirect URI of the OAuth"
+  echo "  client (docs/sign-in.md)."
   echo "  stop it or tail logs:  $helper --stop | --logs"
 }
 

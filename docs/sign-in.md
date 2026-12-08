@@ -70,12 +70,12 @@ The app needs its own Google Cloud project with one OAuth client.
    name and email, which need no scope beyond the defaults. **Audience → Test users** can stay
    empty too, since it does not limit this sign-in (see [Who may sign in](#who-may-sign-in)).
 4. **Create the client.** Open **Clients → Create client**, choose **Web application**, give it
-   a name, and under **Authorized JavaScript origins** add `http://localhost:8101`, the agent's
-   address at `AGENT_HOST_PORT`. If you change that port in `scripts/lib/stack-params.sh`,
-   change the origin to match. To run the page with `npm run dev` (Vite's server, which proxies
-   `/api` to the agent), add `http://localhost:5173` as a second origin. Under **Authorized
-   redirect URIs** add `<origin>/`, with the trailing slash: for local use
-   `http://localhost:8101/` (and `http://localhost:5173/` for `npm run dev`). **Create** shows the
+   a name, and under **Authorized redirect URIs** add `http://localhost:8101/`, with the
+   trailing slash: the agent's address at `AGENT_HOST_PORT`. If you change that port in
+   `scripts/lib/stack-params.sh`, change the URI to match. To run the page with `npm run dev`
+   (Vite's server, which proxies `/api` to the agent), add `http://localhost:5173/` as a second
+   URI. **Authorized JavaScript origins** stays empty: the page reaches Google by redirect and
+   loads no script of Google's, so Google checks only the redirect URI. **Create** shows the
    client id, a long string ending in `.apps.googleusercontent.com`, next to a client secret and
    a JSON download. Only the client id is needed. Ignore the secret and the download: the agent
    verifies tokens and never redeems codes, so nothing in this repo has a place for the secret.
@@ -84,13 +84,13 @@ The app needs its own Google Cloud project with one OAuth client.
 6. **Start the agent.** Run `./scripts/deploy.sh`, which starts it with the client id. Without
    the id the agent refuses to start and names the key.
 
-Google accepts only `localhost` or a public hostname as an authorized origin, never a private
-address such as `10.0.0.23`, so a phone on the same network cannot sign in until the app is
-reached through a hostname.
+Google accepts only `localhost` or a public hostname in a redirect URI, never a private address
+such as `10.0.0.23`, so a phone on the same network cannot sign in until the app is reached
+through a hostname.
 
 A stack deployed with `./scripts/deploy.sh --ec2` is reached at its CloudFront address, which
-the script prints. Add `https://<id>.cloudfront.net` as a further authorized JavaScript origin
-and `https://<id>.cloudfront.net/` as a further authorized redirect URI of the same client.
+the script prints. Add `https://<id>.cloudfront.net/` as a further authorized redirect URI of the
+same client.
 
 ## Who may sign in
 

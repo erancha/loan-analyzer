@@ -202,8 +202,8 @@ Then:
 
 1. `./scripts/deploy.sh --ec2 --preview` creates the stack on its first run (the CloudFront
    distribution takes several minutes), builds and starts the preview, and prints its address.
-2. Register that address with Google once, as an authorized JavaScript origin and, with a
-   trailing `/`, an authorized redirect URI ([Sign-in](sign-in.md#setting-up-google)).
+2. Register that address with Google once, with a trailing `/`, as an authorized redirect URI
+   ([Sign-in](sign-in.md#setting-up-google)).
 3. `./scripts/tools/sql-helper.sh --ec2 --preview --copy-live`, when the preview should hold
    production's data: after the database's name is typed, production's database is dumped
    (read only) straight into the preview's, the preview's schema is dropped first, and the
@@ -268,8 +268,8 @@ in `scripts/lib/stack-params.sh`:
 | Grafana | `http://localhost:8103` (`METRICS_HOST_PORT`), the metrics dashboard | `grafana:3000` (`METRICS_PORT`) |
 
 A published port must be free on this machine; change it in `stack-params.sh` if it is not. A
-new `AGENT_HOST_PORT` needs the same change in the Google client's authorized JavaScript origin
-and redirect URI ([Sign-in](sign-in.md#setting-up-google)).
+new `AGENT_HOST_PORT` needs the same change in the Google client's authorized redirect URI
+([Sign-in](sign-in.md#setting-up-google)).
 
 ## Try the engine with MCP Inspector
 

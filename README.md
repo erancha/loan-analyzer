@@ -105,8 +105,8 @@ services, the engine, the agent, the page, the configuration and how the stack i
 Needs Docker; the tests also need Python 3.12+ and Node.js 22.
 
 1. Create a Google OAuth web client in a Google Cloud project of your own, with
-   `http://localhost:8101` as its authorized origin and `http://localhost:8101/` as its redirect
-   URI ([Sign-in](docs/sign-in.md) walks the console).
+   `http://localhost:8101/` as its authorized redirect URI ([Sign-in](docs/sign-in.md) walks the
+   console).
 2. Run `./scripts/deploy.sh`. The first run creates the gitignored settings files under
    `scripts/lib/` from their `.example.sh` files, which explain each setting, with a generated
    bearer token and database password, then stops and names each setting left to fill in:
