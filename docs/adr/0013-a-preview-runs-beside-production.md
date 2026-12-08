@@ -13,7 +13,7 @@ that needed it. A second instance per branch had been refused as cost for nothin
 ## Decision
 
 `deploy.sh --ec2 --preview` runs the working tree, committed or not, as the guest stack
-`loan-simulator-preview` on production's instance: its own CloudFront address, Compose project,
+`loan-analyzer-preview` on production's instance: its own CloudFront address, Compose project,
 database, image names and ports, all selected by `DEPLOY_PREVIEW` in `stack-params.sh`.
 `sql-helper.sh --ec2 --preview --copy-live` streams production's database into the preview's on
 the instance and runs the preview's migration on the copy, a rehearsal of production's next

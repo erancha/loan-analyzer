@@ -68,7 +68,7 @@ test('signed out shows our own Google button and the product name', async () => 
 
   expect(screen.getByText('בודקים מי מחובר…')).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: SIGN_IN })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'סימולטור הלוואות' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'ניתוח הלוואות' })).toBeInTheDocument()
   const steps = screen.getAllByRole('listitem')
   expect(steps).toHaveLength(3)
   for (const step of steps) expect(step.querySelectorAll('strong')).toHaveLength(1)
@@ -233,7 +233,7 @@ test('signed out names the tagline and the build under the title', async () => {
   await screen.findByRole('button', { name: SIGN_IN })
 
   expect(screen.getByText(/^גירסה \d+\.\d+\.\d+, \d{2}\/\d{2}\/\d{4}$/)).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'סימולטור הלוואות' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'ניתוח הלוואות' })).toBeInTheDocument()
   expect(screen.getByText('מבוסס בינה מלאכותית')).toBeInTheDocument()
 })
 
@@ -245,18 +245,18 @@ test('signed out leads with the question and the chat, then says it lends nothin
   const question = screen.getByText('קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?')
   expect(question.tagName).toBe('STRONG')
   expect(question.parentElement).toHaveTextContent(
-    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? הסימולטור משווה ביניהן ומול הריבית הממוצעת' +
+    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? הכלי משווה ביניהן ומול הריבית הממוצעת' +
       ' בבנקים, וממליץ.',
   )
   const chat = screen.getByText('הכול בשיחה, במילים שלכם, בלי ידע מוקדם:')
   expect(chat.tagName).toBe('STRONG')
   expect(chat.parentElement).toHaveTextContent(
-    'הכול בשיחה, במילים שלכם, בלי ידע מוקדם: הסימולטור שואל מה שצריך, ואפשר לשאול אותו כל דבר' +
+    'הכול בשיחה, במילים שלכם, בלי ידע מוקדם: הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר' +
       ' בדרך.',
   )
   expect(question.compareDocumentPosition(chat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   const offersStep = screen.getAllByRole('listitem')[1]
-  expect(offersStep).toHaveTextContent(/הסימולטור לא נותן הלוואות ולא פונה לאף גוף מלווה\.$/)
+  expect(offersStep).toHaveTextContent(/הכלי לא נותן הלוואות ולא פונה לאף גוף מלווה\.$/)
 })
 
 test('signed out links to the demo, the WhatsApp invite and the source', async () => {
@@ -267,7 +267,7 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   const demo = screen.getByRole('link', { name: 'הדגמה (40* שניות)' })
   expect(within(demo).getByText('*').tagName).toBe('SUP')
   expect(demo).toHaveAttribute('href', '/demo.html')
-  // The demo's tab keeps its tie to this one, so its link into the simulator can return here.
+  // The demo's tab keeps its tie to this one, so its link into the analyzer can return here.
   expect(demo).toHaveAttribute('rel', 'opener')
   expect(demo).toHaveAttribute(
     'title',
@@ -284,7 +284,7 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   const paragraphs = message.split('\n\n')
   expect(paragraphs).toHaveLength(4)
   expect(paragraphs[0]).toBe(
-    'היי! 👋 קיבלתי המלצה על סימולטור הלוואות מבוסס בינה מלאכותית, למי שמתלבט בין הצעות' +
+    'היי! 👋 קיבלתי המלצה על כלי לניתוח הלוואות מבוסס בינה מלאכותית, למי שמתלבט בין הצעות' +
       ' להלוואה.',
   )
   expect(paragraphs[3]).toBe(
@@ -292,7 +292,7 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   )
   expect(screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })).toHaveAttribute(
     'href',
-    'https://github.com/erancha/loan-simulator',
+    'https://github.com/erancha/loan-analyzer',
   )
 })
 

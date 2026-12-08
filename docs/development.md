@@ -13,7 +13,7 @@ describes what the scripts run. Each script's header comment is its full documen
 
 ## Working copy location
 
-Keep the checkout on the WSL ext4 filesystem (`~/projects/python/loan-simulator`) rather than
+Keep the checkout on the WSL ext4 filesystem (`~/projects/python/loan-analyzer`) rather than
 under `/mnt/c`. WSL reaches Windows drives through a file-sharing protocol that makes every file
 open a round trip to the Windows side, and the virtualenv installs, `npm ci` and the test runs
 open thousands of files.
@@ -101,7 +101,7 @@ Docker runs the stack; `deploy.sh` and `docker-helper.sh` stop when it is not re
   deploys.
 - `deploy.sh --ec2 --preview` — runs the working tree beside production on the same instance;
   [The preview on EC2](#the-preview-on-ec2) covers it, from the first deploy to its removal.
-- `deploy.sh [--ec2] --metrics` — runs the metrics dashboard beside the loan simulator;
+- `deploy.sh [--ec2] --metrics` — runs the metrics dashboard beside the loan analyzer;
   [The metrics stack](#the-metrics-stack) covers it.
 - [`docker-helper.sh`](../scripts/docker-helper.sh) — `--stop [--volumes] [--images]`,
   `--logs [-e]`, `--ps` or `--costs [--since <age>]` for the stack; `--volumes` also removes the
@@ -164,8 +164,8 @@ that machine, and no secret store is involved: each container's own settings, se
 reach the instance as part of its configuration, which Docker keeps on the instance's encrypted
 disk. That disk holds the database and outlives the instance.
 
-The git branch selects the stack: `main` deploys `loan-simulator`, any other branch
-`loan-simulator-fb`; an exported `STACK_NAME` wins. The stack is a host, with an instance of its
+The git branch selects the stack: `main` deploys `loan-analyzer`, any other branch
+`loan-analyzer-fb`; an exported `STACK_NAME` wins. The stack is a host, with an instance of its
 own, while `EC2_HOST_STACK` of `params.sh` is blank; set to another Docker Compose repo's host
 stack, it deploys onto that instance as a guest, with its own port and CloudFront distribution
 ([ADR 0014](adr/0014-any-docker-repo-can-host-the-instance.md)); the host goes first. The `EC2`
@@ -180,7 +180,7 @@ stacks instead of killing a container.
 The preview runs the working tree, committed or not, beside production on production's instance,
 so a change is tried on the real host before production gets it
 ([ADR 0013](adr/0013-a-preview-runs-beside-production.md)). It is the guest stack
-`loan-simulator-preview`: its own CloudFront address, its own Compose project and so its own
+`loan-analyzer-preview`: its own CloudFront address, its own Compose project and so its own
 database, its own image names (`loan-engine-preview:ec2`, `loan-agent-preview:ec2`) and ports
 (8110 to 8112), all selected by `DEPLOY_PREVIEW` in `stack-params.sh`, which `--ec2 --preview`
 sets. Production's containers, images and database are not touched. It uses the same settings
@@ -222,9 +222,9 @@ then removed from the Google OAuth client by hand.
 ## The metrics stack
 
 The metrics stack is Grafana with the dashboard [Metrics](metrics.md) defines, in a Compose project
-of its own (`docker-compose.metrics.yml`, project `loan-simulator-metrics`) joined to the loan
-simulator's network ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md)). Deploying,
-stopping or deleting it recreates no container of the loan simulator, which must be running.
+of its own (`docker-compose.metrics.yml`, project `loan-analyzer-metrics`) joined to the loan
+analyzer's network ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md)). Deploying,
+stopping or deleting it recreates no container of the loan analyzer, which must be running.
 
 - `./scripts/deploy.sh --metrics` applies `metrics/schema.sql` to the running database (the
   views and the two roles, with their passwords from `secrets.sh`), builds Grafana's image with
@@ -232,7 +232,7 @@ stopping or deleting it recreates no container of the loan simulator, which must
   own database, about a minute here), sets the admin password, and creates the public
   organization with its dashboard. The dashboard answers at `http://localhost:8103`.
 - `./scripts/deploy.sh --ec2 --metrics` does the same on the EC2 instance as the guest stack
-  `loan-simulator-metrics` (`DEPLOY_METRICS` of `stack-params.sh`), with its own CloudFront
+  `loan-analyzer-metrics` (`DEPLOY_METRICS` of `stack-params.sh`), with its own CloudFront
   address. Grafana runs under a 512 MB limit and uses about 250 MB of its own.
 - On both, a visitor sees the public dashboard with no credentials; the site's administrator
   signs in as `admin` with `METRICS_ADMIN_PASSWORD` to see the administrator's dashboard.
@@ -249,7 +249,7 @@ against Grafana's HTTP API, so a change to either takes one deploy too.
 
 The views name columns of `check_events`, and Postgres refuses a migration that drops or retypes
 a column a view names. The view changes first: edit `metrics/schema.sql` so it no longer names
-the column, run `deploy.sh --metrics` on each target, then deploy the loan simulator with its
+the column, run `deploy.sh --metrics` on each target, then deploy the loan analyzer with its
 migration. `./scripts/test.sh be` builds the views on the newest schema, so a view that no longer
 fits the tables fails there.
 

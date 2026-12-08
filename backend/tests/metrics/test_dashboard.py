@@ -14,9 +14,7 @@ import yaml
 from .conftest import GUEST, METRICS_DIR, READER, Event, Seed
 
 DASHBOARD = json.loads(
-    (METRICS_DIR / "provisioning" / "dashboards" / "loan-simulator.json").read_text(
-        encoding="utf-8"
-    )
+    (METRICS_DIR / "provisioning" / "dashboards" / "loan-analyzer.json").read_text(encoding="utf-8")
 )
 RANGE = (datetime(2026, 12, 1, tzinfo=UTC), datetime(2026, 12, 3, tzinfo=UTC))
 EMPTY_RANGE = (datetime(2020, 1, 1, tzinfo=UTC), datetime(2020, 1, 2, tzinfo=UTC))

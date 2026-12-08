@@ -1,30 +1,30 @@
 /** The Hebrew of the page outside a check: sign-in, session states and failed API calls. */
 
-export const APP_TITLE = 'סימולטור הלוואות'
-/** The line under the title: what sets the simulator apart from a loan calculator. */
+export const APP_TITLE = 'ניתוח הלוואות'
+/** The line under the title: what sets the analyzer apart from a loan calculator. */
 export const APP_TAGLINE = 'מבוסס בינה מלאכותית'
 export const CHECKING_SESSION = 'בודקים מי מחובר…'
 /** Where real offers can come from; the one place the page and its card name them. The system
  * prompt carries the same list, and a backend test holds the two equal. */
 export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסיה, חברות אשראי, או גופים אחרים'
 /** The signed-out pitch's opening lines; **marked** words show in bold. The first names the
- * question the simulator answers, which a loan calculator's payment table does not; the second
+ * question the analyzer answers, which a loan calculator's payment table does not; the second
  * says it is a conversation that needs no financial knowledge. */
 export const LANDING_LEAD = [
-  '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** הסימולטור משווה ביניהן ומול הריבית הממוצעת' +
+  '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** הכלי משווה ביניהן ומול הריבית הממוצעת' +
     ' בבנקים, וממליץ.',
-  '**הכול בשיחה, במילים שלכם, בלי ידע מוקדם:** הסימולטור שואל מה שצריך, ואפשר לשאול אותו כל דבר' +
+  '**הכול בשיחה, במילים שלכם, בלי ידע מוקדם:** הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר' +
     ' בדרך.',
 ]
 /** The signed-out pitch as numbered steps, since visitors skim prose but follow steps. It leads
  * with the loan, then the offers the person already holds, and ends on what each offer really
  * is; the person's finances come up only if they choose to bring them. The step that names
- * lenders also says the simulator is not one, so no visitor expects a loan from it. */
+ * lenders also says the analyzer is not one, so no visitor expects a loan from it. */
 export const LANDING_STEPS = [
   { title: 'מתארים את ההלוואה המבוקשת', text: 'מטרה, סכום והחזר חודשי מרבי.' },
   {
     title: 'מזינים את ההצעות שקיבלתם',
-    text: 'בטופס או במילים שלכם. הסימולטור לא נותן הלוואות ולא פונה לאף גוף מלווה.',
+    text: 'בטופס או במילים שלכם. הכלי לא נותן הלוואות ולא פונה לאף גוף מלווה.',
   },
   {
     title: 'רואים את המחיר האמיתי של כל הצעה',
@@ -36,7 +36,7 @@ export const LANDING_STEPS = [
 export const LANDING_DETAILS = [
   'החישוב נשען על **נתונים אמיתיים** שמתעדכנים כל יום: **הריבית הממוצעת על הלוואות שמפרסם' +
     ' בנק ישראל**, **ריבית הפריים** הנגזרת מריבית בנק ישראל, והמדד.',
-  'הסימולטור מיועד להלוואה **לקנייה**, כמו רכב.',
+  'הכלי מיועד להלוואה **לקנייה**, כמו רכב.',
   `הצעות אמיתיות אפשר לבקש מ${OFFER_SOURCES}.`,
   'כל מסלול מתומחר גם לפי **התקופה הקשה ביותר** בעשר השנים האחרונות: כמה ההחזר היה עולה אם' +
     ' הריבית או המדד היו זזים כמו אז.',
@@ -75,16 +75,16 @@ export const DEMO_PAUSE = 'השהיה'
 export const DEMO_RESUME = 'המשך'
 export const DEMO_SPEED = 'מהירות'
 /** The notice on demo.html when the visitor's action needs a server: the sentence, then its link
- * into the simulator, which ends it. */
+ * into the analyzer, which ends it. */
 export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדגמה. כדי לנסות בעצמך,'
-export const DEMO_ENTER = 'נכנסים לסימולטור'
+export const DEMO_ENTER = 'נכנסים לניתוח הלוואות'
 export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
 /** The invite message's paragraphs, in the voice of the friend who sends it: who it is for, how
  * it works, what it does not ask of the reader, and the demo, which needs no sign-in. The page's
  * own address follows the last one. */
 export const INVITE_MESSAGE = [
-  'היי! 👋 קיבלתי המלצה על סימולטור הלוואות מבוסס בינה מלאכותית, למי שמתלבט בין הצעות' +
+  'היי! 👋 קיבלתי המלצה על כלי לניתוח הלוואות מבוסס בינה מלאכותית, למי שמתלבט בין הצעות' +
     ' להלוואה.',
   '💬 כותבים לו בצ\'אט, במילים פשוטות, מה הציעו לכם. הוא משווה בין ההצעות, בודק אותן מול הריבית' +
     ' הממוצעת בבנקים לפי נתוני בנק ישראל, וממליץ.',
@@ -100,7 +100,7 @@ export const SIGN_IN_REFUSED = 'הכניסה עם Google לא הושלמה. אפ
 export const SIGN_IN_WHY = 'למה להתחבר עם Google?'
 /** The opening line of what the toggle shows; **marked** words show in bold. */
 export const SIGN_IN_WHY_LEAD = 'כניסה עם Google **בטוחה ונוחה יותר** מפתיחת חשבון עם סיסמה חדשה.'
-/** The points under that line. The first two answer the fear of handing the simulator access to a
+/** The points under that line. The first two answer the fear of handing the analyzer access to a
  * Google account, since a worried reader discounts advantages until then; the last two argue the
  * advantages. */
 export const SIGN_IN_WHY_POINTS = [

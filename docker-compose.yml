@@ -1,11 +1,11 @@
-# The loan simulator's services: the engine, the agent, its Postgres and the one-shot migration.
+# The loan analyzer's services: the engine, the agent, its Postgres and the one-shot migration.
 # The scripts call compose from this directory, so relative paths resolve from the repo root.
 # Settings come from the files under scripts/lib/ (stack-params.sh, params.sh, secrets.sh), which
 # the scripts export into their shell before calling compose, so the ${...} values below
 # interpolate; a bare docker compose call has none of them. The published ports bind to this
 # machine's loopback interface only, since Docker otherwise publishes on every host interface and
 # exposes the port to the whole network.
-name: loan-simulator
+name: loan-analyzer
 
 x-agent-build: &agent-build
   context: .

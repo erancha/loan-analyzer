@@ -15,7 +15,7 @@ import { holdButtons } from './holdButtons.ts'
  * link keeps the tie between the two tabs; a tab that moved to another site refuses the read of
  * its address with a SecurityError.
  */
-function openedFromSimulatorTab(): boolean {
+function openedFromAnalyzerTab(): boolean {
   const opener = window.opener as Window | null
   if (opener === null || opener.closed) return false
   try {
@@ -29,10 +29,10 @@ function openedFromSimulatorTab(): boolean {
 /**
  * What demo.html shows over the replayed check: the banner that says the page is a recording, and,
  * once the visitor tries an action only a server could carry out, a notice that it is unavailable
- * here, with a link into the simulator. The notice stays until closed and returns with the next
+ * here, with a link into the analyzer. The notice stays until closed and returns with the next
  * such action. The link closes the demo's tab when the tab it was opened from still shows the
- * simulator, so the visitor returns there; otherwise, or when the browser refuses the close, it
- * loads the simulator in the demo's tab.
+ * analyzer, so the visitor returns there; otherwise, or when the browser refuses the close, it
+ * loads the analyzer in the demo's tab.
  *
  * Until the replay ends, the button that opens a new check is disabled, so a visitor is not led
  * out of the recording midway.
@@ -60,7 +60,7 @@ export function DemoBanner({ replay }: { replay: Promise<void> }) {
           <a
             href="/"
             onClick={() => {
-              if (openedFromSimulatorTab()) window.close()
+              if (openedFromAnalyzerTab()) window.close()
             }}
           >
             {DEMO_ENTER}

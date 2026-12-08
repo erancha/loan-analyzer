@@ -1,11 +1,11 @@
-# The administrator's dashboard's one data source: the loan simulator's Postgres, reached inside the
+# The administrator's dashboard's one data source: the loan analyzer's Postgres, reached inside the
 # Compose network as the role metrics_reader, which reads only the views of the metrics schemas.
 # Grafana fills the $NAME values from its container's environment when it starts.
 apiVersion: 1
 
 datasources:
-  - name: Loan simulator
-    uid: loan-simulator-db
+  - name: Loan analyzer
+    uid: loan-analyzer-db
     type: grafana-postgresql-datasource
     access: proxy
     url: db:$DB_PORT

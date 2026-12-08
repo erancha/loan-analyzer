@@ -23,7 +23,7 @@ month, per week (from Sunday) up to six months, per month up to two years and pe
 and a bar for each of them, with or without activity; its title names which. An open dashboard
 refreshes every 30 seconds, and its menu offers 30 seconds, 1, 5 or 10 minutes; Grafana refuses any
 refresh shorter than 30 seconds, an address that asks for one included, since every refresh runs
-each panel's query on the loan simulator's database.
+each panel's query on the loan analyzer's database.
 
 A **round trip** is one exchange: everything from a person's action, a typed message or an answer
 on a card, until the app has finished responding and waits for the person again, however many
@@ -121,4 +121,4 @@ Grafana's HTTP API after Grafana starts, and updates them on later deploys.
 At either address a visitor sees the public dashboard with no credentials. The site's
 administrator signs in, through Grafana's sign-in link (`/login`), as `admin` with
 `METRICS_ADMIN_PASSWORD` of `secrets.sh`, sees the administrator's dashboard at
-`/d/loan-simulator`, and switches between the two organizations in Grafana's menu.
+`/d/loan-analyzer`, and switches between the two organizations in Grafana's menu.

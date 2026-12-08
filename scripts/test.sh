@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run the test suites of the loan simulator.
+# Run the test suites of the loan analyzer.
 #
 #   ./scripts/test.sh                # every target (default)
 #   ./scripts/test.sh all            # every target (explicit)

@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-DASHBOARD_FILE = ROOT / "metrics" / "provisioning" / "dashboards" / "loan-simulator.json"
+DASHBOARD_FILE = ROOT / "metrics" / "provisioning" / "dashboards" / "loan-analyzer.json"
 
 # The panels a visitor sees, by title, in the order of the administrator's dashboard. Every one
 # reads only the metrics_public views.
@@ -43,8 +43,8 @@ PUBLIC_PANELS = (
 PUBLIC_ORG = "Public"
 # The organization Grafana creates on its first start, which holds the administrator's dashboard.
 ADMIN_ORG_ID = 1
-PUBLIC_DATA_SOURCE_UID = "loan-simulator-public-db"
-PUBLIC_DASHBOARD_UID = "loan-simulator-public"
+PUBLIC_DATA_SOURCE_UID = "loan-analyzer-public-db"
+PUBLIC_DASHBOARD_UID = "loan-analyzer-public"
 GUEST_ROLE = "metrics_guest"
 GRID_WIDTH = 24
 
@@ -121,7 +121,7 @@ def main() -> None:
     if org is None:
         org = grafana.call("POST", "/api/orgs", {"name": PUBLIC_ORG})["orgId"]
     source = {
-        "name": "Loan simulator, public",
+        "name": "Loan analyzer, public",
         "uid": PUBLIC_DATA_SOURCE_UID,
         "type": "grafana-postgresql-datasource",
         "access": "proxy",

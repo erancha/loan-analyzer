@@ -46,7 +46,7 @@ def test_a_public_title_the_source_lacks_is_refused() -> None:
 
 
 def test_the_public_dashboard_is_its_own_dashboard_on_the_public_data_source() -> None:
-    assert PUBLIC["uid"] == "loan-simulator-public"
+    assert PUBLIC["uid"] == "loan-analyzer-public"
     assert PUBLIC["uid"] != FULL["uid"]
     assert PUBLIC["timezone"] == FULL["timezone"]
     for panel in PUBLIC["panels"]:

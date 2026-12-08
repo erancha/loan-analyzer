@@ -442,7 +442,7 @@ const SHORTER_TERM = 'אפשר לקצר: '
 
 /**
  * The term question's card line: the term and the first payment it gives. The card worked out
- * from the simulator's own assumed payment is titled an initial calculation, and the card of a
+ * from the analyzer's own assumed payment is titled an initial calculation, and the card of a
  * shorter term the recommendation suggests is titled a possible shortening, so a card the person
  * did not ask for says what it is; a term that follows the person's ceiling or that they typed
  * has no title.
@@ -453,14 +453,14 @@ export function termLine(termMonths: number, firstPayment: string, basis?: TermB
   return basis?.kind === 'shorter' ? `${SHORTER_TERM}${line}` : line
 }
 
-const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהסימולטור מחשב,`
+const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהכלי מחשב,`
 const CHANGE_TERM_OR_CEILING = 'אפשר לשנות כאן את מספר החודשים, או לכתוב החזר חודשי מרבי אחר.'
 const SHORTEN_TERM_OR_NAME_CEILING = 'אפשר לקצר כאן את מספר החודשים, או לכתוב החזר חודשי מרבי.'
 const CHANGE_PARAMETERS = 'אפשר לשנות כאן את הפרמטרים.'
 
 /**
  * The term card's line under its title: what the term was worked out from. The first payment the
- * simulator aims at before the person named one is its own starting point, so a loan that cannot
+ * analyzer aims at before the person named one is its own starting point, so a loan that cannot
  * meet it even at the longest term is told what that term gives, the lowest payment the loan
  * allows, with no word of an amount nobody chose.
  */
@@ -480,7 +480,7 @@ export function termBasisLine(basis: TermBasis, firstPayment: string): string {
     return basis.fits
       ? `בהנחה ראשונית שההחזר החודשי יהיה עד כ-${amount}, זה מספר החודשים המתאים.` +
           ` ${CHANGE_TERM_OR_CEILING}`
-      : `${termText(TERM_MAX_MONTHS)} היא התקופה הארוכה ביותר שהסימולטור מחשב. בתקופה כזו` +
+      : `${termText(TERM_MAX_MONTHS)} היא התקופה הארוכה ביותר שהכלי מחשב. בתקופה כזו` +
           ` ההחזר החודשי הנמוך ביותר הוא כ-${formatShekels(firstPayment)} בהתחלה.` +
           ` ${SHORTEN_TERM_OR_NAME_CEILING}`
   }
@@ -572,7 +572,7 @@ export const OFFER_FORM_TITLE = 'פרטי ההצעה'
 /** Under the offer form's boxes: the chat box takes an offer in words as well. */
 export const OFFER_IN_WORDS = 'אפשר גם לתאר את ההצעה במילים בתיבה למטה.'
 export const OFFER_FORM_INTRO =
-  'קיבלת הצעות להלוואה מגופים מלווים? אפשר לתאר אותן כאן, או בצ\'אט למטה, והסימולטור ישווה אותן.'
+  'קיבלת הצעות להלוואה מגופים מלווים? אפשר לתאר אותן כאן, או בצ\'אט למטה, והכלי ישווה אותן.'
 export const OFFER_LENDER_LABEL = 'מי הגוף המלווה?'
 export const OFFER_TRACKS_LABEL = 'המסלולים שהוצעו'
 export const OFFER_MONTHS_LABEL = 'לכמה חודשים לכל היותר?'

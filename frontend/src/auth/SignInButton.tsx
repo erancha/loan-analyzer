@@ -10,7 +10,7 @@ import { SignInReasons } from './SignInReasons.tsx'
  * Under the button it shows why a sign-in failed, whether Google refused it or the client id
  * could not be fetched, and then the toggle that explains signing in with Google. While the
  * explanation is open, the whole area is framed as one panel, so the text about Google reads apart
- * from the pitch about the simulator above it.
+ * from the pitch about the analyzer above it.
  */
 export function SignInButton({ refusal }: { refusal?: string }) {
   const [error, setError] = useState<string | null>(null)

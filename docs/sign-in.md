@@ -1,6 +1,6 @@
 # Sign-in
 
-People sign in to the loan simulator with a Google account, and there is no other way in. Every
+People sign in to the loan analyzer with a Google account, and there is no other way in. Every
 piece of data belongs to the person who signed in: their checks, the figures held in them and the
 conversations on them. This page explains how sign-in works and how to set up the Google side,
 behind [Architecture](architecture.md#the-agent). The "התחברות עם Google" button is on the page
@@ -57,7 +57,7 @@ public half instead of Google's keys, so no test reaches Google.
 The app needs its own Google Cloud project with one OAuth client.
 
 1. **Create the project.** In the [Google Cloud console](https://console.cloud.google.com/), open
-   the project picker at the top of the page, choose **New project**, name it `loan-simulator`
+   the project picker at the top of the page, choose **New project**, name it `loan-analyzer`
    and create it. Make sure the picker now shows that project: everything below is per project.
 2. **Configure the consent screen.** Search the top bar for **Google Auth Platform** and open it
    (older consoles reach the same place as **APIs & Services → OAuth consent screen**). A new

@@ -3,7 +3,7 @@
 apiVersion: 1
 
 providers:
-  - name: loan-simulator
+  - name: loan-analyzer
     type: file
     allowUiUpdates: false
     options:

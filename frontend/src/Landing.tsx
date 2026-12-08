@@ -22,7 +22,7 @@ import { whatsAppInviteUrl } from './invite.ts'
 
 // The recorded check replayed in the real page, built beside it from demo.html.
 const DEMO_PATH = '/demo.html'
-const SOURCE_URL = 'https://github.com/erancha/loan-simulator'
+const SOURCE_URL = 'https://github.com/erancha/loan-analyzer'
 
 /** An emoji before a link's words, kept out of the link's accessible name and its underline. */
 function LinkMark({ mark }: { mark: string }) {
@@ -95,7 +95,7 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
       {pitch && (
         <footer className="landing-links">
           {/* The demo is this site's own page: its tab keeps the tie to this one, so the demo's
-              link into the simulator can return here. */}
+              link into the analyzer can return here. */}
           <a
             href={DEMO_PATH}
             className={`landing-flash ${demoFlashClass() ?? ''}`}

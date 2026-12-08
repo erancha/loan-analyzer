@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Deploy the loan simulator: build the images and start Postgres, the engine and the agent in
+# Deploy the loan analyzer: build the images and start Postgres, the engine and the agent in
 # Docker Compose, then return once the agent answers.
 #
 #   ./scripts/deploy.sh          on this machine's Docker
@@ -8,7 +8,7 @@
 #                                run, reused afterwards), behind CloudFront
 #   ./scripts/deploy.sh --ec2 --preview
 #                                the working tree beside production on the same instance: stack
-#                                loan-simulator-preview, its own CloudFront address, database and
+#                                loan-analyzer-preview, its own CloudFront address, database and
 #                                ports (DEPLOY_PREVIEW of stack-params.sh); production's containers,
 #                                images and database are untouched, and like any guest deploy it
 #                                may point the host stack's SSH rule at this machine's address
@@ -17,12 +17,12 @@
 #                                of docs/metrics.md, at localhost:METRICS_HOST_PORT, where a
 #                                visitor sees the public dashboard with no credentials and the
 #                                site's administrator signs in as admin. It creates or updates
-#                                the metrics schemas of views in the loan simulator's database,
+#                                the metrics schemas of views in the loan analyzer's database,
 #                                which must be running, and recreates none of the loan
-#                                simulator's containers
+#                                analyzer's containers
 #   ./scripts/deploy.sh --ec2 --metrics
 #                                the same beside production on the EC2 instance, as the guest
-#                                stack loan-simulator-metrics with its own CloudFront address
+#                                stack loan-analyzer-metrics with its own CloudFront address
 #                                (DEPLOY_METRICS of stack-params.sh)
 #   -h, --help                   show this help
 #
@@ -45,7 +45,7 @@
 # --ec2 also needs the access key pair and region in scripts/lib/aws-config.sh, and deploys to
 # the account its credentials belong to.
 # It creates or updates the CloudFormation stack of scripts/template-ec2.yaml (the git branch
-# selects it: loan-simulator on main, loan-simulator-fb on any other branch): one ARM instance with
+# selects it: loan-analyzer on main, loan-analyzer-fb on any other branch): one ARM instance with
 # Docker, a fixed address, and a CloudFront distribution whose https address is the only way in. The
 # stack is that instance's host, unless EC2_HOST_STACK of params.sh names another Docker Compose
 # repo's host stack: then it is a guest on that stack's instance. It then builds the images here for
@@ -154,7 +154,7 @@ deploy_metrics_local() {
 }
 
 # The guest stack and its CloudFront distribution are created first: the instance's Docker
-# daemon, where the loan simulator's database is checked, is reached through stacks that only
+# daemon, where the loan analyzer's database is checked, is reached through stacks that only
 # deploy_ec2_stack brings up to date (the host's SSH rule follows this machine's address).
 deploy_metrics_ec2() {
   local helper="./scripts/docker-helper.sh --ec2 --metrics"

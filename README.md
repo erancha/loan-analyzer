@@ -1,10 +1,10 @@
-# loan-simulator
+# loan-analyzer
 
-The loan simulator is a Hebrew-only AI chat assistant that helps a person in Israel decide on a
+The loan analyzer is a Hebrew-only AI chat assistant that helps a person in Israel decide on a
 short- or medium-term loan (a car, a renovation, a consumer purchase): for how long, and on which
 track (one part of a loan with its own rate: fixed or tied to the prime rate, linked to the consumer
 price index or not). The person states the loan they need, sets its term, and compares the offers
-they collected from lenders, which the simulator reads back on one footing however vaguely a lender
+they collected from lenders, which the analyzer reads back on one footing however vaguely a lender
 worded them; their household finances come up only if they ask for help with a monthly payment
 ceiling. The model leads the conversation and decides what to ask; code computes every number and
 sets the bounds the recommendation must respect. The loan engine, a calculation service of its own,
@@ -13,7 +13,7 @@ inflation moved as in the worst stretch of the last ten years; the page shows bo
 account can sign in, and the stack runs on one machine under Docker Compose. This repo holds the
 loan engine, the agent (the service that runs the conversations) and the page.
 
-**[Live usage dashboard](https://d1np7q9s2r11ww.cloudfront.net)**: how much the simulator is used
+**[Live usage dashboard](https://d1np7q9s2r11ww.cloudfront.net)**: how much the analyzer is used
 and how fast it answers, day by day, open to anyone with no sign-in.
 
 **Contents:** [Overview](#overview) · [Tech stack](#tech-stack) · [Architecture](#architecture) ·
@@ -31,7 +31,7 @@ and how fast it answers, day by day, open to anyone with no sign-in.
   a term with its first payment (with a stated monthly limit, the shortest term that fits it;
   otherwise the shortest term whose first payment is under 1,000 ₪, up to 84 months), and the
   person confirms or changes it. The offer form follows. An offer entered
-  there is saved as it is; one described in words is read back in the simulator's terms
+  there is saved as it is; one described in words is read back in the analyzer's terms
   ("prime + 6.45%, which is 11.2% today"). When its words fit several loans and its payment
   does not tell them apart, the person sees each and the exact question to ask the lender, and
   the offer waits for that answer, out of the comparison, while other offers are entered. Three

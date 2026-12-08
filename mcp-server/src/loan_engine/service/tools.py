@@ -261,7 +261,7 @@ class ScenarioSimulation(_Output):
 class ComfortableTerm(_Output):
     term_months: int | None = Field(
         description="The shortest comfortable term, months; null when no term up to the longest "
-        "the simulator prices fits"
+        "the analyzer prices fits"
     )
 
 
@@ -566,7 +566,7 @@ def register_tools(
         6 months, at which suggest_tracks' unlinked fixed and prime tracks keep their highest
         payment, in the worst historical window too, within the payment ceiling, or with
         any_track at least one of them; the pension fund track is left out, as few lenders offer
-        it. term_months is null when no term up to the longest the simulator prices fits.
+        it. term_months is null when no term up to the longest the analyzer prices fits.
         """
         market = history_provider()
         term = policy.shortest_comfortable_term(
@@ -612,7 +612,7 @@ def register_tools(
     ) -> ProposedTerm:
         """Call this to choose the term of the example tracks from the first payment the person
         wants to stay under: the shortest term, in steps of 6 months, at which suggest_tracks'
-        unlinked fixed and prime tracks both start below the limit, or the longest the simulator
+        unlinked fixed and prime tracks both start below the limit, or the longest the analyzer
         prices when none does. Returns that term and the higher first payment of the two.
         """
         market = history_provider()
@@ -652,7 +652,7 @@ def register_tools(
         """Call this to tell the person the largest loan their payment ceiling carries at a term:
         the largest amount for which suggest_tracks' unlinked fixed or prime track keeps its
         highest payment, in the worst historical window too, within the ceiling. loan_amount is null
-        when even the smallest loan the simulator prices does not fit.
+        when even the smallest loan the analyzer prices does not fit.
         """
         loan = policy.largest_comfortable_loan(payment_ceiling, term_months, history_provider())
         return LargestLoan(loan_amount=loan)

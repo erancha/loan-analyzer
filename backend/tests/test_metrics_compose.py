@@ -1,5 +1,5 @@
 """Checks how docker-compose.metrics.yml wires Grafana: a Compose project of its own that joins
-the loan simulator's network, publishes on the loopback interface, holds its dashboard in its
+the loan analyzer's network, publishes on the loopback interface, holds its dashboard in its
 image, and admits a viewer without sign-in to the public organization alone, on this machine as
 on the EC2 instance."""
 
@@ -25,7 +25,7 @@ def test_the_metrics_stack_is_a_project_of_its_own() -> None:
     assert set(METRICS["services"]) == {"grafana"}
 
 
-def test_grafana_joins_the_loan_simulators_network() -> None:
+def test_grafana_joins_the_loan_analyzers_network() -> None:
     [network] = GRAFANA["networks"]
     assert METRICS["networks"][network] == {"name": f"{APP['name']}_default", "external": True}
 

@@ -6,7 +6,7 @@
 # --ec2 --preview acts on the preview beside it (deploy.sh --ec2 --preview).
 # --metrics, after --ec2 when given, acts on the metrics stack instead (deploy.sh --metrics): it
 # takes --stop [--volumes], --logs, --ps and, with --ec2, --delete-stack, which removes the
-# metrics stack alone after one confirmation; none of them touches the loan simulator's
+# metrics stack alone after one confirmation; none of them touches the loan analyzer's
 # containers.
 #
 #   ./scripts/docker-helper.sh --stop [--volumes] [--images]
@@ -106,7 +106,7 @@ delete_preview() {
 
 # Removes everything the metrics stack owns after one typed confirmation: Grafana's container,
 # its records and its image on the instance, the metrics schemas and roles in production's
-# database, then the guest stack (port rule and CloudFront distribution). The loan simulator's
+# database, then the guest stack (port rule and CloudFront distribution). The loan analyzer's
 # containers are not touched.
 delete_metrics() {
   local answer
@@ -157,7 +157,7 @@ if [ "${1:-}" = --ec2 ]; then TARGET=ec2; shift; fi
 # Only --preview and --metrics select the preview and the metrics stack, never a value left in
 # the calling shell.
 unset DEPLOY_PREVIEW DEPLOY_METRICS
-# The Compose project the commands act on: the loan simulator's, or the metrics stack's.
+# The Compose project the commands act on: the loan analyzer's, or the metrics stack's.
 COMPOSE=compose
 case "${1:-}" in
   --preview)

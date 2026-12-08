@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-The loan simulator: a standalone Python MCP server of loan calculations over market data (the
+The loan analyzer: a standalone Python MCP server of loan calculations over market data (the
 loan engine, `mcp-server/`), which a LangGraph agent in `backend/` calls as a tool provider, and a
 Hebrew React page in `frontend/` that the agent serves. Layout, layers and parts:
 docs/architecture.md. It is the reference repo of the Docker Compose group. The checkout belongs
@@ -43,7 +43,7 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   refuses every other class; a domain class placed in the graph's state must be listed there.
 - Before any AWS work, read this account's inventory, the
   `aws-account-inventory-<account ID>.md` under `/mnt/c/Projects/-- docs --/` that lists
-  loan-simulator: it holds the account's state, its ground rules for credentials and changes,
+  loan-analyzer: it holds the account's state, its ground rules for credentials and changes,
   and the decisions made.
 - `test.sh [all|engine|backend|frontend]` (aliases `en`, `be`, `fe`) — the whole quality gate:
   bash syntax check, ruff, mypy, import-linter and pytest for `mcp-server/` and `backend/`;
@@ -57,10 +57,10 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   Docker Compose, and returns once the agent answers; `--ec2` does it on the stack's EC2
   instance behind CloudFront (`template-ec2.yaml`, `docker-compose.ec2.yml`), in the account of
   the gitignored `lib/aws-config.sh`; `--ec2 --preview` runs the working tree beside it as the
-  guest stack `loan-simulator-preview` (its own address, database and ports; `DEPLOY_PREVIEW` of
+  guest stack `loan-analyzer-preview` (its own address, database and ports; `DEPLOY_PREVIEW` of
   `stack-params.sh` selects it). `[--ec2] --metrics` runs Grafana (`docs/metrics.md`) in its own
   Compose project beside the running stack, recreating none of its containers; on EC2 it is the
-  guest stack `loan-simulator-metrics` (`DEPLOY_METRICS`). It applies `metrics/schema.sql` (the
+  guest stack `loan-analyzer-metrics` (`DEPLOY_METRICS`). It applies `metrics/schema.sql` (the
   views and roles Grafana reads) and sets up the public organization (`lib/deploy_metrics.py`),
   which visitors see with no credentials, locally and on EC2.
   A migration that drops a column a view names is refused: change the view first.

@@ -110,7 +110,7 @@ test('the account menu names the person and signs out', async () => {
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={onSignOut} onMessagesChanged={vi.fn()} />)
 
-  expect(screen.getByRole('heading', { level: 1, name: 'סימולטור הלוואות' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'ניתוח הלוואות' })).toBeInTheDocument()
   expect(screen.queryByText('Dana')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'תפריט חשבון' }))
   expect(screen.getByText('Dana')).toBeInTheDocument()

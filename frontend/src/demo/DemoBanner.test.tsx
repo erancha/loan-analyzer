@@ -25,7 +25,7 @@ test('the banner alone shows until an action is unavailable', () => {
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-test('an unavailable action shows the notice, with a link into the simulator in the same tab', () => {
+test('an unavailable action shows the notice, with a link into the analyzer in the same tab', () => {
   render(<DemoBanner replay={ENDED} />)
   refuseAnAction()
   expect(screen.getByRole('status')).toHaveTextContent(DEMO_UNAVAILABLE)
@@ -59,18 +59,18 @@ async function enterWithOpener(opener: unknown) {
   return close
 }
 
-test('the link closes the demo tab when the tab it was opened from still shows the simulator', async () => {
+test('the link closes the demo tab when the tab it was opened from still shows the analyzer', async () => {
   const close = await enterWithOpener({ closed: false, location: { origin: location.origin } })
   expect(close).toHaveBeenCalledTimes(1)
 })
 
-test('the link loads the simulator in the demo tab when no tab opened it, or that tab is closed', async () => {
+test('the link loads the analyzer in the demo tab when no tab opened it, or that tab is closed', async () => {
   expect(await enterWithOpener(null)).not.toHaveBeenCalled()
   cleanup()
   expect(await enterWithOpener({ closed: true })).not.toHaveBeenCalled()
 })
 
-test('the link loads the simulator in the demo tab when the opening tab moved to another site', async () => {
+test('the link loads the analyzer in the demo tab when the opening tab moved to another site', async () => {
   const moved = {
     closed: false,
     get location(): Location {

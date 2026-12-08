@@ -37,7 +37,7 @@ export METRICS_HOST_PORT="8103"
 # ── EC2 ──────────────────────────────────────────────────────────────────────────
 # Read by scripts/lib/ec2.sh only, for deploy.sh --ec2. The stack's name on main; any other
 # branch deploys EC2_STACK-fb.
-export EC2_STACK="loan-simulator"
+export EC2_STACK="loan-analyzer"
 # Used only when the stack is a host (EC2_HOST_STACK of params.sh blank): the instance's ARM
 # type, sized for every stack it runs; a change stops and starts the same instance.
 export EC2_INSTANCE_TYPE="t4g.small"
@@ -67,8 +67,8 @@ export EC2_ORIGIN_PORT="${AGENT_HOST_PORT}"
 # ── Metrics stack on EC2 ─────────────────────────────────────────────────────────
 # DEPLOY_METRICS=1, which the scripts export for --metrics and clear otherwise, selects the
 # metrics stack: on the EC2 instance, a guest stack with its own CloudFront address in front of
-# Grafana's port. It keeps the loan simulator's Compose project name, since its deploy reaches
-# the loan simulator's database through it; Grafana's own project is named in
+# Grafana's port. It keeps the loan analyzer's Compose project name, since its deploy reaches
+# the loan analyzer's database through it; Grafana's own project is named in
 # docker-compose.metrics.yml.
 if [[ "${DEPLOY_METRICS:-}" == 1 ]]; then
   export STACK_NAME="$EC2_STACK-metrics"

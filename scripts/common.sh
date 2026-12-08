@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared helpers for the loan-simulator scripts: repo paths, help text, the settings files under
-# scripts/lib/, compose access for the loan simulator's stack and the metrics stack, and venv
+# Shared helpers for the loan-analyzer scripts: repo paths, help text, the settings files under
+# scripts/lib/, compose access for the loan analyzer's stack and the metrics stack, and venv
 # provisioning for the engine and the agent.
 set -euo pipefail
 
@@ -21,7 +21,7 @@ AWS_CONFIG_FILE="$ROOT/scripts/lib/aws-config.sh"
 # lib/ec2.sh adds the instance's override.
 COMPOSE_FILES=("$ROOT/docker-compose.yml")
 # The metrics stack (deploy.sh --metrics): Grafana in a Compose project of its own, and the
-# schemas of views it reads in the loan simulator's database, with the roles it signs in as.
+# schemas of views it reads in the loan analyzer's database, with the roles it signs in as.
 METRICS_COMPOSE_FILES=("$ROOT/docker-compose.metrics.yml")
 # Its override on the EC2 instance.
 METRICS_EC2_COMPOSE_FILE="$ROOT/docker-compose.metrics.ec2.yml"
@@ -101,7 +101,7 @@ compose() {
   compose_on COMPOSE_FILES "$@"
 }
 
-# Compose on the metrics stack's project; compose above stays on the loan simulator's.
+# Compose on the metrics stack's project; compose above stays on the loan analyzer's.
 metrics_compose() {
   load_settings
   compose_on METRICS_COMPOSE_FILES "$@"
@@ -128,17 +128,17 @@ require_metrics_settings() {
   done
 }
 
-# Runs psql in the loan simulator's database container, as the database's owner; SQL comes
+# Runs psql in the loan analyzer's database container, as the database's owner; SQL comes
 # through stdin.
 db_psql() {
   compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q "$@"
 }
 
-# Stops unless the loan simulator's database runs on the target, since the metrics stack reads it
+# Stops unless the loan analyzer's database runs on the target, since the metrics stack reads it
 # and joins its network.
 require_app_stack() {  # the deploy command that starts it
   [ -n "$(compose ps -q --status running db)" ] ||
-    die "The loan simulator's stack is not running; start it first: $1"
+    die "The loan analyzer's stack is not running; start it first: $1"
 }
 
 # Creates or updates the metrics schemas and sets the passwords the two Grafana data sources sign
@@ -182,7 +182,7 @@ drop_metrics_schema() {
   if [ -n "$(compose ps -q --status running db)" ]; then
     db_psql < "$METRICS_DROP_SQL"
   else
-    echo "The loan simulator's database is not running, so the metrics schemas stay in it." >&2
+    echo "The loan analyzer's database is not running, so the metrics schemas stay in it." >&2
   fi
 }
 

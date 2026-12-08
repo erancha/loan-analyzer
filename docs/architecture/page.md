@@ -21,7 +21,7 @@ A signed-out visitor sees the product name and the "התחברות עם Google" 
 fragment ([sign-in.md](../sign-in.md)). Under the button, "למה להתחבר עם Google?"
 (`auth/SignInReasons.tsx`) opens a short explanation for a visitor wary of signing in to an
 unfamiliar site: Google approves the sign-in and passes only an identity, and the visitor can
-disconnect the simulator at any time. While it is open, the button and the explanation share a pale
+disconnect the analyzer at any time. While it is open, the button and the explanation share a pale
 green panel, a ✕ on the toggle's line closes it, and its last link marks that it opens Google's own
 help page in a new tab. Under the name a line gives the build: its
 version, which is the release tag the checkout descends from (`vMAJOR.MINOR`) and the commits since
@@ -53,10 +53,10 @@ replay passes the clone, the list shows both, and the source opens on its whole 
 
 A visitor may click anything in the demo, and no server is there to carry an action out. Every
 request but a read counts as the visitor's action: the demo's banner (`demo/DemoBanner.tsx`) then
-shows a notice that the action is unavailable in the demo, with a link into the simulator, and an
+shows a notice that the action is unavailable in the demo, with a link into the analyzer, and an
 action the demo has no answer for never settles, so the page shows no failure of its own. The link
-closes the demo's tab when the tab it was opened from still shows the simulator, which returns the
-visitor there; otherwise it loads the simulator in the demo's tab. Until the replay ends, the
+closes the demo's tab when the tab it was opened from still shows the analyzer, which returns the
+visitor there; otherwise it loads the analyzer in the demo's tab. Until the replay ends, the
 button that opens a new check is disabled, so a visitor is not led out of the recording midway.
 
 From 900px wide the open check is three columns: the side column (the checks list), the
@@ -226,7 +226,7 @@ shows only the text.
 
 The term card is a question of its own kind, a calculation the person tunes: one line with the term
 in months and its first payment ("48 חודשים · החזר מ-975 ₪"), titled "חישוב ראשוני" only when the
-term was worked out from the simulator's own assumed payment, not from the person's ceiling or typed
+term was worked out from the analyzer's own assumed payment, not from the person's ceiling or typed
 term; a line on the assumption the term was worked out from, which the question's `basis` carries:
 the assumed first payment of 1,000 ₪ when the check has no ceiling, or the check's ceiling, each
 with the amount, or the term the person typed. Beside its אישור button, where the person looks
@@ -272,7 +272,7 @@ confirms it the same way; another number typed there goes to the model, which an
 for it.
 
 The offer form (`check/OfferForm.tsx`), titled "פרטי ההצעה", opens with a line inviting the person
-to describe their offers there or in the chat, for the simulator to compare. It asks for the lender,
+to describe their offers there or in the chat, for the analyzer to compare. It asks for the lender,
 up to four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and
 the longest term the lender allows; המשך sends the offer's fields beside the worded line the chat
 shows (`offerLine` of `check/copy.ts`), and the server saves the fields with no model call, so the

@@ -1,5 +1,5 @@
 -- Removes what metrics/schema.sql creates: the views with their two schemas, and the dashboards'
--- two roles. The loan simulator's own tables are not touched.
+-- two roles. The loan analyzer's own tables are not touched.
 
 BEGIN;
 

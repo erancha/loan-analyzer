@@ -314,7 +314,7 @@ first payment is within 1% of the quoted payment, the edge included.
 - **Several fit**: the person sees those readings on a card and the offer awaits its lender.
 - **None fits**: the type is not recognized and nothing is saved.
 
-The simulator compares single loans of the check's amount and never combines lenders or tracks, so
+The analyzer compares single loans of the check's amount and never combines lenders or tracks, so
 an offer quoted for less than the check's loan is never saved by its reading, identified or not:
 it awaits its lender's answer on lending the loan amount on the same terms. A yes saves its
 reading, the identified one or the one chosen on the card, on the check's loan amount at the

@@ -1378,7 +1378,7 @@ async def test_a_ceiling_too_low_for_any_loan_names_none(world: World) -> None:
 
     message = await world.tools.recommend()
 
-    assert "no loan the simulator prices fits" in message
+    assert "no loan the analyzer prices fits" in message
     assert "largest loan" not in message
     assert CHECK in world.recommendations.rows
 
@@ -1394,7 +1394,7 @@ async def test_expenses_above_income_give_a_zero_ceiling(world: World) -> None:
     check = await world.check()
     assert (check.payment_ceiling, check.ceiling_source) == (Decimal(0), "finances")
     summary = await world.tools.recommend()
-    assert "no loan the simulator prices fits" in summary
+    assert "no loan the analyzer prices fits" in summary
     # The engine's searches take a positive ceiling only.
     searched = {"comfortable_term", "largest_loan", "suggest"}
     assert searched.isdisjoint(name for name, _ in world.engine.calls)

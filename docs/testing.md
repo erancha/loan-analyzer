@@ -375,7 +375,7 @@ the end, when pause is disabled; that a tap on the conversation or the space bar
 resumes with a sign, while a tap on a control, outside the conversation or after the end, and a
 space typed in a box, change nothing.
 `demo/DemoBanner.test.tsx` proves the notice and its link, that the link closes the demo's tab only
-when the tab it was opened from still shows the simulator, and that the new-check button is held
+when the tab it was opened from still shows the analyzer, and that the new-check button is held
 until the replay ends; `demo/holdButtons.test.tsx` covers the hold itself, and
 `demo/length.test.ts` holds the seconds the landing page's demo link promises to the recording's
 replay length at the demo's starting speed.

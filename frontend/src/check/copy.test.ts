@@ -86,10 +86,10 @@ test('a term that fits nothing is not called a fit', () => {
 })
 
 test('with no payment from the person, the longest term states the lowest payment the loan allows', () => {
-  // The first payment the simulator aims at is its own starting point, never the person's, so
+  // The first payment the analyzer aims at is its own starting point, never the person's, so
   // the card that cannot meet it says what the longest term gives and names no assumed amount.
   expect(termBasisLine({ kind: 'first_payment_target', amount: '1000', fits: false }, '1553.64')).toBe(
-    '84 חודשים היא התקופה הארוכה ביותר שהסימולטור מחשב. בתקופה כזו ההחזר החודשי הנמוך ביותר הוא' +
+    '84 חודשים היא התקופה הארוכה ביותר שהכלי מחשב. בתקופה כזו ההחזר החודשי הנמוך ביותר הוא' +
       ' כ-1,554 ₪ בהתחלה. אפשר לקצר כאן את מספר החודשים, או לכתוב החזר' +
       ' חודשי מרבי.',
   )

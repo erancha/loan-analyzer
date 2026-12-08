@@ -5,7 +5,7 @@
 
 ## Context
 
-The loan simulator is to be a Hebrew agent that advises a person on a consumer loan. A language
+The loan analyzer is to be a Hebrew agent that advises a person on a consumer loan. A language
 model can lead the conversation, but it cannot be trusted with arithmetic: a payment it writes
 may be plausible and wrong. Every figure a person sees must come from code, priced on current
 Bank of Israel and CBS data. No agent existed yet, and the agent framework was still open, so

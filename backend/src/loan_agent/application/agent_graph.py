@@ -585,7 +585,7 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             description="Save the loan the person needs: its amount and, when they named them, its "
             "purpose and their monthly payment ceiling. The amount is the one simulated and "
             "recommended; nothing sizes it. Refused with the engine's limit when the amount is "
-            "outside what the simulator prices.",
+            "outside what the analyzer prices.",
             args_schema=SetLoanArgs,
         ),
         StructuredTool.from_function(

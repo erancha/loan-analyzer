@@ -416,7 +416,7 @@ class CheckTools:
         except EngineError as error:
             raise ToolError(
                 f"The engine refused the amount: {error}; tell the person the range this "
-                "simulator prices and ask for an amount within it"
+                "analyzer prices and ask for an amount within it"
             ) from None
 
     async def ask_term(self, term_months: int | None) -> str:
@@ -865,7 +865,7 @@ class CheckTools:
         if decision.outcome == "unrecognized":
             await self._deps.sink.emit(self._check_id, OFFER_UNRECOGNIZED, {"lender": quote.lender})
             return READING_ON_SCREEN
-        # The simulator compares single loans of the check's amount, and a lender who quoted less
+        # The analyzer compares single loans of the check's amount, and a lender who quoted less
         # may not lend it, so a short offer waits for the lender's answer even when identified.
         if decision.outcome == "awaiting" or quote.amount < loan.amount:
             offer = AwaitingOffer(
@@ -1558,7 +1558,7 @@ class CheckTools:
                 f"borrow less or put in more own capital. {_PERSON_DECIDES}"
             )
         return (
-            f"no loan the simulator prices fits a payment_ceiling of {ceiling}, at any term; "
+            f"no loan the analyzer prices fits a payment_ceiling of {ceiling}, at any term; "
             f"tell the person. {_PERSON_DECIDES}"
         )
 
@@ -1728,7 +1728,7 @@ def _no_other_term(direction: TermDirection, current: int, longest: int) -> str:
             "the person in one line"
         )
     return (
-        f"{current} months is already the shortest term the simulator prices; tell the person "
+        f"{current} months is already the shortest term the analyzer prices; tell the person "
         "in one line"
     )
 
@@ -1745,7 +1745,7 @@ def _all_above_ceiling(ceiling: Decimal | None) -> str:
 def _require_term(term_months: int) -> None:
     if not MIN_TERM <= term_months <= MAX_TERM:
         raise ToolError(
-            f"term_months must be between {MIN_TERM} and {MAX_TERM}, the terms the simulator "
+            f"term_months must be between {MIN_TERM} and {MAX_TERM}, the terms the analyzer "
             f"prices, not {term_months}; ask the person for a term in that range"
         )
 

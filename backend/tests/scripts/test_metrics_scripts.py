@@ -84,7 +84,7 @@ def _stack_params(**env: str) -> dict[str, str]:
 
 def test_the_metrics_stack_is_a_guest_named_after_the_app() -> None:
     metrics = _stack_params(DEPLOY_METRICS="1")
-    assert metrics["STACK_NAME"] == "loan-simulator-metrics"
+    assert metrics["STACK_NAME"] == "loan-analyzer-metrics"
     assert metrics["EC2_ORIGIN_PORT"] == metrics["METRICS_HOST_PORT"] == "8103"
     assert "COMPOSE_PROJECT_NAME" not in metrics
 

@@ -5,7 +5,7 @@
 
 ## Context
 
-The first part of the simulator was the loan engine alone, with an agent, a database and a page
+The first part of the analyzer was the loan engine alone, with an agent, a database and a page
 to follow. It had to run the same way on a developer machine and on a single small host, keep
 its market data across restarts, and be reachable by MCP Inspector during development without
 being exposed to the network.
@@ -23,7 +23,7 @@ being exposed to the network.
 
 ## Consequences
 
-- One machine runs the whole simulator, so there is no failover, and the agent does not scale
+- One machine runs the whole analyzer, so there is no failover, and the agent does not scale
   out beyond that machine.
 - The services reach each other by name inside the Compose network, while the settings files hold
   the host forms of the addresses for processes run on the host.

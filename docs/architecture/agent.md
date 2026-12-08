@@ -256,7 +256,7 @@ recommended and the card marks it above the ceiling. Its result names the remedy
 the person once: the shortest term up to 84 months at which an unlinked example track fits, with
 the tracks that do and their worst-case payments; else the largest loan that fits at the confirmed
 term (`largest_comfortable_loan`, at 84 months while no term is confirmed), with the question
-whether to borrow less or put in more own capital; else that no loan the simulator prices fits.
+whether to borrow less or put in more own capital; else that no loan the analyzer prices fits.
 A check with real offers is measured by its offers alone. The result tells the model to change
 neither the amount nor the term until the person chooses, and that a kept term leaves the
 recommendation standing.

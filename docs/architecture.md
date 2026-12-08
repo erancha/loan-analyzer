@@ -118,7 +118,7 @@ migration run on the real host first ([ADR 0013](adr/0013-a-preview-runs-beside-
 
 Grafana shows use and speed per day from views over `check_events`, which alone its roles read.
 A Compose project of its own, and on EC2 one more guest, it goes up and down without touching the
-loan simulator ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md));
+loan analyzer ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md));
 [Metrics](metrics.md) defines every panel, the views and what the public sees.
 
 ## Storage
