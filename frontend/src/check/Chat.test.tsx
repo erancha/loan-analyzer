@@ -519,24 +519,62 @@ test('the samples chip shows with a loan and a term and no offer, and fills the 
   expect(screen.getByRole('textbox')).toHaveFocus()
 })
 
-test('while the offer form waits, the market chip is the only chip', () => {
-  const form: QuestionEntry = {
-    id: 'q-3',
-    role: 'question',
-    question: { kind: 'offer', lender: null, tracks: [], max_term_months: null },
-    leadIn: null,
-    answered: false,
-  }
+const offerForm: QuestionEntry = {
+  id: 'q-3',
+  role: 'question',
+  question: { kind: 'offer', lender: null, tracks: [], max_term_months: null },
+  leadIn: null,
+  answered: false,
+}
+
+test('while the offer form waits with no way to decline it, the market chip is the only chip', () => {
   renderChat({
-    messages: [...exchange, form],
+    messages: [...exchange, offerForm],
     liveQuestionId: 'q-3',
     offersOpen: true,
-    samplesOffered: true,
     scenarioOffered: true,
     ceilingOffered: true,
     termChips: { shorter: true, longer: true },
   })
   expect(chipLabels()).toEqual(['פריים ומדדים'])
+})
+
+test('while the offer form waits and can be declined, the offer chip stays pressed and declines it', async () => {
+  noQuestion.onSkip.mockClear()
+  noQuestion.onSkip.mockReturnValueOnce(Promise.resolve(false))
+  const { onSend } = renderChat({
+    messages: [...exchange, offerForm],
+    liveQuestionId: 'q-3',
+    offersOpen: true,
+    samplesOffered: true,
+    ceilingOffered: true,
+  })
+  expect(chipLabels()).toEqual(['הצעה מגוף מלווה', 'פריים ומדדים'])
+  const chip = screen.getByRole('button', { name: 'הצעה מגוף מלווה' })
+  expect(chip).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'פריים ומדדים' })).not.toHaveAttribute('aria-pressed')
+  await userEvent.click(chip)
+
+  expect(noQuestion.onSkip).toHaveBeenCalledExactlyOnceWith('אין לי עדיין הצעה')
+  expect(onSend).not.toHaveBeenCalled()
+})
+
+test('forms the offer chip opened and the person declined show as one line that opens to them', async () => {
+  const round = (n: number): ChatEntry[] => [
+    { id: `u-${n}`, role: 'user', text: 'קיבלתי הצעה להלוואה מגוף מלווה', complete: true },
+    { ...offerForm, id: `q-${n}`, answered: true },
+    { id: `d-${n}`, role: 'user', text: 'אין לי עדיין הצעה', complete: true },
+  ]
+  renderChat({ messages: [...exchange, ...round(1), ...round(2)] })
+
+  const line = screen.getByText('טופס ההצעה נפתח ונסגר 2 פעמים')
+  expect(screen.getAllByText('אין לי עדיין הצעה')[0]).not.toBeVisible()
+  expect(screen.getByText('רוצה לקנות רכב')).toBeVisible()
+  await userEvent.click(line)
+
+  expect(screen.getAllByText('אין לי עדיין הצעה')).toHaveLength(2)
+  expect(screen.getAllByText('אין לי עדיין הצעה')[0]).toBeVisible()
+  expect(screen.getAllByText('קיבלתי הצעה להלוואה מגוף מלווה')[1]).toBeVisible()
 })
 
 test('no samples chip once an offer is saved or awaits', () => {
@@ -614,7 +652,9 @@ test('only the terms chips the recommendation allows show', () => {
 
 test('the offer chip sends its sentence at once, which opens the empty offer form', async () => {
   const { onSend } = renderChat({ offersOpen: true })
-  await userEvent.click(screen.getByRole('button', { name: 'הצעה מגוף מלווה' }))
+  const chip = screen.getByRole('button', { name: 'הצעה מגוף מלווה' })
+  expect(chip).not.toHaveAttribute('aria-pressed')
+  await userEvent.click(chip)
 
   expect(onSend).toHaveBeenCalledExactlyOnceWith('קיבלתי הצעה להלוואה מגוף מלווה')
   expect(screen.getByRole('textbox')).toHaveValue('')

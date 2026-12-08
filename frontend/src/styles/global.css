@@ -241,6 +241,19 @@ fieldset.field.changed {
   flex-direction: column;
 }
 
+/* Offer forms opened with the offer chip and declined: one muted line that opens to them. */
+.declined-forms > summary {
+  width: fit-content;
+  margin-inline: auto;
+  color: var(--mute);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.declined-forms[open] > summary {
+  margin-block-end: 8px;
+}
+
 .bubble {
   max-width: 80%;
   margin: 0;
@@ -749,6 +762,13 @@ fieldset.field.changed {
     --sweep: calc(var(--sweep-seconds) * 1.4 * 360deg);
     opacity: 0;
   }
+}
+
+/* A chip whose step is open on screen shows filled, so a second tap reads as closing it. */
+.sample-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--panel);
 }
 
 .sample-chip:hover:not(:disabled) {

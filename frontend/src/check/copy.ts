@@ -228,7 +228,8 @@ export const MARKET_SAMPLE = {
 
 /** The real-offer sample, offered once a check has a loan and a term: the way to open the empty
  * offer form at any time. A tap sends it at once, and the server answers it with the form and no
- * model call; an offer in the person's own words goes through the chat box instead. */
+ * model call; an offer in the person's own words goes through the chat box instead. While that
+ * form waits with its no-offer button, the chip stays and a tap makes the no-offer choice. */
 export const OFFER_SAMPLE = {
   label: 'הצעה מגוף מלווה',
   text: 'קיבלתי הצעה להלוואה מגוף מלווה',
@@ -837,6 +838,12 @@ export const SAMPLES_CHIP = {
 /** The offer form's button for a person with no offer yet, and the line it answers the form with:
  * it draws the eye to the examples and offer chips, and the person decides which way to go. */
 export const NO_OFFER_YET = 'אין לי עדיין הצעה'
+
+/** The chat's line for offer forms the person opened with the offer chip and declined, which
+ * opens to their entries. */
+export function declinedFormsLine(rounds: number): string {
+  return rounds === 1 ? 'טופס ההצעה נפתח ונסגר' : `טופס ההצעה נפתח ונסגר ${rounds} פעמים`
+}
 
 /** The chip that lets a person with no ceiling yet state one; a tap fills the input for them to
  * finish with the amount. */

@@ -16,6 +16,7 @@ import {
   TO_CARD,
   capNotice,
   cloneLine,
+  declinedFormsLine,
   messagesLeft,
   withLastMonth,
 } from './copy.ts'
@@ -34,6 +35,8 @@ import type {
 import { formatTimestamp } from '../money.ts'
 import { withValues } from './emphasis.tsx'
 import { MarketChart } from './MarketChart.tsx'
+import { foldDeclinedForms, roundsIn } from './declinedForms.ts'
+import type { PlacedEntry } from './declinedForms.ts'
 import { drawAttention, highlight } from './highlight.ts'
 import { ScenarioTable } from './ScenarioTable.tsx'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
@@ -181,8 +184,10 @@ function MessageStatusLine({ status }: { status: MessageStatus }) {
  * offers the person described, each with the time it was said, and the chips, the message input
  * and the person's message status under it, which an archived check does not have. Under the
  * reply that presented the check's recommendation a link leads to the recommendation's pane. A
- * new check shows its opening card alone until the card is sent. A request of the checks list
- * scrolls an awaiting offer's card into view and holds it there until the person scrolls or sends.
+ * new check shows its opening card alone until the card is sent. Offer forms the person opened
+ * with the offer chip and declined show as one line that opens to their entries. A request of the
+ * checks list scrolls an awaiting offer's card into view and holds it there until the person
+ * scrolls or sends.
  */
 export function Chat({
   messages: entries,
@@ -242,14 +247,16 @@ export function Chat({
   const liveEntry = entries.find((entry) => entry.id === liveQuestionId)
   // A waiting offer form is the one step on screen: a chip that starts another step would leave
   // the person between the form and a different request in the chat box. Market data is worth
-  // asking at any point and costs no model call, so that chip stays.
+  // asking at any point and costs no model call, so that chip stays. The offer chip stays too
+  // while the form has its no-offer button, and a tap on it then makes the same choice.
   const offerFormWaits = liveEntry?.role === 'question' && liveEntry.question.kind === 'offer'
   const stepsOffered = !offerFormWaits
+  const offerChipDeclines = offerFormWaits && samplesOffered
   const stepChips = [
     ...(stepsOffered && samplesOffered ? [SAMPLES_CHIP] : []),
     ...(stepsOffered && termChips.shorter ? [SHORTER_TERMS_CHIP] : []),
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
-    ...(stepsOffered && offersOpen ? [OFFER_SAMPLE] : []),
+    ...((stepsOffered || offerChipDeclines) && offersOpen ? [OFFER_SAMPLE] : []),
     ...(stepsOffered && scenarioOffered ? [SCENARIO_SAMPLE] : []),
     ...(stepsOffered && ceilingOffered ? [CEILING_CHIP] : []),
   ]
@@ -340,8 +347,8 @@ export function Chat({
   // does not go through leaves the form waiting and clears it.
   const pointing = useRef(false)
 
-  /** The offer form's no-offer button: the choice shows as the person's line, which nothing
-   * answers and which closes the form. */
+  /** The offer form's no-offer button, and the offer chip while that form waits: the choice
+   * shows as the person's line, which nothing answers and which closes the form. */
   function declineOfferForm() {
     pointing.current = true
     void onSkip(NO_OFFER_YET).then((sent) => {
@@ -410,70 +417,95 @@ export function Chat({
     void submit()
   }
 
+  /** An entry's bubble or card with the time it was said under it; the reply that presented the
+   * recommendation also gets its link to the card. */
+  function renderEntry({ entry, index }: PlacedEntry) {
+    return (
+      <>
+        {entry.role === 'question' ? (
+          <QuestionBubble
+            entry={entry}
+            live={entry.id === liveQuestionId}
+            finances={finances}
+            ceiling={ceiling}
+            ceilingFormula={ceilingFormula}
+            onAnswer={onAnswer}
+            onSkip={onSkip}
+            onNoOffer={samplesOffered ? declineOfferForm : null}
+            onClone={() => onClone(cloneLine(requestBefore(entries, index)))}
+          />
+        ) : entry.role === 'chart' ? (
+          <MarketChart chart={entry.chart} />
+        ) : entry.role === 'scenario' ? (
+          <ScenarioTable scenario={entry.scenario} onShowOption={onShowOption} />
+        ) : entry.role === 'archived' ? (
+          <ArchiveNote archive={entry.archive} />
+        ) : entry.role === 'cloned' ? (
+          <CloneNote cloneId={entry.cloneId} onOpenCheck={onOpenCheck} />
+        ) : entry.role === 'readings' ? (
+          <ReadingsCard
+            entry={entry}
+            loanAmount={loanAmount}
+            live={answerable}
+            onConfirm={(reading) => onConfirmReading(entry.offer.awaiting_id, reading)}
+            onAnswerAmount={(covers, reading) => onAnswerAmount(entry.offer, covers, reading)}
+            onContinue={onContinueOffers}
+            onMarketChip={fillMarketSample}
+          />
+        ) : entry.role === 'identified' ? (
+          <IdentifiedBubble
+            offer={entry.offer}
+            live={answerable}
+            onMarketChip={fillMarketSample}
+          />
+        ) : entry.role === 'unrecognized' ? (
+          <UnrecognizedBubble />
+        ) : (
+          <p className={`bubble bubble-${entry.role}`}>
+            {entry.role === 'assistant'
+              ? withValues(withLastMonth(entry.text, today))
+              : spokenLine(entry.text, askedBefore(entries, index))}
+            {!entry.complete && <span className="caret" aria-hidden="true" />}
+          </p>
+        )}
+        {entry.id === cardReplyId && (
+          <button type="button" className="underline-link to-card" onClick={onShowCard}>
+            {TO_CARD}
+          </button>
+        )}
+        {(entry.role === 'question' || isOfferReply(entry)) && (
+          <EntryTime at={entry.at} side="assistant" />
+        )}
+        {isMessage(entry) && <EntryTime at={entry.at} side={entry.role} />}
+      </>
+    )
+  }
+
   return (
     <div className="chat">
       <div className="chat-log" ref={log} onScroll={trackFollowing}>
         <ol className="chat-messages">
           {opening !== null && <li className="chat-turn">{opening}</li>}
-          {entries.map((entry, index) => (
-            <li key={entry.id} className="chat-turn">
-              {entry.role === 'question' ? (
-                <QuestionBubble
-                  entry={entry}
-                  live={entry.id === liveQuestionId}
-                  finances={finances}
-                  ceiling={ceiling}
-                  ceilingFormula={ceilingFormula}
-                  onAnswer={onAnswer}
-                  onSkip={onSkip}
-                  onNoOffer={samplesOffered ? declineOfferForm : null}
-                  onClone={() => onClone(cloneLine(requestBefore(entries, index)))}
-                />
-              ) : entry.role === 'chart' ? (
-                <MarketChart chart={entry.chart} />
-              ) : entry.role === 'scenario' ? (
-                <ScenarioTable scenario={entry.scenario} onShowOption={onShowOption} />
-              ) : entry.role === 'archived' ? (
-                <ArchiveNote archive={entry.archive} />
-              ) : entry.role === 'cloned' ? (
-                <CloneNote cloneId={entry.cloneId} onOpenCheck={onOpenCheck} />
-              ) : entry.role === 'readings' ? (
-                <ReadingsCard
-                  entry={entry}
-                  loanAmount={loanAmount}
-                  live={answerable}
-                  onConfirm={(reading) => onConfirmReading(entry.offer.awaiting_id, reading)}
-                  onAnswerAmount={(covers, reading) => onAnswerAmount(entry.offer, covers, reading)}
-                  onContinue={onContinueOffers}
-                  onMarketChip={fillMarketSample}
-                />
-              ) : entry.role === 'identified' ? (
-                <IdentifiedBubble
-                  offer={entry.offer}
-                  live={answerable}
-                  onMarketChip={fillMarketSample}
-                />
-              ) : entry.role === 'unrecognized' ? (
-                <UnrecognizedBubble />
-              ) : (
-                <p className={`bubble bubble-${entry.role}`}>
-                  {entry.role === 'assistant'
-                    ? withValues(withLastMonth(entry.text, today))
-                    : spokenLine(entry.text, askedBefore(entries, index))}
-                  {!entry.complete && <span className="caret" aria-hidden="true" />}
-                </p>
-              )}
-              {entry.id === cardReplyId && (
-                <button type="button" className="underline-link to-card" onClick={onShowCard}>
-                  {TO_CARD}
-                </button>
-              )}
-              {(entry.role === 'question' || isOfferReply(entry)) && (
-                <EntryTime at={entry.at} side="assistant" />
-              )}
-              {isMessage(entry) && <EntryTime at={entry.at} side={entry.role} />}
-            </li>
-          ))}
+          {foldDeclinedForms(entries).map((row) =>
+            'declined' in row ? (
+              <li key={row.declined[0].entry.id} className="chat-turn">
+                <details className="declined-forms">
+                  <summary>{declinedFormsLine(roundsIn(row.declined))}</summary>
+                  <ol className="chat-messages">
+                    {row.declined.map((placed) => (
+                      <li key={placed.entry.id} className="chat-turn">
+                        {renderEntry(placed)}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              </li>
+            ) : (
+              <li key={row.entry.id} className="chat-turn">
+                {renderEntry(row)}
+              </li>
+            ),
+          )}
           {running && !streaming && (
             <li className="chat-turn">
               <ThinkingBubble steps={steps} startedAt={turnStartedAt} />
@@ -499,9 +531,12 @@ export function Chat({
               }
               type="button"
               className="sample-chip"
+              // Pressed while its form is open, since the next tap closes that form.
+              aria-pressed={sample === OFFER_SAMPLE && offerChipDeclines ? true : undefined}
               disabled={locked}
               onClick={() => {
-                if ('sendsAtOnce' in sample) void sendChip(sample.text)
+                if (sample === OFFER_SAMPLE && offerChipDeclines) declineOfferForm()
+                else if ('sendsAtOnce' in sample) void sendChip(sample.text)
                 else fillInput(sample.text)
               }}
             >

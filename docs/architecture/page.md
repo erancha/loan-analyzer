@@ -184,8 +184,10 @@ Above the chat box sit up to six chips, in this order. "דוגמאות", "סימ
 first; the terms chips send theirs at once; "הצעה מגוף מלווה" opens the empty offer form at once,
 while an offer in the person's own words goes through the chat box. A chip that sends at once
 clears the chat box once its sentence is accepted, since it starts a step of its own. While the
-offer form waits for an answer, "פריים ומדדים" is the only chip, so no chip puts a different
-request in the chat box beside the form:
+offer form waits for an answer, no chip puts a different request in the chat box beside the
+form: "פריים ומדדים" stays, and so does "הצעה מגוף מלווה" while the form shows its
+"אין לי עדיין הצעה" button, where the chip shows pressed (filled, `aria-pressed`) and a tap on
+it makes that button's choice:
 
 - "דוגמאות", while the check has a loan, a term, no option, example or offer, and no awaiting
   offer: its sentence goes to the model, which prices the example tracks.
@@ -282,7 +284,14 @@ under the boxes says the offer may be described in words in the chat box instead
 has no skip. Its "אין לי עדיין הצעה" button answers the form with that line, which
 `POST /api/checks/<id>/unanswered` stores with no reply. The line closes the form,
 the chips return, and an arc sweeps the edges of the "דוגמאות" and "הצעה מגוף מלווה" chips for 4
-seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered.
+seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered,
+and while it shows, a tap on the "הצעה מגוף מלווה" chip does the same.
+
+A form the person opened with the chip and declined leaves three stored entries that changed
+nothing in the check: the chip's sentence, the form and the "אין לי עדיין הצעה" line. The chat
+draws a run of such rounds as one muted line, "טופס ההצעה נפתח ונסגר" with the count when there
+are several, which opens to the entries (`check/declinedForms.ts`). The form that answered a
+confirmed term stays in the flow, declined or not.
 
 `check/CheckPage.tsx` handles the answer in this order. A typed answer to a finances field is
 saved first (`PUT /api/checks/<id>/finances`), the checks list is refreshed, and then the
