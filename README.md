@@ -13,7 +13,7 @@ inflation moved as in the worst stretch of the last ten years; the page shows bo
 account can sign in, and the stack runs on one machine under Docker Compose. This repo holds the
 loan engine, the agent (the service that runs the conversations) and the page.
 
-**[Live usage dashboard](https://d1np7q9s2r11ww.cloudfront.net)**: how much the analyzer is used
+**[Live usage dashboard](https://d1khzvltwbexho.cloudfront.net)**: how much the analyzer is used
 and how fast it answers, day by day, open to anyone with no sign-in.
 
 **Contents:** [Overview](#overview) · [Tech stack](#tech-stack) · [Architecture](#architecture) ·
