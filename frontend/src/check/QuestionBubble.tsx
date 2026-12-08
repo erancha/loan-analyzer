@@ -100,8 +100,10 @@ interface Props {
   onAnswer: (answer: Answer) => Promise<boolean>
   onSkip: (line: string) => Promise<boolean>
   /** The offer form's no-offer choice, which points to the chat's examples and offer chips; null
-   * when the chat shows no examples chip. */
+   * when the chat shows no examples chip, and the form then shows its cancel button. */
   onNoOffer: (() => void) | null
+  /** The offer form's link to an offer in words, which fills the chat box with a sample. */
+  onDescribeOffer: () => void
   /** Clones the check and sends the copy the request the clone offer answers. */
   onClone: () => Promise<void>
 }
@@ -179,7 +181,9 @@ export function QuestionBubble(props: Props) {
         question={question}
         live={props.live}
         onAnswer={props.onAnswer}
+        onSkip={props.onSkip}
         onNoOffer={props.onNoOffer}
+        onDescribeOffer={props.onDescribeOffer}
       />
     )
   }

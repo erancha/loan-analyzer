@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { NO_OFFER_YET, OFFER_SAMPLE } from './copy.ts'
+import { NO_OFFER_YET, OFFER_CANCEL, OFFER_SAMPLE } from './copy.ts'
 import { foldDeclinedForms } from './declinedForms.ts'
 import type { ChatEntry } from './events.ts'
 
@@ -52,6 +52,14 @@ test('consecutive declined forms fold into the same row', () => {
   const folded = entries.slice(0, 6).map((entry, index) => ({ entry, index }))
   expect(rows[0]).toEqual({ declined: folded })
   expect(rows[1]).toEqual({ entry: entries[6], index: 6 })
+})
+
+test('a form the offer chip opened and the person cancelled folds as a declined one does', () => {
+  const entries = [user('u-2', OFFER_SAMPLE.text), form('q-2', true), user('u-3', OFFER_CANCEL)]
+
+  expect(foldDeclinedForms(entries)).toEqual([
+    { declined: entries.map((entry, index) => ({ entry, index })) },
+  ])
 })
 
 test('the form that answered a confirmed term stays, declined or not', () => {

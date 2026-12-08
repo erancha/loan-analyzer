@@ -1,12 +1,12 @@
 /**
  * Folds the offer forms a person opened with the offer chip and then declined out of the chat's
  * flow. Such a round is three stored entries that changed nothing in the check: the chip's
- * sentence, the empty form, and the no-offer line. The chat draws a run of them as one line that
- * opens to the entries.
+ * sentence, the empty form, and the no-offer line or the cancel line. The chat draws a run of
+ * them as one line that opens to the entries.
  *
  * - foldDeclinedForms: the conversation's entries as the chat's rows.
  */
-import { NO_OFFER_YET, OFFER_SAMPLE } from './copy.ts'
+import { OFFER_FORM_CLOSING_LINES, OFFER_SAMPLE } from './copy.ts'
 import type { ChatEntry } from './events.ts'
 
 /** An entry with its index in the conversation, which the lines above it are looked up by. */
@@ -20,8 +20,8 @@ export type ChatRow = PlacedEntry | { declined: PlacedEntry[] }
 
 const ROUND_LENGTH = 3
 
-function says(entry: ChatEntry | undefined, text: string): boolean {
-  return entry?.role === 'user' && entry.text === text
+function says(entry: ChatEntry | undefined, lines: readonly string[]): boolean {
+  return entry?.role === 'user' && lines.includes(entry.text)
 }
 
 /** True when a declined round starts at index. The form that answers a confirmed term follows
@@ -29,10 +29,10 @@ function says(entry: ChatEntry | undefined, text: string): boolean {
 function declinedRoundAt(entries: ChatEntry[], index: number): boolean {
   const form = entries[index + 1]
   return (
-    says(entries[index], OFFER_SAMPLE.text) &&
+    says(entries[index], [OFFER_SAMPLE.text]) &&
     form?.role === 'question' &&
     form.question.kind === 'offer' &&
-    says(entries[index + 2], NO_OFFER_YET)
+    says(entries[index + 2], OFFER_FORM_CLOSING_LINES)
   )
 }
 

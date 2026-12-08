@@ -33,6 +33,7 @@ import {
   CONTINUE,
   CONTINUE_TO_ANOTHER_OFFER,
   NO_OFFER_YET,
+  OFFER_CANCEL,
   OFFER_LENDER_LABEL,
   OFFER_MONTHS_LABEL,
   offerLine,
@@ -940,6 +941,18 @@ test("the ceiling question's skip goes to its own route, which answers with no m
   await userEvent.click(within(bubble).getByRole('button', { name: 'דילוג' }))
   await waitFor(() => expect(requests(fetchStub)).toHaveLength(1))
   expect(requests(fetchStub)[0]).toMatch(/^POST \/api\/checks\/c1\/unanswered /)
+})
+
+test("the offer form's cancel button stores its line with no reply", async () => {
+  const fetchStub = stubApi()
+  renderPage()
+  emit(userMessage(1, 'קיבלתי הצעה'), withSeq(loanSet, 2))
+  emit(questionAsked(3, OFFER_FORM), turnStatus(4, 'idle'))
+  const form = document.querySelector<HTMLElement>('.bubble-question')!
+  await userEvent.click(within(form).getByRole('button', { name: OFFER_CANCEL }))
+  await waitFor(() =>
+    expect(requests(fetchStub)).toEqual([`POST ${UNANSWERED} ${JSON.stringify({ text: OFFER_CANCEL })}`]),
+  )
 })
 
 test("the offer form's no-offer choice closes the form and sweeps both ways forward", async () => {

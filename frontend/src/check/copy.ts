@@ -284,6 +284,8 @@ export const INPUT_PLACEHOLDER = {
   running: THINKING,
 } as const
 export const INPUT_LABEL = 'הודעה לעוזר'
+/** The button that empties the chat box, shown while it holds text. */
+export const CLEAR_INPUT = 'ניקוי הטקסט'
 export const SEND_BUTTON = 'שליחה'
 
 const twoDigits = (value: number) => String(value).padStart(2, '0')
@@ -570,20 +572,25 @@ export const TO_CARD = `השוואת המספרים בכרטיס: ${FOLD_TITLE}`
 export const TO_OFFER = 'להצעה בכרטיס ההמלצה'
 
 export const OFFER_FORM_TITLE = 'פרטי ההצעה'
-/** Under the offer form's boxes: the chat box takes an offer in words as well. */
-export const OFFER_IN_WORDS = 'אפשר גם לתאר את ההצעה במילים בתיבה למטה.'
-export const OFFER_FORM_INTRO =
-  'קיבלת הצעות להלוואה מגופים מלווים? אפשר לתאר אותן כאן, או בצ\'אט למטה, והכלי ישווה אותן.'
+/** The offer form's opening line: its lead, then the link that fills the chat box with a sample
+ * offer in words. */
+export const OFFER_FORM_INTRO_LEAD = 'אפשר למלא כאן, או '
+export const OFFER_IN_WORDS_LINK = "לתאר במילים בצ'אט למטה"
+/** An offer as lenders tend to quote it, by its amount, period and monthly payment with no
+ * interest rate, each a blank for the person to fill in; the agent works the rate out of the
+ * payment. */
+export const OFFER_IN_WORDS_SAMPLE =
+  'קיבלתי הצעה מ-___: הלוואה של ___ ₪ ל-___ חודשים, בהחזר חודשי של ___ ₪.'
 export const OFFER_LENDER_LABEL = 'מי הגוף המלווה?'
-export const OFFER_TRACKS_LABEL = 'המסלולים שהוצעו'
 export const OFFER_MONTHS_LABEL = 'לכמה חודשים לכל היותר?'
+/** What an empty box of the offer form shows, so the person sees what goes in it. */
+export const OFFER_EXAMPLE = { lender: 'למשל: קרן ההשתלמות', rate: '1.5', months: '60' }
 export const OFFER_MONTHS_UNIT = 'חודשים'
 export const OFFER_LINKED = 'צמוד למדד'
 /** The same, said of a rate (ריבית), which Hebrew makes feminine. */
 export const LINKED_RATE = 'צמודה למדד'
 export const OFFER_ADD_TRACK = '+ מסלול נוסף'
 export const OFFER_REMOVE_TRACK = 'הסרת המסלול'
-export const OFFER_NOTE = 'ההחזר מחושב בתשלומים חודשיים שווים, על סכום ההלוואה שבבדיקה.'
 
 /** How a track of an offer prices its interest: a margin over or under prime, or a fixed rate. */
 export type OfferKind = 'prime_plus' | 'prime_minus' | 'fixed'
@@ -838,6 +845,12 @@ export const SAMPLES_CHIP = {
 /** The offer form's button for a person with no offer yet, and the line it answers the form with:
  * it draws the eye to the examples and offer chips, and the person decides which way to go. */
 export const NO_OFFER_YET = 'אין לי עדיין הצעה'
+
+/** The offer form's button where it has no no-offer button, and the line it answers the form
+ * with: the way out for a person who opened the form by mistake. */
+export const OFFER_CANCEL = 'ביטול'
+/** The lines that close the offer form with no offer; nothing answers either. */
+export const OFFER_FORM_CLOSING_LINES: readonly string[] = [NO_OFFER_YET, OFFER_CANCEL]
 
 /** The chat's line for offer forms the person opened with the offer chip and declined, which
  * opens to their entries. */

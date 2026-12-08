@@ -69,8 +69,8 @@ does.
   model turn.
 - `POST /api/checks/{check_id}/offer-sample` — the offer chip, answered with the offer form.
 - `POST /api/checks/{check_id}/unanswered` — a line nothing answers (a skip of the ceiling
-  question, the offer form's "אין לי עדיין הצעה"), stored as the person's message with no model
-  call and no reply; the model never reads it.
+  question, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the person's message
+  with no model call and no reply; the model never reads it.
 - `POST /api/checks/{check_id}/market-sample` — the market-data sample, answered from the
   engine's data.
 

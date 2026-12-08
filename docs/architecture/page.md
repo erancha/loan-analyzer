@@ -273,25 +273,29 @@ the bubble. The card's own term typed in the chat ("60" or "60 חודשים") wh
 confirms it the same way; another number typed there goes to the model, which answers with a card
 for it.
 
-The offer form (`check/OfferForm.tsx`), titled "פרטי ההצעה", opens with a line inviting the person
-to describe their offers there or in the chat, for the analyzer to compare. It asks for the lender,
+The offer form (`check/OfferForm.tsx`), titled "פרטי ההצעה", opens with a line saying the offer may
+be filled in there or described in words in the chat. The line's "לתאר במילים בצ'אט למטה" is a link
+that fills the chat box, as a chip does, with a sample offer quoted the way lenders tend to quote
+one, by its amount, period and monthly payment with no rate, each a blank for the person to fill in
+before sending ([Offers described in words](#offers-described-in-words)). It asks for the lender,
 up to four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and
-the longest term the lender allows; המשך sends the offer's fields beside the worded line the chat
-shows (`offerLine` of `check/copy.ts`), and the server saves the fields with no model call, so the
-model reads the line only as part of the conversation. In the line, the lender's name follows its
-own label ("הגוף המלווה: מקס"), and the agent refuses "גוף מלווה" and its like as a name. A line
-under the boxes says the offer may be described in words in the chat box instead, and the form
-has no skip. Its "אין לי עדיין הצעה" button answers the form with that line, which
-`POST /api/checks/<id>/unanswered` stores with no reply. The line closes the form,
-the chips return, and an arc sweeps the edges of the "דוגמאות" and "הצעה מגוף מלווה" chips for 4
-seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered,
-and while it shows, a tap on the "הצעה מגוף מלווה" chip does the same.
+the longest term the lender allows; an empty box shows an example of what goes in it; המשך sends
+the offer's fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the
+server saves the fields with no model call, so the model reads the line only as part of the
+conversation. In the line, the lender's name follows its own label ("הגוף המלווה: מקס"), and the
+agent refuses "גוף מלווה" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה"
+button answers the form with that line, which `POST /api/checks/<id>/unanswered` stores with no
+reply. The line closes the form, the chips return, and an arc sweeps the edges of the "דוגמאות" and
+"הצעה מגוף מלווה" chips for 4 seconds, so the person decides which way to go. The button shows only
+while "דוגמאות" is offered, and while it shows, a tap on the "הצעה מגוף מלווה" chip does the same.
+Where "דוגמאות" is not offered, a "ביטול" button stands in its place: it answers the form with that
+line, stored the same way, so a person who opened the form by mistake can close it.
 
 A form the person opened with the chip and declined leaves three stored entries that changed
-nothing in the check: the chip's sentence, the form and the "אין לי עדיין הצעה" line. The chat
-draws a run of such rounds as one muted line, "טופס ההצעה נפתח ונסגר" with the count when there
-are several, which opens to the entries (`check/declinedForms.ts`). The form that answered a
-confirmed term stays in the flow, declined or not.
+nothing in the check: the chip's sentence, the form and the "אין לי עדיין הצעה" or "ביטול"
+line. The chat draws a run of such rounds as one muted line, "טופס ההצעה נפתח ונסגר" with the
+count when there are several, which opens to the entries (`check/declinedForms.ts`). The form
+that answered a confirmed term stays in the flow, declined or not.
 
 `check/CheckPage.tsx` handles the answer in this order. A typed answer to a finances field is
 saved first (`PUT /api/checks/<id>/finances`), the checks list is refreshed, and then the

@@ -2,7 +2,16 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Chat } from './Chat.tsx'
-import { answerLine, MARKET_SAMPLE, openingLine, SHORTER_TERMS_CHIP, TO_CARD } from './copy.ts'
+import {
+  answerLine,
+  CLEAR_INPUT,
+  MARKET_SAMPLE,
+  OFFER_IN_WORDS_LINK,
+  OFFER_IN_WORDS_SAMPLE,
+  openingLine,
+  SHORTER_TERMS_CHIP,
+  TO_CARD,
+} from './copy.ts'
 import {
   awaitingAvis,
   checkArchived,
@@ -526,6 +535,28 @@ const offerForm: QuestionEntry = {
   leadIn: null,
   answered: false,
 }
+
+test("the offer form's in-words link fills the chat box with a sample offer and sends nothing", async () => {
+  const { onSend } = renderChat({ messages: [...exchange, offerForm], liveQuestionId: 'q-3' })
+  await userEvent.click(screen.getByRole('button', { name: OFFER_IN_WORDS_LINK }))
+
+  const chatBox = screen.getByPlaceholderText(/אפשר לכתוב כאן/)
+  expect(chatBox).toHaveValue(`${OFFER_IN_WORDS_SAMPLE} `)
+  expect(chatBox).toHaveFocus()
+  expect(onSend).not.toHaveBeenCalled()
+})
+
+test('the chat box has a clear button only while it holds text, which empties it', async () => {
+  renderChat()
+  const chatBox = screen.getByRole('textbox')
+  expect(screen.queryByRole('button', { name: CLEAR_INPUT })).toBeNull()
+  await userEvent.type(chatBox, 'קיבלתי הצעה')
+  await userEvent.click(screen.getByRole('button', { name: CLEAR_INPUT }))
+
+  expect(chatBox).toHaveValue('')
+  expect(chatBox).toHaveFocus()
+  expect(screen.queryByRole('button', { name: CLEAR_INPUT })).toBeNull()
+})
 
 test('while the offer form waits with no way to decline it, the market chip is the only chip', () => {
   renderChat({

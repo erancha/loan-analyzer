@@ -28,6 +28,7 @@ it('a money answer is saved and sent as a labelled line', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -50,6 +51,7 @@ it('a money box starts from the stored amount', () => {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -69,6 +71,7 @@ it('normalises the typed amount; empty does not answer', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -97,6 +100,7 @@ it('a fixed expenses answer is saved before its line is sent', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -121,6 +125,7 @@ it('a purpose choice sends no finances save', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -141,6 +146,7 @@ it('a loan with no particular purpose is a choice, with no text box', async () =
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -164,6 +170,7 @@ it('a loan amount answer is a shekel line without a finances save', async () => 
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -185,6 +192,7 @@ it('a free question with choices renders them as buttons', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -208,6 +216,7 @@ it('a free question without choices takes typed text', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -230,6 +239,7 @@ it('a free question with choices has no skip', () => {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -251,6 +261,7 @@ it('skip sends the skip line', async () => {
       onAnswer={onAnswer}
       onSkip={onSkip}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -274,6 +285,7 @@ it('a refused save stays on the question with its reason', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -299,6 +311,7 @@ it('text that is not a number is refused before anything is sent', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -322,6 +335,7 @@ it('an unsaved answer keeps the question open without a message', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -344,6 +358,7 @@ it('a closed bubble shows the question without controls', () => {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -365,6 +380,7 @@ it('a live bubble shows the lead-in, the label and its hint', () => {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -386,6 +402,7 @@ it('a term question shows its proposed term and first payment', () => {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -426,6 +443,7 @@ it('a live term card says it is a calculation on the Bank of Israel average, not
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -449,6 +467,7 @@ it('a term card stored without its basis shows the title alone', () => {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -515,6 +534,7 @@ function termCard(basis: TermBasis) {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />
   )
@@ -537,6 +557,7 @@ function renderTerm(
       onAnswer={onAnswer}
       onSkip={onSkip}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -649,6 +670,7 @@ it('the ceiling question offers the same help as the term card, תכנון הה�
       onAnswer={vi.fn()}
       onSkip={onSkip}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -670,6 +692,7 @@ it('an income answer hands its update with its line', async () => {
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -725,6 +748,7 @@ function renderTerms(live: boolean, onAnswer = vi.fn().mockResolvedValue(true)) 
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -777,6 +801,7 @@ function renderScenarioForm(movement: 'prime' | 'cpi', onAnswer = vi.fn().mockRe
       onAnswer={onAnswer}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )
@@ -823,6 +848,7 @@ it('a money box groups the amount by thousands as it is typed', async () => {
       onAnswer={vi.fn()}
       onSkip={vi.fn()}
       onNoOffer={null}
+      onDescribeOffer={vi.fn()}
       onClone={vi.fn()}
     />,
   )

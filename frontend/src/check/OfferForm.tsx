@@ -3,8 +3,10 @@ import type { FormOffer, OfferTrackDraft, Question } from '../api/types.ts'
 import {
   CONTINUE,
   OFFER_ADD_TRACK,
+  OFFER_EXAMPLE,
   OFFER_FIX_ABOVE,
-  OFFER_FORM_INTRO,
+  OFFER_FORM_INTRO_LEAD,
+  OFFER_IN_WORDS_LINK,
   OFFER_KIND_LABEL,
   OFFER_LENDER_LABEL,
   OFFER_LENDER_MISSING,
@@ -14,11 +16,8 @@ import {
   OFFER_MAX_TRACKS,
   OFFER_MONTHS_INVALID,
   OFFER_MONTHS_LABEL,
-  OFFER_MONTHS_UNIT,
-  OFFER_NOTE,
   OFFER_REMOVE_TRACK,
   OFFER_TRACK_REPEATED,
-  OFFER_TRACKS_LABEL,
   type OfferKind,
   type OfferTrack,
   offerKindBox,
@@ -27,7 +26,7 @@ import {
   offerRateInvalid,
   questionText,
   NO_OFFER_YET,
-  OFFER_IN_WORDS,
+  OFFER_CANCEL,
   TERM_MIN_MONTHS,
 } from './copy.ts'
 import type { QuestionEntry } from './events.ts'
@@ -123,21 +122,36 @@ interface Props {
   live: boolean
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused send. */
   onAnswer: (answer: Answer) => Promise<boolean>
+  /** Answers the form with a line nothing replies to, which closes it. */
+  onSkip: (line: string) => Promise<boolean>
   /** Answers the form with the no-offer choice and draws the eye to the chat's examples and offer
-   * chips; null when the chat shows no examples chip, and the form then has no no-offer button. */
+   * chips; null when the chat shows no examples chip, and the form then shows its cancel button
+   * in the no-offer button's place. */
   onNoOffer: (() => void) | null
+  /** Puts a sample offer in words in the chat box, for the person to make their own. */
+  onDescribeOffer: () => void
 }
 
 /**
  * A lender's offer as a form: who the lender is, one row per track offered (its kind, its
  * percentage and, for fixed interest, whether it is linked to the index), and the longest period.
- * The boxes start with what the person already said. Sending marks every box that is empty or out
- * of range and sends nothing; a valid form goes as one worded message beside the offer's fields,
- * which the server saves the offer from. A line says an offer may be described in words in the
- * chat box instead; a person with no offer yet has a button that answers the form with that
- * choice and points them to the chat's examples and offer chips.
+ * The boxes start with what the person already said, and an empty one shows an example. Sending
+ * marks every box that is empty or out of range and sends nothing; a valid form goes as one
+ * worded message beside the offer's fields, which the server saves the offer from. The line above
+ * the boxes says an offer may be described in words in the chat box instead, with a link that
+ * puts a sample there; a person with no offer yet has a button that answers the form with that
+ * choice and points them to the chat's examples and offer chips, and where the chat shows no
+ * examples chip a cancel button closes the form in its place.
  */
-export function OfferForm({ entry, question, live, onAnswer, onNoOffer }: Props) {
+export function OfferForm({
+  entry,
+  question,
+  live,
+  onAnswer,
+  onSkip,
+  onNoOffer,
+  onDescribeOffer,
+}: Props) {
   const [lender, setLender] = useState(question.lender ?? '')
   const [rows, setRows] = useState<Row[]>(() =>
     (question.tracks.length > 0 ? question.tracks.map(rowOf) : [EMPTY_ROW]).map((row, key) => ({
@@ -158,6 +172,8 @@ export function OfferForm({ entry, question, live, onAnswer, onNoOffer }: Props)
   const rates = rows.map((row) => typedRate(row.kind, row.rate))
   const repeated = rows.map((_row, index) => repeatsAnEarlierRow(rows, rates, index))
   const period = typedMonths(months)
+  // Another track is the next step only once the last one has its percentage.
+  const lastRowTyped = rows[rows.length - 1].rate.trim() !== ''
   const refused =
     named === '' || rates.includes(null) || repeated.includes(true) || period === null
 
@@ -203,19 +219,29 @@ export function OfferForm({ entry, question, live, onAnswer, onNoOffer }: Props)
   return (
     <div className="bubble bubble-assistant bubble-question">
       <p className="question-label">{questionText(question)}</p>
-      {live && <p className="card-note">{OFFER_FORM_INTRO}</p>}
+      {live && (
+        <p className="card-note">
+          {OFFER_FORM_INTRO_LEAD}
+          <button type="button" className="link-button offer-words-link" onClick={onDescribeOffer}>
+            {OFFER_IN_WORDS_LINK}
+          </button>
+          .
+        </p>
+      )}
       {live && (
         <form className="offer-form" noValidate onSubmit={(event) => void submit(event)}>
-          <label htmlFor={lenderId}>{OFFER_LENDER_LABEL}</label>
-          <input
-            id={lenderId}
-            type="text"
-            value={lender}
-            onChange={(event) => setLender(event.target.value)}
-          />
+          <span className="field-input offer-lender">
+            <label htmlFor={lenderId}>{OFFER_LENDER_LABEL}</label>
+            <input
+              id={lenderId}
+              type="text"
+              placeholder={OFFER_EXAMPLE.lender}
+              value={lender}
+              onChange={(event) => setLender(event.target.value)}
+            />
+          </span>
           {tried && named === '' && <p className="field-error">{OFFER_LENDER_MISSING}</p>}
 
-          <span className="offer-group question-label">{OFFER_TRACKS_LABEL}</span>
           {rows.map((row, index) => (
             <div key={row.key}>
               <div className="offer-track">
@@ -239,6 +265,7 @@ export function OfferForm({ entry, question, live, onAnswer, onNoOffer }: Props)
                     inputMode="decimal"
                     dir="ltr"
                     aria-label={offerRateBox(index + 1)}
+                    placeholder={OFFER_EXAMPLE.rate}
                     value={row.rate}
                     onChange={(event) => change(row.key, typedRow(row.kind, event.target.value))}
                   />
@@ -272,24 +299,26 @@ export function OfferForm({ entry, question, live, onAnswer, onNoOffer }: Props)
             </div>
           ))}
           {rows.length < OFFER_MAX_TRACKS && (
-            <button type="button" className="link-button" onClick={addRow}>
+            <button
+              type="button"
+              className={`link-button offer-add${lastRowTyped ? '' : ' offer-add-idle'}`}
+              onClick={addRow}
+            >
               {OFFER_ADD_TRACK}
             </button>
           )}
 
-          <label className="offer-group" htmlFor={monthsId}>
-            {OFFER_MONTHS_LABEL}
-          </label>
-          <span className="field-input offer-months">
+          <span className="field-input offer-months offer-group">
+            <label htmlFor={monthsId}>{OFFER_MONTHS_LABEL}</label>
             <input
               id={monthsId}
               type="text"
               inputMode="numeric"
               dir="ltr"
+              placeholder={OFFER_EXAMPLE.months}
               value={months}
               onChange={(event) => setMonths(event.target.value)}
             />
-            <span className="unit">{OFFER_MONTHS_UNIT}</span>
           </span>
           {tried && period === null && <p className="field-error">{OFFER_MONTHS_INVALID}</p>}
 
@@ -299,14 +328,16 @@ export function OfferForm({ entry, question, live, onAnswer, onNoOffer }: Props)
             <button type="submit" className="primary" disabled={busy}>
               {CONTINUE}
             </button>
-            {onNoOffer !== null && (
+            {onNoOffer !== null ? (
               <button type="button" disabled={busy} onClick={onNoOffer}>
                 {NO_OFFER_YET}
               </button>
+            ) : (
+              <button type="button" disabled={busy} onClick={() => void onSkip(OFFER_CANCEL)}>
+                {OFFER_CANCEL}
+              </button>
             )}
           </div>
-          <p className="offer-note">{OFFER_IN_WORDS}</p>
-          <p className="offer-note">{OFFER_NOTE}</p>
         </form>
       )}
     </div>

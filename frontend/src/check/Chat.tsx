@@ -7,7 +7,9 @@ import {
   CEILING_CHIP,
   LONGER_TERMS_CHIP,
   MARKET_SAMPLE,
+  CLEAR_INPUT,
   NO_OFFER_YET,
+  OFFER_IN_WORDS_SAMPLE,
   OFFER_SAMPLE,
   SAMPLES_CHIP,
   SCENARIO_SAMPLE,
@@ -347,6 +349,14 @@ export function Chat({
 
   const fillMarketSample = () => fillInput(MARKET_SAMPLE.text)
 
+  /** Empties the chat box and leaves the cursor in it: a sample filled in by mistake, or a text
+   * the person gave up on. */
+  function clearInput() {
+    setDraft('')
+    if (input.current === null) throw new Error('the clear button renders with the input')
+    input.current.focus()
+  }
+
   // True from the offer form's no-offer choice until the chips it points to show; a send that
   // does not go through leaves the form waiting and clears it.
   const pointing = useRef(false)
@@ -436,6 +446,7 @@ export function Chat({
             onAnswer={onAnswer}
             onSkip={onSkip}
             onNoOffer={samplesOffered ? declineOfferForm : null}
+            onDescribeOffer={() => fillInput(OFFER_IN_WORDS_SAMPLE)}
             onClone={() => onClone(cloneLine(requestBefore(entries, index)))}
           />
         ) : entry.role === 'chart' ? (
@@ -562,6 +573,16 @@ export function Chat({
             disabled={boxLocked}
             rows={2}
             />
+            {draft !== '' && !boxLocked && (
+              <button
+                type="button"
+                className="chat-input-clear"
+                aria-label={CLEAR_INPUT}
+                onClick={clearInput}
+              >
+                ✕
+              </button>
+            )}
           </div>
           <button type="submit" disabled={boxLocked || draft.trim() === ''}>
             {SEND_BUTTON}

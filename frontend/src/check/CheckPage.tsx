@@ -26,7 +26,7 @@ import {
   ceilingFormula,
   CONTINUE_TO_ANOTHER_OFFER,
   confirmedReadingLine,
-  NO_OFFER_YET,
+  OFFER_FORM_CLOSING_LINES,
   openingLine,
   questionLabel,
   sendFailed,
@@ -168,11 +168,12 @@ export function CheckPage({
   }, [stale, onChecksChanged])
 
   /** A line nothing answers: the skip of a live ceiling question, or the live offer form's
-   * no-offer choice. The server stores it with no reply, and the person goes on as they choose. */
+   * no-offer choice or its cancel. The server stores it with no reply, and the person goes on as
+   * they choose. */
   function isUnanswered(text: string): boolean {
     if (live === null) return false
     const { question } = live
-    if (question.kind === 'offer') return text === NO_OFFER_YET
+    if (question.kind === 'offer') return OFFER_FORM_CLOSING_LINES.includes(text)
     if (question.kind !== undefined) return false
     return question.field === 'payment_ceiling' && text === skipLine(questionLabel(question))
   }

@@ -518,10 +518,33 @@ fieldset.field.changed {
   margin-top: 10px;
 }
 
-.offer-form label,
-.offer-form .offer-note {
+.offer-form label {
   color: var(--mute);
   font-size: 0.85rem;
+}
+
+/* The link in the form's opening line is underlined, and its underline goes and comes back
+   twice, so it reads as a control and not as part of the sentence. The flash waits a second,
+   so a form already in the conversation flashes after the page has settled. */
+.offer-words-link {
+  text-decoration: underline;
+  animation: underline-flash 1s step-end 1s 2;
+}
+
+@keyframes underline-flash {
+  0% {
+    text-decoration-color: transparent;
+  }
+
+  50% {
+    text-decoration-color: currentcolor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offer-words-link {
+    animation: none;
+  }
 }
 
 .offer-form .offer-group {
@@ -533,6 +556,23 @@ fieldset.field.changed {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+/* The lender's box shares its question's line and takes the rest of it, so the form stays low
+   and its rows end at the same edge. */
+.offer-lender label {
+  white-space: nowrap;
+}
+
+.offer-lender input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* An example in an empty box is fainter than the labels, so it never reads as a typed value. */
+.offer-form input::placeholder {
+  color: var(--mute);
+  opacity: 0.5;
 }
 
 .offer-track select {
@@ -557,6 +597,14 @@ fieldset.field.changed {
 
 .offer-form .link-button {
   align-self: flex-start;
+}
+
+.offer-form .offer-add {
+  font-size: 0.85rem;
+}
+
+.offer-form .offer-add-idle {
+  color: var(--mute);
 }
 
 /* The form's two buttons are equally wide, each as wide as the wider label: skipping it is as
@@ -792,10 +840,23 @@ fieldset.field.changed {
 }
 
 .chat-input-box {
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
   border-radius: 8px;
+}
+
+/* The clear button sits inside the box, at the end of its first row; the box keeps that corner
+   free of text. */
+.chat-input .chat-input-clear {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  color: var(--mute);
 }
 
 /* Two rows when empty, growing with its text up to five, so a sample request shows whole on a
@@ -809,6 +870,7 @@ fieldset.field.changed {
   min-width: 0;
   max-height: calc(5lh + 2 * var(--pad) + 2 * var(--edge));
   padding: var(--pad);
+  padding-inline-end: 32px;
   border: var(--edge) solid var(--mute);
   border-radius: 8px;
   background: var(--panel);
