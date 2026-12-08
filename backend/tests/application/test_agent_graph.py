@@ -442,6 +442,12 @@ def test_the_prompt_keeps_the_borrowers_verb_apart_from_the_lenders() -> None:
     assert '"ללוות", לעולם לא "להלוות"' in " ".join(SYSTEM_PROMPT.split())
 
 
+def test_the_prompt_keeps_the_conversation_to_money_matters() -> None:
+    flat = " ".join(SYSTEM_PROMPT.split())
+    assert '"אני עוזר רק בנושאים כספיים: הלוואות, ריבית, מדד וניהול הכסף."' in flat
+    assert '"סכם את המצב"' in flat
+
+
 def test_the_prompt_answers_what_now_with_the_status_on_the_screen() -> None:
     assert "show_status" in SYSTEM_PROMPT
 
