@@ -1477,6 +1477,23 @@ button.primary:disabled,
   font-size: 0.9rem;
 }
 
+/* A status of the check: one line a paragraph, close together inside one bubble. */
+.status p {
+  margin: 0;
+}
+
+.status p + p {
+  margin-block-start: 4px;
+}
+
+/* The link from a status of the check to the recommendation card. A wide screen shows the card
+   beside the chat, so the link shows only where one pane shows at a time. */
+@media (min-width: 900px) {
+  .to-card-pane {
+    display: none;
+  }
+}
+
 .finances-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 220px));

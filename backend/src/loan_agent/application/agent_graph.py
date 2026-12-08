@@ -1,7 +1,7 @@
 """The agent loop: a language model leads the Hebrew conversation and calls the engine's tools and
 the check tools until it has a reply for the person, has asked them a question through ask,
-ask_term, ask_offer or compare_terms, or read_offer has put an offer's readings on their screen;
-each check's conversation is one checkpoint thread.
+ask_term, ask_offer or compare_terms, or read_offer has put an offer's readings, or show_status
+the check's status, on their screen; each check's conversation is one checkpoint thread.
 
 - build_agent_graph: the model node and the tool node over the thread's messages, as an
   AgentGraph; a reply's tool calls skip the tool node and are refused when an argument holds a
@@ -56,6 +56,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from loan_agent.application.check_tools import (
     READING_ON_SCREEN,
+    STATUS_ON_SCREEN,
     TERM_STEP,
     ChartSeries,
     CheckTools,
@@ -382,6 +383,10 @@ class ShowChartArgs(_Args):
     months: int = Field(description="How many latest months to draw, at most 120")
 
 
+class ShowStatusArgs(_Args):
+    """show_status takes no argument: the status is of the check as it stands."""
+
+
 class ShowScenarioArgs(_Args):
     cpi_per_year: str | None = Field(
         default=None,
@@ -558,6 +563,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
     async def show_chart(series: str, months: int, config: RunnableConfig) -> str:
         return await _tools_for(config, deps).show_chart(series, months)
 
+    async def show_status(config: RunnableConfig) -> str:
+        return await _tools_for(config, deps).show_status()
+
     async def show_scenario(
         config: RunnableConfig,
         cpi_per_year: str | None = None,
@@ -725,6 +733,14 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "prime moves; pass only what they named.",
             args_schema=ShowScenarioArgs,
         ),
+        StructuredTool.from_function(
+            coroutine=show_status,
+            name="show_status",
+            description="Call this when the person asks where things stand or what to do now. "
+            "Shows on their screen what the check holds, what it recommends once it holds a "
+            "real offer, and the next step, and the turn ends; write nothing beside it.",
+            args_schema=ShowStatusArgs,
+        ),
     ]
 
 
@@ -861,11 +877,15 @@ def _correction_for(
     return None
 
 
+# The results of a tool whose showing on the screen is the whole answer.
+_SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN})
+
+
 def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
     """Ends the turn once ask, ask_term, ask_offer or compare_terms put a question on the person's
     screen, or when every result of the reply's calls is a reading on the screen, which the person
-    answers there. A refused question, an identified offer, a refusal and any other tool's result
-    go back to the model."""
+    answers there, or the check's status, which needs no words beside it. A refused question, an
+    identified offer, a refusal and any other tool's result go back to the model."""
     asked = _question_call_ids(state)
     results: list[ToolMessage] = []
     for message in reversed(state["messages"]):
@@ -876,7 +896,7 @@ def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
     if any(result.tool_call_id in asked and result.status != "error" for result in results):
         return "__end__"
     if results and all(
-        result.status != "error" and result.content == READING_ON_SCREEN for result in results
+        result.status != "error" and result.content in _SHOWN_WITH_NO_REPLY for result in results
     ):
         return "__end__"
     return MODEL_NODE

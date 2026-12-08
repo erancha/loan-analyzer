@@ -11,6 +11,7 @@ import {
   openingLine,
   SHORTER_TERMS_CHIP,
   TO_CARD,
+  TO_CARD_PANE,
 } from './copy.ts'
 import {
   awaitingAvis,
@@ -18,6 +19,7 @@ import {
   cpiChart,
   identifiedMax,
   scenarioCpi5,
+  statusPrime,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import type { ChatEntry, ChatMessage, CheckState, QuestionEntry } from './events.ts'
@@ -54,6 +56,9 @@ const noQuestion = {
   focusAwaiting: null,
   cardReplyId: null,
   onShowCard: vi.fn(),
+  cardShown: false,
+  returnStatus: null,
+  onShowCardPane: vi.fn(),
   onShowOption: vi.fn(),
 }
 
@@ -152,6 +157,41 @@ test('the reply that presents the recommendation links to the recommendation pan
   rerender(<Chat {...props} messages={exchange} cardReplyId="a1" onShowCard={onShowCard} />)
   await userEvent.setup().click(screen.getByRole('button', { name: TO_CARD }))
   expect(onShowCard).toHaveBeenCalledTimes(1)
+})
+
+test('a status says what the check holds and the next step, with the way to the card', async () => {
+  const onShowCardPane = vi.fn()
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  const entries = [...exchange, { id: 's-9', role: 'status' as const, status: statusPrime }]
+  const { rerender } = render(<Chat {...props} messages={entries} onShowCardPane={onShowCardPane} />)
+
+  const status = screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עדיין בלי הצעה אמיתית.').closest('.bubble')
+  expect(status).not.toHaveTextContent('ההמלצה כרגע:')
+  expect(status).toHaveTextContent('כשתהיה הצעה מגוף מלווה, אפשר לתאר אותה כאן או ללחוץ על "הצעה מגוף מלווה".')
+  expect(screen.queryByRole('button', { name: TO_CARD_PANE })).toBeNull()
+
+  rerender(<Chat {...props} messages={entries} cardShown onShowCardPane={onShowCardPane} />)
+  await userEvent.setup().click(screen.getByRole('button', { name: TO_CARD_PANE }))
+  expect(onShowCardPane).toHaveBeenCalledTimes(1)
+})
+
+test('a status names the recommendation only once the check holds a real offer', () => {
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  const status = { ...statusPrime, real_offers: 1 }
+  render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
+
+  const bubble = screen.getByText(/עם הצעה אמיתית אחת/).closest('.bubble')
+  expect(bubble).toHaveTextContent('ההמלצה כרגע:')
+  expect(bubble).toHaveTextContent('904 ₪ בחודש')
+})
+
+test('a status with no term yet says the next step is the number of months', () => {
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  const status = { ...statusPrime, term_months: null, recommended: null }
+  render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
+
+  expect(screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים.')).toBeInTheDocument()
+  expect(screen.getByText(/הצעד הבא: לקבוע לכמה חודשים ההלוואה/)).toBeInTheDocument()
 })
 
 test('a running turn shows the thinking bubble until the reply streams', () => {

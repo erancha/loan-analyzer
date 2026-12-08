@@ -2,6 +2,7 @@
  * The reference case as check events. Only `optionPrime36`, `optionFixed36` and
  * `recommendationPrime` carry figures from an engine run; the other options are hand-made.
  */
+import type { CheckStatus } from '../check/events.ts'
 import type {
   AwaitingOffer,
   ChartShown,
@@ -479,3 +480,23 @@ export function scenarioShown(
   return { type: 'scenario.shown', data: scenario, seq }
 }
 
+/** The status of a check of loanSet's loan at termSet's term, with no real offer, that
+ * recommends the prime example. */
+export const statusPrime: CheckStatus = {
+  loan_amount: loan.amount,
+  term_months: termSet.data.term_months,
+  real_offers: 0,
+  awaiting_offers: 0,
+  recommended: {
+    option_id: optionPrime36.data.option_id,
+    source: optionPrime36.data.source,
+    lender: optionPrime36.data.lender,
+    offer_date: optionPrime36.data.offer_date,
+    loan: optionPrime36.data.loan,
+    first_payment: optionPrime36.data.figures.first_payment,
+  },
+}
+
+export function statusShown(seq: number): EventOf<'status.shown'> {
+  return { type: 'status.shown', data: {}, seq }
+}

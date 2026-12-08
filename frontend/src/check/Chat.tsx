@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
-import type { AwaitingOffer, Finances, MessageStatus, Question, Reading } from '../api/types.ts'
+import type {
+  AwaitingOffer,
+  Finances,
+  MessageStatus,
+  Question,
+  Reading,
+} from '../api/types.ts'
 import {
   FEW_MESSAGES_LEFT, INPUT_LABEL, INPUT_PLACEHOLDER,
   questionText,
@@ -15,6 +21,7 @@ import {
   SCENARIO_SAMPLE,
   SEND_BUTTON,
   SHORTER_TERMS_CHIP,
+  RETURN_STATUS_TITLE,
   TO_CARD,
   capNotice,
   cloneLine,
@@ -29,6 +36,7 @@ import type {
   ChatEntry,
   ChatMessage,
   CheckState,
+  ReturnStatus,
   IdentifiedEntry,
   QuestionEntry,
   ReadingsEntry,
@@ -38,9 +46,10 @@ import { formatTimestamp } from '../money.ts'
 import { withValues } from './emphasis.tsx'
 import { MarketChart } from './MarketChart.tsx'
 import { foldDeclinedForms, roundsIn } from './declinedForms.ts'
-import type { PlacedEntry } from './declinedForms.ts'
+import type { ChatRow, PlacedEntry } from './declinedForms.ts'
 import { drawAttention, highlight } from './highlight.ts'
 import { ScenarioTable } from './ScenarioTable.tsx'
+import { StatusBubble } from './StatusBubble.tsx'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
 import { QuestionBubble } from './QuestionBubble.tsx'
 import type { Answer } from './QuestionBubble.tsx'
@@ -99,6 +108,13 @@ interface Props {
   /** Brings the card's table of figures into view, first showing the card's pane on a screen
    * that shows one pane at a time. */
   onShowCard: () => void
+  /** The check has a recommendation, so a status can lead to its card. */
+  cardShown: boolean
+  /** The status a person who opened the check after a quiet period sees, with the entry it sits
+   * under; null otherwise. */
+  returnStatus: ReturnStatus | null
+  /** Shows the recommendation card's pane on a screen that shows one pane at a time. */
+  onShowCardPane: () => void
   /** Shows the recommendation card with the card of the option a lender's chip names. */
   onShowOption: (optionId: string) => void
   /** The card a new check opens with; while it is given, the chat shows it alone, with no input
@@ -117,6 +133,12 @@ interface Props {
   termChips: { shorter: boolean; longer: boolean }
   /** The awaiting offer whose card the checks list asked to bring into view. */
   focusAwaiting: AwaitingFocus | null
+}
+
+/** Whether the row draws the entry of this id, alone or inside a folded run. */
+function rowHolds(row: ChatRow, id: string | null): boolean {
+  const placed = 'declined' in row ? row.declined : [row]
+  return placed.some(({ entry }) => entry.id === id)
 }
 
 /** The person's last message before the entry at index: the request a question answers. */
@@ -185,11 +207,12 @@ function MessageStatusLine({ status }: { status: MessageStatus }) {
  * The conversation of a check: its bubbles, question bubbles and the cards and replies of the
  * offers the person described, each with the time it was said, and the chips, the message input
  * and the person's message status under it, which an archived check does not have. Under the
- * reply that presented the check's recommendation a link leads to the recommendation's pane. A
- * new check shows its opening card alone until the card is sent. Offer forms the person opened
- * with the offer chip and declined show as one line that opens to their entries. A request of the
- * checks list scrolls an awaiting offer's card into view and holds it there until the person
- * scrolls or sends.
+ * reply that presented the check's recommendation a link leads to the recommendation's pane, and
+ * so does one under a status of the check. A check opened after a quiet period shows its status
+ * where the conversation stopped. A new check shows its opening card alone until the card is
+ * sent. Offer forms the person opened with the offer chip and declined show as one line that
+ * opens to their entries. A request of the checks list scrolls an awaiting offer's card into view
+ * and holds it there until the person scrolls or sends.
  */
 export function Chat({
   messages: entries,
@@ -221,6 +244,9 @@ export function Chat({
   focusAwaiting,
   cardReplyId,
   onShowCard,
+  cardShown,
+  returnStatus,
+  onShowCardPane,
   onShowOption,
 }: Props) {
   const [draft, setDraft] = useState('')
@@ -432,7 +458,7 @@ export function Chat({
   }
 
   /** An entry's bubble or card with the time it was said under it; the reply that presented the
-   * recommendation also gets its link to the card. */
+   * recommendation also gets its link to the card's table. */
   function renderEntry({ entry, index }: PlacedEntry) {
     return (
       <>
@@ -451,6 +477,13 @@ export function Chat({
           />
         ) : entry.role === 'chart' ? (
           <MarketChart chart={entry.chart} />
+        ) : entry.role === 'status' ? (
+          <StatusBubble
+            status={entry.status}
+            title={null}
+            cardShown={cardShown}
+            onShowCardPane={onShowCardPane}
+          />
         ) : entry.role === 'scenario' ? (
           <ScenarioTable scenario={entry.scenario} onShowOption={onShowOption} />
         ) : entry.role === 'archived' ? (
@@ -496,12 +529,26 @@ export function Chat({
     )
   }
 
+  // The status of a return, drawn under the row that holds the last entry before the quiet
+  // period ended, which may be a folded run of declined forms.
+  const returnTurn = returnStatus !== null && (
+    <li key="return-status" className="chat-turn">
+      <StatusBubble
+        status={returnStatus.status}
+        title={RETURN_STATUS_TITLE}
+        cardShown={cardShown}
+        onShowCardPane={onShowCardPane}
+      />
+    </li>
+  )
+
   return (
     <div className="chat">
       <div className="chat-log" ref={log} onScroll={trackFollowing}>
         <ol className="chat-messages">
           {opening !== null && <li className="chat-turn">{opening}</li>}
-          {foldDeclinedForms(entries).map((row) =>
+          {returnStatus !== null && returnStatus.afterId === null && returnTurn}
+          {foldDeclinedForms(entries).flatMap((row) => [
             'declined' in row ? (
               <li key={row.declined[0].entry.id} className="chat-turn">
                 <details className="declined-forms">
@@ -520,7 +567,8 @@ export function Chat({
                 {renderEntry(row)}
               </li>
             ),
-          )}
+            returnStatus !== null && rowHolds(row, returnStatus.afterId) ? returnTurn : null,
+          ])}
           {running && !streaming && (
             <li className="chat-turn">
               <ThinkingBubble steps={steps} startedAt={turnStartedAt} />

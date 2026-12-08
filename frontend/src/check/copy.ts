@@ -19,6 +19,7 @@ import type {
   TypeWord,
 } from '../api/types.ts'
 import { OFFER_SOURCES } from '../copy.ts'
+import type { CheckStatus } from './events.ts'
 import {
   exceeds,
   formatAmount,
@@ -568,6 +569,51 @@ export function questionHint(question: Question): string | null {
 /** Under the reply that presents a recommendation: the way to the card's table of every option's
  * figures, named by its title. */
 export const TO_CARD = `השוואת המספרים בכרטיס: ${FOLD_TITLE}`
+/** Under a status of a check that has a recommendation: the way to the recommendation card. */
+export const TO_CARD_PANE = 'לכרטיס ההמלצה'
+/** What opens the status a check shows when the person comes back to it after a quiet period. */
+export const RETURN_STATUS_TITLE = 'איפה עצרנו:'
+
+function statusOffers(realOffers: number): string {
+  if (realOffers === 0) return 'עדיין בלי הצעה אמיתית'
+  return realOffers === 1 ? 'עם הצעה אמיתית אחת' : `עם ${realOffers} הצעות אמיתיות`
+}
+
+/** The one step a status names: the term while the check has none, then the offer that waits on
+ * its lender, and otherwise an offer to bring, worded as a condition since the check cannot tell
+ * whether the person holds one. */
+function statusNextStep(status: CheckStatus): string {
+  if (status.term_months === null) return 'הצעד הבא: לקבוע לכמה חודשים ההלוואה.'
+  if (status.awaiting_offers > 0) {
+    return 'הצעד הבא: לענות בכרטיס של ההצעה שמחכה לתשובת הגוף המלווה, כאן בשיחה.'
+  }
+  const another = status.real_offers === 0 ? '' : ' נוספת'
+  return `כשתהיה הצעה${another} מגוף מלווה, אפשר לתאר אותה כאן או ללחוץ על "${OFFER_SAMPLE.label}".`
+}
+
+/**
+ * A status's lines: what the check held, the option it recommended, named as its card names it,
+ * with its first payment, and the next step. A check with no term says so in place of its
+ * offers. The recommendation has a line only once the check holds a real offer: before that it
+ * names an example, which the person did not bring.
+ */
+export function statusLines(
+  status: CheckStatus,
+  recommended: { track: string; lender: string } | null,
+): string[] {
+  const loan = `הבדיקה הנוכחית היא של הלוואה בסך ${formatShekels(status.loan_amount)}`
+  const held =
+    status.term_months === null
+      ? `${loan}, עדיין בלי מספר חודשים.`
+      : `${loan} ל-${termText(status.term_months)}, ${statusOffers(status.real_offers)}.`
+  const lines = [held]
+  if (status.recommended !== null && recommended !== null && status.real_offers > 0) {
+    const payment = formatShekels(status.recommended.first_payment)
+    lines.push(`ההמלצה כרגע: ${recommended.track}, ${recommended.lender}, ${payment} בחודש.`)
+  }
+  return [...lines, statusNextStep(status)]
+}
+
 /** What a tap on a lender's chip in a scenario's table does, as the chip's tooltip. */
 export const TO_OFFER = 'להצעה בכרטיס ההמלצה'
 

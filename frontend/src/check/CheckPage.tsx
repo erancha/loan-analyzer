@@ -43,7 +43,9 @@ import {
   isArchived,
   liveQuestion,
   recommendationReplyId,
+  returnStatus,
   termComparisons,
+  withoutSupersededStatuses,
 } from './events.ts'
 import type { CheckState } from './events.ts'
 import type { AwaitingOffer, CheckSummary, MessageStatus, Reading } from '../api/types.ts'
@@ -147,6 +149,8 @@ export function CheckPage({
   // Bumped on each accepted send, so the check below also runs for a turn that ended mid-POST.
   const [accepted, setAccepted] = useState(0)
   const live = liveQuestion(state)
+  // The moment the check was opened, which its quiet period is measured to.
+  const [openedAt] = useState(() => new Date())
   const ceilingAmount = ceilingAmountOf(state)
   const termCardLive = live !== null && live.question.kind === 'term'
 
@@ -307,7 +311,7 @@ export function CheckPage({
         )}
         <div className="pane-chat-body">
           <Chat
-            messages={state.messages}
+            messages={withoutSupersededStatuses(state.messages)}
             liveQuestionId={live === null ? null : live.id}
             finances={state.finances}
             ceiling={ceilingAmount}
@@ -336,6 +340,9 @@ export function CheckPage({
               onShowCard()
               revealFigures()
             }}
+            cardShown={state.recommendation !== null}
+            returnStatus={returnStatus(state, openedAt)}
+            onShowCardPane={onShowCard}
             onShowOption={(optionId) => {
               onShowCard()
               revealOption(optionId)

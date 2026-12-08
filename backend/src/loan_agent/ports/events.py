@@ -48,6 +48,9 @@ OFFER_SETTLED = "offer.settled"
 OFFER_DROPPED = "offer.dropped"
 QUESTION_ASKED = "question.asked"
 CHART_SHOWN = "chart.shown"
+# The person asked what to do now: the page shows where the check stood at this point of its
+# events. No data.
+STATUS_SHOWN = "status.shown"
 SCENARIO_SHOWN = "scenario.shown"
 CHECK_ARCHIVED = "check.archived"
 CHECK_RESTORED = "check.restored"

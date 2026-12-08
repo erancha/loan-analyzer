@@ -38,6 +38,7 @@ from loan_agent.application.check_tools import (
     _WHY_ONLY_ABOVE,
     ASKED_RESULT,
     READING_ON_SCREEN,
+    STATUS_ON_SCREEN,
     CheckTools,
     TermDirection,
     ToolDeps,
@@ -70,6 +71,7 @@ from loan_agent.ports.events import (
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
     SCENARIO_SHOWN,
+    STATUS_SHOWN,
     TERM_SET,
 )
 
@@ -1666,6 +1668,23 @@ async def test_ask_refuses_an_english_word_the_person_would_see(
 ) -> None:
     with pytest.raises(ToolError, match="reads Hebrew only"):
         await world.tools.ask({**question, "field": None, "offer_clone": False}, lead_in)
+
+    assert world.sink.events == []
+
+
+async def test_show_status_marks_where_the_page_shows_the_checks_status(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+    world.sink.events.clear()
+
+    result = await world.tools.show_status()
+
+    assert [(event.type, event.data) for event in world.sink.events] == [(STATUS_SHOWN, {})]
+    assert result == STATUS_ON_SCREEN
+
+
+async def test_show_status_refuses_a_check_with_no_loan(world: World) -> None:
+    with pytest.raises(ToolError, match="show_status"):
+        await world.tools.show_status()
 
     assert world.sink.events == []
 

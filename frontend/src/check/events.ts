@@ -10,6 +10,10 @@
  * An offer the person described becomes an entry of the conversation: a readings card while its
  * loan type, or the loan amount of an offer quoted for less, waits on the lender, or the reply
  * for an offer identified or not recognized at all.
+ *
+ * A `status.shown` becomes a status entry that holds the check as the state held it at that
+ * event, and the state records where the conversation last resumed after a quiet period, for
+ * the status a returning person sees.
  */
 import type {
   AwaitingOffer,
@@ -26,6 +30,7 @@ import type {
   Question,
   Reading,
   RecommendationPresented,
+  OptionData,
   ScenarioShown,
   TurnStep,
 } from '../api/types.ts'
@@ -57,6 +62,30 @@ export interface ChartEntry {
   id: string
   role: 'chart'
   chart: ChartShown
+}
+
+/** Where a check stands: what it holds and the option it recommends. */
+export interface CheckStatus {
+  loan_amount: string
+  /** Null until the person confirms a term. */
+  term_months: number | null
+  real_offers: number
+  /** Offers whose loan type or amount still waits on the lender's answer. */
+  awaiting_offers: number
+  /** The recommended option, by the fields its card names it by, with its first payment; null
+   * while the check has no recommendation. */
+  recommended:
+    | (Pick<OptionData, 'option_id' | 'source' | 'lender' | 'offer_date' | 'loan'> & {
+        first_payment: string
+      })
+    | null
+}
+
+/** Where the check stood when the person asked what to do now; it sits where it was shown. */
+export interface StatusEntry {
+  id: string
+  role: 'status'
+  status: CheckStatus
 }
 
 /** Every option priced on a future the person named; it sits where the model showed it. */
@@ -113,6 +142,7 @@ export type ChatEntry =
   | ChatMessage
   | QuestionEntry
   | ChartEntry
+  | StatusEntry
   | ScenarioEntry
   | ArchiveEntry
   | CloneEntry
@@ -136,8 +166,26 @@ export function isSettled(entry: ChatEntry): boolean {
  * reply.
  */
 export function recommendationReplyId(state: CheckState): string | null {
-  if (state.recommendationAt === null) return null
-  for (const entry of state.messages.slice(state.recommendationAt)) {
+  return state.recommendationAt === null ? null : replyAfter(state, state.recommendationAt)
+}
+
+/**
+ * The conversation without the statuses a later one replaced: a status asked for again with only
+ * the person's messages since it gives way to the new one, so asking several times in a row
+ * leaves one status.
+ */
+export function withoutSupersededStatuses(entries: ChatEntry[]): ChatEntry[] {
+  return entries.filter((entry, index) => {
+    if (entry.role !== 'status') return true
+    const next = entries.slice(index + 1).find((later) => later.role !== 'user')
+    return next?.role !== 'status'
+  })
+}
+
+/** The first finished reply after the conversation's first `at` settled entries, before the
+ * person wrote again; null when the turn ended with no reply. */
+function replyAfter(state: CheckState, at: number): string | null {
+  for (const entry of state.messages.slice(at)) {
     if (entry.role === 'user') return null
     if (entry.role === 'assistant') return entry.complete ? entry.id : null
   }
@@ -178,6 +226,13 @@ export interface CheckState {
   failure: string | null
   /** Highest stored seq applied. */
   lastSeq: number
+  /** When the latest stored event that carries a time was stored; null before any, and in the
+   * demo, whose recording holds no times. */
+  lastEventAt: string | null
+  /** Where the conversation last resumed after a quiet period of RETURN_QUIET_MS: the check's
+   * status as it stood, how many settled entries the conversation held, and when the event that
+   * ended the period was stored. Null while no such period ended. */
+  resumed: { status: CheckStatus; after: number; at: string } | null
 }
 
 export const initialState: CheckState = {
@@ -197,6 +252,8 @@ export const initialState: CheckState = {
   turnsEnded: 0,
   failure: null,
   lastSeq: 0,
+  lastEventAt: null,
+  resumed: null,
 }
 
 function upsertAssistant(
@@ -338,6 +395,14 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
         turnsEnded: state.turn === 'running' ? state.turnsEnded + 1 : state.turnsEnded,
       }
     }
+    case 'status.shown':
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          { id: `s-${event.seq}`, role: 'status', status: statusOf(state) },
+        ],
+      }
     case 'chart.shown':
       return {
         ...state,
@@ -486,6 +551,75 @@ export function termComparisons(state: CheckState): { shorter: boolean; longer: 
   return { shorter: track.term_months > TERM_MIN_MONTHS, longer: track.term_months < longest }
 }
 
+/** How long a check stays quiet before opening it shows where it stopped. */
+const RETURN_QUIET_MS = 6 * 60 * 60 * 1000
+/** How far the device's clock may run ahead of the server's and still count an event stored
+ * right after the check was opened as part of the visit. */
+const CLOCK_SLACK_MS = 60 * 1000
+
+/** The status of a check where a quiet period ended, with the entry it sits under. */
+export interface ReturnStatus {
+  status: CheckStatus
+  /** The last entry before the quiet period ended; null when the conversation held none. */
+  afterId: string | null
+}
+
+/** Whether a status may close the conversation as the state holds it: the check has a loan, is
+ * not archived, and does not already end on a status. */
+function statusFits(state: CheckState): boolean {
+  return state.loan !== null && !isArchived(state) && state.messages.at(-1)?.role !== 'status'
+}
+
+/** The id of the last of the conversation's first `count` settled entries. */
+function settledIdBefore(state: CheckState, count: number): string | null {
+  const before = state.messages.filter(isSettled)[count - 1]
+  return before === undefined ? null : before.id
+}
+
+/**
+ * The status a person who opens the check after a quiet period sees. Until they act, it is the
+ * check as it stands, under the conversation: nothing was stored for RETURN_QUIET_MS before
+ * openedAt, and no turn runs. Once an event ends the quiet period during the visit, the status
+ * stays where the conversation resumed, as the check stood then. Null otherwise.
+ */
+export function returnStatus(state: CheckState, openedAt: Date): ReturnStatus | null {
+  const { lastEventAt, resumed } = state
+  if (lastEventAt === null) return null
+  const quiet = openedAt.getTime() - new Date(lastEventAt).getTime() >= RETURN_QUIET_MS
+  if (quiet) {
+    if (state.turn === 'running' || !statusFits(state)) return null
+    return { status: statusOf(state), afterId: settledIdBefore(state, state.messages.length) }
+  }
+  if (resumed === null) return null
+  if (new Date(resumed.at).getTime() < openedAt.getTime() - CLOCK_SLACK_MS) return null
+  return { status: resumed.status, afterId: settledIdBefore(state, resumed.after) }
+}
+
+/** The check's status as the state holds it: the one composer behind a status the person asked
+ * for and the one a returning person sees. The agent shows a status only once the check has a
+ * loan. */
+function statusOf(state: CheckState): CheckStatus {
+  if (state.loan === null) throw new Error('a status needs the loan of its check')
+  const preferred = state.recommendation === null ? null : state.recommendation.preferred
+  return {
+    loan_amount: state.loan.amount,
+    term_months: state.termMonths,
+    real_offers: [...state.options.values()].filter((option) => option.source === 'offer').length,
+    awaiting_offers: state.awaiting.size,
+    recommended:
+      preferred === null
+        ? null
+        : {
+            option_id: preferred.option_id,
+            source: preferred.source,
+            lender: preferred.lender,
+            offer_date: preferred.offer_date,
+            loan: preferred.loan,
+            first_payment: preferred.figures.first_payment,
+          },
+  }
+}
+
 // Last, unanswered and idle means no person's message follows the question: the backend stores
 // the asking message's text before question.asked and ends the turn right after it.
 export function liveQuestion(state: CheckState): QuestionEntry | null {
@@ -496,5 +630,14 @@ export function liveQuestion(state: CheckState): QuestionEntry | null {
 export function reduce(state: CheckState, event: CheckEvent): CheckState {
   if (event.seq !== null && event.seq <= state.lastSeq) return state
   const next = apply(state, event)
-  return event.seq === null ? next : { ...next, lastSeq: event.seq }
+  if (event.seq === null) return next
+  if (event.at === undefined) return { ...next, lastSeq: event.seq }
+  const endsQuiet =
+    state.lastEventAt !== null &&
+    new Date(event.at).getTime() - new Date(state.lastEventAt).getTime() >= RETURN_QUIET_MS &&
+    statusFits(state)
+  const resumed = endsQuiet
+    ? { status: statusOf(state), after: state.messages.filter(isSettled).length, at: event.at }
+    : next.resumed
+  return { ...next, lastSeq: event.seq, lastEventAt: event.at, resumed }
 }

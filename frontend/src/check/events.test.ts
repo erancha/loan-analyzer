@@ -26,6 +26,8 @@ import {
   awaitingMaxShort,
   offerUnrecognized,
   questionAsked,
+  statusShown,
+  statusPrime,
   recommendationPrime,
   turnFailed,
   termSet,
@@ -42,7 +44,9 @@ import {
   quotedBelowLoan,
   recommendationReplyId,
   reduce,
+  returnStatus,
   termComparisons,
+  withoutSupersededStatuses,
 } from './events.ts'
 
 const play = (events: CheckEvent[]) => events.reduce(reduce, initialState)
@@ -136,6 +140,91 @@ test('the reply that presents a recommendation is the first one after it, in its
     assistantMessage(9, 'm2', 'ריבית הפריים היא 4.75%'),
   ]
   expect(recommendationReplyId(play(later))).toBe('m1')
+})
+
+test('a status the agent showed holds the check as it stood, where it was shown', () => {
+  const state = play([
+    loanSet,
+    withSeq(termSet, 4),
+    withSeq(optionPrime36, 5),
+    withSeq(recommendationPrime, 6),
+    userMessage(7, 'מה עכשיו?'),
+    statusShown(8),
+    withSeq(termSet, 9),
+  ])
+  expect(state.messages.at(-1)).toEqual({ id: 's-8', role: 'status', status: statusPrime })
+})
+
+test('a status asked for again in a row replaces the one before it', () => {
+  const twice = play([
+    withSeq(loanSet, 1),
+    userMessage(2, 'מה עכשיו?'),
+    statusShown(3),
+    userMessage(4, 'מה עכשיו?'),
+    statusShown(5),
+  ])
+  expect(withoutSupersededStatuses(twice.messages).map((entry) => entry.id)).toEqual([
+    'u-2',
+    'u-4',
+    's-5',
+  ])
+
+  const apart = play([
+    withSeq(loanSet, 1),
+    userMessage(2, 'מה עכשיו?'),
+    statusShown(3),
+    userMessage(4, 'מהי ריבית הפריים?'),
+    assistantMessage(5, 'm1', 'ריבית הפריים היא 4.75%'),
+    userMessage(6, 'מה עכשיו?'),
+    statusShown(7),
+  ])
+  expect(withoutSupersededStatuses(apart.messages).map((entry) => entry.id)).toEqual([
+    'u-2',
+    's-3',
+    'u-4',
+    'm1',
+    'u-6',
+    's-7',
+  ])
+})
+
+const at = (event: CheckEvent, time: string) => ({ ...event, at: time }) as CheckEvent
+const QUIET_CHECK: CheckEvent[] = [
+  at(loanSet, '2026-12-01T08:00:00Z'),
+  at(withSeq(termSet, 4), '2026-12-01T08:01:00Z'),
+  at(withSeq(optionPrime36, 5), '2026-12-01T08:02:00Z'),
+  at(withSeq(recommendationPrime, 6), '2026-12-01T08:02:01Z'),
+  at(turnStatus(7, 'idle'), '2026-12-01T08:02:30Z'),
+]
+
+test('a check opened after a quiet period shows its status as it stands', () => {
+  const state = play(QUIET_CHECK)
+  expect(returnStatus(state, new Date('2026-12-01T20:00:00Z'))).toEqual({
+    status: statusPrime,
+    afterId: null,
+  })
+})
+
+test('the status of a return stays where the conversation resumed, for that visit', () => {
+  const quiet = [...QUIET_CHECK, at(assistantMessage(8, 'm1', 'ההמלצה שלי'), '2026-12-01T08:02:40Z')]
+  const openedAt = new Date('2026-12-01T20:00:00Z')
+  const resumed = play([
+    ...quiet,
+    at(userMessage(9, 'אין לי עדיין הצעה'), '2026-12-01T20:00:30Z'),
+    at(withSeq(termSet, 10), '2026-12-01T20:00:31Z'),
+  ])
+  expect(returnStatus(resumed, openedAt)).toEqual({ status: statusPrime, afterId: 'm1' })
+
+  expect(returnStatus(resumed, new Date('2026-12-01T21:00:00Z'))).toBeNull()
+})
+
+test('no status on return while the check is fresh, running, archived or ends on a status', () => {
+  const later = new Date('2026-12-01T20:00:00Z')
+  expect(returnStatus(play(QUIET_CHECK), new Date('2026-12-01T09:00:00Z'))).toBeNull()
+  expect(returnStatus(play([...QUIET_CHECK, turnStatus(8, 'running')]), later)).toBeNull()
+  expect(returnStatus(play([...QUIET_CHECK, statusShown(8)]), later)).toBeNull()
+  expect(returnStatus(play([...QUIET_CHECK, checkArchived(8)]), later)).toBeNull()
+  expect(returnStatus(initialState, later)).toBeNull()
 })
 
 test('a recommendation whose turn ended with no reply has no presenting reply', () => {

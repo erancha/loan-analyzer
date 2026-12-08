@@ -21,6 +21,7 @@ import {
   recommendationPrime,
   REFERENCE_DECISION,
   termSet,
+  statusShown,
   turnStatus,
   userMessage,
   withSeq,
@@ -39,6 +40,8 @@ import {
   offerLine,
   offerRateBox,
   TO_CARD,
+  RETURN_STATUS_TITLE,
+  TO_CARD_PANE,
 } from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
@@ -226,6 +229,54 @@ test('replaying the reference events fills the panes', () => {
   expect(page.querySelector('.pane-chat')).toHaveTextContent('הנה ההמלצה')
   expect(screen.getByText(wholeText(REFERENCE_DECISION))).toBeInTheDocument()
   expect(screen.getByText('מועדפת')).toBeInTheDocument()
+})
+
+test('a check opened after a quiet period shows where it stopped', () => {
+  renderPage()
+  const longAgo = (event: CheckEvent): CheckEvent =>
+    ({ ...event, data: { ...event.data, at: '2020-01-01T08:00:00Z' } }) as unknown as CheckEvent
+  emit(
+    ...[
+      userMessage(1, 'רכב, 45,000 ₪'),
+      loanSet,
+      withSeq(termSet, 4),
+      withSeq(optionPrime36, 5),
+      withSeq(optionFixed36, 6),
+      withSeq(recommendationPrime, 7),
+      assistantMessage(8, 'a1', 'הנה ההמלצה'),
+      turnStatus(9, 'idle'),
+    ].map(longAgo),
+  )
+
+  const status = screen.getByText(RETURN_STATUS_TITLE).closest('.bubble')
+  expect(status).toHaveTextContent('עדיין בלי הצעה אמיתית')
+  expect(screen.getByRole('button', { name: TO_CARD_PANE })).toBeInTheDocument()
+
+  const now = new Date().toISOString()
+  emit({ type: 'message.user', data: { text: 'מהי ריבית הפריים?', at: now }, seq: 10 } as CheckEvent)
+
+  const turns = [...document.querySelectorAll('.chat-turn')].map((turn) => turn.textContent)
+  expect(turns.at(-2)).toContain(RETURN_STATUS_TITLE)
+  expect(turns.at(-1)).toContain('מהי ריבית הפריים?')
+})
+
+test('a status of a recommended check leads to the recommendation pane', async () => {
+  const { onShowCard } = renderPage()
+  emit(
+    withSeq(loanSet, 1),
+    withSeq(optionPrime36, 2),
+    withSeq(optionFixed36, 3),
+    withSeq(recommendationPrime, 4),
+    assistantMessage(5, 'a1', 'הנה ההמלצה'),
+    userMessage(6, 'מה עכשיו?'),
+    turnStatus(7, 'running'),
+    statusShown(8),
+    turnStatus(9, 'idle'),
+  )
+
+  await userEvent.setup().click(screen.getByRole('button', { name: TO_CARD_PANE }))
+
+  expect(onShowCard).toHaveBeenCalledTimes(1)
 })
 
 test("the reply that presents the recommendation leads to the card's table", async () => {

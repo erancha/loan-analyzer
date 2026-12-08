@@ -15,6 +15,8 @@ recommendation code makes from them.
   ask_term, ask_offer and compare_terms (the recommended option priced at its term and the next
   terms in the direction the person asked), emitting a question for the page and returning
   ASKED_RESULT, after which the turn ends; show_chart, emitting a market series for the page;
+  show_status, emitting the point at which the page shows where the check stands and returning
+  STATUS_ON_SCREEN, after which the turn ends;
   show_scenario, emitting every saved option priced on the scenario the person named beside its
   total in today's calculation, as one table; suggested_shorter_term, the shorter term at which
   the recommended option still fits the ceiling
@@ -96,6 +98,7 @@ from loan_agent.ports.events import (
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
     SCENARIO_SHOWN,
+    STATUS_SHOWN,
     TERM_SET,
     EventSink,
 )
@@ -134,6 +137,11 @@ READING_ON_SCREEN = (
     "The screen showed the person what this offer may mean, or that its type was not "
     "recognized, with what to ask the lender, the check's loan amount included when the offer "
     "was quoted for less. Write nothing about it."
+)
+
+STATUS_ON_SCREEN = (
+    "The screen showed the person where the check stands and the next step, and this turn ends "
+    "here. Write nothing about it."
 )
 
 DROPPED_ON_SCREEN = (
@@ -1317,6 +1325,14 @@ class CheckTools:
             f"{points[-1].month:%Y-%m}, is on the person's screen under its own title; do not "
             "list its values again"
         )
+
+    async def show_status(self) -> str:
+        """Puts on the person's screen where the check stands. The event holds no data: the page
+        composes the status from the check's events up to it, words it and names the next step,
+        so the model writes nothing beside it."""
+        _require_loan(await self._check(), "show_status")
+        await self._deps.sink.emit(self._check_id, STATUS_SHOWN, {})
+        return STATUS_ON_SCREEN
 
     async def recommend(self) -> str:
         """Code's recommendation, made whenever recommendation_due: the person's choice while it

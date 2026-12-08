@@ -423,6 +423,7 @@ export const CHECK_EVENT_TYPES = [
   'turn.failed',
   'question.asked',
   'chart.shown',
+  'status.shown',
   'scenario.shown',
   'check.archived',
   'check.restored',
@@ -504,6 +505,7 @@ export type CheckEvent =
   | Sequenced<'check.archived', CheckArchived>
   | Sequenced<'check.cloned', CheckCloned>
   | Sequenced<'check.restored', Record<string, never>>
+  | Sequenced<'status.shown', Record<string, never>>
   | Sequenced<'offer.awaiting', AwaitingOffer>
   | Sequenced<'offer.identified', OfferIdentified>
   | Sequenced<'offer.unrecognized', OfferUnrecognized>

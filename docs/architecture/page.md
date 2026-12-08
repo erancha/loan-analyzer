@@ -88,6 +88,28 @@ turn, carries a link under its bubble on every screen width: "השוואת המ�
 into view and highlights it for a moment, since on a wide screen it sits low on the card beside
 the chat.
 
+A status (`check/StatusBubble.tsx`) is an entry of its own kind, placed by a `status.shown` event
+the agent stores when the person asks what to do now. The event holds no data: the page composes
+the status from the check's state at that point of its events (`statusOf` of `check/events.ts`) and
+words it (`statusLines` of `check/copy.ts`): the loan with its term and its count of real offers,
+the recommended option as its card names it with its first payment, once the check holds a real
+offer (before that the recommendation names an example), and one next step. The step is the term
+while the check has none, then the offer that waits on its lender, and otherwise an offer to bring,
+worded as a condition ("כשתהיה הצעה מגוף מלווה…"), since the check cannot tell whether the person
+holds one. Under a status of a check that had a recommendation, while the check still has one, the
+link "לכרטיס ההמלצה" switches to the "המלצה" pane; it shows only where there are tabs, since a wide
+screen shows the card beside the chat. A status asked for again with only the person's messages
+since the one before replaces it (`withoutSupersededStatuses`), so asking several times in a row
+leaves one status.
+
+A check opened 6 hours or more after its latest stored event shows the same status, composed by
+the same function, under the line "איפה עצרנו:" (`returnStatus`). Nothing is stored and no model
+runs. Until the person acts it is the check as it stands, under the conversation; it does not
+show while a turn runs, on an archived check, or when the conversation already ends on a status.
+Once an event ends the quiet period, the status stays for that visit where the conversation
+resumed, as the check stood then: the reducer records the point whenever two stored events are
+6 hours or more apart, and the page shows it while the later event belongs to the visit.
+
 ## Data flow
 
 ```mermaid

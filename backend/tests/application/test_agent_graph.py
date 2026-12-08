@@ -76,6 +76,7 @@ from loan_agent.ports.events import (
     OFFER_IDENTIFIED,
     OFFER_SETTLED,
     QUESTION_ASKED,
+    STATUS_SHOWN,
     TURN_STEP,
 )
 
@@ -100,6 +101,7 @@ CHECK_TOOL_NAMES = {
     "ask",
     "show_chart",
     "show_scenario",
+    "show_status",
 }
 
 
@@ -434,6 +436,24 @@ def test_system_prompt_names_the_same_purpose_choices_as_the_page() -> None:
 def test_system_prompt_and_track_schema_say_a_margin_under_prime_is_negative() -> None:
     assert "פריים מינוס" in SYSTEM_PROMPT
     assert "-0.25" in str(TrackArgs.model_fields["prime_spread"].description)
+
+
+def test_the_prompt_answers_what_now_with_the_status_on_the_screen() -> None:
+    assert "show_status" in SYSTEM_PROMPT
+
+
+async def test_a_status_on_the_screen_ends_the_turn_with_no_reply(world: World) -> None:
+    await car_loan_of_60_months(world)
+    model = ScriptedChatModel(replies=[calls(("show_status", {}))])
+    following = ScriptedChatModel(replies=[])
+
+    state = await run(world, model, follow_up_model=following).ainvoke(
+        said("מה עכשיו?"), check_config(PERSON, CHECK)
+    )
+
+    assert following.received == []
+    assert [m.name for m in tool_messages(state["messages"])] == ["show_status"]
+    assert [event.type for event in world.sink.events] == [STATUS_SHOWN]
 
 
 async def test_tool_activity_names_every_agent_tool(world: World) -> None:
