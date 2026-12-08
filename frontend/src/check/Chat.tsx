@@ -253,16 +253,20 @@ export function Chat({
   const stepsOffered = !offerFormWaits
   const offerChipDeclines = offerFormWaits && samplesOffered
   const stepChips = [
-    ...(stepsOffered && samplesOffered ? [SAMPLES_CHIP] : []),
     ...(stepsOffered && termChips.shorter ? [SHORTER_TERMS_CHIP] : []),
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
     ...((stepsOffered || offerChipDeclines) && offersOpen ? [OFFER_SAMPLE] : []),
     ...(stepsOffered && scenarioOffered ? [SCENARIO_SAMPLE] : []),
     ...(stepsOffered && ceilingOffered ? [CEILING_CHIP] : []),
   ]
+  // The examples teach and analyze nothing of the person's own, so their chip closes the row,
+  // after every chip that does.
+  const examplesChips = stepsOffered && samplesOffered ? [SAMPLES_CHIP] : []
   // The market chip is the one to give way on a full line: the person can still ask for market
   // data in the chat.
-  const samples = stepChips.length < CHIPS_PER_LINE ? [...stepChips, MARKET_SAMPLE] : stepChips
+  const marketChips =
+    stepChips.length + examplesChips.length < CHIPS_PER_LINE ? [MARKET_SAMPLE] : []
+  const samples = [...stepChips, ...marketChips, ...examplesChips]
   const input = useRef<HTMLTextAreaElement>(null)
   const samplesChip = useRef<HTMLButtonElement>(null)
   const offerChip = useRef<HTMLButtonElement>(null)

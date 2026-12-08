@@ -508,7 +508,7 @@ test('the chat box takes the height its text needs, borders included', async () 
 
 test('the samples chip shows with a loan and a term and no offer, and fills the input', async () => {
   const { onSend } = renderChat({ offersOpen: true, samplesOffered: true })
-  expect(chipLabels()).toEqual(['דוגמאות', 'הצעה מגוף מלווה', 'פריים ומדדים'])
+  expect(chipLabels()).toEqual(['הצעה מגוף מלווה', 'פריים ומדדים', 'דוגמאות'])
   await userEvent.click(screen.getByRole('button', { name: 'דוגמאות' }))
 
   expect(onSend).not.toHaveBeenCalled()
@@ -680,7 +680,7 @@ test('a refused chip send keeps the chat box as it was', async () => {
 test('the market chip stays at every stage', () => {
   for (const stage of [{}, { offersOpen: true }, { offersOpen: true, samplesOffered: true }]) {
     const { unmount } = renderChat(stage)
-    expect(chipLabels().at(-1)).toBe('פריים ומדדים')
+    expect(chipLabels()).toContain('פריים ומדדים')
     unmount()
   }
   renderChat({ messages: [] })
