@@ -133,7 +133,7 @@ test('the account menu closes on Escape and on a press outside it', async () => 
   await user.click(screen.getByRole('button', { name: 'תפריט חשבון' }))
   await user.click(screen.getByRole('heading', { level: 1 }))
   expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-  await screen.findByText('עוד אין בדיקות. מתחילים?')
+  await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')
 })
 
 test('the account menu falls back to the email, then the id', async () => {
@@ -147,7 +147,7 @@ test('the account menu falls back to the email, then the id', async () => {
   const nameless = { ...dana, id: '7', email: null, name: null }
   rerender(<Shell user={nameless} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   expect(screen.getByText('7')).toBeInTheDocument()
-  await screen.findByText('עוד אין בדיקות. מתחילים?')
+  await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')
 })
 
 test('no checks: the empty state; the button creates and opens a check', async () => {
@@ -155,12 +155,12 @@ test('no checks: the empty state; the button creates and opens a check', async (
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
-  expect(await screen.findByText('עוד אין בדיקות. מתחילים?')).toBeInTheDocument()
+  expect(await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: '+ בדיקה חדשה' }))
 
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/new/events']))
   expect(window.location.hash).toBe('#check=new')
-  expect(screen.queryByText('עוד אין בדיקות. מתחילים?')).not.toBeInTheDocument()
+  expect(screen.queryByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).not.toBeInTheDocument()
   const posts = fetchStub.mock.calls.filter(([p, i]) => p === '/api/checks' && i?.method === 'POST')
   expect(posts).toHaveLength(1)
 })
@@ -445,7 +445,7 @@ test('a refresh answered late does not overwrite a newer list', async () => {
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/n/events']))
   listAnswers[1](jsonResponse(200, []))
   await waitFor(() => expect(screen.getByRole('navigation')).toBeInTheDocument())
-  expect(screen.queryByText('עוד אין בדיקות. מתחילים?')).not.toBeInTheDocument()
+  expect(screen.queryByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).not.toBeInTheDocument()
 })
 
 test('deleting asks first; a cancel keeps the check and sends nothing', async () => {
@@ -494,7 +494,7 @@ test('deleting the last check leaves the empty state and a clean URL', async () 
   await user.click(await screen.findByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' }))
   await user.click(screen.getByRole('button', { name: 'מחיקה' }))
 
-  expect(await screen.findByText('עוד אין בדיקות. מתחילים?')).toBeInTheDocument()
+  expect(await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).toBeInTheDocument()
   expect(window.location.hash).toBe('')
 })
 

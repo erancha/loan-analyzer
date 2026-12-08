@@ -8,7 +8,10 @@ export const MENU_LABEL = 'תפריט חשבון'
 export const ACCOUNT_HINT = 'החשבון שאיתו התחברת'
 export const SIGN_OUT_HINT = 'יציאה מהחשבון'
 export const NEW_CHECK = '+ בדיקה חדשה'
-export const NO_CHECKS = 'עוד אין בדיקות. מתחילים?'
+/** What a person with no check reads: what a check works out for a loan, and the invitation to
+ * start one. */
+export const NO_CHECKS =
+  'עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?'
 export const UNTITLED_CHECK = 'בדיקה חדשה'
 export const CONFIRM_DELETE = 'למחוק את הבדיקה ואת כל מה שנשמר בה?'
 export const DELETE_CONFIRMED = 'מחיקה'
