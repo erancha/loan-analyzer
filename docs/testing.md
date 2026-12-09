@@ -140,7 +140,7 @@ the model's retry after a refusal, resuming a saved conversation, and that the p
 never reaches a checkpoint (a test scans every saved blob). For ask it proves that the turn ends
 after a successful ask, even beside a failed sibling call, and that each refusal returns to the
 model as an error result: two asks in one message, a question with both or neither of field and
-text, an empty question, a single choice. For the recommendation section it proves that one written
+text, an empty question, a single choice. For a stated recommendation it proves that one written
 on a check with no recommendation is discarded and redone once, and that it stands once the check
 has one; a reply promising results later is rewritten once the same way. It proves that code
 recommends an option no recommendation covers before the model's call, recorded as a `recommend`

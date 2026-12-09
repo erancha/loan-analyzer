@@ -97,17 +97,19 @@ class RepeatedToolCallsError(Exception):
 
 
 RECOMMENDATION_HEADING = "ההמלצה שלי"
-"""The section of a reply that recommends, as the system prompt writes it. The card holds code's
-recommendation, so this section on a check with none is a made-up one."""
+"""The words that open a reply's recommendation, as the system prompt writes them. The card holds
+code's recommendation, so a reply that opens one on a check with none made it up."""
 EVALUATION_HEADING = "ההצעה שבדקתי"
-"""The section of a reply that evaluates the check's only option in place of recommending one."""
+"""The words that open a reply's evaluation of the check's only option, in place of a
+recommendation."""
+# A line that opens with one of the headings, followed by its colon, its emphasis or nothing.
 _RECOMMENDATION_SECTION = re.compile(
-    rf"^\W*(?:{RECOMMENDATION_HEADING}|{EVALUATION_HEADING})\W*$", re.MULTILINE
+    rf"^\W*(?:{RECOMMENDATION_HEADING}|{EVALUATION_HEADING})(?:\s*[:*]|\W*$)", re.MULTILINE
 )
 _NO_RECOMMENDATION = (
-    "Your reply was discarded and the person did not see it: it has a recommendation section, but "
+    "Your reply was discarded and the person did not see it: it states a recommendation, but "
     "the check has no recommendation, since it holds no option of its loan amount and term. Write "
-    "the reply without that section."
+    "the reply without one."
 )
 
 _REWRITE_IN_HEBREW = (

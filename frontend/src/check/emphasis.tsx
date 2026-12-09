@@ -45,17 +45,36 @@ export function withBold(
   })
 }
 
+/** Words of a reply that lead somewhere: the phrase as the reply writes it, what the link says
+ * it opens, and what a tap on it does. */
+export interface ReplyLink {
+  phrase: string
+  title: string
+  onOpen: () => void
+}
+
+function escaped(phrase: string): string {
+  return phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 /**
  * A reply as withBold renders it, with every amount, percentage and number of months in the
  * colour of a value, so a person skimming a long reply finds its figures.
  *
  * rateClass, when given, also marks the text's first percentage, the rate the text is about:
  * a card passes the class of a rate above the market.
+ *
+ * links turns the first appearance of each phrase into a link; a phrase the text lacks is left
+ * out, and of two phrases that overlap the longer one is linked.
  */
-export function withValues(text: string, rateClass?: string): ReactNode[] {
+export function withValues(
+  text: string,
+  rateClass?: string,
+  links: ReplyLink[] = [],
+): ReactNode[] {
   let rateMarked = rateClass === undefined
-  return withBold(text, (run) =>
-    // split puts each captured value at an odd index, between the plain runs around it.
+  // split puts each captured value at an odd index, between the plain runs around it.
+  const values = (run: string) =>
     run.split(VALUE).map((part, index) => {
       if (index % 2 === 0) return part
       const isRate = !rateMarked && part.endsWith('%')
@@ -64,6 +83,28 @@ export function withValues(text: string, rateClass?: string): ReactNode[] {
         <span key={index} className={isRate ? `reply-value ${rateClass}` : 'reply-value'}>
           {part}
         </span>
+      )
+    })
+  if (links.length === 0) return withBold(text, values)
+  const byLength = [...links].sort((a, b) => b.phrase.length - a.phrase.length)
+  const phrases = new RegExp(`(${byLength.map((link) => escaped(link.phrase)).join('|')})`, 'g')
+  const linked = new Set<string>()
+  return withBold(text, (run) =>
+    run.split(phrases).map((part, index) => {
+      const first = index % 2 === 1 && !linked.has(part)
+      const link = first ? links.find((l) => l.phrase === part) : undefined
+      if (link === undefined) return <Fragment key={index}>{values(part)}</Fragment>
+      linked.add(part)
+      return (
+        <button
+          key={index}
+          type="button"
+          className="underline-link reply-link"
+          title={link.title}
+          onClick={link.onOpen}
+        >
+          {part}
+        </button>
       )
     }),
   )

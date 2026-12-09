@@ -780,7 +780,7 @@ async def test_state_block_is_fresh_within_a_turn_and_never_checkpointed(world: 
 
 
 def recommendation_text() -> AIMessage:
-    return AIMessage(f"**הנתונים**\nמטרה\n\n**{RECOMMENDATION_HEADING}**\nלקחת את ההלוואה")
+    return AIMessage(f"**{RECOMMENDATION_HEADING}:** בנק לאומי, 2,028 ₪ בחודש.\nזאת הזולה")
 
 
 async def test_a_recommendation_section_on_a_check_with_none_is_redone(world: World) -> None:
@@ -839,18 +839,28 @@ async def test_a_recommendation_section_stands_once_the_check_has_a_recommendati
 
 
 def test_the_recommendation_heading_is_the_one_the_system_prompt_asks_for() -> None:
-    assert f"**{RECOMMENDATION_HEADING}**" in SYSTEM_PROMPT
-    assert f"**{EVALUATION_HEADING}**" in SYSTEM_PROMPT
+    assert f"**{RECOMMENDATION_HEADING}:**" in SYSTEM_PROMPT
+    assert f"**{EVALUATION_HEADING}:**" in SYSTEM_PROMPT
 
 
-def test_the_prompt_orders_a_track_as_payment_then_price_then_history() -> None:
-    """A track's lines open with what the person pays: today's payment, then the interest ahead
-    of the total it adds up to, and the historical period last."""
+def test_the_page_links_the_headings_the_system_prompt_writes() -> None:
+    """The page turns a recommendation reply's heading into a link to the card, so it reads the
+    same two headings the prompt has the model write."""
+    copy = (Path(__file__).parents[3] / "frontend/src/check/copy.ts").read_text(encoding="utf-8")
+    assert f"REPLY_HEADINGS = ['{RECOMMENDATION_HEADING}', '{EVALUATION_HEADING}']" in copy
+
+
+def test_the_prompt_keeps_the_recommendation_message_to_what_decided_it() -> None:
+    """The card beside the conversation holds the check's data and every track's figures, so
+    the message that presents a recommendation is a few lines: the preferred track with its
+    payment, then the recommendation's key points, with no sections and no closing summary."""
     flat = " ".join(SYSTEM_PROMPT.split())
-    payment = flat.index('בשורה הראשונה "החזר היום: X ₪"')
-    price = flat.index('"ריבית של כ-4,988 ₪; סכום כולל להחזר: 49,988 ₪ (45,000 + 4,988)"')
-    history = flat.index("ובשורה האחרונה ההחזר בתקופה ההיסטורית הגרועה")
-    assert payment < price < history
+    assert "## הודעת ההמלצה" in SYSTEM_PROMPT
+    assert "ארבע שורות לכל היותר, בלי כותרות של חלקים, בלי רשימה ובלי שורת סיכום" in flat
+    assert "שתיים-שלוש שורות שמבליטות את הנקודות המרכזיות" in flat
+    assert "ההפרש מהחלופה בסכום הכולל להחזר על פני כל ההלוואה" in flat
+    for dropped in ("המסלולים שבדקתי", "סיכום קצר", '"חלופה:"'):
+        assert dropped not in flat, dropped
 
 
 def test_the_prompt_names_examples_only_by_the_counts_and_prices_every_offer() -> None:
@@ -1020,12 +1030,12 @@ def test_the_prompt_saves_the_three_examples_in_one_call_one_of_them_a_pension_f
 def test_the_prompt_gives_one_form_for_a_tracks_price_and_places_the_ceiling_on_its_line() -> None:
     """The price is the interest ahead of the total it adds up to, in every example the prompt
     gives; a track whose payment never changes has no historical line, so its distance from
-    the ceiling ends its line of today's payment."""
+    the ceiling ends the line of its payment."""
     flat = " ".join(SYSTEM_PROMPT.split())
     assert "₪ על 45,000 ₪" not in flat
     assert '"ריבית של כ-13,368 ₪; סכום כולל להחזר: 58,368 ₪ (45,000 + 13,368)"' in flat
-    assert '"החזר היום: 969 ₪, 19% מתחת לתקרה שלך של 1,200 ₪"' in flat
-    assert "אל תכתוב שההחזר לא השתנה" in flat
+    assert '"2,028 ₪ בחודש, 8% מתחת לתקרה שלך של 2,200 ₪"' in flat
+    assert "על מסלול שההחזר שלו קבוע אל תכתוב מילה על תקופה היסטורית" in flat
 
 
 def test_the_prompt_limits_offers_to_what_a_tool_does() -> None:
@@ -1054,16 +1064,8 @@ def test_the_prompt_words_the_historical_payment_as_what_would_have_happened() -
     flat = " ".join(SYSTEM_PROMPT.split())
     for happened in ("ההחזר הגיע", "הפריים הגיע", "ההחזר עלה"):
         assert happened not in flat, happened
-    assert "ההחזר היה מגיע עד 1,125 ₪" in flat
+    assert "הוא היה מגיע עד 930 ₪" in flat
     assert 'לעולם לא "הגיע"' in flat
-
-
-def test_the_prompt_calls_the_second_track_an_alternative_and_nothing_more() -> None:
-    """The reply names the second track as the card does, "חלופה": an adjective such as
-    "suitable" says nothing the person can check, so the prompt neither uses nor allows one."""
-    flat = " ".join(SYSTEM_PROMPT.split())
-    assert "הכי מתאימה" not in flat
-    assert 'בכותרת "חלופה:" בלבד' in flat
 
 
 def test_the_prompt_no_longer_names_removed_tools() -> None:

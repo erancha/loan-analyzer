@@ -29,6 +29,7 @@ import {
   messagesLeft,
   withLastMonth,
 } from './copy.ts'
+import type { CardPhrase } from './copy.ts'
 import { ArchiveNote } from './ArchiveNote.tsx'
 import { CloneNote } from './CloneNote.tsx'
 import { isArchived, isMessage } from './events.ts'
@@ -44,6 +45,7 @@ import type {
 } from './events.ts'
 import { formatTimestamp } from '../money.ts'
 import { withValues } from './emphasis.tsx'
+import type { ReplyLink } from './emphasis.tsx'
 import { MarketChart } from './MarketChart.tsx'
 import { foldDeclinedForms, roundsIn } from './declinedForms.ts'
 import type { ChatRow, PlacedEntry } from './declinedForms.ts'
@@ -104,9 +106,11 @@ interface Props {
   marketRates: MarketRates
   /** Asks for the offer form, to describe another offer while one waits on its lender. */
   onContinueOffers: () => Promise<boolean>
-  /** The reply that presented the check's recommendation, which leads to the card's table of
-   * figures; null when there is none. */
+  /** The reply that presented the check's recommendation, which leads into the card; null when
+   * there is none. */
   cardReplyId: string | null
+  /** The phrases of that reply that lead into the card. */
+  cardPhrases: CardPhrase[]
   /** Brings the card's table of figures into view, first showing the card's pane on a screen
    * that shows one pane at a time. */
   onShowCard: () => void
@@ -247,6 +251,7 @@ export function Chat({
   termChips,
   focusAwaiting,
   cardReplyId,
+  cardPhrases,
   onShowCard,
   cardShown,
   returnStatus,
@@ -461,8 +466,17 @@ export function Chat({
     void submit()
   }
 
-  /** An entry's bubble or card with the time it was said under it; the reply that presented the
-   * recommendation also gets its link to the card's table. */
+  const cardLinks: ReplyLink[] = cardPhrases.map(({ phrase, title, optionId }) => ({
+    phrase,
+    title,
+    onOpen: optionId === null ? onShowCard : () => onShowOption(optionId),
+  }))
+
+  const leadsIntoCard = (text: string) => cardLinks.some((link) => text.includes(link.phrase))
+
+  /** An entry's bubble or card with the time it was said under it. The reply that presented the
+   * recommendation leads into the card from its own words, or, when it has none of those words,
+   * from a link under it to the card's table. */
   function renderEntry({ entry, index }: PlacedEntry) {
     return (
       <>
@@ -521,12 +535,16 @@ export function Chat({
         ) : (
           <p className={`bubble bubble-${entry.role}`}>
             {entry.role === 'assistant'
-              ? withValues(withLastMonth(entry.text, today))
+              ? withValues(
+                  withLastMonth(entry.text, today),
+                  undefined,
+                  entry.id === cardReplyId ? cardLinks : [],
+                )
               : spokenLine(entry.text, askedBefore(entries, index))}
             {!entry.complete && <span className="caret" aria-hidden="true" />}
           </p>
         )}
-        {entry.id === cardReplyId && (
+        {entry.id === cardReplyId && isMessage(entry) && !leadsIntoCard(entry.text) && (
           <button type="button" className="underline-link to-card" onClick={onShowCard}>
             {TO_CARD}
           </button>

@@ -1578,6 +1578,10 @@ button.primary:disabled,
   color: var(--accent);
 }
 
+.reply-link {
+  color: var(--accent);
+}
+
 /* The link from a recommendation's reply to the card's table of figures, under the bubble. A wide
    screen shows the card beside the chat, but the table sits low on it, so the link shows there
    too. */

@@ -83,10 +83,14 @@ check holds an option or an offer awaiting its lender, the recommendation pane h
 so the "המלצה" tab is greyed and takes no tap, and a swipe passes over it.
 
 The reply that presents the check's recommendation, the first finished one after it in its own
-turn, carries a link under its bubble on every screen width: "השוואת המספרים בכרטיס: למה המספרים
-האלה". It switches to the "המלצה" pane where there are tabs, then opens that table, scrolls it
-into view and highlights it for a moment, since on a wide screen it sits low on the card beside
-the chat.
+turn, leads into the card from its own words on every screen width (`cardPhrases` of
+`check/copy.ts`). Its heading, "ההמלצה שלי" or "ההצעה שבדקתי", leads to the preferred option's
+card, a lender's name to that lender's offer, and the words "בסך הכול" to the table "למה המספרים
+האלה". Each phrase is a link where it first appears. A link switches to the "המלצה" pane where
+there are tabs, then scrolls its target into view and highlights it for a moment; the table is
+also opened, since on a wide screen it sits low on the card beside the chat. A reply with none of
+these phrases carries one link under its bubble instead, "השוואת המספרים בכרטיס: למה המספרים
+האלה", to the table.
 
 A status (`check/StatusBubble.tsx`) is an entry of its own kind, placed by a `status.shown` event
 the agent stores when the person asks what to do now. The event holds no data: the page composes

@@ -1,5 +1,6 @@
-import { render } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test, vi } from 'vitest'
 import { withBold, withValues } from './emphasis.tsx'
 
 test('marked spans turn bold and the marks disappear', () => {
@@ -47,4 +48,26 @@ test('a number of months is marked as a value, a date and a count of tracks are 
   )
   const values = [...container.querySelectorAll('.reply-value')].map((value) => value.textContent)
   expect(values).toEqual(['60', '60'])
+})
+
+test('a phrase given as a link is linked where it first appears, also inside a bold span', async () => {
+  const toOption = vi.fn()
+  const toTable = vi.fn()
+  render(
+    <p>
+      {withValues('**ההמלצה שלי:** בנק לאומי, 2,028 ₪ בחודש.\n200 ₪ פחות בסך הכול, בסך הכול.', undefined, [
+        { phrase: 'ההמלצה שלי', title: 'להצעה', onOpen: toOption },
+        { phrase: 'בסך הכול', title: 'לטבלה', onOpen: toTable },
+        { phrase: 'בנק הפועלים', title: 'להצעה', onOpen: vi.fn() },
+      ])}
+    </p>,
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'ההמלצה שלי' }))
+  await user.click(screen.getByRole('button', { name: 'בסך הכול' }))
+
+  expect(toOption).toHaveBeenCalledTimes(1)
+  expect(toTable).toHaveBeenCalledTimes(1)
+  expect(screen.getAllByRole('button')).toHaveLength(2)
+  expect(screen.getByText('2,028 ₪')).toHaveClass('reply-value')
 })

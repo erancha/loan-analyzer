@@ -283,27 +283,39 @@ The result also gives each named option's price, `preferred_price` and `alternat
 [domain rules](../domain-rules.md#the-price-of-an-offer) defines it: its interest cost over the
 principal and its rate today against the average bank rate on consumer loans, or on top of the
 CPI for a linked loan. `save_offer` gives the same price with each saved track. The prompt has
-the reply state the interest cost wherever it states a real offer's payment, and never call a
-payment low or good only because it is under the ceiling: the ceiling says the person can carry
-it, not that the loan is a good one.
+the reply state the interest cost wherever it states a real offer's payment, except in the
+message that presents a recommendation, and never call a payment low or good only because it is
+under the ceiling: the ceiling says the person can carry it, not that the loan is a good one.
+
+The message that presents a recommendation is four lines at most, since the card beside the
+conversation already holds the check's data and every track's figures. Its first line opens
+with **ההמלצה שלי:** and names the preferred track with its payment today. The two or three
+lines after it highlight the recommendation's key points, chosen by the model for the check at
+hand: the gap from the alternative in the total repaid over the whole loan, which people who
+compare monthly payments tend to miss, what a small gap between two rates adds up to over the
+term, the payment in the worst period history holds, the
+distance from the ceiling, and the price of certainty when one of the two tracks has a fixed
+payment and the other does not. It has no sections and no closing summary. The page turns its
+heading, a lender's name and the words "בסך הכול" into links to the matching part of the card.
 
 When the recommendation's card holds one option alone, nothing is ranked, so the result adds
-`only_option`: the model presents it as the only offer so far, never as preferred or recommended,
-under the heading **ההצעה שבדקתי** in place of **ההמלצה שלי**, with its price, and suggests getting
-another offer to compare. "One option alone" is `compares_options` in `domain/models.py`: the
-options the card shows, those the recommendation names and every other one for the check's term,
-number one. The checks list's chip and the page's card labels follow the same rule.
+`only_option`: the model presents it as the only offer so far, never as preferred or recommended, in
+a message that opens with **ההצעה שבדקתי:** in place of **ההמלצה שלי:**, with its price, and
+suggests getting another offer to compare. "One option alone" is `compares_options` in
+`domain/models.py`: the options the card shows, those the recommendation names and every other one
+for the check's term, number one. The checks list's chip and the page's card labels follow the same
+rule.
 
 A recommendation is stored with the loan amount and the ceiling it was checked against, or none,
 so it reads as checked or unchecked, and with the person's words when they chose it; the
 `recommendation.presented` event says which. An error from the engine itself during this step ends
 the turn as a failure, since after the agent's own validation it means a broken invariant.
 
-The model can write a recommendation section on a check that has none, since it holds no
-option of its loan amount and term. So the model node reads each reply before it enters the
-conversation: such a reply, with the recommendation section or the single offer's section in its
-place, is discarded and the model is told once to write it without that section. The second reply
-stands. A discarded reply is only ever streamed live, never stored.
+The model can write a recommendation on a check that has none, since it holds no option of its loan
+amount and term. So the model node reads each reply before it enters the conversation: a reply with
+a line that opens with either of the two headings is discarded, and the model is told once to write
+it without a recommendation. The second reply stands. A discarded reply is only ever streamed live,
+never stored.
 
 Only a turn's first call reads what the person wrote; every later call acts on tool results
 already in the conversation. Those calls run on a model instance of their own, built with

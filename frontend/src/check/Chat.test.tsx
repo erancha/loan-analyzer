@@ -13,6 +13,7 @@ import {
   SHORTER_TERMS_CHIP,
   TO_CARD,
   TO_CARD_PANE,
+  TO_OFFER,
 } from './copy.ts'
 import {
   awaitingAvis,
@@ -58,6 +59,7 @@ const noQuestion = {
   termChips: { shorter: false, longer: false },
   focusAwaiting: null,
   cardReplyId: null,
+  cardPhrases: [],
   onShowCard: vi.fn(),
   cardShown: false,
   returnStatus: null,
@@ -160,6 +162,35 @@ test('the reply that presents the recommendation links to the recommendation pan
   rerender(<Chat {...props} messages={exchange} cardReplyId="a1" onShowCard={onShowCard} />)
   await userEvent.setup().click(screen.getByRole('button', { name: TO_CARD }))
   expect(onShowCard).toHaveBeenCalledTimes(1)
+})
+
+test("the recommendation reply's own words lead into the card, in place of the link under it", async () => {
+  const onShowCard = vi.fn()
+  const onShowOption = vi.fn()
+  const messages: ChatMessage[] = [
+    { id: 'a1', role: 'assistant', text: '**ההמלצה שלי:** בנק לאומי.\nזולה בסך הכול.', complete: true },
+  ]
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  render(
+    <Chat
+      {...props}
+      messages={messages}
+      cardReplyId="a1"
+      cardPhrases={[
+        { phrase: 'ההמלצה שלי', title: TO_OFFER, optionId: 'fixed-36' },
+        { phrase: 'בסך הכול', title: TO_CARD, optionId: null },
+      ]}
+      onShowCard={onShowCard}
+      onShowOption={onShowOption}
+    />,
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'ההמלצה שלי' }))
+  await user.click(screen.getByRole('button', { name: 'בסך הכול' }))
+
+  expect(onShowOption).toHaveBeenCalledExactlyOnceWith('fixed-36')
+  expect(onShowCard).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('button', { name: TO_CARD })).toBeNull()
 })
 
 test('a status says what the check holds and the next step, with the way to the card', async () => {

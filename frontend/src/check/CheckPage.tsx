@@ -23,6 +23,7 @@ import type { AwaitingFocus } from './Chat.tsx'
 import {
   amountCoveredLine,
   amountDeclinedLine,
+  cardPhrases,
   ceilingFormula,
   CONTINUE_TO_ANOTHER_OFFER,
   confirmedReadingLine,
@@ -348,6 +349,7 @@ export function CheckPage({
             marketRates={marketRates}
             onContinueOffers={continueOffers}
             cardReplyId={recommendationReplyId(state)}
+            cardPhrases={state.recommendation === null ? [] : cardPhrases(state.recommendation)}
             onShowCard={() => {
               onShowCard()
               revealFigures()

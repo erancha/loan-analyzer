@@ -12,6 +12,7 @@ import type {
   QuestionField,
   Reading,
   ReadingKind,
+  RecommendationPresented,
   ScenarioMovement,
   ScenarioShown,
   TermBasis,
@@ -580,9 +581,52 @@ export function questionHint(question: Question): string | null {
   return FIELD_COPY[question.field].hint
 }
 
-/** Under the reply that presents a recommendation: the way to the card's table of every option's
- * figures, named by its title. */
+/** Under a reply that presents a recommendation and has none of the phrases that lead into the
+ * card: the way to the card's table of every option's figures, named by its title. */
 export const TO_CARD = `השוואת המספרים בכרטיס: ${FOLD_TITLE}`
+/** The words that open the reply presenting a recommendation, or evaluating a check's only
+ * option, as the agent's prompt writes them. */
+export const REPLY_HEADINGS = ['ההמלצה שלי', 'ההצעה שבדקתי']
+/** The words a reply compares totals with, which lead to the card's table of every option's
+ * figures. */
+export const REPLY_TOTAL = 'בסך הכול'
+/** The tooltip of a reply's heading when the preferred option is an example: where a tap on
+ * the heading leads. */
+export const TO_TRACK = 'למסלול בכרטיס ההמלצה'
+
+/** A phrase of the reply presenting a recommendation and where it leads, which title says: the
+ * card of the option with that id, or the card's table of figures when optionId is null. */
+export interface CardPhrase {
+  phrase: string
+  title: string
+  optionId: string | null
+}
+
+/**
+ * The phrases of the reply presenting a recommendation that lead into its card: the heading to
+ * the preferred option, each named lender to its offer, and the words that compare totals to the
+ * table of figures.
+ */
+export function cardPhrases(recommendation: RecommendationPresented): CardPhrase[] {
+  const { preferred, alternative } = recommendation
+  const named = [preferred, alternative].flatMap((option) =>
+    option === null || option.lender === null
+      ? []
+      : [{ phrase: option.lender, title: TO_OFFER, optionId: option.option_id }],
+  )
+  const toPreferred = preferred.source === 'offer' ? TO_OFFER : TO_TRACK
+  return [
+    ...REPLY_HEADINGS.map((phrase) => ({
+      phrase,
+      title: toPreferred,
+      optionId: preferred.option_id,
+    })),
+    // Two tracks of one lender share its name, which then leads to the first of them.
+    ...named.filter((link, index) => named.findIndex((l) => l.phrase === link.phrase) === index),
+    { phrase: REPLY_TOTAL, title: TO_CARD, optionId: null },
+  ]
+}
+
 /** Under a status of a check that has a recommendation: the way to the recommendation card. */
 export const TO_CARD_PANE = 'לכרטיס ההמלצה'
 /** What opens the status a check shows when the person comes back to it after a quiet period. */
