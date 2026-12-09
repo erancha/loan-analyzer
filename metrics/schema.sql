@@ -163,7 +163,8 @@ FROM decided;
 -- the latest step it stopped at. A check cloned in the app is a check like any other. It opens
 -- when it is cloned, which the check.cloned event its source keeps tells, so that event is read
 -- as the clone's, and it has the steps its copied events hold. A check with copied events alone
--- and no such event is not listed.
+-- and no such event is not listed. An offer awaits its lender while the latest event naming its
+-- id is offer.awaiting: a later offer.settled or offer.dropped ends the wait.
 CREATE VIEW metrics.checks AS
 WITH placed AS (
   SELECT *, CASE WHEN type = 'check.cloned' THEN data->>'clone_id' ELSE check_id END AS subject
@@ -180,18 +181,29 @@ steps AS (
                  OR (type = 'option.saved' AND data->>'source' = 'offer')) AS has_offer,
          bool_or(type = 'recommendation.presented'
                  AND 'offer' IN (data->'preferred'->>'source', data->'alternative'->>'source'))
-           AS has_recommendation
+           AS has_recommendation,
+         bool_or(type = 'scenario.shown') AS has_simulation
   FROM placed
   GROUP BY subject
+),
+offer_states AS (
+  SELECT DISTINCT ON (subject, data->>'awaiting_id') subject, type
+  FROM placed
+  WHERE type IN ('offer.awaiting', 'offer.settled', 'offer.dropped')
+  ORDER BY subject, data->>'awaiting_id', seq DESC
+),
+awaiting AS (
+  SELECT DISTINCT subject AS check_id FROM offer_states WHERE type = 'offer.awaiting'
 )
 SELECT check_id, user_id, opened, metrics_public.day_of(opened) AS day,
        last_event, has_loan, has_term, has_offer, has_recommendation,
+       awaiting.check_id IS NOT NULL AS has_awaiting_offer, has_simulation,
        CASE WHEN has_recommendation THEN NULL
             WHEN has_offer THEN 'offer'
             WHEN has_term THEN 'term'
             WHEN has_loan THEN 'loan'
             ELSE 'opened' END AS stopped_at
-FROM steps
+FROM steps LEFT JOIN awaiting USING (check_id)
 WHERE opened IS NOT NULL;
 
 CREATE VIEW metrics.people AS
@@ -201,7 +213,8 @@ FROM public.check_events
 WHERE NOT copied
 GROUP BY user_id;
 
--- The totals of a day: of the checks opened on it, how many have each step, and of the round trips
+-- The totals of a day: of the checks opened on it, how many have each step, an offer awaiting its
+-- lender or a simulation, and of the round trips
 -- started on it, how many involved the AI, how many did not, and how many asked for examples.
 CREATE VIEW metrics_public.days AS
 WITH opened AS (
@@ -209,7 +222,9 @@ WITH opened AS (
          count(*) FILTER (WHERE has_loan) AS with_loan,
          count(*) FILTER (WHERE has_term) AS with_term,
          count(*) FILTER (WHERE has_offer) AS with_offer,
-         count(*) FILTER (WHERE has_recommendation) AS with_recommendation
+         count(*) FILTER (WHERE has_recommendation) AS with_recommendation,
+         count(*) FILTER (WHERE has_awaiting_offer) AS with_awaiting_offer,
+         count(*) FILTER (WHERE has_simulation) AS with_simulation
   FROM metrics.checks
   GROUP BY day
 ),
@@ -227,6 +242,8 @@ SELECT day,
        coalesce(with_term, 0) AS with_term,
        coalesce(with_offer, 0) AS with_offer,
        coalesce(with_recommendation, 0) AS with_recommendation,
+       coalesce(with_awaiting_offer, 0) AS with_awaiting_offer,
+       coalesce(with_simulation, 0) AS with_simulation,
        coalesce(round_trips, 0) AS round_trips,
        coalesce(ai_round_trips, 0) AS ai_round_trips,
        coalesce(non_ai_round_trips, 0) AS non_ai_round_trips,

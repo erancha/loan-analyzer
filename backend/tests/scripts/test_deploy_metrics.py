@@ -22,14 +22,15 @@ PUBLIC: dict[str, Any] = deploy_metrics.public_dashboard(FULL)
 
 def test_the_public_dashboard_holds_exactly_the_public_panels() -> None:
     assert [panel["title"] for panel in PUBLIC["panels"]] == [
+        "Checks per $bar",
+        "Checks opened",
+        "Examples requested",
+        "Checks with",
         "Round trips per $bar",
         "Round trips",
         "AI response times per $bar",
         "Median response time",
         "Slowest response time",
-        "Checks with",
-        "Checks opened",
-        "Examples requested",
     ]
     assert set(deploy_metrics.PUBLIC_PANELS) == {panel["title"] for panel in PUBLIC["panels"]}
 
@@ -92,13 +93,21 @@ def test_the_range_numbers_stand_beside_their_chart() -> None:
     for chart, numbers in (
         ("Round trips per $bar", ("Round trips",)),
         ("AI response times per $bar", ("Median response time", "Slowest response time")),
-        ("Checks with", ("Checks opened", "Examples requested")),
+        ("Checks per $bar", ("Checks opened", "Checks with")),
+        ("Checks per $bar", ("Examples requested", "Checks with")),
     ):
         top, bottom = grids[chart]["y"], grids[chart]["y"] + grids[chart]["h"]
+        beside = grids[chart]["x"] + grids[chart]["w"]
         assert grids[numbers[0]]["y"] == top, chart
         assert grids[numbers[-1]]["y"] + grids[numbers[-1]]["h"] == bottom, chart
         for title in numbers:
-            assert grids[title]["x"] == grids[chart]["x"] + grids[chart]["w"], title
+            assert grids[title]["x"] >= beside, title
+
+
+def test_the_public_dashboard_opens_with_the_checks() -> None:
+    first = PUBLIC["panels"][0]
+    assert first["title"] == "Checks per $bar"
+    assert (first["gridPos"]["x"], first["gridPos"]["y"]) == (0, 0)
 
 
 def test_the_source_dashboard_is_left_as_it_was() -> None:

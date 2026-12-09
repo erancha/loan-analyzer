@@ -191,12 +191,42 @@ def test_an_awaiting_offer_counts_as_an_offer(metrics_db: str, seed: Seed) -> No
     seed(
         [
             Event("c-await", "u1", "loan.set", at(0)),
-            Event("c-await", "u1", "offer.awaiting", at(1)),
+            Event("c-await", "u1", "offer.awaiting", at(1), {"awaiting_id": "a1"}),
         ]
     )
     check = check_of(metrics_db, "c-await")
     assert check["has_offer"] is True
+    assert check["has_awaiting_offer"] is True
     assert check["stopped_at"] == "offer"
+
+
+@pytest.mark.parametrize("answer", ["offer.settled", "offer.dropped"])
+def test_an_offer_awaits_its_lender_until_it_is_settled_or_dropped(
+    metrics_db: str, seed: Seed, answer: str
+) -> None:
+    seed(
+        [
+            Event("c-answered", "u1", "loan.set", at(0)),
+            Event("c-answered", "u1", "offer.awaiting", at(1), {"awaiting_id": "a1"}),
+            Event("c-answered", "u1", "offer.awaiting", at(2), {"awaiting_id": "a2"}),
+            Event("c-answered", "u1", answer, at(3), {"awaiting_id": "a1"}),
+        ]
+    )
+    assert check_of(metrics_db, "c-answered")["has_awaiting_offer"] is True
+    seed([Event("c-answered", "u1", answer, at(4), {"awaiting_id": "a2"})])
+    assert check_of(metrics_db, "c-answered")["has_awaiting_offer"] is False
+
+
+def test_a_shown_scenario_is_a_simulation(metrics_db: str, seed: Seed) -> None:
+    seed(
+        [
+            Event("c-plain", "u1", "loan.set", at(0)),
+            Event("c-simulated", "u1", "loan.set", at(0)),
+            Event("c-simulated", "u1", "scenario.shown", at(1)),
+        ]
+    )
+    assert check_of(metrics_db, "c-plain")["has_simulation"] is False
+    assert check_of(metrics_db, "c-simulated")["has_simulation"] is True
 
 
 def test_a_check_with_no_step_stopped_when_opened(metrics_db: str, seed: Seed) -> None:

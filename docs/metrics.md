@@ -43,6 +43,7 @@ does most card answers. A round trip's **response time** runs from its start to 
 | New people | People whose first event ever is in the range | Is the app reaching anyone new? |
 | Returning people | People with an event in the range whose first event is before it | Do people come back? |
 | Checks opened | Checks whose first event is in the range | How much is the app used? |
+| Checks per day, week, month or quarter | The checks opened, over time: a bar's height is the checks whose first event is in it | When do people start a check? |
 | Round trips | Round trips started in the range | How much do people do in a check? |
 | AI round trips | The round trips among them that involved the AI | How many responses needed the AI, the ones that cost money? |
 | Non-AI round trips | The round trips among them the app's code answered | How much is answered with no AI call? |
@@ -51,14 +52,19 @@ does most card answers. A round trip's **response time** runs from its start to 
 | Round trips per day, week, month or quarter | The same three counts over time: a bar's height is its round trips, split into AI and non-AI | When is the app used, and how much of that needs the AI? |
 | Median response time, Slowest response time | The response times of the AI round trips that ended with an answer, over the range | How long do people wait for an answer? |
 | AI response times per day, week, month or quarter | The same, over time: a median and a slowest bar each | Is the app getting faster or slower? |
-| Checks with | Of the checks opened in the range, how many have a loan (`loan.set`), a term (`term.set`), a real offer (`option.saved` with source `offer`, or `offer.awaiting`) and a recommendation over at least one real offer (`recommendation.presented`) | How far do checks get? |
+| Checks with | Of the checks opened in the range, how many have a term (`term.set`), a real offer (`option.saved` with source `offer`, or `offer.awaiting`), a pending offer (an `offer.awaiting` that no later `offer.settled` or `offer.dropped` of the same id answered) and a simulation (`scenario.shown`) | How far do checks get, do people come back with the lender's answer, and do they simulate? |
 | Unfinished checks stopped at | Of those with no such recommendation, the latest of offer, term and loan each has, or "opened" | Where do people stop? |
 | Checks | One row per check opened in the range: the account ID, when it opened, the steps it has, its round trips, AI round trips and slowest response time | What happened in a given check? |
 
 Response times count AI round trips that ended with an answer only. A non-AI round trip takes a
 few milliseconds and a failed one may span a deploy's minutes, so neither shifts them. Each step
-of "Checks with" is counted by itself, since a check may hold a recommendation over examples
-before any real offer; examples are neither an offer nor a recommendation.
+of "Checks with" is counted by itself, and examples are neither an offer nor a recommendation.
+A check opens at the person's first action, almost always the loan's purpose and amount, so
+"Checks with" has no bar for the loan. It has none for the recommendation either: the app
+recommends as soon as it holds a calculated real offer, so that bar would repeat the offers.
+A pending offer is the one case in between, an offer the app cannot calculate until the lender
+clarifies its terms; many of them would mean people do not come back with the lender's answer.
+Each public panel's description explains its terms to a visitor.
 
 ## The views
 
@@ -68,10 +74,11 @@ nothing and are current on every read. The metrics deploy applies it each time i
 - `metrics.events` — every event's person, check and time, without its type or content.
 - `metrics.round_trips` — one row per round trip: its check, person, start and end, whether it
   involved the AI, whether it failed, its response time and the example options it saved.
-- `metrics.checks` — one row per check: its person, when it opened, the steps it has and where it
-  stopped.
+- `metrics.checks` — one row per check: its person, when it opened, the steps it has, whether
+  an offer of it awaits its lender, whether it has a simulation, and where it stopped.
 - `metrics.people` — each person's first event.
-- `metrics_public.days` — the totals of each day: checks opened, checks with each step, round
+- `metrics_public.days` — the totals of each day: checks opened, checks with each step, with a
+  pending offer and with a simulation, round
   trips, AI and non-AI round trips, and requests for examples.
 - `metrics_public.response_times` — one row per AI round trip that ended with an answer, with its
   day and response time; a median over a range of days cannot be built from the days' medians.
@@ -84,8 +91,9 @@ the Postgres role `metrics_reader`, which reads both schemas and no table;
 ## The public dashboard
 
 The site's administrator shows the dashboard live without showing who used the app. The public
-dashboard shows the round trips (the three counts in one panel, and over time), the response
-times (median, slowest, over time), Checks with, Checks opened and Examples requested. The People
+dashboard opens with the checks (opened over time, Checks opened, Examples requested and Checks
+with beside the chart), then shows the round trips (over time, and the three counts in one
+panel) and the response times (over time, median, slowest). The People
 counts, Failed AI round trips, Unfinished checks stopped at and the Checks table are the
 administrator's alone.
 

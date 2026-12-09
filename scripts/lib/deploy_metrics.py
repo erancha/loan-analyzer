@@ -31,14 +31,15 @@ DASHBOARD_FILE = ROOT / "metrics" / "provisioning" / "dashboards" / "loan-analyz
 # The panels a visitor sees, by title, in the order of the administrator's dashboard. Every one
 # reads only the metrics_public views.
 PUBLIC_PANELS = (
+    "Checks per $bar",
+    "Checks opened",
+    "Examples requested",
+    "Checks with",
     "Round trips per $bar",
     "Round trips",
     "AI response times per $bar",
     "Median response time",
     "Slowest response time",
-    "Checks with",
-    "Checks opened",
-    "Examples requested",
 )
 PUBLIC_ORG = "Public"
 # The organization Grafana creates on its first start, which holds the administrator's dashboard.

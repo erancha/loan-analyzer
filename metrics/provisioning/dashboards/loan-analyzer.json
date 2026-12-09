@@ -293,8 +293,8 @@
     {
       "id": 5,
       "type": "barchart",
-      "title": "Round trips per $bar",
-      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. The bar's height is the round trips started in it, split into those that involved the AI and those the app's own code answered.",
+      "title": "Checks per $bar",
+      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. The bar's height is the checks opened in it.\n\nA check is one loan a person examines in the app: its purpose, amount and term, the offers for it, and the app's recommendation.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
@@ -302,6 +302,212 @@
       "gridPos": {
         "x": 0,
         "y": 4,
+        "w": 18,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-analyzer-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT b.label AS bar, coalesce(sum(d.checks_opened), 0) AS \"opened\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.days d ON d.day BETWEEN b.first_day AND b.last_day GROUP BY b.starts, b.label ORDER BY b.starts",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "bar",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "stacking": "none",
+        "showValue": "never",
+        "xTickLabelSpacing": 100
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Checks opened",
+      "description": "Checks a person started in the range.\n\nA check is one loan a person examines in the app: its purpose, amount and term, the offers for it, and the app's recommendation.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-analyzer-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 4,
+        "w": 3,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-analyzer-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(checks_opened), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Examples requested",
+      "description": "How many times a person asked the app for example offers: typical offers for their loan, which the app builds from published market rates when the person has no offer from a lender yet.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-analyzer-db"
+      },
+      "gridPos": {
+        "x": 21,
+        "y": 4,
+        "w": 3,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-analyzer-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(examples_requested), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 8,
+      "type": "bargauge",
+      "title": "Checks with",
+      "description": "Of the checks opened in the range, how many have each of these.\n\n- **a term**: the person chose over how many months to repay the loan.\n- **a real offer**: the person entered an offer a lender gave them. The app's example offers, which show what the market typically gives, are not counted.\n- **a pending offer**: a real offer the app cannot calculate until the lender clarifies its terms, such as whether the rate is fixed or whether the lender gives the full amount. The app words the question for the lender; a check that stays here did not come back with the answer.\n- **a simulation**: the person asked, at least once, what the loan costs if the consumer price index or the prime rate moves. A check with several simulations counts once.\n\nA check is counted from the person's first step, almost always the loan's purpose and amount, so the loan has no bar of its own.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-analyzer-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 7,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-analyzer-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(with_term), 0) AS \"a term\", coalesce(sum(with_offer), 0) AS \"a real offer\", coalesce(sum(with_awaiting_offer), 0) AS \"a pending offer\", coalesce(sum(with_simulation), 0) AS \"a simulation\" FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "0",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Round trips per $bar",
+      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. The bar's height is the round trips started in it, split into those whose response involved the AI model and those the app's own code answered.\n\nA round trip is one exchange: from a person's action (a typed message or an answer on a card) until the app has finished responding.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-analyzer-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
         "w": 18,
         "h": 6
       },
@@ -322,7 +528,6 @@
           "color": {
             "mode": "palette-classic"
           },
-          "noValue": "0",
           "decimals": 0
         },
         "overrides": [
@@ -376,17 +581,17 @@
       }
     },
     {
-      "id": 6,
+      "id": 10,
       "type": "stat",
       "title": "Round trips",
-      "description": "Everything a person sent, a message or a card answer, each counted once from the person's action to the end of the app's response: all of them, those whose response involved the AI, however many AI calls it took, and those the app's own code answered.",
+      "description": "A round trip is one exchange: from a person's action (a typed message or an answer on a card) until the app has finished responding.\n\n- **all**: every round trip started in the range.\n- **AI**: those whose response involved the AI model, in one call or several.\n- **non-AI**: those the app's own code answered, with no AI call.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
       },
       "gridPos": {
         "x": 18,
-        "y": 4,
+        "y": 12,
         "w": 6,
         "h": 6
       },
@@ -427,17 +632,17 @@
       }
     },
     {
-      "id": 7,
+      "id": 11,
       "type": "barchart",
       "title": "AI response times per $bar",
-      "description": "One pair of bars per day in Israel, or per week, month or quarter on a longer range, over the AI round trips that ended with an answer.",
+      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. Each bar pair is the median and the slowest response time of the AI round trips that ended with an answer.\n\nA response time runs from a person's action to the end of the app's response. The median is the middle one: half the responses were faster and half were slower.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
       },
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 18,
         "w": 18,
         "h": 6
       },
@@ -458,11 +663,23 @@
           "color": {
             "mode": "palette-classic"
           },
-          "noValue": "–",
           "unit": "s",
           "decimals": 1
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byType",
+              "options": "number"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "–"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "xField": "bar",
@@ -481,17 +698,17 @@
       }
     },
     {
-      "id": 8,
+      "id": 12,
       "type": "stat",
       "title": "Median response time",
-      "description": "The median time from a person's action to the end of the app's response, over the AI round trips that ended with an answer.",
+      "description": "The median response time of the AI round trips that ended with an answer: half of them were faster than this and half were slower, so it is the wait a typical person has.\n\nA response time runs from a person's action to the end of the app's response.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
       },
       "gridPos": {
         "x": 18,
-        "y": 10,
+        "y": 18,
         "w": 6,
         "h": 3
       },
@@ -533,17 +750,17 @@
       }
     },
     {
-      "id": 9,
+      "id": 13,
       "type": "stat",
       "title": "Slowest response time",
-      "description": "The longest response time of the AI round trips that ended with an answer.",
+      "description": "The longest wait in the range: the slowest response among the AI round trips that ended with an answer.\n\nA response time runs from a person's action to the end of the app's response.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
       },
       "gridPos": {
         "x": 18,
-        "y": 13,
+        "y": 21,
         "w": 6,
         "h": 3
       },
@@ -585,159 +802,7 @@
       }
     },
     {
-      "id": 10,
-      "type": "bargauge",
-      "title": "Checks with",
-      "description": "Of the checks opened in the range, how many have each step. Examples are neither an offer nor a recommendation.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "loan-analyzer-db"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 16,
-        "w": 18,
-        "h": 6
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "loan-analyzer-db"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT coalesce(sum(with_loan), 0) AS \"a loan\", coalesce(sum(with_term), 0) AS \"a term\", coalesce(sum(with_offer), 0) AS \"a real offer\", coalesce(sum(with_recommendation), 0) AS \"a recommendation\" FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          },
-          "noValue": "0",
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "valueMode": "color",
-        "showUnfilled": true
-      }
-    },
-    {
-      "id": 11,
-      "type": "stat",
-      "title": "Checks opened",
-      "description": "Checks whose first event is in the range.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "loan-analyzer-db"
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 16,
-        "w": 6,
-        "h": 3
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "loan-analyzer-db"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT coalesce(sum(checks_opened), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          },
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "none",
-        "graphMode": "none",
-        "textMode": "value"
-      }
-    },
-    {
-      "id": 12,
-      "type": "stat",
-      "title": "Examples requested",
-      "description": "Round trips that saved example offers.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "loan-analyzer-db"
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 19,
-        "w": 6,
-        "h": 3
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "loan-analyzer-db"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT coalesce(sum(examples_requested), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          },
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "none",
-        "graphMode": "none",
-        "textMode": "value"
-      }
-    },
-    {
-      "id": 13,
+      "id": 14,
       "type": "bargauge",
       "title": "Unfinished checks stopped at",
       "description": "Of the checks opened in the range with no recommendation over a real offer, the latest step each has.",
@@ -747,7 +812,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 24,
         "w": 24,
         "h": 6
       },
@@ -789,7 +854,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "table",
       "title": "Checks",
       "description": "One row per check opened in the range. A person is an account ID.",
@@ -799,7 +864,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 30,
         "w": 24,
         "h": 10
       },

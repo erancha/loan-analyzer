@@ -215,6 +215,7 @@ def test_the_chart_titles_name_what_a_bar_covers(metrics_db: str) -> None:
     assert variable["name"] == "bar"
     charts = [panel for panel in _panels(DASHBOARD["panels"]) if panel["type"] == "barchart"]
     assert [panel["title"] for panel in charts] == [
+        "Checks per $bar",
         "Round trips per $bar",
         "AI response times per $bar",
     ]
@@ -261,3 +262,19 @@ def test_the_step_bars_start_at_zero() -> None:
     assert {panel["title"] for panel in gauges} == {"Checks with", "Unfinished checks stopped at"}
     for panel in gauges:
         assert panel["fieldConfig"]["defaults"]["min"] == 0, panel["title"]
+
+
+def test_no_chart_over_time_gives_its_bar_labels_a_text_for_no_value() -> None:
+    """Grafana writes a field's text for no value under every bar whose label it leaves out for
+    lack of room, so a chart sets that text on its numbers alone, never on every field."""
+    charts = [panel for panel in _panels(DASHBOARD["panels"]) if panel["type"] == "barchart"]
+    for panel in charts:
+        assert "noValue" not in panel["fieldConfig"]["defaults"], panel["title"]
+
+
+def test_the_daily_bars_of_checks_add_up_to_the_checks_opened(
+    metrics_db: str, two_people: None
+) -> None:
+    [sql] = [sql for title, sql in _panel_queries() if title == "Checks per $bar"]
+    bars = _run(metrics_db, sql, RANGE)
+    assert sum(opened for _, opened in bars) == _number(metrics_db, "Checks opened")
