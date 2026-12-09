@@ -141,14 +141,18 @@ values printed) or as bars around zero (the CPI's monthly change), over a grid l
 round value and at each January, with a hidden table of the values for screen readers. A
 `scenario.shown` event
 becomes a scenario entry, which `check/ScenarioTable.tsx` draws as a table titled with the scenario
-("אם המדד יעלה 5% בשנה והפריים לא ישתנה"), one row per option named as its card names it, with its
-highest payment and its total, each today and then on the scenario. A scenario figure is red when
+("אם המדד יעלה 5% בשנה והפריים לא ישתנה"), one row per option named as its card names it, an
+example marked "דוגמא", with its highest payment and its total, each today and then on the
+scenario. A scenario figure is red when
 higher than today's, green when lower, and only "↔️" when it rounds to the same shekel. Amounts
 never wrap; below 900px an option is named by its source alone, on one line cut with "…", with the
 full track in the cell's title. A real offer's lender chip in the table is a button: a tap shows
 the recommendation pane, scrolls that offer's card into view and outlines it for a moment
 (`revealOption` in `check/RecommendationCard.tsx`); when the card does not show that offer, the
-pane opens as it is. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws:
+pane opens as it is. A `scenario.recalled` event, stored when a scenario is asked for again while
+its table holds the same rows, becomes a link entry (`check/ScenarioLink.tsx`): one line saying
+the simulation is already in the conversation, with the link "לטבלת הסימולציה", which scrolls to
+the latest table of that scenario and outlines it for a moment. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws:
 one box for the yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה".
 The `offer.*` events add an entry for an offer or mark its card settled, as [offers described in
 words](#offers-described-in-words) describes. The question is live while it is the last entry and no
@@ -221,7 +225,9 @@ it makes that button's choice:
   מלווה" to `POST /api/checks/<id>/offer-sample`, answered with the empty offer form and no model
   call. The same sentence typed by hand goes the same way; any other wording goes to the model.
 - "סימולציה", once the check holds an option, example or offer: its sentence asks the model for
-  a scenario table of every option, with the CPI and prime moving as over the last two years.
+  a scenario table of every option of the check's term, with the CPI and prime moving as over the
+  last two years. The sentence names what the check holds (`optionsKind` of `check/events.ts`):
+  "הדוגמאות" while it holds examples alone, "ההצעות שקיבלתי" once it holds a real offer.
 - "החזר חודשי", while the check has no ceiling: "ההחזר החודשי המקסימלי שלי הוא:", for the person
   to finish with the amount, which the model saves as the ceiling.
 - "פריים ומדדים", always: the market-data question.

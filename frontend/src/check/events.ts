@@ -95,6 +95,15 @@ export interface ScenarioEntry {
   scenario: ScenarioShown
 }
 
+/** A scenario asked for again while its table still holds the same rows: the way to that table,
+ * where the table would have been shown again. */
+export interface ScenarioLinkEntry {
+  id: string
+  role: 'scenario-link'
+  /** The id of the table's entry. */
+  tableId: string
+}
+
 /** The note that closes an archived check's conversation. */
 export interface ArchiveEntry {
   id: string
@@ -144,6 +153,7 @@ export type ChatEntry =
   | ChartEntry
   | StatusEntry
   | ScenarioEntry
+  | ScenarioLinkEntry
   | ArchiveEntry
   | CloneEntry
   | ReadingsEntry
@@ -416,6 +426,23 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
           { id: `s-${event.seq}`, role: 'scenario', scenario: event.data },
         ],
       }
+    case 'scenario.recalled': {
+      const title = JSON.stringify([event.data.scenario, event.data.named])
+      const table = state.messages.findLast(
+        (entry) =>
+          entry.role === 'scenario' &&
+          JSON.stringify([entry.scenario.scenario, entry.scenario.named]) === title,
+      )
+      // The agent recalls a scenario only when the check's events hold its table.
+      if (table === undefined) throw new Error(`scenario.recalled ${event.seq} names no table`)
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          { id: `sl-${event.seq}`, role: 'scenario-link', tableId: table.id },
+        ],
+      }
+    }
     case 'question.asked':
       return {
         ...state,
@@ -530,6 +557,14 @@ export function isArchived(state: Pick<CheckState, 'messages'>): boolean {
 /** The check holds an option, example or offer, or an offer waiting on the lender's answer. */
 export function holdsOption(state: CheckState): boolean {
   return state.options.size > 0 || state.awaiting.size > 0
+}
+
+/** What the check's saved options are, a real offer's presence deciding: 'offers' once it holds
+ * one, 'examples' while it holds examples alone, null while it holds no option. */
+export function optionsKind(state: CheckState): 'offers' | 'examples' | null {
+  const options = [...state.options.values()]
+  if (options.length === 0) return null
+  return options.some((option) => option.source === 'offer') ? 'offers' : 'examples'
 }
 
 /**

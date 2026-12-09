@@ -425,6 +425,7 @@ export const CHECK_EVENT_TYPES = [
   'chart.shown',
   'status.shown',
   'scenario.shown',
+  'scenario.recalled',
   'check.archived',
   'check.restored',
   'check.cloned',
@@ -482,6 +483,10 @@ export interface ScenarioShown {
   })[]
 }
 
+/** A scenario asked for again while its table, still in the conversation, holds the same rows:
+ * the scenario and the values named, by which the page finds that table. */
+export type ScenarioRecalled = Pick<ScenarioShown, 'scenario' | 'named'>
+
 export type CheckEvent =
   | Sequenced<'message.user', { text: string }>
   | { type: 'message.delta'; data: { message_id: string; text: string }; seq: null }
@@ -502,6 +507,7 @@ export type CheckEvent =
   | Sequenced<'question.asked', { question: Question; lead_in: string | null }>
   | Sequenced<'chart.shown', ChartShown>
   | Sequenced<'scenario.shown', ScenarioShown>
+  | Sequenced<'scenario.recalled', ScenarioRecalled>
   | Sequenced<'check.archived', CheckArchived>
   | Sequenced<'check.cloned', CheckCloned>
   | Sequenced<'check.restored', Record<string, never>>

@@ -17,9 +17,9 @@ recommendation code makes from them.
   ASKED_RESULT, after which the turn ends; show_chart, emitting a market series for the page;
   show_status, emitting the point at which the page shows where the check stands and returning
   STATUS_ON_SCREEN, after which the turn ends;
-  show_scenario, emitting every saved option priced on the scenario the person named beside its
-  total in today's calculation, as one table; suggested_shorter_term, the shorter term at which
-  the recommended option still fits the ceiling
+  show_scenario, emitting every option of the check's term priced on the scenario the person
+  named beside its total in today's calculation, as one table; suggested_shorter_term, the
+  shorter term at which the recommended option still fits the ceiling
 - recommendation_due and recommend: whether the person's card no longer describes the check, and
   code's recommendation that brings it up to date, with no model call: the person's choice while
   it fits the ceiling, else the cheapest in total of the options of the loan amount and term that
@@ -97,6 +97,7 @@ from loan_agent.ports.events import (
     OPTIONS_REMOVED,
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
+    SCENARIO_RECALLED,
     SCENARIO_SHOWN,
     STATUS_SHOWN,
     TERM_SET,
@@ -1254,7 +1255,13 @@ class CheckTools:
         cpi_like_last_years: int | None = None,
         prime_like_last_years: int | None = None,
     ) -> str:
-        options = await self._deps.options.list(self._check_id)
+        check = await self._check()
+        # An example of a term the check has left stays saved; the table compares one term.
+        options = [
+            option
+            for option in await self._deps.options.list(self._check_id)
+            if option.for_term(check.term_months)
+        ]
         if not options:
             raise ToolError(
                 "the check has no saved option to price on a scenario yet; ask the person for an "
@@ -1280,31 +1287,54 @@ class CheckTools:
             raise ToolError(f"{error}; correct the scenario and call show_scenario again") from None
         chosen = priced[0][1]
         rows = [_scenario_row(option, on, today) for option, on, today in priced]
-        await self._deps.sink.emit(
-            self._check_id,
-            SCENARIO_SHOWN,
-            {
-                "scenario": {
-                    "cpi_per_year": str(chosen.cpi_per_year),
-                    "prime_per_year": str(chosen.prime_per_year),
-                    "cpi_like_last_years": chosen.cpi_like_last_years,
-                    "prime_like_last_years": chosen.prime_like_last_years,
-                },
-                "named": sorted(named),
-                "rows": rows,
+        title: dict[str, object] = {
+            "scenario": {
+                "cpi_per_year": str(chosen.cpi_per_year),
+                "prime_per_year": str(chosen.prime_per_year),
+                "cpi_like_last_years": chosen.cpi_like_last_years,
+                "prime_like_last_years": chosen.prime_like_last_years,
             },
-        )
+            "named": sorted(named),
+        }
+        # A table of this scenario that still holds these rows is in the conversation, so the
+        # page leads to it rather than repeat it.
+        earlier = [
+            table
+            for table in await self._deps.sink.since(self._check_id, SCENARIO_SHOWN, OPTION_SAVED)
+            if all(table[key] == value for key, value in title.items())
+        ]
+        if earlier and earlier[-1]["rows"] == rows:
+            await self._deps.sink.emit(self._check_id, SCENARIO_RECALLED, title)
+            where = (
+                "is already in the conversation with the same figures, and the person's screen "
+                "now shows a link to it"
+            )
+        else:
+            await self._deps.sink.emit(self._check_id, SCENARIO_SHOWN, {**title, "rows": rows})
+            where = "is on the person's screen under a title naming the scenario"
         # The figures stay off the model's result: the table shows them, and a model that has
         # them recites them.
-        cheapest = min(priced, key=lambda row: row[1].total_paid)[0]
+        cheapest, on, today = min(priced, key=lambda row: row[1].total_paid)
+        kind = "example" if cheapest.source == "example" else "offer"
+        examples = (
+            " The rows are examples, not offers the person received: write הדוגמא, never ההצעה."
+            if kind == "example"
+            else ""
+        )
+        recommendation = await self._deps.recommendations.latest(self._check_id)
+        still = (
+            " It is the option the recommendation prefers today: write עדיין מועדפת."
+            if recommendation is not None and recommendation.preferred_option_id == cheapest.id
+            else ""
+        )
         return (
             f"The table of every option on the scenario of the CPI rising {chosen.cpi_per_year}% "
-            f"a year and prime {chosen.prime_per_year} points a year is on the person's screen "
-            f"under a title naming the scenario. The cheapest on the scenario: "
-            f"{scenario_outcome(rows)}. Its track: {track_text(cheapest)}. Reply with one "
-            "sentence only: that offer is preferred in this scenario, slightly when the gap is "
-            "במקצת, and why in a few words, from its track. The screen offers the next "
-            "simulation itself."
+            f"a year and prime {chosen.prime_per_year} points a year {where}. The cheapest on "
+            f"the scenario: {scenario_outcome(rows)}. Its track: {track_text(cheapest)}. "
+            f"{_scenario_effect(cheapest, on, today)}.{examples}{still} Reply with one sentence "
+            f"only: that {kind} is preferred in this scenario, slightly when the gap is במקצת, and "
+            "why, from the effect stated here alone, with both yearly figures when it gives two; "
+            "give no other reason. The screen offers the next simulation itself."
         )
 
     async def show_chart(self, series: str, months: int) -> str:
@@ -2074,6 +2104,36 @@ def scenario_outcome(rows: Sequence[Mapping[str, object]]) -> str:
     return (
         f"{outcome}, ahead of {following['option_id']} ({_row_name(following)}) by a {weight} gap"
     )
+
+
+def _scenario_effect(option: Option, on: ScenarioFigures, today: ScenarioFigures) -> str:
+    """How the scenario moves the option's total against today's calculation and which movement
+    does it: the CPI moves a linked track and prime a prime track, each set against the figure
+    today's calculation assumes, so the model states the cause without working it out."""
+    (track,) = cast(list[Mapping[str, object]], option.loan["tracks"])
+
+    def against_today(scenario: Decimal, assumed: Decimal, unit: str) -> str:
+        if scenario == assumed:
+            return f"{scenario}{unit} a year on the scenario, as in today's calculation"
+        return f"{scenario}{unit} a year on the scenario against {assumed}{unit} in today's"
+
+    causes = []
+    if track["cpi_linked"]:
+        movement = against_today(on.cpi_per_year, today.cpi_per_year, "%")
+        causes.append(f"it is linked to the CPI, which rises {movement}")
+    if track["rate_kind"] == "prime":
+        movement = against_today(on.prime_per_year, today.prime_per_year, " points")
+        causes.append(f"its rate follows prime, which moves {movement}")
+    if not causes:
+        return (
+            "Its rate is fixed and it is not linked, so neither the CPI nor prime moves it, and "
+            "it costs the same as in today's calculation"
+        )
+    if on.total_paid == today.total_paid:
+        cost = "the same as"
+    else:
+        cost = "less than" if on.total_paid < today.total_paid else "more than"
+    return f"On the scenario it costs {cost} in today's calculation: {' and '.join(causes)}"
 
 
 def _scenario_total(row: Mapping[str, object]) -> Decimal:

@@ -18,7 +18,6 @@ import {
   OFFER_IN_WORDS_SAMPLE,
   OFFER_SAMPLE,
   SAMPLES_CHIP,
-  SCENARIO_SAMPLE,
   SEND_BUTTON,
   SHORTER_TERMS_CHIP,
   RETURN_STATUS_TITLE,
@@ -49,6 +48,7 @@ import { foldDeclinedForms, roundsIn } from './declinedForms.ts'
 import type { ChatRow, PlacedEntry } from './declinedForms.ts'
 import { drawAttention, highlight } from './highlight.ts'
 import { ScenarioTable } from './ScenarioTable.tsx'
+import { ScenarioLink } from './ScenarioLink.tsx'
 import { StatusBubble } from './StatusBubble.tsx'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
 import { QuestionBubble } from './QuestionBubble.tsx'
@@ -125,8 +125,9 @@ interface Props {
   /** The check has a loan, a term, no option and no awaiting offer, so its examples can be
    * asked for. */
   samplesOffered: boolean
-  /** The check holds an option, example or offer, so a scenario has something to price. */
-  scenarioOffered: boolean
+  /** The simulation chip of what the check holds, examples or real offers; null while it holds
+   * no option, so a scenario has nothing to price. */
+  scenarioSample: { label: string; text: string } | null
   /** The check has no ceiling yet, so the person may state one. */
   ceilingOffered: boolean
   /** The terms cards the chips offer, shorter and longer than the recommendation's term. */
@@ -238,7 +239,7 @@ export function Chat({
   opening,
   offersOpen,
   samplesOffered,
-  scenarioOffered,
+  scenarioSample,
   ceilingOffered,
   termChips,
   focusAwaiting,
@@ -284,7 +285,7 @@ export function Chat({
     ...(stepsOffered && termChips.shorter ? [SHORTER_TERMS_CHIP] : []),
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
     ...((stepsOffered || offerChipDeclines) && offersOpen ? [OFFER_SAMPLE] : []),
-    ...(stepsOffered && scenarioOffered ? [SCENARIO_SAMPLE] : []),
+    ...(stepsOffered && scenarioSample !== null ? [scenarioSample] : []),
     ...(stepsOffered && ceilingOffered ? [CEILING_CHIP] : []),
   ]
   // The examples teach and analyze nothing of the person's own, so their chip closes the row,
@@ -485,7 +486,13 @@ export function Chat({
             onShowCardPane={onShowCardPane}
           />
         ) : entry.role === 'scenario' ? (
-          <ScenarioTable scenario={entry.scenario} onShowOption={onShowOption} />
+          <ScenarioTable
+            entryId={entry.id}
+            scenario={entry.scenario}
+            onShowOption={onShowOption}
+          />
+        ) : entry.role === 'scenario-link' ? (
+          <ScenarioLink tableId={entry.tableId} />
         ) : entry.role === 'archived' ? (
           <ArchiveNote archive={entry.archive} />
         ) : entry.role === 'cloned' ? (

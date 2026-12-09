@@ -1477,6 +1477,11 @@ button.primary:disabled,
   font-size: 0.9rem;
 }
 
+/* The link from a scenario asked for again to its table higher in the conversation. */
+.to-scenario {
+  color: var(--accent);
+}
+
 /* A status of the check: one line a paragraph, close together inside one bubble. */
 .status p {
   margin: 0;

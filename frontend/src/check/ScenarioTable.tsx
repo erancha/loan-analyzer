@@ -4,7 +4,7 @@ import { exceeds, formatShekels } from '../money.ts'
 import { optionName } from './card.ts'
 import { SCENARIO_HEADINGS, SCENARIO_SAME, scenarioTitle } from './copy.ts'
 import { withValues } from './emphasis.tsx'
-import { OptionLender } from './OptionCardView.tsx'
+import { ExampleChip, OptionLender } from './OptionCardView.tsx'
 
 /**
  * A scenario's figure beside today's: in red when higher, in green when lower, and only the
@@ -26,7 +26,14 @@ function ScenarioCell({ today, scenario }: { today: string; scenario: string }) 
   )
 }
 
+/** The id of a scenario table on the page, which a later request for the same scenario leads to. */
+export function scenarioTableId(entryId: string): string {
+  return `scenario-${entryId}`
+}
+
 interface Props {
+  /** The id of the table's entry in the conversation. */
+  entryId: string
   scenario: ScenarioShown
   onShowOption: (optionId: string) => void
 }
@@ -34,14 +41,14 @@ interface Props {
 /**
  * Every saved option priced on a future the person named, as a table in the conversation: its
  * name as its card shows it, then its highest payment and its total, each today and on the
- * scenario. The title names the scenario, so its figures are never read as the options' own. A
- * narrow screen names an option by its lender alone, the full track on its title. A real offer's
- * lender chip opens that offer's card.
+ * scenario. The title names the scenario, so its figures are never read as the options' own. An
+ * example's row is marked as one, as on its card. A narrow screen names an option by its lender
+ * alone, the full track on its title. A real offer's lender chip opens that offer's card.
  */
-export function ScenarioTable({ scenario, onShowOption }: Props) {
+export function ScenarioTable({ entryId, scenario, onShowOption }: Props) {
   const titleId = useId()
   return (
-    <div className="bubble bubble-assistant scenario">
+    <div id={scenarioTableId(entryId)} className="bubble bubble-assistant scenario">
       <p id={titleId} className="scenario-title">
         {withValues(scenarioTitle(scenario.scenario))}
       </p>
@@ -71,6 +78,7 @@ export function ScenarioTable({ scenario, onShowOption }: Props) {
             return (
               <tr key={row.option_id}>
                 <th scope="row" className="scenario-name" title={`${track}\n${lender}`}>
+                  {row.source === 'example' && <ExampleChip />}
                   <span className="scenario-track">{withValues(track)}</span>
                   <span className="option-lender totals-lender scenario-lender">
                     <OptionLender

@@ -726,11 +726,11 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         StructuredTool.from_function(
             coroutine=show_scenario,
             name="show_scenario",
-            description="Show, as a table in the conversation, every saved option priced on a "
-            "future the person names: the CPI rising a given percent a year and/or prime rising "
-            "a given number of points a year, for the whole loan, beside each option's total in "
-            "today's calculation. Use it whenever the person asks what happens if the CPI or "
-            "prime moves; pass only what they named.",
+            description="Show, as a table in the conversation, every option of the check's term "
+            "priced on a future the person names: the CPI rising a given percent a year and/or "
+            "prime rising a given number of points a year, for the whole loan, beside each "
+            "option's total in today's calculation. Use it whenever the person asks what happens "
+            "if the CPI or prime moves; pass only what they named.",
             args_schema=ShowScenarioArgs,
         ),
         StructuredTool.from_function(

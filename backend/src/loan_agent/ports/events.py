@@ -52,6 +52,7 @@ CHART_SHOWN = "chart.shown"
 # events. No data.
 STATUS_SHOWN = "status.shown"
 SCENARIO_SHOWN = "scenario.shown"
+SCENARIO_RECALLED = "scenario.recalled"
 CHECK_ARCHIVED = "check.archived"
 CHECK_RESTORED = "check.restored"
 CHECK_CLONED = "check.cloned"

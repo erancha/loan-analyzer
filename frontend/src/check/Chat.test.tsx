@@ -9,6 +9,7 @@ import {
   OFFER_IN_WORDS_LINK,
   OFFER_IN_WORDS_SAMPLE,
   openingLine,
+  SCENARIO_SAMPLES,
   SHORTER_TERMS_CHIP,
   TO_CARD,
   TO_CARD_PANE,
@@ -50,7 +51,7 @@ const noQuestion = {
   opening: null,
   offersOpen: false,
   samplesOffered: false,
-  scenarioOffered: false,
+  scenarioSample: null,
   ceilingOffered: false,
   termChips: { shorter: false, longer: false },
   focusAwaiting: null,
@@ -71,7 +72,7 @@ interface Options {
   onSend?: (text: string) => Promise<boolean>
   offersOpen?: boolean
   samplesOffered?: boolean
-  scenarioOffered?: boolean
+  scenarioSample?: typeof SCENARIO_SAMPLES.offers | null
   ceilingOffered?: boolean
   onShowOption?: (optionId: string) => void
   termChips?: { shorter: boolean; longer: boolean }
@@ -86,7 +87,7 @@ function renderChat({
   onSend = vi.fn(() => Promise.resolve(true)),
   offersOpen = false,
   samplesOffered = false,
-  scenarioOffered = false,
+  scenarioSample = null,
   ceilingOffered = false,
   onShowOption = vi.fn(),
   termChips = { shorter: false, longer: false },
@@ -102,7 +103,7 @@ function renderChat({
       onSend={onSend}
       offersOpen={offersOpen}
       samplesOffered={samplesOffered}
-      scenarioOffered={scenarioOffered}
+      scenarioSample={scenarioSample}
       ceilingOffered={ceilingOffered}
       onShowOption={onShowOption}
       termChips={termChips}
@@ -525,6 +526,22 @@ function chipLabels(): string[] {
   return [...document.querySelectorAll('.chat-samples button')].map((chip) => chip.textContent)
 }
 
+test('a scenario asked for again shows a link that brings its table into view', async () => {
+  renderChat({
+    messages: [
+      { id: 's-2', role: 'scenario', scenario: scenarioCpi5 },
+      { id: 'sl-6', role: 'scenario-link', tableId: 's-2' },
+    ],
+  })
+  const table = document.querySelector<HTMLElement>('.scenario')!
+  table.scrollIntoView = vi.fn()
+
+  await userEvent.click(screen.getByRole('button', { name: 'לטבלת הסימולציה' }))
+
+  expect(table.scrollIntoView).toHaveBeenCalled()
+  expect(table).toHaveClass('card-focus')
+})
+
 test("a scenario table's lender chip asks for its offer's card", async () => {
   const onShowOption = vi.fn()
   renderChat({ messages: [{ id: 's-2', role: 'scenario', scenario: scenarioCpi5 }], onShowOption })
@@ -541,10 +558,11 @@ test("an example's lender in a scenario table is plain text, with nothing to ope
   })
 
   expect(document.querySelector('.scenario button')).toBeNull()
+  expect(document.querySelector('.scenario-name .chip-example')).toHaveTextContent('דוגמא')
 })
 
 test('the chat box takes the height its text needs, borders included', async () => {
-  renderChat({ offersOpen: true, scenarioOffered: true })
+  renderChat({ offersOpen: true, scenarioSample: SCENARIO_SAMPLES.offers })
   const box = screen.getByRole('textbox')
   // jsdom lays nothing out: the text needs 70px with the padding, and the borders take 2px.
   Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 70 })
@@ -603,7 +621,7 @@ test('while the offer form waits with no way to decline it, the market chip is t
     messages: [...exchange, offerForm],
     liveQuestionId: 'q-3',
     offersOpen: true,
-    scenarioOffered: true,
+    scenarioSample: SCENARIO_SAMPLES.offers,
     ceilingOffered: true,
     termChips: { shorter: true, longer: true },
   })
@@ -666,7 +684,7 @@ test('with no ceiling yet, a monthly payment chip sits beside the market chip an
 test('with every step chip and the monthly payment chip, the market chip gives way', () => {
   renderChat({
     offersOpen: true,
-    scenarioOffered: true,
+    scenarioSample: SCENARIO_SAMPLES.offers,
     ceilingOffered: true,
     termChips: { shorter: true, longer: true },
   })
@@ -682,7 +700,7 @@ test('with every step chip and the monthly payment chip, the market chip gives w
 test('with the monthly payment chip and one step chip fewer, the market chip stays', () => {
   renderChat({
     offersOpen: true,
-    scenarioOffered: true,
+    scenarioSample: SCENARIO_SAMPLES.offers,
     ceilingOffered: true,
     termChips: { shorter: false, longer: true },
   })
@@ -696,7 +714,7 @@ test('with the monthly payment chip and one step chip fewer, the market chip sta
 })
 
 test('the simulation chip shows between the offer and market chips, and fills the input', async () => {
-  const { onSend } = renderChat({ offersOpen: true, scenarioOffered: true })
+  const { onSend } = renderChat({ offersOpen: true, scenarioSample: SCENARIO_SAMPLES.offers })
   expect(chipLabels()).toEqual(['הצעה מגוף מלווה', 'סימולציה', 'פריים ומדדים'])
   await userEvent.click(screen.getByRole('button', { name: 'סימולציה' }))
 
@@ -706,6 +724,15 @@ test('the simulation chip shows between the offer and market chips, and fills th
       ' האחרונות. ',
   )
   expect(screen.getByRole('textbox')).toHaveFocus()
+})
+
+test('the simulation chip of a check that holds examples alone asks about the examples', async () => {
+  renderChat({ offersOpen: true, scenarioSample: SCENARIO_SAMPLES.examples })
+  await userEvent.click(screen.getByRole('button', { name: 'סימולציה' }))
+
+  expect(screen.getByRole('textbox')).toHaveValue(
+    'אני רוצה סימולציה של הדוגמאות למקרה שהמדד לצרכן וריבית הפריים ישתנו כמו בשנתיים האחרונות. ',
+  )
 })
 
 test('the terms chips show as offered and send their sentence at once', async () => {

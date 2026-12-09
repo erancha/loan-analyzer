@@ -237,15 +237,27 @@ export const OFFER_SAMPLE = {
   sendsAtOnce: true,
 }
 
-/** The simulation sample, offered once a check holds an option, example or offer: every option
- * priced on the CPI and prime moving as over the last two years. A tap fills the input, for the
- * person to send or to change the years, since the model answers it. */
-export const SCENARIO_SAMPLE = {
-  label: 'סימולציה',
-  text:
-    'אני רוצה סימולציה של ההצעות שקיבלתי למקרה שהמדד לצרכן וריבית הפריים ישתנו כמו בשנתיים' +
-    ' האחרונות.',
+function scenarioSample(options: string) {
+  return {
+    label: 'סימולציה',
+    text:
+      `אני רוצה סימולציה של ${options} למקרה שהמדד לצרכן וריבית הפריים ישתנו כמו בשנתיים` +
+      ' האחרונות.',
+  }
 }
+
+/** The simulation sample, offered once a check holds an option: every option priced on the CPI
+ * and prime moving as over the last two years. Its sentence names what the check holds, examples
+ * or offers the person received, so examples are never asked about as offers. A tap fills the
+ * input, for the person to send or to change the years, since the model answers it. */
+export const SCENARIO_SAMPLES = {
+  examples: scenarioSample('הדוגמאות'),
+  offers: scenarioSample('ההצעות שקיבלתי'),
+}
+
+/** In place of a scenario's table that the conversation already holds unchanged. */
+export const SCENARIO_RECALLED = 'הסימולציה הזאת כבר מוצגת בשיחה, והמספרים שלה לא השתנו.'
+export const TO_SCENARIO = 'לטבלת הסימולציה'
 
 export const NEXT_STEP_TITLE = 'מה הלאה'
 export const NEXT_STEP =

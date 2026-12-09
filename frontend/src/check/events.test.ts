@@ -6,6 +6,7 @@ import {
   chartShown,
   cpiChart,
   scenarioCpi5,
+  scenarioRecalled,
   scenarioShown,
   delta,
   ceilingSet,
@@ -379,6 +380,11 @@ test('a chart becomes an entry where it was shown and survives its turn ending',
 test('a scenario table becomes an entry where it was shown', () => {
   const state = play([userMessage(1, 'ואם המדד יעלה 5%?'), scenarioShown(2)])
   expect(state.messages.at(-1)).toEqual({ id: 's-2', role: 'scenario', scenario: scenarioCpi5 })
+})
+
+test('a scenario asked for again becomes a link to its latest table', () => {
+  const state = play([scenarioShown(2), scenarioShown(4), scenarioRecalled(6)])
+  expect(state.messages.at(-1)).toEqual({ id: 'sl-6', role: 'scenario-link', tableId: 's-4' })
 })
 
 test('a question is not live while a turn runs', () => {

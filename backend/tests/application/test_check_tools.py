@@ -70,6 +70,7 @@ from loan_agent.ports.events import (
     OPTIONS_REMOVED,
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
+    SCENARIO_RECALLED,
     SCENARIO_SHOWN,
     STATUS_SHOWN,
     TERM_SET,
@@ -1785,8 +1786,92 @@ async def test_show_scenario_shows_every_option_on_the_scenario_beside_today(
         "cheapest on the scenario: option-2 (Bank), ahead of option-1 (Fund) by a במקצת gap. "
         "Its track: prime + 1, not linked."
     ) in result
+    assert (
+        "On the scenario it costs more than in today's calculation: its rate follows prime, "
+        "which moves 0 points a year on the scenario, as in today's calculation."
+    ) in result
+    assert "that offer is preferred" in result and "הדוגמא" not in result
+    assert "עדיין" not in result
     assert "120000" not in result and "113000" not in result
     assert await scenario_offer_next(world.sink, CHECK) == "prime"
+
+
+async def test_a_scenario_asked_for_again_leads_to_its_table_while_the_rows_hold(
+    world: World,
+) -> None:
+    await one_offer_shown_on(world, ("5", None))
+    world.engine.scenarios = [
+        scenario_figures("5", "0", "1.00"),
+        scenario_figures("2.0", "0", "1.00"),
+    ]
+
+    result = await world.tools.show_scenario("5", None)
+
+    event = world.sink.events[-1]
+    assert event.type == SCENARIO_RECALLED
+    assert event.data == {
+        "scenario": {
+            "cpi_per_year": "5",
+            "prime_per_year": "0",
+            "cpi_like_last_years": None,
+            "prime_like_last_years": None,
+        },
+        "named": ["cpi_per_year"],
+    }
+    assert len(world.events_of(SCENARIO_SHOWN)) == 1
+    assert "already in the conversation" in result and "a link to it" in result
+
+
+async def test_a_scenario_asked_for_again_shows_its_table_anew_once_a_figure_moved(
+    world: World,
+) -> None:
+    await one_offer_shown_on(world, ("5", None))
+    world.engine.scenarios = [
+        scenario_figures("5", "0", "2.00"),
+        scenario_figures("2.0", "0", "1.00"),
+    ]
+
+    await world.tools.show_scenario("5", None)
+
+    assert world.sink.events[-1].type == SCENARIO_SHOWN
+    assert len(world.events_of(SCENARIO_SHOWN)) == 2
+
+
+async def test_show_scenario_names_examples_as_examples_with_the_effect_on_the_cheapest(
+    world: World,
+) -> None:
+    await examples_ready(world)
+    await world.tools.save_examples()
+    linked_lower = [scenario_figures("1.8", "0", "90.00"), scenario_figures("2.0", "0", "95.00")]
+    world.engine.scenarios = [scenario_figures("1.8", "0", "100.00")] * 4 + linked_lower
+
+    result = await world.tools.show_scenario("1.8", None)
+
+    assert "Its track: fixed 4, linked." in result
+    assert (
+        "On the scenario it costs less than in today's calculation: it is linked to the CPI, "
+        "which rises 1.8% a year on the scenario against 2.0% in today's."
+    ) in result
+    assert "write הדוגמא, never ההצעה" in result
+    assert "that example is preferred" in result
+
+
+async def test_show_scenario_says_the_recommended_option_is_still_preferred_only_when_it_is(
+    world: World,
+) -> None:
+    await ready_for_recommendation(world)
+    await world.tools.recommend()
+    assert world.recommendations.rows[CHECK].preferred_option_id == "option-1"
+    dearer = [scenario_figures("5", "0", "120.00"), scenario_figures("2.0", "0", "100.00")]
+    cheaper = [scenario_figures("5", "0", "110.00"), scenario_figures("2.0", "0", "100.00")]
+
+    world.engine.scenarios = cheaper + dearer
+    recommended_leads = await world.tools.show_scenario("5", None)
+    world.engine.scenarios = dearer + cheaper
+    other_leads = await world.tools.show_scenario("5", None)
+
+    assert "write עדיין מועדפת" in recommended_leads
+    assert "עדיין" not in other_leads
 
 
 async def one_offer_shown_on(world: World, *named: tuple[str | None, str | None]) -> None:
@@ -1842,6 +1927,24 @@ async def test_a_scenario_takes_the_cpi_as_in_the_last_years(world: World) -> No
     assert event.data["scenario"]["cpi_like_last_years"] == 3
     assert event.data["named"] == ["cpi_like_last_years"]
     assert await scenario_offer_next(world.sink, CHECK) == "prime"
+
+
+async def test_show_scenario_leaves_out_an_example_of_a_term_the_check_has_left(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    simulations = [PRIME_SIMULATION, BALLOON_SIMULATION, THIRD_SIMULATION]
+    # A saved example is told from a new one by its figures, which differ between terms.
+    for term, worst in ((48, "2000"), (36, "2500")):
+        await world.tools.set_term(term)
+        world.engine.simulations = [worst_case(each, worst) for each in simulations]
+        await world.tools.save_examples()
+    world.engine.scenarios = [scenario_figures("5", "0", "1.00")] * 6
+
+    await world.tools.show_scenario("5", None)
+
+    rows = world.sink.events[-1].data["rows"]
+    assert [row["loan"]["tracks"][0]["term_months"] for row in rows] == [36] * 3
 
 
 async def test_show_scenario_refuses_a_check_with_no_option(world: World) -> None:

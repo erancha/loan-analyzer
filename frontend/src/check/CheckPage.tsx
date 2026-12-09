@@ -29,6 +29,7 @@ import {
   OFFER_FORM_CLOSING_LINES,
   openingLine,
   questionLabel,
+  SCENARIO_SAMPLES,
   sendFailed,
   skipLine,
 } from './copy.ts'
@@ -42,6 +43,7 @@ import {
   holdsOption,
   isArchived,
   liveQuestion,
+  optionsKind,
   recommendationReplyId,
   returnStatus,
   termComparisons,
@@ -156,6 +158,7 @@ export function CheckPage({
 
   useEffect(() => onTermCardLive(termCardLive), [termCardLive, onTermCardLive])
   const cardReady = holdsOption(state)
+  const scenarioKind = optionsKind(state)
   useEffect(() => onCardReady(cardReady), [cardReady, onCardReady])
 
   useEffect(() => {
@@ -350,7 +353,7 @@ export function CheckPage({
             opening={fresh ? <OpeningCard onSubmit={submitOpening} /> : null}
             offersOpen={offersOpen}
             samplesOffered={offersOpen && !holdsOption(state)}
-            scenarioOffered={state.options.size > 0}
+            scenarioSample={scenarioKind === null ? null : SCENARIO_SAMPLES[scenarioKind]}
             ceilingOffered={state.ceiling === null}
             termChips={termComparisons(state)}
             focusAwaiting={focusAwaiting}

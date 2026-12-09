@@ -473,6 +473,14 @@ export const scenarioCpi5: ScenarioShown = {
   ],
 }
 
+export function scenarioRecalled(
+  seq: number,
+  scenario: ScenarioShown = scenarioCpi5,
+): EventOf<'scenario.recalled'> {
+  const { scenario: movements, named } = scenario
+  return { type: 'scenario.recalled', data: { scenario: movements, named }, seq }
+}
+
 export function scenarioShown(
   seq: number,
   scenario: ScenarioShown = scenarioCpi5,
