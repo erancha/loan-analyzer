@@ -100,7 +100,8 @@ holds one. Under a status of a check that had a recommendation, while the check 
 link "לכרטיס ההמלצה" switches to the "המלצה" pane; it shows only where there are tabs, since a wide
 screen shows the card beside the chat. A status asked for again with only the person's messages
 since the one before replaces it (`withoutSupersededStatuses`), so asking several times in a row
-leaves one status.
+leaves one status. A status has a light amber background, on return and when asked for alike,
+which sets the page's own report apart from the replies the model writes.
 
 A check opened 6 hours or more after its latest stored event shows the same status, composed by
 the same function, under the line "איפה עצרנו:" (`returnStatus`). Nothing is stored and no model

@@ -1483,6 +1483,12 @@ button.primary:disabled,
 }
 
 /* A status of the check: one line a paragraph, close together inside one bubble. */
+/* A status is the page's own report of where the check stands, so it has a background of its
+   own that sets it apart from the replies the model writes. */
+.status {
+  background: var(--amber-bg);
+}
+
 .status p {
   margin: 0;
 }
