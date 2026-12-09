@@ -1376,6 +1376,40 @@ async def test_a_turn_ending_with_the_models_question_is_left_alone(world: World
     assert [question["question"]["field"] for question in asked] == ["net_fixed_income"]
 
 
+async def test_a_ceiling_that_leaves_the_cards_term_standing_confirms_it(world: World) -> None:
+    """The card that would follow repeats the one the person answered, so its term is confirmed
+    in its place, said in one line, and the offer form follows as after any confirmed term."""
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await checks.create(PERSON)
+    await world.checks.set_loan(check.id, LoanRequest(None, Decimal(60000)))
+    world.engine.comfortable_terms = 72
+    world.engine.simulations = [PRIME_SIMULATION] * 4
+    await checks.send_term_ceiling(PERSON, check.id, "החזר חודשי מרבי: 1,000 ₪", Decimal(1000))
+    await checks.drain()
+
+    await checks.send_term_ceiling(PERSON, check.id, "החזר חודשי מרבי: 1,100 ₪", Decimal(1100))
+    await checks.drain()
+
+    saved = await world.checks.get(PERSON.id, check.id)
+    assert (saved.payment_ceiling, saved.term_months) == (Decimal(1100), 72)
+    events = (await stored(world, check.id))[5:]
+    assert [type for type, _ in events] == [
+        "message.user",
+        "turn.status",
+        "ceiling.set",
+        "term.set",
+        "message.assistant",
+        "question.asked",
+        "turn.status",
+    ]
+    assert events[4][1]["text"] == (
+        "מספר החודשים המתאים להחזר חודשי מרבי של 1,100 ₪ הוא 72. שניהם נשמרו."
+    )
+    assert events[5][1]["question"]["kind"] == "offer"
+    assert model.received == []
+
+
 async def test_a_ceiling_on_the_term_card_is_saved_and_brings_a_card_for_it(world: World) -> None:
     model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)

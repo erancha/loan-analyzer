@@ -151,7 +151,8 @@ async def send_term_ceiling(
     check_id: str, body: TermCeiling, user: CurrentUser, runner: Runner
 ) -> None:
     """A ceiling typed on the term card: saved as stated, and a term card for it follows on the
-    event stream, with no model call; the errors are a message's."""
+    event stream, or the confirmation of the card's term when it still stands for the ceiling,
+    with no model call; the errors are a message's."""
     await runner.send_term_ceiling(user, check_id, body.text, body.payment_ceiling)
 
 

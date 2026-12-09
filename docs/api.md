@@ -66,7 +66,8 @@ does.
   saved.
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose` and `amount`, saved as the
   loan before the line is stored.
-- `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card.
+- `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card; a
+  term card for it follows, or the confirmation of the card's term when it still stands.
 - `POST /api/checks/{check_id}/term-confirmation` — the line of a term saved through the term
   route above; a check with no option and no awaiting offer gets the offer form, any other a
   model turn.

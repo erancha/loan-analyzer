@@ -6,7 +6,8 @@ Core building blocks:
   retry phrase of a person RetryRoute lists reruns their last other message on its stronger
   model
 - CheckRunner.send_term_ceiling: records the payment ceiling the person typed on the term card,
-  saves it and shows a term card for it, with no model call
+  saves it and shows a term card for it, or, when the card's term still stands for it on a check
+  with no option, confirms that term and shows the offer form; no model call either way
 - CheckRunner.send_offer_sample: records the page's offer chip sentence and answers it with the
   offer form, with no model call
 - CheckRunner.send_market_sample: records the page's market-data sample and answers it from the
@@ -96,6 +97,7 @@ from loan_agent.application.check_tools import (
     english_words,
     holds_option,
     scenario_offer_next,
+    shekels,
 )
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
@@ -146,6 +148,18 @@ TERM_CARD_FOR_CEILING = (
     "The screen saved that payment ceiling as stated and showed a new term card for it: the "
     "shortest term at which both unlinked example tracks' worst-case payments fit the ceiling, "
     "or 84 months when none does. The person's answer to that card arrives as the next message."
+)
+# What the model's conversation records of a ceiling typed on the term card that leaves the
+# card's term standing.
+TERM_STANDS_FOR_CEILING = (
+    "The screen saved that payment ceiling as stated. The term card's {term_months} months are "
+    "still the shortest term that fits it, so the screen confirmed that term, told the person "
+    "so, and showed the offer form with nothing filled in. The person's answer arrives as the "
+    "next message: a complete offer in words, at equal monthly payments."
+)
+# What the person reads when a ceiling typed on the term card leaves the card's term standing.
+TERM_STANDS_LINE = (
+    "מספר החודשים המתאים להחזר חודשי מרבי של {ceiling} ₪ הוא {term_months}. שניהם נשמרו."
 )
 # What the model's conversation records of the offer chip.
 OFFER_FORM_SHOWN = (
@@ -706,8 +720,17 @@ class CheckRunner:
     ) -> None:
         async def reply(tools: CheckTools) -> AIMessage:
             await tools.set_ceiling(str(payment_ceiling))
-            await tools.ask_term(None)
-            return AIMessage(TERM_CARD_FOR_CEILING)
+            term_months = await tools.standing_card_term()
+            if term_months is None:
+                await tools.ask_term(None)
+                return AIMessage(TERM_CARD_FOR_CEILING)
+            await tools.save_term(term_months)
+            line = TERM_STANDS_LINE.format(
+                ceiling=f"{shekels(payment_ceiling):,}", term_months=term_months
+            )
+            await self._say(check_id, line)
+            await tools.ask_offer(None, [], None)
+            return AIMessage(TERM_STANDS_FOR_CEILING.format(term_months=term_months))
 
         await self._answer_without_model(user_id, check_id, text, "term ceiling", reply)
 

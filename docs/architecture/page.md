@@ -288,7 +288,9 @@ it does from the ceiling question. On אישור:
 - A new ceiling with the term left as proposed goes with its line to
   `POST /api/checks/<id>/term-ceiling`; the agent saves it as the stated ceiling and answers with a
   card worked out from it, with no model call: the shortest term whose worst-case payment fits the
-  ceiling, or 84 months.
+  ceiling, or 84 months. When that term is the one the card already showed, it fits the ceiling
+  and the check holds no option, a second card would repeat the first, so the agent confirms the
+  term in its place, says so in one line and shows the offer form.
 - Anything else confirms the term in the box. The page saves it, with a new ceiling when there is
   one (`PUT /api/checks/<id>/term`), and sends "אישור: 48 חודשים", or "אישור: 48 חודשים, החזר
   חודשי מרבי: 1,000 ₪", to `POST /api/checks/<id>/term-confirmation`. A check with no offer is

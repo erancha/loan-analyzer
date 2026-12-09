@@ -588,6 +588,19 @@ class CheckTools:
         preferred = await self._deps.options.get(self._check_id, recommendation.preferred_option_id)
         return await self._shorter_term(preferred, ceiling)
 
+    async def standing_card_term(self) -> int | None:
+        """The term of the term card the person just answered, when the check's ceiling proposes
+        that same term, fits it, and the check holds no option to price again: the card that
+        would follow repeats the one they answered, so its term can be confirmed in its place.
+        None otherwise."""
+        check = await self._check()
+        loan = _require_loan(check, "ask_term")
+        shown = await self._last_card_term()
+        if shown is None or await holds_option(self._deps, self._check_id):
+            return None
+        proposed, basis = await self._proposed_term(check, loan)
+        return shown if proposed.term_months == shown and basis["fits"] else None
+
     async def _last_card_term(self) -> int | None:
         """The term of the check's latest question when it is a term card."""
         asked = await self._deps.sink.latest(self._check_id, QUESTION_ASKED)
