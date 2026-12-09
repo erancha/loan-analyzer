@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
-import type { AwaitingOffer, Reading } from '../api/types.ts'
+import type { AwaitingOffer, MarketRates, Reading } from '../api/types.ts'
 import {
   avisReading,
   awaitingAvis,
@@ -11,6 +11,7 @@ import {
   offerDropped,
 } from '../test/fixtures.ts'
 import type { ReadingsEntry } from './events.ts'
+import { MARKET_RATES } from '../test/fixtures.ts'
 import { ReadingsCard } from './ReadingsCard.tsx'
 
 const LIKELY_FIXED: AwaitingOffer = {
@@ -36,10 +37,15 @@ interface Options {
   onConfirm?: (reading: Reading) => Promise<void>
   onAnswerAmount?: (covers: boolean, reading: Reading | null) => Promise<void>
   onContinue?: () => Promise<boolean>
+  market?: MarketRates
 }
+
+const USUAL_MARKET: MarketRates = MARKET_RATES
+const MARKET: MarketRates = { average: '7.9', above_from: '8.15' }
 
 function renderCard({
   offer = LIKELY_FIXED,
+  market = USUAL_MARKET,
   settled = null,
   dropped = null,
   loanAmount = '45000',
@@ -48,19 +54,18 @@ function renderCard({
   onAnswerAmount = vi.fn(() => Promise.resolve()),
   onContinue = vi.fn(() => Promise.resolve(true)),
 }: Options = {}) {
-  const onMarketChip = vi.fn()
   render(
     <ReadingsCard
       entry={entry(offer, settled, dropped)}
+      market={market}
       loanAmount={loanAmount}
       live={live}
       onConfirm={onConfirm}
       onAnswerAmount={onAnswerAmount}
       onContinue={onContinue}
-      onMarketChip={onMarketChip}
     />,
   )
-  return { onConfirm, onAnswerAmount, onContinue, onMarketChip }
+  return { onConfirm, onAnswerAmount, onContinue }
 }
 
 const card = () => document.getElementById('awaiting-a-1')!
@@ -70,13 +75,13 @@ const SHOWS_ALL =
 
 test(SHOWS_ALL, () => {
   renderCard()
-  expect(card()).toHaveTextContent('ההחזר הזה שקול לריבית של כ-10.6% לשנה היום.')
+  expect(card()).toHaveTextContent('ההחזר הזה שקול לריבית של כ-10.6% לשנה.')
   expect(card()).toHaveTextContent(
     'בגלל המילה "קבוע", סביר שההלוואה אינה צמודה למדד ושההחזר לא ישתנה. מלווים משתמשים במילה' +
       ' הזו גם כשרק הריבית קבועה וההחזר עדיין עולה עם המדד, ולכן כדאי לוודא זאת מול' +
       ' סוכנות אוויס רכבים.',
   )
-  expect(card()).toHaveTextContent('השאלה לשאול את סוכנות אוויס רכבים')
+  expect(card()).toHaveTextContent('צריך לשאול את סוכנות אוויס רכבים')
   expect(card()).toHaveTextContent(
     'האם ההחזר החודשי של 969 ₪ נשאר זהה עד סוף ההלוואה? האם הריבית קבועה או תלויה בריבית' +
       ' הפריים, והאם ההלוואה צמודה למדד?',
@@ -84,14 +89,14 @@ test(SHOWS_ALL, () => {
   const group = screen.getByRole('group', { name: 'לפי התשובה, זו אחת מהאפשרויות:' })
   const radios = within(group).getAllByRole('radio')
   expect(radios.map((radio) => radio.closest('label')?.textContent)).toEqual([
-    'ריבית קבועה 10.58%, לא צמודה למדד — ההחזר לא משתנההסביר ביותר',
-    'ריבית פריים + 5.83% — ההחזר משתנה עם ריבית הפריים',
-    'ריבית קבועה כ-10.58%, צמודה למדד — ההחזר עולה עם המדד',
+    'ריבית קבועה, לא צמודה למדד — החזר קבועהסביר ביותר',
+    'ריבית פריים + 5.83% — משתנה עם הפריים',
+    'ריבית קבועה, צמודה למדד — עולה עם המדד',
   ])
   expect(radios.map((radio) => (radio as HTMLInputElement).checked)).toEqual([true, false, false])
   expect(card()).toHaveTextContent(
-    'אפשר להמשיך ולהזין הצעות נוספות. לאחר קבלת התשובה מסוכנות אוויס רכבים אפשר לחזור לנקודה' +
-      ' הזו מהעיגול הצהוב שליד הבדיקה.',
+    'אפשר להמשיך ולהזין הצעות נוספות. לאחר קבלת התשובה אפשר לחזור לנקודה הזו מהעיגול הצהוב' +
+      ' שליד הבדיקה.',
   )
 })
 
@@ -132,10 +137,14 @@ test('המשך להצעה נוספת עד לבירור השאלה continues and 
   expect(screen.getByRole('button', { name: 'אישור' })).toBeEnabled()
 })
 
-test('a market chip on the card hands the market question to the chat', async () => {
-  const { onMarketChip } = renderCard()
-  await userEvent.click(screen.getByRole('button', { name: 'פריים ומדדים' }))
-  expect(onMarketChip).toHaveBeenCalledOnce()
+test('the question opens whole from its fold, and folds back', async () => {
+  renderCard()
+  const question = card().querySelector('.readings-ask p')!
+  expect(question).toHaveClass('readings-question-folded')
+  await userEvent.click(screen.getByRole('button', { name: '▾ הצג עוד' }))
+  expect(question).not.toHaveClass('readings-question-folded')
+  await userEvent.click(screen.getByRole('button', { name: '▴ הצג פחות' }))
+  expect(question).toHaveClass('readings-question-folded')
 })
 
 test('a settled card shows the confirmed reading and no buttons', () => {
@@ -158,12 +167,25 @@ test('a settled card shows the saved reading even when the card never offered it
   expect(card()).toHaveTextContent('10.95%')
 })
 
-test('a card is not answerable while a turn runs, but its question can still be copied', () => {
+const STAYS_READABLE =
+  'a card is not answerable while a turn runs, but its question can still be opened and copied'
+
+test('the WhatsApp link opens WhatsApp with the question typed', () => {
+  renderCard()
+  const link = screen.getByRole('link', { name: 'שליחה בוואטסאפ' })
+  expect(new URL(link.getAttribute('href')!).searchParams.get('text')).toBe(
+    'האם ההחזר החודשי של 969 ₪ נשאר זהה עד סוף ההלוואה? האם הריבית קבועה או תלויה בריבית' +
+      ' הפריים, והאם ההלוואה צמודה למדד?',
+  )
+  expect(link.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/)
+})
+
+test(STAYS_READABLE, () => {
   renderCard({ live: false })
   for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
-  const copy = screen.getByRole('button', { name: 'העתקה' })
-  expect(copy).toBeEnabled()
-  for (const button of screen.getAllByRole('button').filter((b) => b !== copy)) {
+  const reads = ['העתקה', '▾ הצג עוד'].map((name) => screen.getByRole('button', { name }))
+  for (const button of reads) expect(button).toBeEnabled()
+  for (const button of screen.getAllByRole('button').filter((b) => !reads.includes(b))) {
     expect(button).toBeDisabled()
   }
 })
@@ -177,12 +199,12 @@ const checkedKinds = () =>
 /** Renders the card, then hands back a re-render of it with the same awaiting id. */
 function renderReplaced(first: AwaitingOffer, onConfirm = vi.fn(() => Promise.resolve())) {
   const props = {
+    market: USUAL_MARKET,
     loanAmount: '45000',
     live: true,
     onConfirm,
     onAnswerAmount: vi.fn(),
     onContinue: vi.fn(),
-    onMarketChip: vi.fn(),
   }
   const { rerender } = render(<ReadingsCard entry={entry(first)} {...props} />)
   return {
@@ -196,7 +218,7 @@ test('an offer emitted again with another likely reading chooses that one', () =
   expect(checkedKinds()).toEqual([])
   replace(LIKELY_FIXED)
   expect(checkedKinds()).toEqual([
-    'ריבית קבועה 10.58%, לא צמודה למדד — ההחזר לא משתנההסביר ביותר',
+    'ריבית קבועה, לא צמודה למדד — החזר קבועהסביר ביותר',
   ])
 })
 
@@ -212,7 +234,7 @@ test(NARROWED_LIKELY, async () => {
   }
   replace(fixedOnly)
   expect(checkedKinds()).toEqual([
-    'ריבית קבועה 10.58%, לא צמודה למדד — ההחזר לא משתנההסביר ביותר',
+    'ריבית קבועה, לא צמודה למדד — החזר קבועהסביר ביותר',
   ])
   await userEvent.click(screen.getByRole('button', { name: 'אישור' }))
   expect(onConfirm).toHaveBeenCalledWith(awaitingAvis.readings[0])
@@ -255,8 +277,8 @@ test(IDENTIFIED_SHORT, () => {
   renderCard({ offer: awaitingMaxShort })
   expect(maxCard()).toHaveTextContent('זיהיתי שזו הלוואה בריבית פריים + 6.45%.')
   expect(maxCard()).toHaveTextContent('ההחזר שמסרת, 934 ₪, תואם לחישוב הזה.')
-  expect(maxCard()).toHaveTextContent('ההצעה של מקס היא על 20,000 ₪, והבדיקה היא על 45,000 ₪.')
-  expect(maxCard()).toHaveTextContent('השאלה לשאול את מקס')
+  expect(maxCard()).toHaveTextContent('ההצעה על 20,000 ₪, הבדיקה על 45,000 ₪.')
+  expect(maxCard()).toHaveTextContent('צריך לשאול את מקס')
   expect(maxCard()).toHaveTextContent('האם תוכלו להציע 45,000 ₪ באותם תנאים?')
   expect(screen.queryAllByRole('radio')).toEqual([])
   expect(screen.queryByRole('button', { name: 'אישור' })).toBeNull()
@@ -303,13 +325,13 @@ test(READINGS_SHORT, async () => {
   const writeText = vi.spyOn(navigator.clipboard, 'writeText')
   const { onAnswerAmount } = renderCard({ offer: short })
   expect(card()).toHaveTextContent(
-    'ההצעה של סוכנות אוויס רכבים היא על 20,000 ₪, והבדיקה היא על 45,000 ₪.',
+    'ההצעה על 20,000 ₪, הבדיקה על 45,000 ₪.',
   )
   expect(screen.getAllByRole('radio')).toHaveLength(3)
   await userEvent.click(screen.getByRole('button', { name: 'העתקה' }))
   expect(writeText).toHaveBeenCalledWith(
-    'האם ההחזר החודשי של 969 ₪ נשאר זהה עד סוף ההלוואה? האם הריבית קבועה או תלויה בריבית' +
-      ' הפריים, והאם ההלוואה צמודה למדד? האם תוכלו להציע 45,000 ₪ באותם תנאים?',
+    'האם תוכלו להציע 45,000 ₪ באותם תנאים? האם ההחזר החודשי של 969 ₪ נשאר זהה עד סוף' +
+      ' ההלוואה? האם הריבית קבועה או תלויה בריבית הפריים, והאם ההלוואה צמודה למדד?',
   )
   expect(screen.queryByRole('button', { name: 'אישור' })).toBeNull()
   expect(screen.getByRole('button', { name: 'המשך להצעה נוספת עד לבירור השאלה' })).toBeEnabled()
@@ -343,4 +365,32 @@ test('a dropped card says the offer does not cover the loan and shows no buttons
   )
   expect(maxCard()).not.toHaveTextContent('האם תוכלו')
   expect(screen.queryAllByRole('button')).toEqual([])
+})
+
+test('a rate above the bank average is flagged once, in the colour of its level', () => {
+  renderCard({ market: MARKET })
+  const flag = card().querySelector('.rate-flag')!
+  expect(flag).toHaveTextContent('מעל הממוצע בבנקים, כ-7.9%.')
+  expect(flag).toHaveClass('rate-high')
+  expect(card().querySelectorAll('.rate-flag')).toHaveLength(1)
+  expect(card().querySelector('.reply-value.rate-high')).toHaveTextContent('10.6%')
+})
+
+test('a rate of twice the bank average or more is flagged with how many times it is', () => {
+  const offer = {
+    ...LIKELY_FIXED,
+    payment_rate: '29.42',
+    readings: LIKELY_FIXED.readings.map((reading) => ({ ...reading, total_rate: '29.42' })),
+  }
+  renderCard({ offer, market: MARKET })
+  const flag = card().querySelector('.rate-flag')!
+  expect(flag).toHaveTextContent('פי 3.7 מהממוצע בבנקים, כ-7.9%.')
+  expect(flag).toHaveClass('rate-very-high')
+  expect(card().querySelectorAll('.reply-value.rate-very-high').length).toBeGreaterThan(1)
+})
+
+test('a card whose rates are all usual carries no flag and no rate colour', () => {
+  renderCard()
+  expect(card().querySelector('.rate-flag')).toBeNull()
+  expect(card().querySelector('.rate-high, .rate-very-high')).toBeNull()
 })

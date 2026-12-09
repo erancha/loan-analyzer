@@ -416,6 +416,7 @@ async def test_market_series_returns_the_latest_months_ending_with_today_s_prime
         ],
         "consumer_rate": "7.9",
         "consumer_rate_month": "2026-08-01",
+        "above_consumer_rate_from": "8.15",
     }
 
 

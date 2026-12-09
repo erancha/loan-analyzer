@@ -48,18 +48,23 @@ export function withBold(
 /**
  * A reply as withBold renders it, with every amount, percentage and number of months in the
  * colour of a value, so a person skimming a long reply finds its figures.
+ *
+ * rateClass, when given, also marks the text's first percentage, the rate the text is about:
+ * a card passes the class of a rate above the market.
  */
-export function withValues(text: string): ReactNode[] {
+export function withValues(text: string, rateClass?: string): ReactNode[] {
+  let rateMarked = rateClass === undefined
   return withBold(text, (run) =>
     // split puts each captured value at an odd index, between the plain runs around it.
-    run.split(VALUE).map((part, index) =>
-      index % 2 === 0 ? (
-        part
-      ) : (
-        <span key={index} className="reply-value">
+    run.split(VALUE).map((part, index) => {
+      if (index % 2 === 0) return part
+      const isRate = !rateMarked && part.endsWith('%')
+      if (isRate) rateMarked = true
+      return (
+        <span key={index} className={isRate ? `reply-value ${rateClass}` : 'reply-value'}>
           {part}
         </span>
-      ),
-    ),
+      )
+    }),
   )
 }

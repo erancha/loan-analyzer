@@ -115,7 +115,7 @@ resumed, as the check stood then: the reducer records the point whenever two sto
 
 ```mermaid
 flowchart LR
-  S["Session<br/>GET /api/auth/me"] --> L["Checks list<br/>GET /api/checks"]
+  S["Session<br/>GET /api/auth/me"] --> L["Checks list, market rates<br/>GET /api/account-data"]
   L -->|"open check"| H["useCheckEvents:<br/>one event stream"]
   H --> R["Reducer<br/>events.ts"]
   R --> B["card.ts"] --> C[Recommendation card]
@@ -129,9 +129,10 @@ flowchart LR
   F -.->|"saved"| L
 ```
 
-The page asks for the session first. With a session it loads the checks list, newest first, and
-opens one. `useCheckEvents` opens one event stream (`/api/checks/<id>/events`) for the open check
-and closes it when another check opens. The stream replays the check's stored events and then
+The page asks for the session first. With a session it loads the account's data in one request
+(`GET /api/account-data`): the checks list, newest first, of which it opens one, and the market
+rates every check's offers are set against. `useCheckEvents` opens one event stream
+(`/api/checks/<id>/events`) for the open check and closes it when another check opens. The stream replays the check's stored events and then
 continues live; the browser reconnects by itself and the agent replays only what followed. The
 reducer (`check/events.ts`) folds each event into one state: the messages, the options by id, the
 latest recommendation, the loan, the confirmed term, the ceiling with its source, the check's two
@@ -153,7 +154,8 @@ the recommendation pane, scrolls that offer's card into view and outlines it for
 pane opens as it is. A `scenario.recalled` event, stored when a scenario is asked for again while
 its table holds the same rows, becomes a link entry (`check/ScenarioLink.tsx`): one line saying
 the simulation is already in the conversation, with the link "לטבלת הסימולציה", which scrolls to
-the latest table of that scenario and outlines it for a moment. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws:
+the latest table of that scenario and outlines it for a moment. A question of kind `scenario` is
+the form `check/ScenarioForm.tsx` draws:
 one box for the yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה".
 The `offer.*` events add an entry for an offer or mark its card settled, as [offers described in
 words](#offers-described-in-words) describes. The question is live while it is the last entry and no
@@ -352,15 +354,25 @@ its `offer.*` event:
 - **The readings card** (`check/ReadingsCard.tsx`), for an offer that awaits its lender: the rate
   the payment amounts to today, when a payment was given; what the lender's words suggest, when
   "קבוע" or "צמוד" was said, with the warning that lenders say "קבוע" also when only the rate is
-  fixed; the question to ask the lender, boxed under a caption with a copy button; the readings as
-  radio buttons, each with a half-line on how its payment behaves, the likely one chosen and
-  tagged "הסביר ביותר"; then "אישור" and "המשך להצעה נוספת עד לבירור השאלה", a closing line that the
-  person may keep entering offers and come back from the yellow bubble beside the check, and the
-  "פריים ומדדים" chip.
+  fixed; the question to ask the lender, which asks only what tells the card's readings apart, as
+  a grey quote under a caption that names the lender in bold, with a
+  copy icon and a WhatsApp icon that opens WhatsApp with the question typed,
+  and on a phone folded to two lines, with a small "הצג עוד" under it that opens it
+  and "הצג פחות" that folds it back; the readings as radio
+  buttons, each with a half-line on how its payment behaves, the likely one chosen and tagged
+  "הסביר ביותר", a fixed reading without its rate when the card's first line already states it; then the buttons in two rows at most, "המשך
+  להצעה נוספת עד לבירור השאלה" first, as the likely next step while the lender's answer is
+  awaited, and "אישור" beside it; and a closing line, in smaller type on a phone, that the person
+  may keep entering offers and come back from the yellow bubble beside the check. A rate above the bank average on consumer loans shows in dark red, and
+  one at least twice the average in bright red (`check/rateLevel.ts`); the card's first line then
+  ends with one flag in the same colour for its highest rate, "מעל הממוצע בבנקים, כ-7.9%" or
+  "פי 3.7 מהממוצע בבנקים, כ-7.9%". A linked rate is set against the same average here, since the
+  linkage only adds to it. The average is the `market_rates` of `GET /api/account-data`, the
+  engine's latest each time the checks list loads.
 - **The amount question**, on the readings card of an offer quoted for less than the check's
-  loan: a line "ההצעה של מקס היא על 20,000 ₪, והבדיקה היא על 45,000 ₪.", and the question to the
-  lender ends with "האם תוכלו להציע 45,000 ₪ באותם תנאים?". Its "כן, באותם תנאים" takes the place
-  of אישור, beside "לא" and "המשך להצעה נוספת עד לבירור השאלה". An offer its payment identified
+  loan: a line "ההצעה על 20,000 ₪, הבדיקה על 45,000 ₪.", and the question to the lender opens
+  with "האם תוכלו להציע 45,000 ₪ באותם תנאים?". Its "כן, באותם תנאים" takes the place of אישור,
+  above "לא", both beside "המשך להצעה נוספת עד לבירור השאלה". An offer its payment identified
   shows that identification, as the identified reply words it, in place of the rate, the words'
   advice and the radio buttons, and its question asks only the amount. The check's loan amount the
   card measures against is the check's current one.
@@ -400,7 +412,7 @@ from the model's text. `check/card.ts` maps the state to a model the card render
 | Green chip "התשלום לא ישתנה" | The option has no worst-case payment: the payment cannot move |
 | Amber chip: the worst-case payment and its period | The option's worst peak payment and the start and end of its worst window |
 | Balloon line | The option's balloon due |
-| A real offer's price under its payment: "ריבית: כ-13,368 ₪ על 45,000 ₪", and its rate today against the market ("10.75% היום — מעל הריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)", or "4% מעל המדד" for a linked one) | The option's total paid minus its principal, and its stored price: the rate today, the comparison and the average with its month; an offer stored before the engine priced rates has the interest line alone |
+| A real offer's price under its payment: "ריבית: כ-13,368 ₪ על 45,000 ₪", and its rate today against the market ("10.75% היום — מעל הריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)", or "4% מעל המדד" for a linked one). The rate is dark red when the comparison is "מעל" and bright red from twice the average, a linked rate included | The option's total paid minus its principal, and its stored price: the rate today, the comparison and the average with its month; an offer stored before the engine priced rates has the interest line alone |
 | Total cost today, and the range across history | The option's total paid, and the range of its simulation's historical windows with their count |
 | Data dates and assumptions | The dates the option's figures rest on |
 | A line per awaiting offer: its lender, and that it is not in the comparison | The offers awaiting their lender |

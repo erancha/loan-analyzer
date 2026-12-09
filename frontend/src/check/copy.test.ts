@@ -184,13 +184,20 @@ test('each reading is worded by its kind, a rate fixed by the payment as approxi
 })
 
 test('the lender question names the payment when one was given', () => {
-  expect(lenderQuestion('969')).toBe(
+  expect(lenderQuestion('969', awaitingAvis.readings)).toBe(
     'האם ההחזר החודשי של 969 ₪ נשאר זהה עד סוף ההלוואה? האם הריבית קבועה או תלויה בריבית' +
       ' הפריים, והאם ההלוואה צמודה למדד?',
   )
-  expect(lenderQuestion(null)).toBe(
+  expect(lenderQuestion(null, awaitingAvis.readings)).toBe(
     'האם הריבית קבועה או תלויה בריבית הפריים, והאם ההלוואה צמודה למדד?',
   )
+})
+
+test('the lender question asks only what tells the offered readings apart', () => {
+  const [unlinked, margin, linked] = awaitingAvis.readings
+  expect(lenderQuestion(null, [unlinked, linked])).toBe('האם ההלוואה צמודה למדד?')
+  expect(lenderQuestion(null, [margin])).toBe('האם הריבית תלויה בריבית הפריים?')
+  expect(() => lenderQuestion(null, [])).toThrow('no reading')
 })
 
 test('"קבוע" and "צמוד" each explain what they suggest; no word suggests nothing', () => {
@@ -207,7 +214,7 @@ test('"קבוע" and "צמוד" each explain what they suggest; no word suggests
 })
 
 test('the equivalent rate is rounded to one decimal', () => {
-  expect(equivalentRateText('10.58')).toBe('ההחזר הזה שקול לריבית של כ-10.6% לשנה היום.')
+  expect(equivalentRateText('10.58')).toBe('ההחזר הזה שקול לריבית של כ-10.6% לשנה.')
 })
 
 test('the opening line names the purpose and the amount', () => {

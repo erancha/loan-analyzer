@@ -46,6 +46,24 @@ function unscaled(value: bigint, places: number): string {
   return fraction === '' ? whole : `${whole}.${fraction}`
 }
 
+/** Whether the value is at least the given whole number of times the base. */
+export function isAtLeastTimes(value: string, times: bigint, base: string): boolean {
+  assertDecimal(value)
+  assertDecimal(base)
+  const places = Math.max(value.split('.')[1]?.length ?? 0, base.split('.')[1]?.length ?? 0)
+  return scaled(value, places) >= scaled(base, places) * times
+}
+
+/** How many times the base the value is, rounded half up to one decimal: 29.42 of 7.9 -> 3.7. */
+export function timesOf(value: string, base: string): string {
+  assertDecimal(value)
+  assertDecimal(base)
+  if (isZero(base)) throw new RangeError('times of zero')
+  const places = Math.max(value.split('.')[1]?.length ?? 0, base.split('.')[1]?.length ?? 0)
+  const hundredths = (scaled(value, places) * 100n) / scaled(base, places)
+  return unscaled((hundredths + 5n) / 10n, 1)
+}
+
 /** a minus b, for b at most a; throws RangeError otherwise. */
 export function subtractAmounts(a: string, b: string): string {
   if (exceeds(b, a)) throw new RangeError(`${b} exceeds ${a}`)

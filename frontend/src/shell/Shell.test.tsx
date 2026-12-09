@@ -18,6 +18,7 @@ import {
   turnStatus,
   userMessage,
   withSeq,
+  MARKET_RATES,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import { Shell } from './Shell.tsx'
@@ -63,9 +64,13 @@ function stubApi(
   let served = 0
   const fetchStub = vi.fn((path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    if (path === '/api/checks' && method === 'GET') {
+    if (path === '/api/account-data' && method === 'GET') {
       const next = lists[Math.min(served++, lists.length - 1)]
-      return Promise.resolve(next instanceof Response ? next : jsonResponse(200, next))
+      return Promise.resolve(
+        next instanceof Response
+          ? next
+          : jsonResponse(200, { checks: next, market_rates: MARKET_RATES }),
+      )
     }
     if (path === '/api/checks' && method === 'POST') return Promise.resolve(create())
     if (method === 'DELETE') return Promise.resolve(remove())
@@ -434,16 +439,18 @@ test('a refresh answered late does not overwrite a newer list', async () => {
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   await waitFor(() => expect(listAnswers).toHaveLength(1))
-  listAnswers[0](jsonResponse(200, []))
+  const listed = (checks: CheckSummary[]) =>
+    jsonResponse(200, { checks, market_rates: MARKET_RATES })
+  listAnswers[0](listed([]))
   const create = await screen.findByRole('button', { name: '+ בדיקה חדשה' })
   await user.click(create)
   await waitFor(() => expect(listAnswers).toHaveLength(2))
   await user.click(create)
   await waitFor(() => expect(listAnswers).toHaveLength(3))
 
-  listAnswers[2](jsonResponse(200, [summary('n', '2026-02-01T00:00:00Z')]))
+  listAnswers[2](listed([summary('n', '2026-02-01T00:00:00Z')]))
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/n/events']))
-  listAnswers[1](jsonResponse(200, []))
+  listAnswers[1](listed([]))
   await waitFor(() => expect(screen.getByRole('navigation')).toBeInTheDocument())
   expect(screen.queryByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).not.toBeInTheDocument()
 })

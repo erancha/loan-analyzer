@@ -4,6 +4,7 @@
  */
 import type { CheckStatus } from '../check/events.ts'
 import type {
+  MarketRates,
   AwaitingOffer,
   ChartShown,
   ScenarioShown,
@@ -508,3 +509,6 @@ export const statusPrime: CheckStatus = {
 export function statusShown(seq: number): EventOf<'status.shown'> {
   return { type: 'status.shown', data: {}, seq }
 }
+
+/** A bank average above the rates of the tests' offers, so no card carries a flag. */
+export const MARKET_RATES: MarketRates = { average: '12', above_from: '12.25' }

@@ -50,7 +50,13 @@ import {
   withoutSupersededStatuses,
 } from './events.ts'
 import type { CheckState } from './events.ts'
-import type { AwaitingOffer, CheckSummary, MessageStatus, Reading } from '../api/types.ts'
+import type {
+  AwaitingOffer,
+  CheckSummary,
+  MarketRates,
+  MessageStatus,
+  Reading,
+} from '../api/types.ts'
 import { isMarketSample, isOfferSample } from './serverSamples.ts'
 import { useCheckEvents } from './useCheckEvents.ts'
 
@@ -93,6 +99,7 @@ interface Props {
   checkId: string
   /** The check as the checks list shows it. */
   listed: CheckSummary
+  marketRates: MarketRates
   sidebar: ReactNode
   /** Which pane a narrow screen shows; wide screens show all three. */
   activePane: 'chat' | 'card' | 'side'
@@ -130,6 +137,7 @@ interface Props {
 export function CheckPage({
   checkId,
   listed,
+  marketRates,
   sidebar,
   activePane,
   onChecksChanged,
@@ -337,6 +345,7 @@ export function CheckPage({
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}
             loanAmount={state.loan === null ? null : state.loan.amount}
+            marketRates={marketRates}
             onContinueOffers={continueOffers}
             cardReplyId={recommendationReplyId(state)}
             onShowCard={() => {

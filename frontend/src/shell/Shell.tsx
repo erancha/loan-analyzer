@@ -4,12 +4,12 @@ import {
   cloneCheck,
   createCheck,
   deleteCheck,
-  listChecks,
+  getAccountData,
   restoreCheck,
   sendMessage,
 } from '../api/checks.ts'
 import { ApiException, errorText } from '../api/client.ts'
-import type { CheckSummary, User } from '../api/types.ts'
+import type { CheckSummary, MarketRates, User } from '../api/types.ts'
 import type { AwaitingFocus } from '../check/Chat.tsx'
 import { CheckPage } from '../check/CheckPage.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
@@ -60,6 +60,8 @@ interface Props {
 export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   useMessageStatusRefresh(user.messages, onMessagesChanged)
   const [checks, setChecks] = useState<CheckSummary[] | null>(null)
+  // Arrives with the checks, so it is set whenever a check is open.
+  const [marketRates, setMarketRates] = useState<MarketRates | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -85,9 +87,10 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const latest = useLatest()
   const refresh = useCallback(() => {
     const request = latest.begin()
-    return listChecks().then(
-      (fetched) => {
+    return getAccountData().then(
+      ({ checks: fetched, market_rates }) => {
         if (!latest.accept(request)) return
+        setMarketRates(market_rates)
         // On the page's load the archived group starts folded, unless it holds every check: a
         // folded group would then show the person an empty list.
         if (!listedOnce.current) {
@@ -301,13 +304,14 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             </p>
           ),
       )}
-      {selected !== null && (
+      {selected !== null && marketRates !== null && (
         <main className="shell-main" {...tabSwipe}>
           <TabBar active={pane} onChange={setPane} disabled={disabledPanes} />
           <CheckPage
             key={selected.id}
             checkId={selected.id}
             listed={selected}
+            marketRates={marketRates}
             sidebar={list}
             activePane={pane}
             onChecksChanged={refresh}

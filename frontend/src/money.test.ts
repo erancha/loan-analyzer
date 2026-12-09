@@ -9,7 +9,9 @@ import {
   formatTimestamp,
   exceeds,
   formatYearRange,
+  isAtLeastTimes,
   isZero,
+  timesOf,
   roundedPercent,
   subtractAmounts,
   groupTypedAmount,
@@ -126,4 +128,15 @@ test('groupTypedAmount groups the whole part of an amount as it is typed', () =>
 test('groupTypedAmount leaves text that is not an amount as typed', () => {
   expect(groupTypedAmount('45,000 ₪')).toBe('45,000 ₪')
   expect(groupTypedAmount('abc')).toBe('abc')
+})
+
+test('timesOf gives how many times the base a value is, to one decimal', () => {
+  expect(timesOf('29.42', '7.9')).toBe('3.7')
+  expect(timesOf('15.8', '7.9')).toBe('2')
+  expect(() => timesOf('5', '0')).toThrow(RangeError)
+})
+
+test('isAtLeastTimes compares a value with a whole multiple of the base', () => {
+  expect(isAtLeastTimes('15.8', 2n, '7.9')).toBe(true)
+  expect(isAtLeastTimes('15.79', 2n, '7.9')).toBe(false)
 })

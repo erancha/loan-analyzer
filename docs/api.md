@@ -31,8 +31,11 @@ with the time of the next allowed message in the body and in `Retry-After`
 ### Checks
 
 - `POST /api/checks` — creates an empty check and answers its id (201).
-- `GET /api/checks` — the person's checks, newest first, each with its loan, term, latest
-  recommendation, awaiting offers and whether it is archived or started.
+- `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`,
+  the person's checks, newest first, each with its loan, term, latest recommendation, awaiting
+  offers and whether it is archived or started; and `market_rates`, the same for every check:
+  the engine's latest average bank rate on consumer loans (`average`) and the rate over which a
+  rate is above it (`above_from`).
 - `GET /api/checks/{check_id}` — one check with its finances, options and recommendation.
 - `POST /api/checks/{check_id}/clone` — copies an idle check, its conversation and all it
   produced into a new check, and answers the copy's id (201).
@@ -104,7 +107,8 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
 - `suggest_tracks` — a fixed and a prime track priced from the published average bank rate, and a
   pension fund's fixed track linked to the CPI.
 - `market_series` — today's prime and, for the latest months, the prime and the CPI's monthly
-  change, with the Bank of Israel's latest average rate on new consumer loans and its month.
+  change, with the Bank of Israel's latest average rate on new consumer loans, its month, and the
+  rate over which a rate is above that average.
 - `propose_term` — the shortest term, in 6-month steps, at which both suggested tracks' first
   payment is below a limit, else 84 months, with that first payment.
 - `propose_offer_term` — the same search for one real offer, up to the longest term it allows.

@@ -73,7 +73,7 @@ test('the demo signs in and replays the recorded check into the page, which asks
 
 test('the demo lists the check with the loan and term the replay has set so far', async () => {
   const backend = createDemoBackend({ events: recording.events.slice(0, 1), source: null }, PACE, noEntry)
-  const [empty] = await (await backend.fetch('/api/checks')).json()
+  const [empty] = (await (await backend.fetch('/api/account-data')).json()).checks
   expect(empty).toMatchObject({
     id: 'demo',
     loan: null,
@@ -85,7 +85,7 @@ test('the demo lists the check with the loan and term the replay has set so far'
 
   const played = createDemoBackend(recording, PACE, noEntry)
   await vi.waitFor(async () => {
-    const [summary] = await (await played.fetch('/api/checks')).json()
+    const [summary] = (await (await played.fetch('/api/account-data')).json()).checks
     expect(summary).toMatchObject({
       loan: { purpose: 'רכב', amount: '29000' },
       term_months: 36,
@@ -111,7 +111,7 @@ test('the demo lists a recommendation of one offer alone as not comparing option
   const events = [...recording.events.slice(0, 4), withSeq(optionOfferFixed, 7), only]
   const backend = createDemoBackend({ events, source: null }, PACE, noEntry)
   await vi.waitFor(async () => {
-    const [summary] = await (await backend.fetch('/api/checks')).json()
+    const [summary] = (await (await backend.fetch('/api/account-data')).json()).checks
     expect(summary.recommendation).not.toBeNull()
     expect(summary.compares_options).toBe(false)
   })
@@ -147,7 +147,7 @@ test('the demo lists the offers still awaiting their lender, each in its first p
   ]
   const backend = createDemoBackend({ events, source: null }, PACE, noEntry)
   await vi.waitFor(async () => {
-    const [summary] = await (await backend.fetch('/api/checks')).json()
+    const [summary] = (await (await backend.fetch('/api/account-data')).json()).checks
     expect(summary.awaiting_offers).toEqual([
       { id: 'a-1', lender: 'סוכנות אוויס רכבים', monthly_payment: '969' },
       { id: 'a-3', lender: 'בנק', monthly_payment: null },
@@ -158,7 +158,7 @@ test('the demo lists the offers still awaiting their lender, each in its first p
 test('the demo reports the end of its replay once every recorded event was played', async () => {
   const backend = createDemoBackend(recording, PACE, noEntry)
   await backend.finished
-  const [summary] = await (await backend.fetch('/api/checks')).json()
+  const [summary] = (await (await backend.fetch('/api/account-data')).json()).checks
   expect(summary.recommendation).toMatchObject({ preferred_option_id: 'prime-36' })
 })
 
@@ -193,7 +193,7 @@ test('an action the demo accepts says it is unavailable too; reading the page sa
   })
   expect(sent).toBe(2)
   const read = await unavailableCount(async () => {
-    await backend.fetch('/api/checks')
+    await backend.fetch('/api/account-data')
     await backend.fetch('/api/auth/me')
   })
   expect(read).toBe(0)
@@ -249,14 +249,14 @@ test('a recorded clone lists its source once the replay passes the clone, with i
   }
   const sharedOnly = createDemoBackend({ ...clone, events: recording.events }, PACE, noEntry)
   await vi.waitFor(async () => {
-    const listed = await (await sharedOnly.fetch('/api/checks')).json()
+    const listed = (await (await sharedOnly.fetch('/api/account-data')).json()).checks
     expect(listed.map((check: { id: string }) => check.id)).toEqual(['demo'])
     expect(listed[0].recommendation).not.toBeNull()
   })
 
   const backend = createDemoBackend(clone, PACE, noEntry)
   await vi.waitFor(async () => {
-    const listed = await (await backend.fetch('/api/checks')).json()
+    const listed = (await (await backend.fetch('/api/account-data')).json()).checks
     expect(listed.map((check: { id: string; term_months: number }) => [check.id, check.term_months]))
       .toEqual([
         ['demo', 48],

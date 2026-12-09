@@ -1,6 +1,7 @@
 import type {
   AwaitingSummary,
   CheckEvent,
+  MarketRates,
   CheckSummary,
   Question,
   RecommendationPresented,
@@ -63,6 +64,8 @@ const TURN_ROUTES = [
   'offer-skip',
 ]
 const SOURCE_CHECK_ID = 'demo-source'
+/** The bank average the recording was priced with. */
+const MARKET_RATES: MarketRates = { average: '7.9', above_from: '8.15' }
 const DEMO_USER: User = { id: 'demo', email: 'demo@example.com', name: 'הדגמה', messages: null }
 // The checks list's created_at, which the list shows; the replay starts the check now, and a clone
 // is listed a moment after its source, so the list puts it first, as it does the newest check.
@@ -292,7 +295,7 @@ export function createDemoBackend(recording: Recording, pace: Pace, showEntry: S
   const accepted = () => new Response(null, { status: 202 })
   const routes: Record<string, () => Response> = {
     'GET /api/auth/me': () => json(DEMO_USER),
-    'GET /api/checks': () => json(checks()),
+    'GET /api/account-data': () => json({ checks: checks(), market_rates: MARKET_RATES }),
     ...Object.fromEntries(
       TURN_ROUTES.map((route) => [`POST /api/checks/${DEMO_CHECK_ID}/${route}`, accepted]),
     ),

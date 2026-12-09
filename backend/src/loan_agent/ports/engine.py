@@ -104,6 +104,9 @@ class MarketSeries:
     """The Bank of Israel's latest average rate on new household consumer loans, annual percent:
     the fixed example track's rate, and the rate the prime example's margin is set from."""
     consumer_rate_month: date
+    above_consumer_rate_from: Decimal
+    """The annual percent over which the engine calls a rate above consumer_rate, not similar to
+    it."""
 
 
 @runtime_checkable

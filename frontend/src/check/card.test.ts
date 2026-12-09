@@ -126,6 +126,7 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
       price: {
         interest: 'ריבית: כ-3,040 ₪ על 29,000 ₪',
         rate: '6.9% היום — מתחת לריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)',
+        rateLevel: 'usual',
       },
     },
   ])
@@ -149,7 +150,16 @@ describe("a real offer's price", () => {
     expect(priceOf(offerAt({ rate_today: '10.75', against_market: 'above' }))).toEqual({
       interest: 'ריבית: כ-3,040 ₪ על 29,000 ₪',
       rate: '10.75% היום — מעל הריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)',
+      rateLevel: 'high',
     })
+  })
+
+  test('a rate of twice the average or more is very high, a linked one included', () => {
+    expect(priceOf(offerAt({ rate_today: '29.4', against_market: 'above' }))?.rateLevel).toBe(
+      'veryHigh',
+    )
+    const linked = offerAt({ rate_today: '16', against_market: null }, { cpi_linked: true })
+    expect(priceOf(linked)?.rateLevel).toBe('veryHigh')
   })
 
   test('a rate within the band reads as similar to the average', () => {
@@ -166,13 +176,18 @@ describe("a real offer's price", () => {
     expect(priceOf(linked)).toEqual({
       interest: 'ריבית והצמדה: כ-3,040 ₪ על 29,000 ₪',
       rate: '4% מעל המדד',
+      rateLevel: 'usual',
     })
   })
 
   test('an offer stored before the engine priced rates shows its interest cost only', () => {
     const { price: _, ...figures } = optionOfferFixed.data.figures
     const old = { ...optionOfferFixed, data: { ...optionOfferFixed.data, figures } }
-    expect(priceOf(old)).toEqual({ interest: 'ריבית: כ-3,040 ₪ על 29,000 ₪', rate: null })
+    expect(priceOf(old)).toEqual({
+      interest: 'ריבית: כ-3,040 ₪ על 29,000 ₪',
+      rate: null,
+      rateLevel: 'usual',
+    })
   })
 })
 

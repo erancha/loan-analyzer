@@ -67,6 +67,7 @@ class AppDeps:
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
     events: CheckEventStore
+    engine: LoanEngine
     sink: EventSink
     bus: EventBus
     """Carries the events the sink publishes to the open event streams."""

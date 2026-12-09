@@ -23,6 +23,7 @@ import {
   statusPrime,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
+import { MARKET_RATES } from '../test/fixtures.ts'
 import type { ChatEntry, ChatMessage, CheckState, QuestionEntry } from './events.ts'
 
 const exchange: ChatMessage[] = [
@@ -47,6 +48,7 @@ const noQuestion = {
   onConfirmReading: vi.fn(() => Promise.resolve()),
   onAnswerAmount: vi.fn(() => Promise.resolve()),
   loanAmount: '45000',
+  marketRates: MARKET_RATES,
   onContinueOffers: vi.fn(() => Promise.resolve(true)),
   opening: null,
   offersOpen: false,

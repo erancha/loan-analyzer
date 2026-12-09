@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { SIGNED_OUT_EVENT } from './api/client.ts'
 import type { User } from './api/types.ts'
 import { App } from './App.tsx'
+import { MARKET_RATES } from './test/fixtures.ts'
 
 const dana: User = {
   id: '1001',
@@ -28,7 +29,9 @@ function stubApi(routes: Record<string, () => Response>) {
   return fetchStub
 }
 
-const noChecks = { 'GET /api/checks': () => jsonResponse(200, []) }
+const noChecks = {
+  'GET /api/account-data': () => jsonResponse(200, { checks: [], market_rates: MARKET_RATES }),
+}
 
 const signedOut = {
   'GET /api/auth/me': () => jsonResponse(401, { detail: 'sign in to continue' }),

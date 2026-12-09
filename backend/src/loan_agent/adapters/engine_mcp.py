@@ -199,6 +199,7 @@ def market_series_of(result: Mapping[str, Any]) -> MarketSeries:
         cpi_as_of=date.fromisoformat(result["cpi_as_of"]),
         consumer_rate=_money(result, "consumer_rate"),
         consumer_rate_month=date.fromisoformat(result["consumer_rate_month"]),
+        above_consumer_rate_from=_money(result, "above_consumer_rate_from"),
     )
 
 

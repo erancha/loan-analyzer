@@ -295,5 +295,6 @@
     }
   ],
   "consumer_rate": "7.9",
-  "consumer_rate_month": "2026-08-01"
+  "consumer_rate_month": "2026-08-01",
+  "above_consumer_rate_from": "8.15"
 }

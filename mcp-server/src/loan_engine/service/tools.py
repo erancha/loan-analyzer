@@ -323,6 +323,9 @@ class MarketSeries(_Output):
         "annual percent"
     )
     consumer_rate_month: date = Field(description="Month of consumer_rate")
+    above_consumer_rate_from: Decimal = Field(
+        description="The annual percent over which a rate is above consumer_rate, not similar to it"
+    )
 
 
 class Reading(_Output):
@@ -546,6 +549,7 @@ def register_tools(
             ],
             consumer_rate=market.consumer_rate,
             consumer_rate_month=market.consumer_rate_month,
+            above_consumer_rate_from=market.consumer_rate + SIMILAR_RATE_POINTS,
         )
 
     @server.tool()

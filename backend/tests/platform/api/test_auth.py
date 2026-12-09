@@ -75,7 +75,7 @@ def test_sign_in_sets_a_cookie_that_lasts_as_long_as_the_token(
         assert 49 * 60 < int(cookie["max-age"]) <= 50 * 60
 
         assert client.get("/api/auth/me").json()["id"] == DANA.id
-        assert client.get("/api/checks").status_code == 200
+        assert client.get("/api/account-data").status_code == 200
 
 
 def test_the_cookie_is_secure_over_https(world: World, public_key: Path) -> None:
@@ -137,7 +137,7 @@ def test_protected_routes_are_401_with_a_bad_cookie(
     world: World, public_key: Path, token: str, reason: str
 ) -> None:
     with world.client(public_key, token=token) as client:
-        response = client.get("/api/checks")
+        response = client.get("/api/account-data")
         assert response.status_code == 401
         assert response.headers["WWW-Authenticate"] == "Bearer"
         assert reason in response.json()["detail"]

@@ -28,7 +28,9 @@ import {
   formatMonth,
   formatShekels,
   roundedPercent,
+  timesOf,
 } from '../money.ts'
+import type { RateLevel } from './rateLevel.ts'
 
 export const RATE_KIND = {
   fixed: 'ריבית קבועה',
@@ -952,11 +954,29 @@ export function readingText(reading: Reading): string {
   }
 }
 
+/** A reading as a choice on the card: a fixed reading leaves out a rate the card's first line
+ * already states, the rate the payment amounts to. */
+export function readingChoiceText(reading: Reading, paymentRate: string | null): string {
+  const stated =
+    paymentRate !== null &&
+    roundedPercent(reading.total_rate, 2) === roundedPercent(paymentRate, 2)
+  if (!stated) return readingText(reading)
+  switch (reading.kind) {
+    case 'fixed_unlinked':
+      return `ריבית קבועה, לא ${LINKED_RATE}`
+    case 'fixed_linked':
+      return `ריבית קבועה, ${LINKED_RATE}`
+    case 'prime_margin':
+    case 'prime_total':
+      return readingText(reading)
+  }
+}
+
 export const READING_BEHAVIOUR = {
-  prime_margin: 'ההחזר משתנה עם ריבית הפריים',
-  prime_total: 'ההחזר משתנה עם ריבית הפריים',
-  fixed_unlinked: 'ההחזר לא משתנה',
-  fixed_linked: 'ההחזר עולה עם המדד',
+  prime_margin: 'משתנה עם הפריים',
+  prime_total: 'משתנה עם הפריים',
+  fixed_unlinked: 'החזר קבוע',
+  fixed_linked: 'עולה עם המדד',
 } as const satisfies Record<ReadingKind, string>
 
 /** The reading's loan and, for a prime reading, how its rate adds up to the total today. */
@@ -1017,7 +1037,20 @@ export const OFFER_UNRECOGNIZED =
 
 /** What a payment with no stated rate is worth as a fixed annual rate today. */
 export function equivalentRateText(rate: string): string {
-  return `ההחזר הזה שקול לריבית של כ-${roundedPercent(rate, 1)}% לשנה היום.`
+  return `ההחזר הזה שקול לריבית של כ-${roundedPercent(rate, 1)}% לשנה.`
+}
+
+/** The flag beside a rate above the bank average on consumer loans; null for a usual rate. */
+export function rateFlagText(level: RateLevel, rate: string, average: string): string | null {
+  const bank = `הממוצע בבנקים, כ-${roundedPercent(average, 1)}%`
+  switch (level) {
+    case 'usual':
+      return null
+    case 'high':
+      return `מעל ${bank}`
+    case 'veryHigh':
+      return `פי ${timesOf(rate, average)} מ${bank}`
+  }
 }
 
 /** What the lender's own words suggest about the loan; null when no word of theirs does. */
@@ -1042,18 +1075,34 @@ export function wordsSuggestText(
   return null
 }
 
-export const lenderQuestionTitle = (lender: string) => `השאלה לשאול את ${lender}`
+/** Leads the lender's name, which the card writes in bold after it. */
+export const LENDER_QUESTION_LEAD = 'צריך לשאול את'
 
-const LENDER_TYPE_QUESTION = 'האם הריבית קבועה או תלויה בריבית הפריים, והאם ההלוואה צמודה למדד?'
+const PRIME_READINGS: readonly ReadingKind[] = ['prime_margin', 'prime_total']
+
+/** Asks only what tells the card's readings apart: the engine leaves out a reading it cannot
+ * price, and an answer naming that loan type would match no choice. */
+function lenderTypeQuestion(readings: Reading[]): string {
+  const prime = readings.some((reading) => PRIME_READINGS.includes(reading.kind))
+  const fixed = readings.some((reading) => !PRIME_READINGS.includes(reading.kind))
+  if (prime && fixed) return 'האם הריבית קבועה או תלויה בריבית הפריים, והאם ההלוואה צמודה למדד?'
+  if (fixed) return 'האם ההלוואה צמודה למדד?'
+  if (prime) return 'האם הריבית תלויה בריבית הפריים?'
+  throw new Error('an offer awaiting its type has no reading')
+}
 
 /** The question to put to the lender; it names the monthly payment when the person gave one. */
-export function lenderQuestion(payment: string | null): string {
-  if (payment === null) return LENDER_TYPE_QUESTION
-  const same = `האם ההחזר החודשי של ${formatShekels(payment)} נשאר זהה עד סוף ההלוואה?`
-  return `${same} ${LENDER_TYPE_QUESTION}`
+export function lenderQuestion(payment: string | null, readings: Reading[]): string {
+  const type = lenderTypeQuestion(readings)
+  if (payment === null) return type
+  return `האם ההחזר החודשי של ${formatShekels(payment)} נשאר זהה עד סוף ההלוואה? ${type}`
 }
 
 export const COPY_QUESTION = 'העתקה'
+export const SEND_BY_WHATSAPP = 'שליחה בוואטסאפ'
+/** Open and fold the lender's question, which a phone's card shows folded to two lines. */
+export const SHOW_WHOLE_QUESTION = '▾ הצג עוד'
+export const FOLD_QUESTION = '▴ הצג פחות'
 export const READINGS_TITLE = 'לפי התשובה, זו אחת מהאפשרויות:'
 export const MOST_LIKELY = 'הסביר ביותר'
 export const READING_MISSING = 'צריך לבחור אחת מהאפשרויות'
@@ -1062,9 +1111,9 @@ export const READING_MISSING = 'צריך לבחור אחת מהאפשרויות'
 export const CONTINUE_TO_ANOTHER_OFFER_LINES = ['המשך להצעה נוספת', 'עד לבירור השאלה'] as const
 export const CONTINUE_TO_ANOTHER_OFFER = CONTINUE_TO_ANOTHER_OFFER_LINES.join(' ')
 
-export const readingsClosing = (lender: string) =>
-  'אפשר להמשיך ולהזין הצעות נוספות. לאחר קבלת התשובה ' +
-  `${fromLender(lender)} אפשר לחזור לנקודה הזו מהעיגול הצהוב שליד הבדיקה.`
+export const READINGS_CLOSING =
+  'אפשר להמשיך ולהזין הצעות נוספות. לאחר קבלת התשובה אפשר לחזור לנקודה הזו מהעיגול הצהוב ' +
+  'שליד הבדיקה.'
 
 /** The person's message for a confirmed reading; the agent's prompt reads its "אישור:". */
 export const confirmedReadingLine = (reading: Reading) =>
@@ -1076,8 +1125,8 @@ export const confirmedReadingLineOf = (reading: string) => `אישור: ${readin
 export const settledReadingText = (reading: Reading) => `אושר: ${readingText(reading)}.`
 
 /** Why an offer quoted for less than the check's loan waits on its lender. */
-export const amountGapText = (lender: string, quoted: string, loan: string) =>
-  `ההצעה של ${lender} היא על ${formatShekels(quoted)}, והבדיקה היא על ${formatShekels(loan)}.`
+export const amountGapText = (quoted: string, loan: string) =>
+  `ההצעה על ${formatShekels(quoted)}, הבדיקה על ${formatShekels(loan)}.`
 
 /** The question to put to a lender who quoted less than the check's loan. */
 export const amountQuestion = (loan: string) =>

@@ -55,10 +55,11 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
     )
     world.checks.rows["c-omer"] = Check("c-omer", OMER.id, NOW, None, None, None, None, Finances())
 
-    response = client.get("/api/checks")
+    response = client.get("/api/account-data")
 
     assert response.status_code == 200
-    assert response.json() == [
+    assert response.json()["market_rates"] == {"average": "7.9", "above_from": "8.15"}
+    assert response.json()["checks"] == [
         {
             "id": "c-new",
             "created_at": "2026-10-28T09:00:00Z",
@@ -102,7 +103,7 @@ def test_list_shows_a_checks_awaiting_offers_oldest_first(world: World, client: 
         awaiting_offer("c-rec", "a2", "בנק הפועלים", None),
     ]
 
-    [listed] = client.get("/api/checks").json()
+    [listed] = client.get("/api/account-data").json()["checks"]
 
     assert listed["awaiting_offers"] == [
         {"id": "a1", "lender": "סוכנות אוויס רכבים", "monthly_payment": "969"},
@@ -128,7 +129,7 @@ def test_list_says_whether_the_check_holds_a_ceiling_or_a_finances_figure(
     source = None if ceiling is None else "stated"
     world.checks.rows["c1"] = Check("c1", DANA.id, NOW, None, None, ceiling, source, finances)
 
-    [listed] = client.get("/api/checks").json()
+    [listed] = client.get("/api/account-data").json()["checks"]
 
     assert listed["has_finances"] is has_finances
 
@@ -142,7 +143,9 @@ def test_a_check_is_started_once_the_person_sends_it_a_message(
     client.post(f"/api/checks/{sent}/messages", json={"text": "שלום"})
     world.drain(client)
 
-    started = {check["id"]: check["started"] for check in client.get("/api/checks").json()}
+    started = {
+        check["id"]: check["started"] for check in client.get("/api/account-data").json()["checks"]
+    }
 
     assert started == {empty: False, sent: True}
 
@@ -176,7 +179,7 @@ def test_list_says_whether_the_recommendation_names_only_examples(
         world.recommendations.rows["c-rec"], alternative_option_id=alternative
     )
 
-    [listed] = client.get("/api/checks").json()
+    [listed] = client.get("/api/account-data").json()["checks"]
 
     assert listed["recommends_examples_only"] is examples_only
 
@@ -200,7 +203,7 @@ def test_list_says_whether_the_recommendation_compares_more_than_one_option(
         added = replace(seeded, id="o2", **second)  # type: ignore[arg-type]
         world.options.rows["c-rec"].append(added)
 
-    [listed] = client.get("/api/checks").json()
+    [listed] = client.get("/api/account-data").json()["checks"]
 
     assert listed["compares_options"] is compares
 
@@ -542,7 +545,7 @@ def test_delete_answers_204_and_removes_the_check_and_its_conversation(
     assert client.delete(f"/api/checks/{check_id}").status_code == 204
 
     assert client.get(f"/api/checks/{check_id}").status_code == 404
-    assert client.get("/api/checks").json() == []
+    assert client.get("/api/account-data").json()["checks"] == []
     assert check_id not in world.saver.storage
     assert client.delete(f"/api/checks/{check_id}").status_code == 404
 
@@ -706,12 +709,12 @@ def test_archive_and_restore_answer_204(world: World, client: TestClient) -> Non
     seed_recommended_check(world)
 
     assert client.post("/api/checks/c-rec/archive").status_code == 204
-    (listed,) = client.get("/api/checks").json()
+    (listed,) = client.get("/api/account-data").json()["checks"]
     assert listed["archived"] is True
     assert client.post("/api/checks/c-rec/archive").status_code == 409
 
     assert client.post("/api/checks/c-rec/restore").status_code == 204
-    (listed,) = client.get("/api/checks").json()
+    (listed,) = client.get("/api/account-data").json()["checks"]
     assert listed["archived"] is False
     assert client.post("/api/checks/c-rec/restore").status_code == 409
 

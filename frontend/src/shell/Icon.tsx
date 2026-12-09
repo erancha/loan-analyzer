@@ -44,6 +44,13 @@ const GLYPHS = {
       <path d="M10 12h4" />
     </>
   ),
+  // A chat bubble with a handset, the outline of WhatsApp's mark.
+  whatsapp: (
+    <>
+      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+      <path d="M9 8.5c-.3 3.4 3.1 6.8 6.5 6.5" />
+    </>
+  ),
   restore: (
     <>
       <path d="M3 12a9 9 0 1 0 3-6.7" />

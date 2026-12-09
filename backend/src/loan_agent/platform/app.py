@@ -250,6 +250,7 @@ def create_app(
                 awaiting=opened.awaiting,
                 recommendations=opened.recommendations,
                 events=opened.events,
+                engine=opened.engine,
                 sink=sink,
                 bus=bus,
                 verifier=verifier,
@@ -271,6 +272,7 @@ def create_app(
     checks.register_error_handlers(app)
     app.include_router(auth.router)
     app.include_router(checks.router)
+    app.include_router(checks.account_router)
     app.include_router(events.router)
 
     @app.get("/health")

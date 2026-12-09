@@ -13,6 +13,8 @@
   --amber-bg: #fdf0d9;
   --example: #5b3fa8;
   --red: #b3261e;
+  --rate-high: #8a1c15;
+  --rate-very-high: #e02214;
   --user-bubble: #c7d7f9;
   --accent-border: #b6c9ea;
   --user-ink: var(--ink);
@@ -36,6 +38,8 @@
     --amber-bg: #33260f;
     --example: #7350c8;
     --red: #f2827a;
+    --rate-high: #e0a39d;
+    --rate-very-high: #ff5a4c;
     --user-bubble: #2a3f66;
     --accent-border: #34507d;
     --user-ink: var(--ink);
@@ -132,6 +136,22 @@ body {
 
 .reply-value {
   color: var(--accent);
+  font-weight: 600;
+}
+
+/* A rate above the bank average on consumer loans, and one at least twice it; the flag beside
+   it says the same in words. */
+.reply-value.rate-high,
+.rate-flag.rate-high {
+  color: var(--rate-high);
+}
+
+.reply-value.rate-very-high,
+.rate-flag.rate-very-high {
+  color: var(--rate-very-high);
+}
+
+.rate-flag {
   font-weight: 600;
 }
 
@@ -643,18 +663,48 @@ fieldset.field.changed {
 }
 
 .readings-ask {
-  margin: 8px 0;
+  margin: 14px 0 8px;
+}
+
+/* The question is words for the lender, not part of the form: a grey quote that holds the
+   question alone, in quotation marks the copy button leaves out. */
+.readings-quote {
+  margin: 4px 0;
   padding: 8px 12px;
-  border-inline-start: 4px solid var(--accent);
+  border-inline-start: 4px solid var(--mute);
   border-radius: 6px;
-  background: var(--panel);
+  background: var(--side);
+}
+
+.readings-card .readings-quote p {
+  margin: 0;
+}
+
+.readings-quote p::before,
+.readings-quote p::after {
+  content: '"';
+}
+
+/* Only a phone folds the question: a wider card has room for it whole. */
+.readings-question-more {
+  display: none;
 }
 
 .readings-ask-caption {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   color: var(--mute);
   font-size: 0.8rem;
+}
+
+.readings-ask-actions {
+  display: flex;
+  gap: 14px;
+}
+
+.readings-ask-whatsapp {
+  color: var(--green);
 }
 
 .readings-choices {
@@ -698,6 +748,23 @@ fieldset.field.changed {
 .readings-hint {
   margin-top: 8px;
   font-size: 0.85rem;
+}
+
+/* Two rows at most: going on to another offer, the likely next step while the lender's answer
+   is awaited, leads the row and spans both; the answers stack beside it. */
+.readings-actions {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+}
+
+.readings-actions .readings-continue {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.readings-actions button:not(.readings-continue) {
+  grid-column: 2;
 }
 
 .caret::after {
@@ -1181,6 +1248,50 @@ button.primary:disabled,
 /* A narrow screen gives the table to its figures: an option is named by its lender alone, on one
    line cut with "…", and its title holds the full track. */
 @media (max-width: 899px) {
+  /* Small enough for the closing hint to take two lines of a phone's card. */
+  .readings-hint {
+    font-size: 0.75rem;
+  }
+
+  /* The two columns of buttons span a phone's card exactly, as the readings above them do: the
+     answers take the width going on to another offer leaves, and narrower padding makes room. */
+  .readings-actions {
+    grid-template-columns: auto 1fr;
+  }
+
+  .readings-actions button {
+    padding-inline: 10px;
+  }
+
+  /* A reading and the half-line on its payment share one line of a phone's card. */
+  .reading {
+    font-size: calc(1em - 2px);
+    padding-inline: 8px;
+  }
+
+  .readings-card .readings-question-folded {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-bottom: 0;
+  }
+
+  /* A line of its own at the end of the box, small and muted, so it reads as the box's foot
+     and not as the question's last word. */
+  .readings-question-more {
+    display: block;
+    margin-top: 6px;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--mute);
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
   .scenario-track {
     display: none;
   }

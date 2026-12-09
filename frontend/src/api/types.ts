@@ -349,6 +349,21 @@ export interface Reading {
   approximate: boolean
 }
 
+/** What an offer's rates are set against, the same for every check: the Bank of Israel's latest
+ * average rate on new unlinked consumer loans, in annual percent, with the rate over which the
+ * engine calls a rate above it, not similar to it. */
+export interface MarketRates {
+  average: string
+  above_from: string
+}
+
+/** What the page loads for a signed-in person. */
+export interface AccountData {
+  /** Newest first. */
+  checks: CheckSummary[]
+  market_rates: MarketRates
+}
+
 /** An offer whose loan type is unclear, with the readings the person can confirm one of. */
 export interface AwaitingOffer {
   awaiting_id: string

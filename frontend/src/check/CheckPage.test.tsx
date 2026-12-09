@@ -26,6 +26,7 @@ import {
   userMessage,
   withSeq,
   scenarioShown,
+  MARKET_RATES,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import type { AwaitingFocus } from './Chat.tsx'
@@ -140,6 +141,7 @@ function renderPage(
     <CheckPage
       checkId="c1"
       listed={listed}
+      marketRates={MARKET_RATES}
       sidebar={<nav>הבדיקות שלי</nav>}
       activePane="chat"
       onChecksChanged={onChecksChanged}

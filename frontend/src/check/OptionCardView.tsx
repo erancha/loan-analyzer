@@ -1,6 +1,7 @@
 import type { OptionCard } from './card.ts'
 import { CHIP_EXAMPLE, LABEL_PREFERRED, monthlyPayment, TO_OFFER } from './copy.ts'
 import { withValues } from './emphasis.tsx'
+import { RATE_CLASS } from './rateLevel.ts'
 
 /** The chip that marks an option nobody can take, on its card and on its row of the totals. */
 export function ExampleChip() {
@@ -58,7 +59,9 @@ export function OptionCardView({ option }: { option: OptionCard }) {
       <p className="option-payment">{withValues(monthlyPayment(option.paymentToday))}</p>
       {option.price !== null && <p className="option-price">{withValues(option.price.interest)}</p>}
       {option.price !== null && option.price.rate !== null && (
-        <p className="option-price">{withValues(option.price.rate)}</p>
+        <p className="option-price">
+          {withValues(option.price.rate, RATE_CLASS[option.price.rateLevel])}
+        </p>
       )}
       <span className={`chip chip-${option.chip.tone}`}>{option.chip.text}</span>
       {option.balloon !== null && <p className="option-balloon">{option.balloon}</p>}

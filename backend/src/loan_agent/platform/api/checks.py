@@ -2,7 +2,9 @@
 check's panel, and send a message that starts a turn.
 
 Core building blocks:
-- router: POST/GET /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
+- account_router: GET /api/account-data, what the page loads once the person is signed in: their
+  checks, and the market rates every check's offers are set against
+- router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
   /archive and /restore, POST /api/checks/{id}/messages, /market-sample, /offer-sample,
   /term-ceiling, /opening, /term-confirmation and /unanswered, PUT /api/checks/{id}/finances and
   /term,
@@ -35,12 +37,14 @@ from loan_agent.domain.models import Check, compares_options
 from loan_agent.domain.models import Recommendation as DomainRecommendation
 from loan_agent.platform.api.auth import CurrentUser
 from loan_agent.platform.api.schemas import (
+    AccountData,
     AmountAnswer,
     ChatMessage,
     CheckSummary,
     CheckView,
     CreatedCheck,
     FinancesUpdate,
+    MarketRates,
     Message,
     Opening,
     ReadingConfirmation,
@@ -52,6 +56,7 @@ from loan_agent.ports.engine import EngineError
 from loan_agent.ports.events import MESSAGE_USER
 
 router = APIRouter(prefix="/api/checks")
+account_router = APIRouter(prefix="/api")
 
 
 async def _recommends_examples_only(
@@ -95,14 +100,20 @@ async def create_check(user: CurrentUser, runner: Runner) -> CreatedCheck:
     return CreatedCheck(id=check.id)
 
 
-@router.get("")
-async def list_checks(user: CurrentUser, deps: Deps) -> list[CheckSummary]:
-    """Newest first."""
+@account_router.get("/account-data")
+async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
+    """The checks newest first; the market rates as the engine holds them at the request."""
     started = set(await deps.events.checks_with(user.id, MESSAGE_USER))
-    return [
-        await _summary(deps, check, check.id in started)
-        for check in await deps.checks.list(user.id)
-    ]
+    market = await deps.engine.market_series(1)
+    return AccountData(
+        checks=[
+            await _summary(deps, check, check.id in started)
+            for check in await deps.checks.list(user.id)
+        ],
+        market_rates=MarketRates(
+            average=market.consumer_rate, above_from=market.above_consumer_rate_from
+        ),
+    )
 
 
 @router.get("/{check_id}")

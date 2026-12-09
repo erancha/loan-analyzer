@@ -1,5 +1,5 @@
-import { type FormEvent, useState } from 'react'
-import type { AwaitingOffer, Reading, ReadingKind } from '../api/types.ts'
+import { type FormEvent, type ReactNode, useState } from 'react'
+import type { AwaitingOffer, MarketRates, Reading, ReadingKind } from '../api/types.ts'
 import {
   amountGapText,
   amountQuestion,
@@ -10,27 +10,34 @@ import {
   COVERS_SAME_TERMS,
   droppedText,
   equivalentRateText,
+  FOLD_QUESTION,
   heldOfferText,
   identificationText,
   lenderQuestion,
-  lenderQuestionTitle,
-  MARKET_SAMPLE,
+  LENDER_QUESTION_LEAD,
   MOST_LIKELY,
+  rateFlagText,
   NOT_COVERED,
   READING_BEHAVIOUR,
   READING_MISSING,
   READINGS_TITLE,
-  readingsClosing,
-  readingText,
+  READINGS_CLOSING,
+  readingChoiceText,
+  SEND_BY_WHATSAPP,
   settledReadingText,
+  SHOW_WHOLE_QUESTION,
   wordsSuggestText,
 } from './copy.ts'
+import { exceeds } from '../money.ts'
 import { withValues } from './emphasis.tsx'
 import { quotedBelowLoan, type ReadingsEntry } from './events.ts'
+import { highest, RATE_CLASS, rateLevel, type RateLevel } from './rateLevel.ts'
 import { rejectionText } from './rejection.ts'
+import { Icon } from '../shell/Icon.tsx'
 
 interface Props {
   entry: ReadingsEntry
+  market: MarketRates
   /** The check's loan amount; null only before the check has a loan, when no card waits. */
   loanAmount: string | null
   /** False while a turn runs or the check is archived. */
@@ -40,7 +47,11 @@ interface Props {
    * the loan amount by; null when it does not lend it. */
   onAnswerAmount: (covers: boolean, reading: Reading | null) => Promise<void>
   onContinue: () => Promise<boolean>
-  onMarketChip: () => void
+}
+
+/** Opens WhatsApp with the text typed, for the person to pick the lender's chat. */
+function whatsAppLink(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`
 }
 
 function readingOf(readings: Reading[], kind: ReadingKind): Reading {
@@ -67,29 +78,48 @@ function awaitingIdentifiedText(offer: AwaitingOffer): string {
     : identificationText(reading, offer.prime, offer.rate_as_of, offer.monthly_payment)
 }
 
+function levelOf(market: MarketRates, rate: string): RateLevel {
+  return rateLevel(rate, market.average, exceeds(rate, market.above_from))
+}
+
+/** The flag of the highest rate the card shows, the payment's rate or a reading's; null while
+ * every rate is usual. */
+function rateFlag(offer: AwaitingOffer, market: MarketRates): ReactNode {
+  const rates = [offer.payment_rate, ...offer.readings.map((reading) => reading.total_rate)].filter(
+    (rate) => rate !== null,
+  )
+  const level = highest(rates.map((rate) => levelOf(market, rate)))
+  const top = rates.reduce((a, b) => (exceeds(b, a) ? b : a))
+  const flag = rateFlagText(level, top, market.average)
+  if (flag === null) return null
+  return <span className={`rate-flag ${RATE_CLASS[level]}`}> {flag}.</span>
+}
+
 /**
- * The card of an offer that waits on its lender: what its payment is worth as a rate, what the
+ * The card of an offer that waits on its lender: what its payment is worth as a rate, each rate
+ * above the bank average in that level's colour with one flag saying so in words, what the
  * lender's words suggest, the question to put to the lender, and the readings the answer may
  * confirm, the likely one chosen. An offer quoted for less than the check's loan also asks the
  * lender for the loan amount on the same terms, answered yes or no; one whose reading is
  * identified shows that reading in place of the choices. Answering hands the chosen reading to
  * the page; a settled card shows the reading the offer was saved by, which may be one it never
  * offered, and a dropped card says the offer does not cover the loan, each in place of the
- * questions. A waiting card also has a button for describing another offer meanwhile and the
- * market chip.
+ * questions. A waiting card also has a button for describing another offer meanwhile. On a
+ * phone the question shows folded to two lines, with a button that opens it and folds it back.
  */
 export function ReadingsCard({
   entry,
+  market,
   loanAmount,
   live,
   onConfirm,
   onAnswerAmount,
   onContinue,
-  onMarketChip,
 }: Props) {
   const { offer, settled, dropped } = entry
   const [chosen, setChosen] = useState<ReadingKind | null>(offer.likely)
   const [error, setError] = useState<string | null>(null)
+  const [questionOpen, setQuestionOpen] = useState(false)
   // True from a click until its request ends; an answer that went through keeps the card locked
   // until offer.settled or offer.dropped replaces its questions, so a second click sends nothing.
   const [busy, setBusy] = useState(false)
@@ -124,11 +154,13 @@ export function ReadingsCard({
   const short = quotedBelowLoan(offer, loanAmount)
   // An identified offer's type is known, so only its amount is put to the lender; once the
   // check's loan is lowered to the quoted amount, the card asks nothing.
-  const typeQuestion = offer.identified ? null : lenderQuestion(offer.monthly_payment)
-  const question = [typeQuestion, short ? amountQuestion(loanAmount) : null]
+  const typeQuestion = offer.identified ? null : lenderQuestion(offer.monthly_payment, offer.readings)
+  // The amount leads: a lender who does not lend the loan makes the type's answer moot.
+  const question = [short ? amountQuestion(loanAmount) : null, typeQuestion]
     .filter((part) => part !== null)
     .join(' ')
   const suggests = wordsSuggestText(offer.likely, offer.type_words, offer.lender)
+  const flag = rateFlag(offer, market)
   const locked = !live || busy
 
   async function answer(send: () => Promise<void>) {
@@ -170,30 +202,67 @@ export function ReadingsCard({
   return (
     <div id={`awaiting-${offer.awaiting_id}`} className="bubble bubble-assistant readings-card">
       {offer.identified ? (
-        <p>{withValues(awaitingIdentifiedText(offer))}</p>
+        <p>
+          {withValues(awaitingIdentifiedText(offer))}
+          {flag}
+        </p>
       ) : (
         <>
-          {offer.payment_rate !== null && (
-            <p>{withValues(equivalentRateText(offer.payment_rate))}</p>
+          {offer.payment_rate === null ? (
+            flag !== null && <p>{flag}</p>
+          ) : (
+            <p>
+              {withValues(
+                equivalentRateText(offer.payment_rate),
+                RATE_CLASS[levelOf(market, offer.payment_rate)],
+              )}
+              {flag}
+            </p>
           )}
           {suggests !== null && <p>{suggests}</p>}
         </>
       )}
-      {short && <p>{withValues(amountGapText(offer.lender, offer.amount, loanAmount))}</p>}
+      {short && <p>{withValues(amountGapText(offer.amount, loanAmount))}</p>}
       <form onSubmit={confirm}>
         {question !== '' && (
           <div className="readings-ask">
             <div className="readings-ask-caption">
-              <span>{lenderQuestionTitle(offer.lender)}</span>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => void navigator.clipboard.writeText(question)}
-              >
-                {COPY_QUESTION}
-              </button>
+              <span>
+                {LENDER_QUESTION_LEAD} <strong>{offer.lender}</strong>
+              </span>
+              <span className="readings-ask-actions">
+                <button
+                  type="button"
+                  className="link-button"
+                  aria-label={COPY_QUESTION}
+                  title={COPY_QUESTION}
+                  onClick={() => void navigator.clipboard.writeText(question)}
+                >
+                  <Icon name="copy" />
+                </button>
+                <a
+                  className="readings-ask-whatsapp"
+                  href={whatsAppLink(question)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={SEND_BY_WHATSAPP}
+                  title={SEND_BY_WHATSAPP}
+                >
+                  <Icon name="whatsapp" />
+                </a>
+              </span>
             </div>
-            <p>{question}</p>
+            <blockquote className="readings-quote">
+              <p className={questionOpen ? undefined : 'readings-question-folded'}>{question}</p>
+            </blockquote>
+            <button
+              type="button"
+              className="readings-question-more"
+              aria-expanded={questionOpen}
+              onClick={() => setQuestionOpen((open) => !open)}
+            >
+              {questionOpen ? FOLD_QUESTION : SHOW_WHOLE_QUESTION}
+            </button>
           </div>
         )}
         {!offer.identified && (
@@ -210,7 +279,12 @@ export function ReadingsCard({
                   checked={chosen === reading.kind}
                   onChange={() => setChosen(reading.kind)}
                 />
-                <span>{withValues(readingText(reading))}</span>{' '}
+                <span>
+                  {withValues(
+                    readingChoiceText(reading, offer.payment_rate),
+                    RATE_CLASS[levelOf(market, reading.total_rate)],
+                  )}
+                </span>{' '}
                 <small>— {READING_BEHAVIOUR[reading.kind]}</small>
                 {reading.kind === offer.likely && (
                   <span className="reading-tag">{MOST_LIKELY}</span>
@@ -220,7 +294,7 @@ export function ReadingsCard({
           </fieldset>
         )}
         {error !== null && <p className="field-error">{error}</p>}
-        <div className="question-actions">
+        <div className="question-actions readings-actions">
           <button type="submit" className="primary" disabled={locked}>
             {short ? COVERS_SAME_TERMS : ANSWER}
           </button>
@@ -235,6 +309,7 @@ export function ReadingsCard({
           )}
           <button
             type="button"
+            className="readings-continue"
             aria-label={CONTINUE_TO_ANOTHER_OFFER}
             disabled={locked}
             onClick={() => void continueOffers()}
@@ -244,12 +319,7 @@ export function ReadingsCard({
             {CONTINUE_TO_ANOTHER_OFFER_LINES[1]}
           </button>
         </div>
-        <p className="readings-hint">{readingsClosing(offer.lender)}</p>
-        <div className="chat-samples">
-          <button type="button" disabled={!live} onClick={onMarketChip}>
-            {MARKET_SAMPLE.label}
-          </button>
-        </div>
+        <p className="readings-hint">{READINGS_CLOSING}</p>
       </form>
     </div>
   )

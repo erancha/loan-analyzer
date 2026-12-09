@@ -131,6 +131,22 @@ class OptionView(BaseModel):
         )
 
 
+class MarketRates(BaseModel):
+    """What the page sets an offer's rates against, the same for every check."""
+
+    average: Decimal
+    """The Bank of Israel's latest average rate on new consumer loans, annual percent."""
+    above_from: Decimal
+    """The annual percent over which the engine calls a rate above the average, not similar to
+    it."""
+
+
+class AccountData(BaseModel):
+    checks: list[CheckSummary]
+    """Newest first."""
+    market_rates: MarketRates
+
+
 class CheckView(BaseModel):
     id: str
     created_at: datetime

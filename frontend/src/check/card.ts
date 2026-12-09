@@ -52,6 +52,7 @@ import {
   termText,
 } from './copy.ts'
 import { quotedBelowLoan, type CheckState } from './events.ts'
+import { rateLevel, type RateLevel } from './rateLevel.ts'
 
 export interface OptionCard {
   id: string
@@ -70,9 +71,10 @@ export interface OptionCard {
   totalRange: { range: string; basis: string } | null
   /**
    * A real offer's price; null for an example. The rate line is null for an offer stored before
-   * the engine reported the rates.
+   * the engine reported the rates. rateLevel is how the rate stands against the bank average; a
+   * linked rate, which the engine does not set against it, is marked only from twice the average.
    */
-  price: { interest: string; rate: string | null } | null
+  price: { interest: string; rate: string | null; rateLevel: RateLevel } | null
 }
 
 export interface CardModel {
@@ -204,11 +206,15 @@ function priceOf(option: OptionSaved, track: Track): OptionCard['price'] {
     track.cpi_linked,
   )
   const price = option.figures.price
-  if (price === undefined || price === null) return { interest, rate: null }
+  if (price === undefined || price === null) return { interest, rate: null, rateLevel: 'usual' }
   const rate = decimalText(price.rate_today)
-  if (price.against_market === null) return { interest, rate: rateOverIndexLine(rate) }
+  const level = rateLevel(rate, decimalText(price.market_rate), price.against_market === 'above')
+  if (price.against_market === null) {
+    return { interest, rate: rateOverIndexLine(rate), rateLevel: level }
+  }
   return {
     interest,
+    rateLevel: level,
     rate: rateAgainstMarketLine(
       rate,
       price.against_market,
