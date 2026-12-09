@@ -2512,7 +2512,7 @@ async def test_no_shorter_term_within_the_ceiling_is_refused_with_the_reason(wor
     await car_offer_recommended(world, max_term_months=84)
     world.engine.simulations = [payments("2050", "2200", "114000")]
 
-    with pytest.raises(ToolError, match="every shorter term the payment today is already above"):
+    with pytest.raises(ToolError, match="at 66 months, the nearest shorter term"):
         await world.tools.compare_terms("shorter")
 
     assert world.events_of(QUESTION_ASKED) == []

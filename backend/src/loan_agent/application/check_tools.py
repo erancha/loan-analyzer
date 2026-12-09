@@ -545,7 +545,7 @@ class CheckTools:
                 break
             rows.append(_term_row(term, figures))
         if len(rows) == 1:
-            raise ToolError(_all_above_ceiling(ceiling))
+            raise ToolError(_all_above_ceiling(ceiling, terms[0]))
         question = {
             "kind": "terms",
             "direction": direction,
@@ -1779,12 +1779,16 @@ def _no_other_term(direction: TermDirection, current: int, longest: int) -> str:
     )
 
 
-def _all_above_ceiling(ceiling: Decimal | None) -> str:
-    """The refusal of a shorter-term comparison whose every shorter term is above the ceiling."""
+def _all_above_ceiling(ceiling: Decimal | None, nearest: int) -> str:
+    """The refusal of a shorter-term comparison whose every compared term is above the ceiling.
+    It names the nearest of them, the longest: the terms between it and the current one are not
+    priced, so the refusal says nothing about them."""
     assert ceiling is not None, "only the ceiling leaves out a shorter term the engine prices"
     return (
-        f"at every shorter term the payment today is already above the ceiling of {ceiling}; "
-        "tell the person in one line, and that a higher ceiling or a smaller loan would allow one"
+        f"at {nearest} months, the nearest shorter term the comparison prices, the payment today "
+        f"is already above the ceiling of {ceiling}; tell the person in one line, naming that "
+        "term and not every shorter term, and that a higher ceiling or a smaller loan would "
+        "allow it"
     )
 
 

@@ -571,7 +571,7 @@ export function optionsKind(state: CheckState): 'offers' | 'examples' | null {
  * Which terms cards the chips offer. None until a recommendation names an option whose term can
  * move: an example, or an offer that leaves its term open. Shorter while a term above the
  * shortest the analyzer prices remains; longer below the longest the option's lender allows.
- * The agent refuses, saying why, a card whose every shorter term is above the ceiling.
+ * The agent refuses, saying why, a card whose every compared shorter term is above the ceiling.
  */
 export function termComparisons(state: CheckState): { shorter: boolean; longer: boolean } {
   if (state.recommendation === null) return { shorter: false, longer: false }
