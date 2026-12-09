@@ -4,19 +4,24 @@
 # real model, and check that each run reaches the same recommendations. The logic is in
 # turn_timing.py beside this script.
 #
-#   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks] [--ask TEXT] [--runs N]
-#                                  [--pause S]
+#   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36]
+#                                  [--ask TEXT] [--replies] [--runs N] [--pause S]
 #
 # Options:
 #   --scenario S  one-track (default): a 40,000 ₪ car loan over 48 months and an offer from the
 #                 offer form with one track, prime + 1.5%, and no ceiling; two-tracks: a 39,000 ₪
 #                 car loan over 48 months, an offer with two tracks (prime + 1.4%, and fixed 3.4%
-#                 linked to the CPI), then a ceiling of 1,000 ₪, then of 2,000 ₪
+#                 linked to the CPI), then a ceiling of 1,000 ₪, then of 2,000 ₪; words-60: a
+#                 30,000 ₪ car loan with a ceiling of 1,000 ₪ typed on the term card, then one
+#                 offer described in words, 700 ₪ a month over 60 months, whose fixed, unlinked
+#                 reading is confirmed on its card; words-36: the same with an offer of 950 ₪ a
+#                 month over 36 months, the term the check confirms
 #   --ask TEXT    after the scenario's last turn, the person types TEXT in the chat, such as a
 #                 question about the recommendation; the run prints the tools the model called in
 #                 that turn and its answer, and flags each shekel amount in the answer that no
 #                 stored figure explains (an option's figure, the loan, the ceiling, or the
 #                 difference between two of them)
+#   --replies     print under each turn the replies the person read in it
 #   --runs N      how many times to run the scenario, each on a new check (default 3)
 #   --pause S     seconds to wait between runs (default 0), to see whether the pace of requests
 #                 slows the provider
@@ -36,7 +41,8 @@
 # turn running, since a starting agent ends every turn left running in the database.
 #
 # A run makes real model calls on LLM_API_KEY. With gpt-5-mini, a one-track run is 1 call, under
-# a cent; a two-tracks run about 5 calls, about a cent; --ask adds 1 or 2 calls to a run.
+# a cent; a two-tracks run about 5 calls, about a cent; a words-60 or words-36 run 2 calls, under
+# a cent; --ask adds 1 or 2 calls to a run.
 #
 # Examples:
 #   ./scripts/tools/turn-timing.sh
@@ -51,6 +57,7 @@ RUNS=3
 SCENARIO=one-track
 PAUSE=0
 ASK=()
+REPLIES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --runs)
@@ -64,9 +71,13 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --scenario)
-      [[ "${2:-}" == one-track || "${2:-}" == two-tracks ]] || { print_help >&2; exit 2; }
+      [[ "${2:-}" =~ ^(one-track|two-tracks|words-60|words-36)$ ]] || { print_help >&2; exit 2; }
       SCENARIO="$2"
       shift 2
+      ;;
+    --replies)
+      REPLIES=(--replies)
+      shift
       ;;
     --ask)
       [[ -n "${2:-}" ]] || { print_help >&2; exit 2; }
@@ -94,4 +105,4 @@ fi
 ensure_backend_venv
 cd "$ROOT"
 exec "$BACKEND_VENV/bin/python" -I "$SCRIPT_DIR/tools/turn_timing.py" \
-  --scenario "$SCENARIO" --runs "$RUNS" --pause "$PAUSE" "${ASK[@]}"
+  --scenario "$SCENARIO" --runs "$RUNS" --pause "$PAUSE" "${ASK[@]}" "${REPLIES[@]}"

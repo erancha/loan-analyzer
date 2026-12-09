@@ -8,8 +8,9 @@ calls each turn made from the agent's log, where every answered call writes one 
 
 Core building blocks:
 - TestAgent: the agent process, its log file and the signed-in HTTP client
-- SCENARIOS and steps_of: the scenarios a run can follow, and a scenario's steps, each a request
-  the page would send, with a question the person types after them when the run asks one
+- SCENARIOS and steps_of: the scenarios a run can follow, each the requests the page would send
+  for an offer from the offer form or for one described in words, with a question the person
+  types after them when the run asks one
 - _answer_problems: the amounts in the answer to that question that no stored figure explains
 - run_once: one run of the scenario on a new check, with its turns' times, calls and facts
 - report: each run's turns, then each turn's median and slowest time across the runs
@@ -52,9 +53,10 @@ PROVIDER_REQUEST = "HTTP Request: POST https://api.openai.com/"
 @dataclass(frozen=True)
 class Step:
     """One request the page would send, named for the report. method and path take the check's
-    id; body is the request's JSON; ceiling is the payment ceiling the step leaves on the check,
-    which the recommendation it leads to must fit; checks_answer marks the question typed after
-    the scenario, whose reply's amounts are checked against the stored figures."""
+    id, and a path may hold {awaiting_id}, the offer the run's latest turn left waiting on its
+    lender; body is the request's JSON; ceiling is the payment ceiling the step leaves on the
+    check, which the recommendation it leads to must fit; checks_answer marks the question typed
+    after the scenario, whose reply's amounts are checked against the stored figures."""
 
     name: str
     method: str
@@ -68,53 +70,34 @@ class Step:
 
 @dataclass(frozen=True)
 class Scenario:
-    """A car loan of amount over 48 months, one offer from the offer form with its line as the
-    page writes it and its tracks, then each ceiling in turn as the answer to the ceiling
-    question."""
+    """A run's steps up to its last recommendation, and how many options its offer saves."""
 
-    amount: int
-    offer_line: str
-    tracks: list[dict[str, object]]
-    ceilings: list[int]
+    steps: list[Step]
+    options: int
 
 
 # The name of the step that types the run's question after the scenario.
 QUESTION_STEP = "question"
 
-SCENARIOS = {
-    "one-track": Scenario(
-        40000,
-        "קיבלתי הצעה. הגוף המלווה: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד. לתקופה של עד 84 "
-        "חודשים, בתשלומים חודשיים שווים.",
-        [{"rate_kind": "prime", "rate": "1.5", "cpi_linked": False}],
-        [],
-    ),
-    "two-tracks": Scenario(
-        39000,
-        "קיבלתי הצעה. הגוף המלווה: הראל. (1) פריים פלוס 1.4%, לא צמוד למדד (2) ריבית קבועה "
-        "3.4%, צמוד למדד. לתקופה של עד 84 חודשים, בתשלומים חודשיים שווים.",
-        [
-            {"rate_kind": "prime", "rate": "1.4", "cpi_linked": False},
-            {"rate_kind": "fixed", "rate": "3.4", "cpi_linked": True},
-        ],
-        [1000, 2000],
-    ),
-}
+
+def _opening(amount: int) -> Step:
+    return Step(
+        "opening",
+        "POST",
+        "/opening",
+        {"text": f"רכב: הלוואה בסך {amount:,} ₪", "purpose": "רכב", "amount": str(amount)},
+        takes_turn=True,
+    )
 
 
-def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
+def _form_offer(
+    amount: int, offer_line: str, tracks: list[dict[str, object]], ceilings: list[int]
+) -> Scenario:
+    """A car loan of amount over 48 months, one offer from the offer form with its line as the
+    page writes it and its tracks, then each ceiling in turn as the answer to the ceiling
+    question."""
     steps = [
-        Step(
-            "opening",
-            "POST",
-            "/opening",
-            {
-                "text": f"רכב: הלוואה בסך {scenario.amount:,} ₪",
-                "purpose": "רכב",
-                "amount": str(scenario.amount),
-            },
-            takes_turn=True,
-        ),
+        _opening(amount),
         Step("term", "PUT", "/term", {"term_months": 48}, takes_turn=False),
         Step(
             "term confirmed",
@@ -124,14 +107,14 @@ def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
             takes_turn=True,
         ),
         Step(
-            f"offer, {len(scenario.tracks)} track(s)",
+            f"offer, {len(tracks)} track(s)",
             "POST",
             "/messages",
             {
                 "offer": {
-                    "line": scenario.offer_line,
+                    "line": offer_line,
                     "lender": "הראל",
-                    "tracks": scenario.tracks,
+                    "tracks": tracks,
                     "max_term_months": 84,
                 }
             },
@@ -139,7 +122,7 @@ def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
             checks_recommendation=True,
         ),
     ]
-    for ceiling in scenario.ceilings:
+    for ceiling in ceilings:
         steps.append(
             Step(
                 f"ceiling {ceiling:,}",
@@ -151,20 +134,96 @@ def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
                 checks_recommendation=True,
             )
         )
-    if question is not None:
-        steps.append(
-            Step(
-                QUESTION_STEP,
-                "POST",
-                "/messages",
-                {"text": question},
-                takes_turn=True,
-                ceiling=steps[-1].ceiling,
-                checks_recommendation=True,
-                checks_answer=True,
-            )
-        )
-    return steps
+    return Scenario(steps, len(tracks))
+
+
+def _offer_in_words(
+    amount: int, ceiling: int, term_months: int, payment: int, rate: str
+) -> Scenario:
+    """A car loan of amount with a ceiling typed on the term card, then one offer described in
+    words by its term and monthly payment, which waits on its lender until its fixed, unlinked
+    reading is confirmed on the card; the check's only offer is then evaluated. rate is the
+    annual percent the engine derives from the payment, as the card's confirmation line names
+    it."""
+    limit = Decimal(ceiling)
+    steps = [
+        _opening(amount),
+        Step(
+            "ceiling on card",
+            "POST",
+            "/term-ceiling",
+            {"text": f"החזר חודשי מרבי: {ceiling:,} ₪", "payment_ceiling": str(ceiling)},
+            takes_turn=True,
+        ),
+        Step(
+            "offer in words",
+            "POST",
+            "/messages",
+            {
+                "text": f"קיבלתי הצעה מ-אבגד: הלוואה של {amount} ₪ ל-{term_months} חודשים, "
+                f"בהחזר חודשי של {payment} ₪."
+            },
+            takes_turn=True,
+        ),
+        Step(
+            "reading",
+            "PUT",
+            "/awaiting-offers/{awaiting_id}",
+            {"reading": "fixed_unlinked"},
+            takes_turn=False,
+        ),
+        Step(
+            "reading confirmed",
+            "POST",
+            "/messages",
+            {"text": f"אישור: ריבית קבועה {rate}%, לא צמודה למדד"},
+            takes_turn=True,
+            ceiling=limit,
+            checks_recommendation=True,
+        ),
+    ]
+    return Scenario(steps, 1)
+
+
+SCENARIOS = {
+    "one-track": _form_offer(
+        40000,
+        "קיבלתי הצעה. הגוף המלווה: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד. לתקופה של עד 84 "
+        "חודשים, בתשלומים חודשיים שווים.",
+        [{"rate_kind": "prime", "rate": "1.5", "cpi_linked": False}],
+        [],
+    ),
+    "two-tracks": _form_offer(
+        39000,
+        "קיבלתי הצעה. הגוף המלווה: הראל. (1) פריים פלוס 1.4%, לא צמוד למדד (2) ריבית קבועה "
+        "3.4%, צמוד למדד. לתקופה של עד 84 חודשים, בתשלומים חודשיים שווים.",
+        [
+            {"rate_kind": "prime", "rate": "1.4", "cpi_linked": False},
+            {"rate_kind": "fixed", "rate": "3.4", "cpi_linked": True},
+        ],
+        [1000, 2000],
+    ),
+    "words-60": _offer_in_words(30000, 1000, 60, 700, "14.13"),
+    "words-36": _offer_in_words(30000, 1000, 36, 950, "8.71"),
+}
+
+
+def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
+    if question is None:
+        return scenario.steps
+    return [
+        *scenario.steps,
+        Step(
+            QUESTION_STEP,
+            "POST",
+            "/messages",
+            {"text": question},
+            takes_turn=True,
+            ceiling=scenario.steps[-1].ceiling,
+            checks_recommendation=True,
+            checks_answer=True,
+        ),
+    ]
 
 
 @dataclass(frozen=True)
@@ -300,13 +359,14 @@ class TestAgent:
 @dataclass
 class TurnEvents:
     """What the event stream showed of one turn: the last event's seq, the seconds from the
-    turn's start to its end by the events' own times, the tools the model called and the
-    replies the person read."""
+    turn's start to its end by the events' own times, the tools the model called, the replies
+    the person read and the offer the turn left waiting on its lender, if any."""
 
     seq: int
     seconds: float
     tools: list[str]
     replies: list[str]
+    awaiting_id: str | None
 
 
 def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnEvents:
@@ -314,6 +374,7 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
     started = None
     tools: list[str] = []
     replies: list[str] = []
+    awaiting_id = None
     headers = {"Last-Event-ID": str(after_seq)}
     deadline = time.monotonic() + TURN_TIMEOUT_SECONDS
     with client.stream(
@@ -335,13 +396,15 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
                 tools.extend(json.loads(line[6:])["tools"])
             elif line.startswith("data: ") and event_type == "message.assistant":
                 replies.append(json.loads(line[6:])["text"])
+            elif line.startswith("data: ") and event_type == "offer.awaiting":
+                awaiting_id = json.loads(line[6:])["awaiting_id"]
             elif line.startswith("data: ") and event_type == "turn.status":
                 data = json.loads(line[6:])
                 at = _seconds_of(data["at"])
                 if data["status"] == "running":
                     started = at
                 elif started is not None:
-                    return TurnEvents(seq, at - started, tools, replies)
+                    return TurnEvents(seq, at - started, tools, replies, awaiting_id)
     raise SystemExit(f"the event stream of check {check_id} closed before its turn ended")
 
 
@@ -441,21 +504,22 @@ def run_once(
     turns = []
     try:
         seq = 0
+        awaiting_id = None
         for step in steps_of(scenario, question):
-            response = client.request(
-                step.method, f"/api/checks/{check_id}{step.path}", json=step.body
-            )
+            path = step.path.format(awaiting_id=awaiting_id)
+            response = client.request(step.method, f"/api/checks/{check_id}{path}", json=step.body)
             if response.status_code >= 400:
                 raise SystemExit(f"{step.name}: {response.status_code} {response.text}")
             if not step.takes_turn:
                 continue
             events = _wait_for_turn(client, check_id, seq)
             seq = events.seq
+            awaiting_id = events.awaiting_id
             calls, refused, log_offset = agent.model_calls_after(log_offset)
             turn = Turn(step.name, events.seconds, calls, refused, events.tools, events.replies)
             if step.checks_recommendation:
                 view = client.get(f"/api/checks/{check_id}").raise_for_status().json()
-                turn.problems = _recommendation_problems(view, len(scenario.tracks), step.ceiling)
+                turn.problems = _recommendation_problems(view, scenario.options, step.ceiling)
                 if step.checks_answer:
                     turn.problems += _answer_problems(view, events.replies)
             turns.append(turn)
@@ -464,17 +528,17 @@ def run_once(
     return turns, log_offset
 
 
-def _turn_line(turn: Turn) -> str:
+def _turn_line(turn: Turn, with_replies: bool) -> str:
     calls = ", ".join(f"{c.kind} {c.seconds:.1f}s/{c.reasoning_tokens}" for c in turn.calls)
     facts = "ok" if not turn.problems else "WRONG: " + "; ".join(turn.problems)
     refused = f"  REFUSED by the provider: {', '.join(turn.refused)}" if turn.refused else ""
     line = (
         f"  {turn.name:<17}{turn.seconds:>6.1f} s  [{calls or 'no model call'}]  {facts}{refused}"
     )
-    if turn.name != QUESTION_STEP:
-        return line
     replies = "\n".join(f"      {text}" for reply in turn.replies for text in reply.splitlines())
-    return f"{line}\n    tools: {', '.join(turn.tools) or 'none'}\n    answer:\n{replies}"
+    if turn.name == QUESTION_STEP:
+        return f"{line}\n    tools: {', '.join(turn.tools) or 'none'}\n    answer:\n{replies}"
+    return f"{line}\n{replies}" if with_replies and turn.replies else line
 
 
 def report(scenario: Scenario, question: str | None, runs: list[list[Turn]]) -> int:
@@ -508,6 +572,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--scenario", choices=SCENARIOS, required=True)
     parser.add_argument("--pause", type=int, required=True)
     parser.add_argument("--ask")
+    parser.add_argument("--replies", action="store_true")
     arguments = parser.parse_args(argv)
     runs_wanted = arguments.runs
     scenario = SCENARIOS[arguments.scenario]
@@ -524,7 +589,7 @@ def main(argv: list[str]) -> int:
                 turns, log_offset = run_once(agent, scenario, arguments.ask, log_offset)
                 print(f"run {number}: {sum(t.seconds for t in turns):.1f} s")
                 for turn in turns:
-                    print(_turn_line(turn))
+                    print(_turn_line(turn, arguments.replies))
                 runs.append(turns)
                 sys.stdout.flush()
         finally:

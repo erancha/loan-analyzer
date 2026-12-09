@@ -82,9 +82,12 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   metrics schemas; `deploy.sh --metrics` builds them again after a restore or a copy.
 - `tools/lock.sh` — recompiles each component's `requirements.txt` inside its Dockerfile's
   Python image after editing a dependency list.
-- `tools/turn-timing.sh [--scenario one-track|two-tracks] [--ask TEXT] [--runs N] [--pause S]` —
-  times the agent's turns on one fixed scenario (a one-track offer; or a two-track offer, then
-  ceilings of 1,000 and 2,000), N times on the local stack with the real model, and checks each
-  recommendation; `--ask` adds a turn the person types after the scenario, and prints the tools
-  the model called and its answer; it starts its own agent on port 8111 that signs in with a test
-  key, so it needs no Google sign-in and never runs on the preview or production.
+- `tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36] [--ask TEXT]
+  [--replies] [--runs N] [--pause S]` — times the agent's turns on one fixed scenario (a one-track
+  offer from the form; a two-track offer, then ceilings of 1,000 and 2,000; or, as `words-60` and
+  `words-36`, a ceiling typed on the term card and an offer described in words, confirmed on its
+  card), N times on the local stack with the real model, and checks each recommendation; `--ask`
+  adds a turn the person types after the scenario, and prints the tools the model called and its
+  answer; `--replies` prints what the person read in every turn; it starts its own agent on port
+  8111 that signs in with a test key, so it needs no Google sign-in and never runs on the preview
+  or production.
