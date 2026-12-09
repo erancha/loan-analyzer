@@ -17,7 +17,7 @@ Every metric comes from `check_events`, the event log every check keeps
 opens when it is cloned and has the steps of its source. The events it copied (`copied`) are no
 round trips and no one's activity, so what was done once is counted once. A day is a day in Israel,
 and every panel counts the whole days the chosen range touches, so panels side by side cover the
-same span; the default range is the last seven days, today included, and the range menu offers whole
+same span; the default range is the last 14 days, today included, and the range menu offers whole
 days only, from the last 3 days to the last 5 years. A chart over time has one bar per day up to a
 month, per week (from Sunday) up to six months, per month up to two years and per quarter beyond,
 and a bar for each of them, with or without activity; its title names which. An open dashboard

@@ -186,8 +186,8 @@ def test_every_panel_counts_whole_days_in_israel() -> None:
         ), title
 
 
-def test_the_default_range_is_the_last_seven_whole_days() -> None:
-    assert DASHBOARD["time"] == {"from": "now-6d/d", "to": "now/d"}
+def test_the_default_range_is_the_last_14_whole_days() -> None:
+    assert DASHBOARD["time"] == {"from": "now-13d/d", "to": "now/d"}
 
 
 def test_the_range_menu_offers_whole_days_only() -> None:
