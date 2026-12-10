@@ -21,7 +21,7 @@ from loan_agent.platform.checkpointer import libpq_dsn
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 AGENT_TABLES = (
     "checks",
-    "options",
+    "candidate_loans",
     "recommendations",
     "check_events",
     "deleted_event_times",
@@ -146,7 +146,7 @@ async def test_migration_0007_copies_each_options_range_from_its_latest_saved_ev
             _option_and_event(connection, "steady", None, [(3, None)])
         command.upgrade(config, "head")
         with engine.begin() as connection:
-            rows = dict(connection.execute(text("SELECT id, figures FROM options")).all())
+            rows = dict(connection.execute(text("SELECT id, figures FROM candidate_loans")).all())
         assert (rows["moving"]["total_paid_low"], rows["moving"]["total_paid_high"]) == (
             "99000.00",
             "104000.00",
@@ -155,7 +155,7 @@ async def test_migration_0007_copies_each_options_range_from_its_latest_saved_ev
     finally:
         with engine.begin() as connection:
             connection.execute(text("DELETE FROM check_events"))
-            connection.execute(text("DELETE FROM options"))
+            connection.execute(text("DELETE FROM candidate_loans"))
             connection.execute(text("DELETE FROM checks"))
         engine.dispose()
 

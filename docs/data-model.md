@@ -6,8 +6,8 @@ data file and what the page keeps in the browser.
 
 ## Postgres
 
-One Postgres holds the agent's tables (checks, options, awaiting offers, recommendations, the
-event log and the times kept from deleted checks) and the LangGraph checkpoint tables
+One Postgres holds the agent's tables (checks, candidate loans, awaiting offers, recommendations,
+the event log and the times kept from deleted checks) and the LangGraph checkpoint tables
 ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)). The `migrate` service applies
 both before the agent starts ([Workers' responsibilities and flows](workers.md#migrate)). A check
 row holds the loan, the confirmed term, the ceiling with its source, and the two finances
@@ -26,8 +26,9 @@ Each table, with its primary key and its index:
 
 - `checks` (`id`; `user_id`) — the check's loan, term, ceiling with its source, finances, and when
   it was archived.
-- `options` (`check_id`, `id`; `check_id`) — one priced track of a check: its loan, source,
-  lender, offer date, longest term and the engine's figures.
+- `candidate_loans` (`check_id`, `id`; `check_id`) — one priced track of a check, a real offer
+  or an example, which the code calls an option: its loan, source, lender, offer date, longest
+  term and the engine's figures.
 - `awaiting_offers` (`check_id`, `id`) — an offer waiting for its lender's answer.
 - `recommendations` (`check_id`) — the check's recommendation, one per check.
 - `check_events` (`check_id`, `seq`; `user_id`, `type`, `created_at`) — the check's append-only

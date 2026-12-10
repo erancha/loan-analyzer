@@ -157,7 +157,7 @@ def test_both_roles_read_the_public_views(metrics_db: str, role: str, view: str)
         "metrics.model_calls",
         "check_events",
         "checks",
-        "options",
+        "candidate_loans",
         "recommendations",
         "model_calls",
     ],

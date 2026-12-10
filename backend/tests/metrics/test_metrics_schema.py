@@ -333,7 +333,7 @@ def test_the_reader_reads_each_view(metrics_db: str, view: str) -> None:
         conn.execute(f"SELECT * FROM metrics.{view} LIMIT 1")
 
 
-@pytest.mark.parametrize("table", ["check_events", "checks", "options", "recommendations"])
+@pytest.mark.parametrize("table", ["check_events", "checks", "candidate_loans", "recommendations"])
 def test_the_reader_reads_no_table(metrics_db: str, table: str) -> None:
     with psycopg.connect(metrics_db) as conn:
         conn.execute(f"SET ROLE {READER}")

@@ -290,8 +290,8 @@ def _check(row: CheckRow) -> Check:
 
 
 class PostgresOptionRepository:
-    """The OptionRepository port over the options table; an option is found by its check's id
-    and its own."""
+    """The OptionRepository port over the candidate_loans table; an option is found by its
+    check's id and its own."""
 
     def __init__(self, sessions: Sessions) -> None:
         self._sessions = sessions

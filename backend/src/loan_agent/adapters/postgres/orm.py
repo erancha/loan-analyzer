@@ -50,10 +50,10 @@ class CheckRow(Base):
 
 
 class OptionRow(Base):
-    """An option's id is unique within its check: a cloned check keeps its source's option ids,
-    which its conversation names."""
+    """An Option: one loan a check weighs, a real offer or an example. Its id is unique within its
+    check: a cloned check keeps its source's option ids, which its conversation names."""
 
-    __tablename__ = "options"
+    __tablename__ = "candidate_loans"
 
     check_id: Mapped[str] = mapped_column(ForeignKey("checks.id"), primary_key=True, index=True)
     id: Mapped[str] = mapped_column(Text, primary_key=True)

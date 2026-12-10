@@ -33,7 +33,7 @@ CREATE TEMP TABLE source_checks ON COMMIT DROP AS
 CREATE TEMP TABLE id_map ON COMMIT DROP AS
   SELECT id AS old_id, gen_random_uuid()::text AS new_id FROM source_checks
   UNION ALL
-  SELECT id, gen_random_uuid()::text FROM options
+  SELECT id, gen_random_uuid()::text FROM candidate_loans
     WHERE check_id IN (SELECT id FROM source_checks)
   UNION ALL
   SELECT id, gen_random_uuid()::text FROM awaiting_offers
@@ -78,11 +78,11 @@ SELECT pg_temp.new_id(id), current_setting('clone.to'), created_at, archived_at,
        term_months, payment_ceiling, ceiling_source, finances
 FROM checks WHERE id IN (SELECT id FROM source_checks);
 
-INSERT INTO options (id, check_id, loan, source, lender, offer_date, figures, created_at,
+INSERT INTO candidate_loans (id, check_id, loan, source, lender, offer_date, figures, created_at,
                      max_term_months)
 SELECT pg_temp.new_id(id), pg_temp.new_id(check_id), loan, source, lender, offer_date,
        figures, created_at, max_term_months
-FROM options WHERE check_id IN (SELECT id FROM source_checks);
+FROM candidate_loans WHERE check_id IN (SELECT id FROM source_checks);
 
 INSERT INTO awaiting_offers (check_id, id, lender, data, created_at)
 SELECT pg_temp.new_id(check_id), pg_temp.new_id(id), lender,

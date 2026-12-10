@@ -9,7 +9,7 @@ CREATE TEMP TABLE gone ON COMMIT DROP AS
   SELECT id FROM checks WHERE :'person' IN ('*', user_id);
 DELETE FROM recommendations WHERE check_id IN (SELECT id FROM gone);
 DELETE FROM awaiting_offers WHERE check_id IN (SELECT id FROM gone);
-DELETE FROM options WHERE check_id IN (SELECT id FROM gone);
+DELETE FROM candidate_loans WHERE check_id IN (SELECT id FROM gone);
 DELETE FROM check_events WHERE check_id IN (SELECT id FROM gone);
 DELETE FROM checkpoint_writes WHERE thread_id IN (SELECT id FROM gone);
 DELETE FROM checkpoint_blobs WHERE thread_id IN (SELECT id FROM gone);
