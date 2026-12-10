@@ -54,14 +54,16 @@ export type ShowEntry = (entry: Entry) => () => void
 export const DEMO_UNAVAILABLE_EVENT = 'ls:demo-unavailable'
 
 const DEMO_CHECK_ID = 'demo'
-// The check's POST routes that start a turn; the demo accepts each and answers nothing.
+// The check's POST routes the server accepts with 202, as the page posts them; the demo accepts
+// each and answers nothing.
 const TURN_ROUTES = [
   'messages',
   'market-sample',
   'offer-sample',
   'opening',
   'term-confirmation',
-  'offer-skip',
+  'term-ceiling',
+  'unanswered',
 ]
 const SOURCE_CHECK_ID = 'demo-source'
 /** The bank average the recording was priced with. */

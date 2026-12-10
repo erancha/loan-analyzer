@@ -123,9 +123,9 @@ test('the demo accepts the offer chip, which a visitor may tap', async () => {
   expect(response.status).toBe(202)
 })
 
-test('the demo answers the opening, term confirmation, skip and reading routes', async () => {
+test('the demo answers the opening, term, ceiling, unanswered and reading routes', async () => {
   const backend = createDemoBackend(recording, PACE, noEntry)
-  for (const route of ['opening', 'term-confirmation', 'offer-skip']) {
+  for (const route of ['opening', 'term-confirmation', 'term-ceiling', 'unanswered']) {
     const response = await backend.fetch(`/api/checks/demo/${route}`, { method: 'POST' })
     expect(response.status).toBe(202)
   }
