@@ -1695,6 +1695,7 @@ button.primary:disabled,
   border-radius: 999px;
   background: var(--amber-bg);
   color: var(--amber);
+  margin-bottom: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1733,8 +1734,29 @@ button.primary:disabled,
   cursor: pointer;
 }
 
-.check-clone:hover {
+/* Duplicate and restore are a check's main actions, so they read in the accent colour at a
+   heavier stroke than the quieter icons. */
+.check-primary {
   color: var(--accent);
+}
+
+.check-primary .icon {
+  stroke-width: 2.25;
+}
+
+/* Archive drops to the check's bottom edge, away from duplicate, so the two are not mistaken
+   for a pair. */
+.check-archive {
+  margin-top: auto;
+}
+
+.check-archive .icon,
+.check-delete .icon {
+  stroke-width: 1.5;
+}
+
+.check-archive:hover {
+  color: var(--ink);
 }
 
 .check-delete:hover {

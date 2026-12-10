@@ -102,7 +102,7 @@ export function ChecksList({
   /** One icon of a check's column, named for a screen reader and on hover by what it does. */
   const action = (
     icon: IconName,
-    kind: 'check-clone' | 'check-delete',
+    kind: 'check-primary' | 'check-archive' | 'check-delete',
     label: (title: string) => string,
     run: () => void,
     check: CheckSummary,
@@ -198,12 +198,12 @@ export function ChecksList({
               </button>
             )}
             {check.started &&
-              action('copy', 'check-clone', cloneLabel, () => onClone(check.id), check)}
+              action('copy', 'check-primary', cloneLabel, () => onClone(check.id), check)}
             {check.archived &&
-              action('restore', 'check-clone', restoreLabel, () => onRestore(check.id), check)}
+              action('restore', 'check-primary', restoreLabel, () => onRestore(check.id), check)}
             {!check.archived &&
               check.started &&
-              action('archive', 'check-clone', archiveLabel, () => onArchive(check.id), check)}
+              action('archive', 'check-archive', archiveLabel, () => onArchive(check.id), check)}
             {check.archived &&
               action('trash', 'check-delete', deleteLabel, () => setConfirmingId(check.id), check)}
             {isUnused(check) &&
