@@ -335,7 +335,7 @@ reading chosen; that with no likely reading none is chosen and אישור asks f
 confirms the chosen reading, and a refused confirmation shows its reason and keeps the card, while
 one that went through keeps it locked until the offer settles; the copy button and the WhatsApp link
 with the question typed; the question's fold, which still opens, like the copy button, while a turn
-runs; that המשך להצעה נוספת עד לבירור השאלה continues and leaves the card open; a settled card
+runs; that the card offers its answer alone, leaving what comes next to the chat; a settled card
 showing the confirmed reading and no buttons; that an offer emitted again, or with its readings
 narrowed, starts its choice from its new likely reading; the questions and answers on the loan
 amount for an offer quoted for less; and a rate above the bank average flagged once, in the colour

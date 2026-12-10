@@ -50,7 +50,6 @@ const noQuestion = {
   onAnswerAmount: vi.fn(() => Promise.resolve()),
   loanAmount: '45000',
   marketRates: MARKET_RATES,
-  onContinueOffers: vi.fn(() => Promise.resolve(true)),
   opening: null,
   offersOpen: false,
   samplesOffered: false,

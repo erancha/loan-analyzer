@@ -763,28 +763,6 @@ fieldset.field.changed {
   font-size: 0.85rem;
 }
 
-/* Two rows at most: going on to another offer, the likely next step while the lender's answer
-   is awaited, leads the row and spans both; the answers stack beside it. */
-.readings-actions {
-  display: grid;
-  grid-template-columns: auto auto;
-  justify-content: start;
-}
-
-.readings-actions .readings-continue {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-}
-
-.readings-actions button:not(.readings-continue) {
-  grid-column: 2;
-}
-
-/* With no second answer under it, the answer matches the continue button's full height. */
-.readings-actions .readings-answer-alone {
-  grid-row: 1 / span 2;
-}
-
 .caret::after {
   content: "▍";
   margin-inline-start: 2px;

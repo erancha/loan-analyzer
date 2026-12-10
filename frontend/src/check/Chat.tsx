@@ -104,8 +104,6 @@ interface Props {
   /** The check's loan amount, which an offer's card measures its quoted amount against. */
   loanAmount: string | null
   marketRates: MarketRates
-  /** Asks for the offer form, to describe another offer while one waits on its lender. */
-  onContinueOffers: () => Promise<boolean>
   /** The reply that presented the check's recommendation, which leads into the card; null when
    * there is none. */
   cardReplyId: string | null
@@ -242,7 +240,6 @@ export function Chat({
   onAnswerAmount,
   loanAmount,
   marketRates,
-  onContinueOffers,
   opening,
   offersOpen,
   samplesOffered,
@@ -522,7 +519,6 @@ export function Chat({
             live={answerable}
             onConfirm={(reading) => onConfirmReading(entry.offer.awaiting_id, reading)}
             onAnswerAmount={(covers, reading) => onAnswerAmount(entry.offer, covers, reading)}
-            onContinue={onContinueOffers}
           />
         ) : entry.role === 'identified' ? (
           <IdentifiedBubble

@@ -1162,14 +1162,11 @@ export function readingsTitle(lender: string): string {
 }
 export const MOST_LIKELY = 'הסביר ביותר'
 export const READING_MISSING = 'צריך לבחור אחת מהאפשרויות'
-/** The two lines of a readings card's button for describing another offer, broken where the
- * meaning breaks; its message is the whole sentence. */
-export const CONTINUE_TO_ANOTHER_OFFER_LINES = ['המשך להצעה נוספת', 'עד לבירור השאלה'] as const
-export const CONTINUE_TO_ANOTHER_OFFER = CONTINUE_TO_ANOTHER_OFFER_LINES.join(' ')
+/** A fixed line that older checks hold among the person's messages, asking for another offer. */
+export const CONTINUE_TO_ANOTHER_OFFER = 'המשך להצעה נוספת עד לבירור השאלה'
 
 export const READINGS_CLOSING =
-  'אפשר להמשיך ולהזין הצעות נוספות. לאחר קבלת התשובה אפשר לחזור לנקודה הזו מהעיגול הצהוב ' +
-  'שליד הבדיקה.'
+  'אפשר להמשיך בינתיים בשיחה. כשתגיע התשובה, אפשר לחזור לכאן מהעיגול הצהוב שליד הבדיקה.'
 
 /** The person's message for a confirmed reading; the agent's prompt reads its "אישור:". */
 export const confirmedReadingLine = (reading: Reading) =>

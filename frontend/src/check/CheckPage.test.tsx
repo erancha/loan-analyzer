@@ -33,7 +33,6 @@ import type { AwaitingFocus } from './Chat.tsx'
 import { CheckPage } from './CheckPage.tsx'
 import {
   CONTINUE,
-  CONTINUE_TO_ANOTHER_OFFER,
   NO_OFFER_YET,
   OFFER_CANCEL,
   OFFER_LENDER_LABEL,
@@ -881,17 +880,6 @@ test('the lender not lending the loan amount drops the offer, then sends its lin
   emit(offerDropped(6, awaitingMaxShort, '29000'))
   expect(card).toHaveTextContent(
     'ההצעה של מקס לא מכסה את ההלוואה של 29,000 ₪, ולכן היא לא נכנסת להשוואה.',
-  )
-})
-
-test('continuing to another offer asks for the offer form', async () => {
-  const fetchStub = stubApi()
-  const card = awaitCard()
-  await userEvent.click(within(card).getByRole('button', { name: CONTINUE_TO_ANOTHER_OFFER }))
-  await waitFor(() =>
-    expect(requests(fetchStub)).toEqual([
-      `POST ${OFFER} ${JSON.stringify({ text: CONTINUE_TO_ANOTHER_OFFER })}`,
-    ]),
   )
 })
 

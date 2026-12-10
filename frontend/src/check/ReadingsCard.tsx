@@ -4,8 +4,6 @@ import {
   amountGapText,
   amountQuestion,
   ANSWER,
-  CONTINUE_TO_ANOTHER_OFFER,
-  CONTINUE_TO_ANOTHER_OFFER_LINES,
   COPY_QUESTION,
   COVERS_SAME_TERMS,
   droppedText,
@@ -46,7 +44,6 @@ interface Props {
   /** The lender's answer to an offer quoted for less than the loan, with the reading it lends
    * the loan amount by; null when it does not lend it. */
   onAnswerAmount: (covers: boolean, reading: Reading | null) => Promise<void>
-  onContinue: () => Promise<boolean>
 }
 
 /** Opens WhatsApp with the text typed, for the person to pick the lender's chat. */
@@ -104,8 +101,8 @@ function rateFlag(offer: AwaitingOffer, market: MarketRates): ReactNode {
  * identified shows that reading in place of the choices. Answering hands the chosen reading to
  * the page; a settled card shows the reading the offer was saved by, which may be one it never
  * offered, and a dropped card says the offer does not cover the loan, each in place of the
- * questions. A waiting card also has a button for describing another offer meanwhile. On a
- * phone the question shows folded to two lines, with a button that opens it and folds it back.
+ * questions. On a phone the question shows folded to two lines, with a button that opens it and
+ * folds it back.
  */
 export function ReadingsCard({
   entry,
@@ -114,7 +111,6 @@ export function ReadingsCard({
   live,
   onConfirm,
   onAnswerAmount,
-  onContinue,
 }: Props) {
   const { offer, settled, dropped } = entry
   const [chosen, setChosen] = useState<ReadingKind | null>(offer.likely)
@@ -191,15 +187,6 @@ export function ReadingsCard({
     const reading = chosenReading()
     if (reading === null) return
     void answer(() => (short ? onAnswerAmount(true, reading) : onConfirm(reading)))
-  }
-
-  async function continueOffers() {
-    setBusy(true)
-    try {
-      await onContinue()
-    } finally {
-      setBusy(false)
-    }
   }
 
   return (
@@ -301,13 +288,12 @@ export function ReadingsCard({
           </fieldset>
         )}
         {error !== null && <p className="field-error">{error}</p>}
-        <div className="question-actions readings-actions">
+        <div className="question-actions">
           <button
             type="submit"
             // Until a reading is chosen the answer looks disabled, yet a click still says why.
             className={[
               'primary',
-              ...(short ? [] : ['readings-answer-alone']),
               ...(!offer.identified && chosen === null ? ['looks-disabled'] : []),
             ].join(' ')}
             disabled={locked}
@@ -323,17 +309,6 @@ export function ReadingsCard({
               {NOT_COVERED}
             </button>
           )}
-          <button
-            type="button"
-            className="readings-continue"
-            aria-label={CONTINUE_TO_ANOTHER_OFFER}
-            disabled={locked}
-            onClick={() => void continueOffers()}
-          >
-            {CONTINUE_TO_ANOTHER_OFFER_LINES[0]}
-            <br />
-            {CONTINUE_TO_ANOTHER_OFFER_LINES[1]}
-          </button>
         </div>
         <p className="readings-hint">{READINGS_CLOSING}</p>
       </form>

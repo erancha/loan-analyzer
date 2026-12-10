@@ -25,7 +25,6 @@ import {
   amountDeclinedLine,
   cardPhrases,
   ceilingFormula,
-  CONTINUE_TO_ANOTHER_OFFER,
   confirmedReadingLine,
   OFFER_FORM_CLOSING_LINES,
   openingLine,
@@ -298,11 +297,6 @@ export function CheckPage({
     return deliver(() => sendOpening(checkId, text, purpose, amount), isRefusal)
   }
 
-  /** The server answers this line with the offer form, for another offer. */
-  function continueOffers(): Promise<boolean> {
-    return deliver(() => sendOfferSample(checkId, CONTINUE_TO_ANOTHER_OFFER))
-  }
-
   const cardWidth = useCardWidth()
   const fresh = !listed.started && state.messages.length === 0
   const offersOpen = state.loan !== null && state.termMonths !== null
@@ -347,7 +341,6 @@ export function CheckPage({
             onAnswerAmount={answerOfferAmount}
             loanAmount={state.loan === null ? null : state.loan.amount}
             marketRates={marketRates}
-            onContinueOffers={continueOffers}
             cardReplyId={recommendationReplyId(state)}
             cardPhrases={state.recommendation === null ? [] : cardPhrases(state.recommendation)}
             onShowCard={() => {

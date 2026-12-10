@@ -36,7 +36,6 @@ interface Options {
   live?: boolean
   onConfirm?: (reading: Reading) => Promise<void>
   onAnswerAmount?: (covers: boolean, reading: Reading | null) => Promise<void>
-  onContinue?: () => Promise<boolean>
   market?: MarketRates
 }
 
@@ -52,7 +51,6 @@ function renderCard({
   live = true,
   onConfirm = vi.fn(() => Promise.resolve()),
   onAnswerAmount = vi.fn(() => Promise.resolve()),
-  onContinue = vi.fn(() => Promise.resolve(true)),
 }: Options = {}) {
   render(
     <ReadingsCard
@@ -62,10 +60,9 @@ function renderCard({
       live={live}
       onConfirm={onConfirm}
       onAnswerAmount={onAnswerAmount}
-      onContinue={onContinue}
     />,
   )
-  return { onConfirm, onAnswerAmount, onContinue }
+  return { onConfirm, onAnswerAmount }
 }
 
 const card = () => document.getElementById('awaiting-a-1')!
@@ -95,8 +92,7 @@ test(SHOWS_ALL, () => {
   ])
   expect(radios.map((radio) => (radio as HTMLInputElement).checked)).toEqual([true, false, false])
   expect(card()).toHaveTextContent(
-    'אפשר להמשיך ולהזין הצעות נוספות. לאחר קבלת התשובה אפשר לחזור לנקודה הזו מהעיגול הצהוב' +
-      ' שליד הבדיקה.',
+    'אפשר להמשיך בינתיים בשיחה. כשתגיע התשובה, אפשר לחזור לכאן מהעיגול הצהוב שליד הבדיקה.',
   )
 })
 
@@ -136,12 +132,9 @@ test('the copy button copies the question', async () => {
   )
 })
 
-test('המשך להצעה נוספת עד לבירור השאלה continues and leaves the card open', async () => {
-  const { onContinue } = renderCard()
-  await userEvent.click(screen.getByRole('button', { name: 'המשך להצעה נוספת עד לבירור השאלה' }))
-  expect(onContinue).toHaveBeenCalledOnce()
-  expect(screen.getAllByRole('radio')).toHaveLength(3)
-  expect(screen.getByRole('button', { name: 'אישור' })).toBeEnabled()
+test('the card offers its answer alone, leaving what comes next to the chat', () => {
+  renderCard()
+  expect(screen.getAllByRole('button', { name: /^(אישור|המשך)/ })).toHaveLength(1)
 })
 
 test('the question opens whole from its fold, and folds back', async () => {
@@ -211,7 +204,6 @@ function renderReplaced(first: AwaitingOffer, onConfirm = vi.fn(() => Promise.re
     live: true,
     onConfirm,
     onAnswerAmount: vi.fn(),
-    onContinue: vi.fn(),
   }
   const { rerender } = render(<ReadingsCard entry={entry(first)} {...props} />)
   return {
@@ -262,7 +254,6 @@ test('a confirmation that went through keeps the card locked until the offer set
   await userEvent.click(screen.getByRole('button', { name: 'אישור' }))
   expect(onConfirm).toHaveBeenCalledOnce()
   expect(screen.getByRole('button', { name: 'אישור' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'המשך להצעה נוספת עד לבירור השאלה' })).toBeDisabled()
   for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
 })
 
@@ -289,7 +280,6 @@ test(IDENTIFIED_SHORT, () => {
   expect(maxCard()).toHaveTextContent('האם תוכלו להציע 45,000 ₪ באותם תנאים?')
   expect(screen.queryAllByRole('radio')).toEqual([])
   expect(screen.queryByRole('button', { name: 'אישור' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'המשך להצעה נוספת עד לבירור השאלה' })).toBeEnabled()
 })
 
 const HELD_SHORT =
@@ -341,7 +331,6 @@ test(READINGS_SHORT, async () => {
       ' ההלוואה? האם הריבית קבועה או תלויה בריבית הפריים, והאם ההלוואה צמודה למדד?',
   )
   expect(screen.queryByRole('button', { name: 'אישור' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'המשך להצעה נוספת עד לבירור השאלה' })).toBeEnabled()
   await userEvent.click(screen.getByRole('radio', { name: /ריבית פריים/ }))
   await userEvent.click(screen.getByRole('button', { name: 'כן, באותם תנאים' }))
   expect(onAnswerAmount).toHaveBeenCalledWith(true, awaitingAvis.readings[1])
