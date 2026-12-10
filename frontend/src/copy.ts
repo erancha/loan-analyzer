@@ -1,5 +1,7 @@
 /** The Hebrew of the page outside a check: sign-in, session states and failed API calls. */
 
+import { START_RATE } from './demo/pace.ts'
+
 export const APP_TITLE = 'ניתוח הלוואות'
 /** The line under the title: what sets the analyzer apart from a loan calculator. */
 export const APP_TAGLINE = 'מבוסס בינה מלאכותית'
@@ -63,8 +65,8 @@ export const INVITE_MARK = '💬'
  * length stands for: the demo's starting speed, and the speed its clock counts by. */
 export const DEMO_HINT =
   'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב\n' +
-  `${DEMO_LINK.mark} ההדגמה מתחילה במהירות כפולה. במהירות רגילה היא נמשכת כדקה וחצי, והשעון` +
-  ' בהדגמה סופר לפיה.'
+  `${DEMO_LINK.mark} ההדגמה מתחילה במהירות כפולה. במהירות רגילה היא נמשכת` +
+  ` כ-${DEMO_SECONDS * START_RATE} שניות, והשעון בהדגמה סופר לפיה.`
 /** The banner over the replayed check on demo.html. */
 export const DEMO_BANNER = 'הדגמה מוקלטת'
 export const DEMO_RESTART = 'מההתחלה'

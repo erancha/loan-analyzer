@@ -274,7 +274,7 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   expect(demo).toHaveAttribute(
     'title',
     'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב\n' +
-      '* ההדגמה מתחילה במהירות כפולה. במהירות רגילה היא נמשכת כדקה וחצי, והשעון בהדגמה סופר' +
+      '* ההדגמה מתחילה במהירות כפולה. במהירות רגילה היא נמשכת כ-80 שניות, והשעון בהדגמה סופר' +
       ' לפיה.',
   )
   const invite = new URL(
