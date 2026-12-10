@@ -293,10 +293,11 @@ with **ההמלצה שלי:** and names the preferred track with its payment tod
 lines after it highlight the recommendation's key points, chosen by the model for the check at
 hand: the gap from the alternative in the total repaid over the whole loan, which people who
 compare monthly payments tend to miss, what a small gap between two rates adds up to over the
-term, the payment in the worst period history holds, the
-distance from the ceiling, and the price of certainty when one of the two tracks has a fixed
-payment and the other does not. It has no sections and no closing summary. The page turns its
-heading, a lender's name and the words "בסך הכול" into links to the matching part of the card.
+term, the payment in the worst period history holds, the distance from the ceiling, and the
+price of certainty when one of the two tracks has a fixed payment, the other does not, and the
+fixed one repays more in total at today's rates. It has no sections and no closing summary.
+The page turns its heading, a lender's name and the words "בסך הכול" into links to the matching
+part of the card.
 
 When the recommendation's card holds one option alone, nothing is ranked, so the result adds
 `only_option`: the model presents it as the only offer so far, never as preferred or recommended, in
