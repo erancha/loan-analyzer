@@ -632,9 +632,18 @@ export const TO_CARD_PANE = 'לכרטיס ההמלצה'
 /** What opens the status a check shows when the person comes back to it after a quiet period. */
 export const RETURN_STATUS_TITLE = 'איפה עצרנו:'
 
-function statusOffers(realOffers: number): string {
-  if (realOffers === 0) return 'עדיין בלי הצעה אמיתית'
-  return realOffers === 1 ? 'עם הצעה אמיתית אחת' : `עם ${realOffers} הצעות אמיתיות`
+/** The offers a status names: those in the comparison, then those still waiting on the lender's
+ * answer, which are real offers too even though the comparison does not hold them yet. */
+function statusOffers(realOffers: number, awaitingOffers: number): string {
+  const awaiting =
+    awaitingOffers === 1
+      ? 'הצעה אחת שמחכה לתשובת הגוף המלווה'
+      : `${awaitingOffers} הצעות שמחכות לתשובת הגוף המלווה`
+  if (realOffers === 0) {
+    return awaitingOffers === 0 ? 'עדיין בלי הצעה אמיתית' : `עם ${awaiting}`
+  }
+  const real = realOffers === 1 ? 'עם הצעה אמיתית אחת' : `עם ${realOffers} הצעות אמיתיות`
+  return awaitingOffers === 0 ? real : `${real} ועוד ${awaiting}`
 }
 
 /** The one step a status names: the term while the check has none, then the offer that waits on
@@ -660,10 +669,11 @@ export function statusLines(
   recommended: { track: string; lender: string } | null,
 ): string[] {
   const loan = `הבדיקה הנוכחית היא של הלוואה בסך ${formatShekels(status.loan_amount)}`
+  const offers = statusOffers(status.real_offers, status.awaiting_offers)
   const held =
     status.term_months === null
       ? `${loan}, עדיין בלי מספר חודשים.`
-      : `${loan} ל-${termText(status.term_months)}, ${statusOffers(status.real_offers)}.`
+      : `${loan} ל-${termText(status.term_months)}, ${offers}.`
   const lines = [held]
   if (status.recommended !== null && recommended !== null && status.real_offers > 0) {
     const payment = formatShekels(status.recommended.first_payment)

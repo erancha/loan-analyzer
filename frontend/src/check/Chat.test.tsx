@@ -219,6 +219,24 @@ test('a status names the recommendation only once the check holds a real offer',
   expect(bubble).toHaveTextContent('904 ₪ בחודש')
 })
 
+test('a status counts an offer waiting on its lender as an offer the check holds', () => {
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  const status = { ...statusPrime, awaiting_offers: 1 }
+  const { rerender } = render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
+
+  expect(
+    screen.getByText(
+      'הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עם הצעה אחת שמחכה לתשובת הגוף המלווה.',
+    ),
+  ).toBeInTheDocument()
+
+  const both = { ...status, real_offers: 1, awaiting_offers: 2 }
+  rerender(<Chat {...props} messages={[{ id: 's-1', role: 'status', status: both }]} />)
+  expect(
+    screen.getByText(/עם הצעה אמיתית אחת ועוד 2 הצעות שמחכות לתשובת הגוף המלווה\./),
+  ).toBeInTheDocument()
+})
+
 test('a status with no term yet says the next step is the number of months', () => {
   const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
   const status = { ...statusPrime, term_months: null, recommended: null }
