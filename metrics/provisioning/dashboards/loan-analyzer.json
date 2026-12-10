@@ -263,7 +263,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) FROM metrics.round_trips WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo()) AND failed",
+          "rawSql": "SELECT count(*) FROM metrics.round_trips WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo()) AND failed AND uses_ai",
           "refId": "A"
         }
       ],

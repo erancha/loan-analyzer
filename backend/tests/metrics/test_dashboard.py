@@ -74,7 +74,7 @@ def _turn(check: str, user: str, start: datetime, seconds: float, *inside: Event
 def two_people(seed: Seed) -> None:
     """One person known before the range and one new in it; three checks opened in the range;
     four round trips: AI ones of 4 and 10 seconds, a failed AI one, and a card answer code
-    handled."""
+    handled that failed too, which the failed AI round trips leave out."""
     before = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
     day1 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
     day2 = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
@@ -102,6 +102,7 @@ def two_people(seed: Seed) -> None:
             ),
             Event("d-3", "d-new", "message.user", day2),
             Event("d-3", "d-new", "turn.status", day2, RUNNING),
+            Event("d-3", "d-new", "turn.failed", day2),
             Event("d-3", "d-new", "turn.status", day2, IDLE),
         ]
     )
