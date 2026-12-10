@@ -1125,6 +1125,13 @@ def test_a_reply_with_no_tool_results_goes_back_to_the_model() -> None:
     assert _after_tools({"messages": [HumanMessage("שלום"), AIMessage("")]}) == "model"
 
 
+def test_an_engine_result_of_content_blocks_goes_back_to_the_model() -> None:
+    # The engine's tools answer through MCP with a list of content blocks, not a string.
+    result = ToolMessage([{"type": "text", "text": "Track 1: rate today 10%"}], tool_call_id="1")
+
+    assert _after_tools({"messages": [HumanMessage("שלום"), AIMessage(""), result]}) == "model"
+
+
 async def test_an_offer_carded_on_the_screen_ends_the_turn(world: World) -> None:
     await car_loan_of_60_months(world)
     model = ScriptedChatModel(replies=[calls(("read_offer", AVIS_OFFER)), AIMessage("never")])

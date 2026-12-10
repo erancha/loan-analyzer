@@ -906,11 +906,20 @@ def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
             results.append(message)
     if any(result.tool_call_id in asked and result.status != "error" for result in results):
         return "__end__"
-    if results and all(
-        result.status != "error" and result.content in _SHOWN_WITH_NO_REPLY for result in results
-    ):
+    if results and all(_shown_with_no_reply(result) for result in results):
         return "__end__"
     return MODEL_NODE
+
+
+def _shown_with_no_reply(result: ToolMessage) -> bool:
+    """Whether the result is one of _SHOWN_WITH_NO_REPLY. Only this module's tools give them, as
+    a string; an engine tool answers through MCP with a list of content blocks, which is never
+    one."""
+    return (
+        result.status != "error"
+        and isinstance(result.content, str)
+        and result.content in _SHOWN_WITH_NO_REPLY
+    )
 
 
 def _tool_error_text(error: ToolError | ToolException) -> str:
