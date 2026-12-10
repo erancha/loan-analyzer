@@ -18,7 +18,7 @@ sequenceDiagram
   B->>B: compare the token's nonce with the stored one
   B->>A: POST /api/auth/session (credential)
   A->>A: verify signature, issuer, expiry, audience
-  A-->>B: the person, and the token as the ls_id_token cookie
+  A-->>B: the person, and the token as the loan_analyzer_id_token cookie
   B->>A: later requests with the cookie, verified each time
 ```
 
@@ -36,10 +36,10 @@ sequenceDiagram
    expiry times allow 60 seconds of difference between Google's clock and this machine's, since
    a token arrives a moment after Google issues it. A refused token is logged with the failed
    check, never the token, and the page shows the refusal on the sign-in screen.
-3. The agent answers with the token as an HttpOnly, `SameSite=Strict` cookie named `ls_id_token`
-   that lasts until the token expires. There is no server-side session: every protected route
-   verifies the cookie again, and the browser's event-stream object, which cannot send headers,
-   sends it too. After it expires the next request answers 401 and the page asks the person to
+3. The agent answers with the token as an HttpOnly, `SameSite=Strict` cookie named
+   `loan_analyzer_id_token` that lasts until the token expires. There is no server-side session:
+   every protected route verifies the cookie again, and the browser's event-stream object, which
+   cannot send headers, sends it too. After it expires the next request answers 401 and the page asks the person to
    sign in again.
 4. The account's `sub` claim is the user id. Another person's check answers 404, never 403, so
    the API does not reveal that it exists.

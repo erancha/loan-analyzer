@@ -10,7 +10,7 @@ export function errorText(error: unknown): string {
 }
 
 /** Fired on window when the server answers 401: the sign-in ended, whatever the page was doing. */
-export const SIGNED_OUT_EVENT = 'ls:signed-out'
+export const SIGNED_OUT_EVENT = 'loan-analyzer:signed-out'
 
 /**
  * A non-2xx answer. When the body carries fields beside `detail` (a 409's `check_id`, a 429's

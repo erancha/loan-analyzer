@@ -51,7 +51,7 @@ export interface Entry {
 export type ShowEntry = (entry: Entry) => () => void
 
 /** Fired on window when the visitor does something only a server could carry out. */
-export const DEMO_UNAVAILABLE_EVENT = 'ls:demo-unavailable'
+export const DEMO_UNAVAILABLE_EVENT = 'loan-analyzer:demo-unavailable'
 
 const DEMO_CHECK_ID = 'demo'
 // The check's POST routes the server accepts with 202, as the page posts them; the demo accepts

@@ -25,7 +25,7 @@ from loan_agent.domain.errors import InvalidTokenError
 from loan_agent.domain.models import MessageStatus, User, VerifiedToken
 from loan_agent.platform.dependencies import Deps, Runner
 
-COOKIE = "ls_id_token"
+COOKIE = "loan_analyzer_id_token"
 NOT_SIGNED_IN = "sign in to continue"
 
 log = structlog.get_logger(__name__)
