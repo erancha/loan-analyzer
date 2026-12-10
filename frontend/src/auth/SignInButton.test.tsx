@@ -29,7 +29,7 @@ test('the toggle opens the reasons, ending with the link to Google, and closes t
     'ההתחברות מאושרת על ידי Google.\u200F Google מוסרת לאפליקציה רק אימות לגבי' +
       ' הזהות שלכם, ללא גישה לנתונים שלכם (מיילים, אנשי קשר ועוד).',
   )
-  expect(points[1]).toHaveTextContent('אפשר לנתק את האפליקציה בכל רגע מהגדרות חשבון Google.')
+  expect(points[1]).toHaveTextContent('אפשר לנתק את האפליקציה בכל רגע, בהגדרות חשבון Google שלכם.')
   expect(points[2]).toHaveTextContent('האפליקציה לא שומרת סיסמאות בכלל.')
   // The link says it opens a new tab, so nobody takes it for the way to close the explanation.
   const link = screen.getByRole('link', { name: 'ההסבר המלא של Google (נפתח בכרטיסייה חדשה)' })
