@@ -319,7 +319,9 @@ that fills the chat box, as a chip does, with a sample offer quoted the way lend
 one, by its amount, period and monthly payment with no rate, each a blank for the person to fill in
 before sending ([Offers described in words](#offers-described-in-words)). It asks for the lender,
 up to four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and
-the longest term the lender allows; an empty box shows an example of what goes in it; המשך sends
+the longest term the lender allows. It refuses what the engine does not price: a period outside 6
+to 84 months, a margin over prime above 20, one under prime above 1.5, or a fixed rate above 30%.
+An empty box shows an example of what goes in it; המשך sends
 the offer's fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the
 server saves the fields with no model call, so the model reads the line only as part of the
 conversation. In the line, the lender's name follows its own label ("הגוף המלווה: מקס"), and the

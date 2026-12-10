@@ -711,23 +711,22 @@ export const offerRateBox = (row: number) => `אחוז של מסלול ${row}`
 
 export const OFFER_MAX_TRACKS = 4
 /**
- * The highest percent a row of each kind takes. The engine prices fixed interest up to 30%, and a
- * margin over prime is held to it too. Prime is the Bank of Israel rate plus 1.5 (the engine's
- * PRIME_MARGIN), so a margin under prime goes no lower than the Bank of Israel rate itself.
+ * The highest percent a row of each kind takes, the engine's own limits: fixed interest up to 30%
+ * (MAX_ANNUAL_RATE) and a margin over prime up to 20 (MAX_PRIME_SPREAD). Prime is the Bank of
+ * Israel rate plus 1.5 (the engine's PRIME_MARGIN), so a margin under prime goes no lower than the
+ * Bank of Israel rate itself.
  */
 export const OFFER_MAX_RATE: Record<OfferKind, number> = {
-  prime_plus: 30,
+  prime_plus: 20,
   prime_minus: 1.5,
   fixed: 30,
 }
-/** An offer's longest period is a limit, not the loan's term, so it may pass the term's range. */
-export const OFFER_MAX_MONTHS = 360
 
 export const OFFER_LENDER_MISSING = 'חסר שם הגוף המלווה'
 export const offerRateInvalid = (kind: OfferKind) => `צריך אחוז בין 0 ל-${OFFER_MAX_RATE[kind]}`
 export const OFFER_FIX_ABOVE = 'צריך לתקן את המסומן למעלה'
 export const OFFER_TRACK_REPEATED = 'המסלול הזה כבר מופיע למעלה'
-export const OFFER_MONTHS_INVALID = `צריך מספר חודשים שלם, ${TERM_MIN_MONTHS} לפחות`
+export const OFFER_MONTHS_INVALID = `צריך מספר חודשים שלם בין ${TERM_MIN_MONTHS} ל-${TERM_MAX_MONTHS}`
 
 /** A track of the offer form once valid: `rate` is an unsigned decimal string. */
 export interface OfferTrack {

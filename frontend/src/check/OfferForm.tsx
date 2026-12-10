@@ -11,7 +11,6 @@ import {
   OFFER_LENDER_LABEL,
   OFFER_LENDER_MISSING,
   OFFER_LINKED,
-  OFFER_MAX_MONTHS,
   OFFER_MAX_RATE,
   OFFER_MAX_TRACKS,
   OFFER_MONTHS_INVALID,
@@ -27,6 +26,7 @@ import {
   questionText,
   NO_OFFER_YET,
   OFFER_CANCEL,
+  TERM_MAX_MONTHS,
   TERM_MIN_MONTHS,
 } from './copy.ts'
 import type { QuestionEntry } from './events.ts'
@@ -112,7 +112,7 @@ function typedMonths(text: string): number | null {
   const months = text.trim()
   if (!/^\d+$/.test(months)) return null
   const count = Number(months)
-  return count >= TERM_MIN_MONTHS && count <= OFFER_MAX_MONTHS ? count : null
+  return count >= TERM_MIN_MONTHS && count <= TERM_MAX_MONTHS ? count : null
 }
 
 interface Props {

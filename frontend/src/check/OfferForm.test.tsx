@@ -244,11 +244,11 @@ test('a refused form says beside its button that a box above needs fixing', asyn
   expect(screen.getByText(OFFER_FIX_ABOVE)).toBeInTheDocument()
 })
 
-test('a percentage above 30 and a lender of spaces are refused', async () => {
+test('a margin over prime above 20 and a lender of spaces are refused', async () => {
   const user = userEvent.setup()
   const onAnswer = form({ ...EMPTY, max_term_months: 60 })
   await user.type(lenderBox(), '   ')
-  await user.type(rateBox(1), '31')
+  await user.type(rateBox(1), '21')
   await user.click(proceed())
   expect(screen.getByText(OFFER_LENDER_MISSING)).toBeInTheDocument()
   expect(screen.getByText(offerRateInvalid('prime_plus'))).toBeInTheDocument()
@@ -290,7 +290,7 @@ test('a period that is not a whole number of months in range is refused', async 
     tracks: [{ rate_kind: 'fixed', rate: '4', cpi_linked: false }],
     max_term_months: null,
   })
-  for (const months of ['5', '12.5', '361']) {
+  for (const months of ['5', '12.5', '85']) {
     await user.clear(monthsBox())
     await user.type(monthsBox(), months)
     await user.click(proceed())
