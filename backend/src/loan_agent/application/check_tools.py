@@ -223,13 +223,16 @@ _WHY_ONLY_FITS = "ההחזר החודשי שלה, גם בתקופה הגרועה
 _WHY_ONLY_ABOVE = "ההחזר החודשי שלה בתקופה הגרועה ביותר בעבר עולה על ההחזר המרבי שקבעת."
 _WHY_CHOSEN = 'בחרת במסלול הזה: "{words}".'
 
-# One option alone has nothing to be ranked against, so the card evaluates it: its price is what
-# tells the person whether to take it.
+# One option alone has nothing to be ranked against, so the card evaluates it and shows its price.
 _ONLY_OPTION = (
     "this is the check's only option, so the card evaluates it and does not rank it: present it "
     "as the only offer so far and never call it preferred or recommended (no מועדף, מומלץ or "
-    "המלצה). Give its price from preferred_price, the interest_cost and the rate_today against "
-    "the market, and suggest getting another offer to compare it with"
+    "המלצה), and suggest getting another offer to compare it with"
+)
+# The card already shows this preferred option, so a message presenting it again says nothing new.
+_PREFERRED_UNCHANGED = (
+    "the card already recommended this preferred option before this change: write no "
+    "recommendation message, only the one sentence on what is new"
 )
 _PERSON_DECIDES = (
     "Change neither the amount nor the term until the person chooses; when they keep them, the "
@@ -1483,6 +1486,7 @@ class CheckTools:
             else await self._shorter_term(preferred, ceiling)
         )
         reasoning = _why(preferred, options, ceiling, person_choice, only_option)
+        previous = await self._deps.recommendations.latest(self._check_id)
         recommendation = Recommendation(
             check_id=self._check_id,
             preferred_option_id=preferred.id,
@@ -1523,6 +1527,8 @@ class CheckTools:
             data["alternative_price"] = price_text(alternative)
         if only_option:
             data["only_option"] = _ONLY_OPTION
+        if previous is not None and previous.preferred_option_id == preferred.id:
+            data["preferred_unchanged"] = _PREFERRED_UNCHANGED
         if ceiling is not None and above_ceiling is None:
             data["preferred_ceiling_margin"] = _margin(preferred, ceiling)
             if alternative is not None:

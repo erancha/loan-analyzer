@@ -291,22 +291,22 @@ the reply state the interest cost wherever it states a real offer's payment, exc
 message that presents a recommendation, and never call a payment low or good only because it is
 under the ceiling: the ceiling says the person can carry it, not that the loan is a good one.
 
-The message that presents a recommendation is four lines at most, since the card beside the
-conversation already holds the check's data and every track's figures. Its first line opens
-with **ההמלצה שלי:** and names the preferred track with its payment today. The two or three
-lines after it highlight the recommendation's key points, chosen by the model for the check at
-hand: the gap from the alternative in the total repaid over the whole loan, which people who
-compare monthly payments tend to miss, what a small gap between two rates adds up to over the
-term, the payment in the worst period history holds, the distance from the ceiling, and the
-price of certainty when one of the two tracks has a fixed payment, the other does not, and the
-fixed one repays more in total at today's rates. It has no sections and no closing summary.
-The page turns its heading, a lender's name and the words "בסך הכול" into links to the matching
-part of the card.
+The message that presents a recommendation is as short as the decision allows, since the card
+beside the conversation holds every figure. Its first line opens with **ההמלצה שלי:** and names
+the preferred track with its payment today. Its second line gives the reason in words, with no
+figure, naming the alternative: "היא הזולה בסך הכול מבין ההצעות שבתקרה שלך, ואחריה קרן פנסיה
+הראל." The page turns the heading, each lender's name and the words "בסך הכול" into links to the
+preferred track, that lender's offer and the comparison table, so the reader reaches the figures
+from the words rather than reading them twice. A sentence follows only for what the card does
+not say: why the recommendation was replaced, that it is above the ceiling, or, for a single
+offer, the suggestion to bring another. When a change such as a new ceiling keeps the preferred
+track the card already showed, `recommend` adds `preferred_unchanged`, and the reply is one
+sentence on what is new ("ההמלצה שלי נשארת, והיא עומדת בתקרה שלך.") in place of the message.
 
 When the recommendation's card holds one option alone, nothing is ranked, so the result adds
 `only_option`: the model presents it as the only offer so far, never as preferred or recommended, in
-a message that opens with **ההצעה שבדקתי:** in place of **ההמלצה שלי:**, with its price, and
-suggests getting another offer to compare. "One option alone" is `compares_options` in
+a message that opens with **ההצעה שבדקתי:** in place of **ההמלצה שלי:** and only suggests
+getting another offer to compare. "One option alone" is `compares_options` in
 `domain/models.py`: the options the card shows, those the recommendation names and every other one
 for the check's term, number one. The checks list's chip and the page's card labels follow the same
 rule.

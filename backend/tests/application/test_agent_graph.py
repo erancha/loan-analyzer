@@ -558,6 +558,7 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "preferred_price",
         "alternative_price",
         "only_option",
+        "preferred_unchanged",
         "interest_cost",
         "rate_today",
         "total_paid_in_past_periods",
@@ -876,17 +877,24 @@ def test_the_page_links_the_headings_the_system_prompt_writes() -> None:
     assert f"REPLY_HEADINGS = ['{RECOMMENDATION_HEADING}', '{EVALUATION_HEADING}']" in copy
 
 
-def test_the_prompt_keeps_the_recommendation_message_to_what_decided_it() -> None:
-    """The card beside the conversation holds the check's data and every track's figures, so
-    the message that presents a recommendation is a few lines: the preferred track with its
-    payment, then the recommendation's key points, with no sections and no closing summary."""
+def test_the_prompt_keeps_the_recommendation_message_to_the_decision_and_its_links() -> None:
+    """The card beside the conversation holds every figure, so the message that presents a
+    recommendation is the decision and its reason in words, written with the phrases the page
+    links into the card (the heading, the lenders' names and "בסך הכול"), and no figure of the
+    card besides the preferred payment."""
     flat = " ".join(SYSTEM_PROMPT.split())
     assert "## הודעת ההמלצה" in SYSTEM_PROMPT
-    assert "ארבע שורות לכל היותר, בלי כותרות של חלקים, בלי רשימה ובלי שורת סיכום" in flat
-    assert "שתיים-שלוש שורות שמבליטות את הנקודות המרכזיות" in flat
-    assert "ההפרש מהחלופה בסכום הכולל להחזר על פני כל ההלוואה" in flat
-    for dropped in ("המסלולים שבדקתי", "סיכום קצר", '"חלופה:"'):
+    assert "קצרה ככל האפשר, ועדיין מבהירה את ההחלטה" in flat
+    assert "השורה השנייה היא הסיבה, במילים ובלי מספרים, עם החלופה בשמה" in flat
+    assert '"היא הזולה בסך הכול מבין ההצעות שבתקרה שלך, ואחריה קרן פנסיה הראל."' in flat
+    for dropped in ("שתיים-שלוש שורות", "בלי כותרות של חלקים", "המסלולים שבדקתי", '"חלופה:"'):
         assert dropped not in flat, dropped
+
+
+def test_the_prompt_names_the_phrases_the_page_links_into_the_card() -> None:
+    copy = (Path(__file__).parents[3] / "frontend/src/check/copy.ts").read_text(encoding="utf-8")
+    assert "export const REPLY_TOTAL = 'בסך הכול'" in copy
+    assert 'המילים "בסך הכול" מובילות לטבלת ההשוואה' in " ".join(SYSTEM_PROMPT.split())
 
 
 def test_the_prompt_names_examples_only_by_the_counts_and_prices_every_offer() -> None:

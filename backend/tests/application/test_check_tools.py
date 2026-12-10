@@ -988,6 +988,20 @@ async def test_the_persons_choice_stands_while_it_fits_and_yields_to_the_rule_on
     assert (ruled.preferred_option_id, ruled.person_choice) == ("option-1", None)
 
 
+async def test_a_recommendation_says_when_its_preferred_option_is_the_one_shown_before(
+    world: World,
+) -> None:
+    """The result marks a preferred option the card showed before the change, here a new ceiling,
+    so the model does not present it a second time; a first recommendation carries no mark."""
+    await two_offer_tracks(world)
+    first = await world.tools.recommend()
+    await world.tools.set_ceiling("3000")
+    kept = await world.tools.recommend()
+
+    assert "preferred_unchanged" not in first
+    assert "preferred_unchanged:" in kept
+
+
 async def test_choose_option_refuses_empty_words(world: World) -> None:
     await two_offer_tracks(world)
 
@@ -1163,8 +1177,9 @@ async def test_one_real_offer_alone_is_evaluated_with_its_price_not_recommended(
         lines
     )
     (only,) = [line for line in lines if line.startswith("only_option: ")]
-    for words in ("only offer", "never call it preferred or recommended", "interest_cost"):
+    for words in ("only offer", "never call it preferred or recommended"):
         assert words in only
+    assert "interest_cost" not in only
     assert "another offer" in only
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
     assert presented["reasoning"] == _WHY_ONLY
