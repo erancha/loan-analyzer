@@ -118,9 +118,10 @@ export interface LoanSimulation {
 export type OptionSaved = OptionData & { result: LoanSimulation }
 
 /** Options that leave the check, and whether its recommendation leaves with them: the examples a
- * saved real offer removes (`examples.removed`), with a recommendation that named one; or, on a
- * new loan amount or term, every option of another amount and the recommendation of another
- * amount or term (`options.removed`, which a new term sends with no option). */
+ * saved real offer removes (`examples.removed`), with a recommendation that named one; or
+ * (`options.removed`), on a new loan amount or term, every option of another amount and the
+ * recommendation of another amount or term (a new term sends no option), and, on a corrected
+ * offer, the offer it replaces with a recommendation that named it. */
 export interface OptionsRemoved {
   option_ids: string[]
   recommendation_removed: boolean

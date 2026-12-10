@@ -1977,6 +1977,53 @@ async def test_save_offer_refuses_an_offer_already_saved_with_the_same_figures(
     assert [option.lender for option in await world.options.list(CHECK)] == ["Fund", "Bank"]
 
 
+async def test_a_corrected_offer_takes_the_place_of_the_one_it_replaces(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(48)
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION, THIRD_SIMULATION]
+    await world.tools.save_offer([PRIME_TRACK, BALLOON_TRACK], "Fund")
+    await world.tools.recommend()
+    world.sink.events.clear()
+    corrected = {**PRIME_TRACK, "prime_spread": "3"}
+
+    summary = await world.tools.save_offer([corrected], "Fund", replaces=["option-1"])
+
+    assert [(option.id, option.loan) for option in await world.options.list(CHECK)] == [
+        ("option-2", {"tracks": [BALLOON_TRACK]}),
+        ("option-3", {"tracks": [corrected]}),
+    ]
+    assert world.recommendations.rows == {}
+    assert world.events_of(OPTIONS_REMOVED) == [
+        {"option_ids": ["option-1"], "recommendation_removed": True}
+    ]
+    assert "option-1" not in summary
+
+
+async def test_a_refused_correction_keeps_the_offer_it_replaces(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
+    await world.tools.save_offer([PRIME_TRACK], "Fund")
+    smaller = {**BALLOON_TRACK, "principal": "60000"}
+
+    with pytest.raises(ToolError, match="this loan borrows 60000"):
+        await world.tools.save_offer([smaller], "Fund", replaces=["option-1"])
+
+    assert [option.id for option in await world.options.list(CHECK)] == ["option-1"]
+    assert world.events_of(OPTIONS_REMOVED) == []
+
+
+async def test_save_offer_replaces_only_a_saved_offer_of_the_check(world: World) -> None:
+    await ready_for_recommendation(world)
+    world.engine.simulations = [THIRD_SIMULATION]
+
+    with pytest.raises(ToolError, match="replaces names 'option-1', an example"):
+        await world.tools.save_offer([PRIME_TRACK], "Fund", replaces=["option-1"])
+    with pytest.raises(ToolError, match="replaces names 'option-9'.*the saved offers are: none"):
+        await world.tools.save_offer([PRIME_TRACK], "Fund", replaces=["option-9"])
+
+    assert [option.id for option in await world.options.list(CHECK)] == ["option-1", "option-2"]
+
+
 async def test_a_lender_misspelled_by_one_letter_is_the_same_offer(world: World) -> None:
     await world.tools.set_loan(None, "80000")
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION, PRIME_SIMULATION]

@@ -8,7 +8,8 @@ recommendation code makes from them.
   set_term (a new term withdraws the recommendation), set_ceiling, update_finances,
   save_examples (the engine's example tracks for the check's term, all in one step, refused once
   the check holds a real offer of its loan amount or an awaiting offer), save_offer (each track
-  of a real offer as an option of its own, removing the check's examples), save_form_offer (an
+  of a real offer as an option of its own, removing the check's examples and the saved offers
+  it corrects), save_form_offer (an
   offer the page's form sent as fields, saved as save_offer saves it, with no model call) and
   choose_option (the option the person chose, recommended while it fits the ceiling), each
   returning a compact key: value summary for the model and emitting an event for the page; ask,
@@ -769,10 +770,12 @@ class CheckTools:
         lender: str | None = None,
         offer_date: str | None = None,
         max_term_months: int | None = None,
+        replaces: Sequence[str] = (),
     ) -> str:
         """Saves each track a lender offered as an option of its own, for the whole loan amount:
         the tracks of an offer are alternatives the person chooses between, and the engine
-        prices a loan of one track."""
+        prices a loan of one track. replaces names the saved offers the tracks correct, which
+        leave the check as the tracks are saved."""
         if not tracks:
             raise ToolError("tracks is empty; list every track the offer names")
         for later, track in enumerate(tracks):
@@ -781,7 +784,9 @@ class CheckTools:
                     f"tracks[{later}] repeats tracks[{tracks.index(track)}]; list each track once"
                 )
         loans = [{"tracks": [track]} for track in tracks]
-        saved = await self._save_options(loans, "offer", lender, offer_date, max_term_months)
+        saved = await self._save_options(
+            loans, "offer", lender, offer_date, max_term_months, replaces=replaces
+        )
         lines: dict[str, object] = {
             f"track {number}": _inline(option) for number, option in enumerate(saved, start=1)
         }
@@ -1084,8 +1089,11 @@ class CheckTools:
         *,
         confirmed_reading: bool = False,
         option_id: str | None = None,
+        replaces: Sequence[str] = (),
     ) -> list[dict[str, object]]:
-        """Prices every loan before saving any, so a refusal of one saves none of them. Each is
+        """Prices every loan before saving any, so a refusal of one saves none of them. replaces
+        names the saved offers the loans correct: they leave the check, with a recommendation
+        that names one, once every loan is priced, so a refusal removes none. Each loan is
         refused when it borrows other than the check's loan amount, when an offer is the track of
         one awaiting its lender's answer on the loan amount (unless confirmed_reading says the save
         is a reading the person or the lender confirmed), when an offer that leaves its term open
@@ -1101,7 +1109,9 @@ class CheckTools:
         offered = None if offer_date is None else _offer_date(offer_date)
         check = await self._check()
         requested = _require_loan(check, tool)
-        kept = await self._deps.options.list(self._check_id)
+        held = await self._deps.options.list(self._check_id)
+        replaced = _replaced_offers(held, replaces)
+        kept = [option for option in held if option not in replaced]
         priced: list[tuple[Option, Simulation]] = []
         for index, loan in enumerate(loans):
             where = f"tracks[{index}]: " if source == "offer" else f"example {index + 1}: "
@@ -1151,6 +1161,8 @@ class CheckTools:
                     "same figures; use that option rather than saving it again"
                 )
             priced.append((option if same is None else same, simulation))
+        if replaced:
+            await self._remove_options([option.id for option in replaced], OPTIONS_REMOVED)
         for option, simulation in priced:
             if option in kept:
                 continue
@@ -1184,11 +1196,15 @@ class CheckTools:
     async def _remove_examples(self, options: Iterable[Option]) -> None:
         """A real offer replaces the check's examples: they leave its options, and a
         recommendation that names one leaves with them, so no comparison, recommendation or
-        remedy measures an offer against an example. The recommendation goes first, so a
-        failure between the two never leaves it naming a removed option."""
+        remedy measures an offer against an example."""
         removed = [option.id for option in options if option.source == "example"]
-        if not removed:
-            return
+        if removed:
+            await self._remove_options(removed, EXAMPLES_REMOVED)
+
+    async def _remove_options(self, removed: Sequence[str], event: str) -> None:
+        """Removes the options from the check, and its recommendation when it names one of
+        them, then tells the page under the event given. The recommendation goes first, so a
+        failure between the two never leaves it naming a removed option."""
         recommendation = await self._deps.recommendations.latest(self._check_id)
         names_removed = recommendation is not None and any(
             option_id in removed
@@ -1202,8 +1218,8 @@ class CheckTools:
         await self._deps.options.remove(self._check_id, removed)
         await self._deps.sink.emit(
             self._check_id,
-            EXAMPLES_REMOVED,
-            {"option_ids": removed, "recommendation_removed": names_removed},
+            event,
+            {"option_ids": list(removed), "recommendation_removed": names_removed},
         )
 
     async def _offer_term(
@@ -1705,6 +1721,22 @@ def _held_reading(offer: AwaitingOffer, kind: ReadingKind) -> Reading:
 
 # The words for "a lender" in the person's own sentences, which a model can take for a name.
 _GENERIC_LENDERS = frozenset({"גוף מלווה", "הגוף המלווה", "מלווה", "המלווה"})
+
+
+def _replaced_offers(held: Sequence[Option], replaces: Sequence[str]) -> list[Option]:
+    """The saved offers a correction names; an id of anything else is refused with the ids it
+    may name, since an example is never corrected and an awaiting offer goes to read_offer."""
+    offers = {option.id: option for option in held if option.source == "offer"}
+    for option_id in replaces:
+        if option_id not in offers:
+            what = "an example" if any(option.id == option_id for option in held) else "no option"
+            raise ToolError(
+                f"replaces names {option_id!r}, {what} of this check; the saved offers are: "
+                f"{', '.join(offers) if offers else 'none'}. Pass the option_id of the offer the "
+                "person corrects, from offers in the state message, or omit replaces for a new "
+                "offer"
+            )
+    return [offers[option_id] for option_id in dict.fromkeys(replaces)]
 
 
 def _require_named_lender(lender: str | None) -> None:

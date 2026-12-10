@@ -288,6 +288,12 @@ class SaveOfferArgs(_Args):
         "with each track's term_months the term to save, which a refusal names; omit when the "
         "offer fixes the term or the person chose it",
     )
+    replaces: list[str] = Field(
+        default=[],
+        description="When the person corrects a saved offer (its rate, margin, linkage or "
+        "lender): the option_id of each offer the tracks correct, from offers in the state "
+        "message. Those offers leave the check as the tracks are saved; omit for a new offer",
+    )
 
 
 class ReadOfferArgs(_Args):
@@ -531,10 +537,11 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         lender: str | None = None,
         offer_date: str | None = None,
         max_term_months: int | None = None,
+        replaces: Sequence[str] = (),
     ) -> str:
         offered = [track.model_dump(exclude_none=True) for track in tracks]
         return await _tools_for(config, deps).save_offer(
-            offered, lender, offer_date, max_term_months
+            offered, lender, offer_date, max_term_months, replaces
         )
 
     async def read_offer(
@@ -675,7 +682,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "of its own, and when one is refused none is saved. Returns each track's option_id "
             "and figures. With max_term_months a track is refused at any term but the one the "
             "engine's search over that track gives. Saving an offer removes the check's "
-            "examples, and a recommendation that names one.",
+            "examples, and a recommendation that names one. To correct a saved offer, pass the "
+            "corrected track with replaces: without it the mistaken offer stays in the "
+            "comparison.",
             args_schema=SaveOfferArgs,
         ),
         StructuredTool.from_function(
