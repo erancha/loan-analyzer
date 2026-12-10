@@ -1,21 +1,14 @@
-"""What one model call costs, and the model_call log line that records it.
-
-The same file in every Python Docker repo, so the price table and the line's shape are one
-definition that scripts/lib/docker_helper.py, behind docker-helper.sh --costs, sums.
+"""What one model call costs, at the listed prices of its model.
 
 Core building blocks:
-- PRICE_PER_MILLION: the listed prices of every model the repos run
-- Usage / call_cost: the tokens of one call at each rate, its reasoning tokens, and the dollars
-  they cost
+- PRICE_PER_MILLION: the listed prices of every model a setting may name
+- call_cost: the dollars the tokens of one call cost
 - require_price: refuses a provider:model whose prices are not listed, before a client is built
-- log_model_call: one JSON line per answered call on the MODEL_CALL_LOGGER logger
 """
 
-import json
-import logging
-from dataclasses import dataclass
+from decimal import Decimal
 
-MODEL_CALL_LOGGER = "model_call"
+from loan_agent.ports.model_calls import Usage
 
 # Dollars per million input, output, cache-read and cache-write tokens, keyed by the model id of a
 # provider:model setting, from the providers' price pages on 2026-11-21. Anthropic prices a cache
@@ -23,27 +16,17 @@ MODEL_CALL_LOGGER = "model_call"
 # nothing to write. Claude Haiku 5.5's prices hold for prompts up to 100K tokens, and the GPT-6
 # models' for prompts up to 272K; a longer prompt is billed higher than its line says.
 PRICE_PER_MILLION = {
-    "claude-opus-5": (5.0, 25.0, 0.5, 6.25),
-    "claude-sonnet-4-6": (3.0, 15.0, 0.3, 3.75),
-    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
-    "claude-haiku-4-5-20251001": (1.0, 5.0, 0.1, 1.25),
-    "gpt-6.2-astra": (8.0, 40.0, 0.4, 0.0),
-    "gpt-5-mini": (0.25, 2.0, 0.025, 0.0),
-    "gpt-5-nano": (0.05, 0.40, 0.005, 0.0),
+    model: tuple(Decimal(price) for price in prices)
+    for model, prices in {
+        "claude-opus-5": ("5", "25", "0.5", "6.25"),
+        "claude-sonnet-4-6": ("3", "15", "0.3", "3.75"),
+        "claude-haiku-5-5": ("0.10", "0.50", "0.01", "0.125"),
+        "claude-haiku-4-5-20251001": ("1", "5", "0.1", "1.25"),
+        "gpt-6.2-astra": ("8", "40", "0.4", "0"),
+        "gpt-5-mini": ("0.25", "2", "0.025", "0"),
+        "gpt-5-nano": ("0.05", "0.40", "0.005", "0"),
+    }.items()
 }
-
-
-@dataclass(frozen=True)
-class Usage:
-    """Billed tokens of one call. input_tokens are the ones billed at the full input price, so
-    they leave out the tokens read from or written to the prompt cache. output_tokens include
-    the reasoning, which reasoning_tokens counts apart; it is 0 when the provider reports none."""
-
-    input_tokens: int
-    output_tokens: int
-    cache_read_tokens: int
-    cache_write_tokens: int
-    reasoning_tokens: int
 
 
 def model_id(spec: str) -> str:
@@ -59,7 +42,7 @@ def require_price(spec: str) -> None:
         )
 
 
-def call_cost(spec: str, usage: Usage) -> float:
+def call_cost(spec: str, usage: Usage) -> Decimal:
     per_input, per_output, per_read, per_write = PRICE_PER_MILLION[model_id(spec)]
     dollars = (
         usage.input_tokens * per_input
@@ -68,20 +51,3 @@ def call_cost(spec: str, usage: Usage) -> float:
         + usage.cache_write_tokens * per_write
     )
     return dollars / 1_000_000
-
-
-def log_model_call(kind: str, spec: str, usage: Usage, seconds: float) -> None:
-    """kind names what the call was for, as the --costs table groups it."""
-    line = {
-        "event": "model_call",
-        "kind": kind,
-        "model": spec,
-        "input_tokens": usage.input_tokens,
-        "output_tokens": usage.output_tokens,
-        "cache_read_tokens": usage.cache_read_tokens,
-        "cache_write_tokens": usage.cache_write_tokens,
-        "reasoning_tokens": usage.reasoning_tokens,
-        "seconds": round(seconds, 2),
-        "cost": call_cost(spec, usage),
-    }
-    logging.getLogger(MODEL_CALL_LOGGER).info(json.dumps(line))

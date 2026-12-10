@@ -65,9 +65,11 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   which visitors see with no credentials, locally and on EC2.
   A migration that drops a column a view names is refused: change the view first.
 - `docker-helper.sh [--ec2] [--preview | --metrics]` — `--stop [--volumes] [--images]`,
-  `--logs [-e]`, `--ps`, `--costs [--since <age>]` (model spend by day and kind, summed by
-  `lib/docker_helper.py`, the same file in every Docker repo); `--ec2 --delete-stack` deletes the
-  EC2 stack (a host's leaves its disk; with `--preview` or `--metrics`, that guest alone).
+  `--logs [-e]`, `--ps`, `--costs [--since <age>]` (model spend by day and kind, from the
+  `model_calls` table through `tools/sql-helper.sh`, printed by `lib/docker_helper.py`; the
+  interface is common to the Docker repos, the store is this repo's); `--ec2 --delete-stack`
+  deletes the EC2 stack (a host's leaves its disk; with `--preview` or `--metrics`, that guest
+  alone).
 - `lib/ec2.sh` — the EC2 target: the stack's deploy, SSH with an Instance Connect key, Compose
   against the instance's daemon. The stack is a host, with an instance of its own, or a guest on
   another Docker Compose repo's instance (`EC2_HOST_STACK` of `params.sh`); `template-ec2.yaml`,

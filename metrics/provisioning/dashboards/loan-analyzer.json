@@ -807,6 +807,129 @@
       }
     },
     {
+      "id": 16,
+      "type": "barchart",
+      "title": "Model cost per $bar",
+      "description": "One bar per hour in Israel on a range of one day, per day up to a month, or per week, month or quarter on a longer range. The bar's height is the dollars the AI model's answered calls made in it cost, at the model's listed prices when each call was made.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-analyzer-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 18,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-analyzer-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT b.label AS bar, coalesce(sum(m.cost), 0) AS \"USD\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics.model_calls m ON m.hour BETWEEN b.first_hour AND b.last_hour GROUP BY b.starts, b.label ORDER BY b.starts",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "unit": "currencyUSD",
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "bar",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "stacking": "normal",
+        "showValue": "never",
+        "xTickLabelSpacing": 100
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Model cost",
+      "description": "- **USD**: the dollars the AI model's answered calls in the range cost, at the model's listed prices when each call was made.\n- **calls**: those calls. One AI round trip makes one call or several.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "loan-analyzer-db"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 24,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "loan-analyzer-db"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(cost), 0) AS \"USD\", count(*) AS \"calls\" FROM metrics.model_calls WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "noValue": "0"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "USD"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      }
+    },
+    {
       "id": 14,
       "type": "bargauge",
       "title": "Unfinished checks stopped at",
@@ -817,7 +940,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 30,
         "w": 24,
         "h": 6
       },
@@ -869,7 +992,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 36,
         "w": 24,
         "h": 10
       },

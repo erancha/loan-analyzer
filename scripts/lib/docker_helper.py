@@ -1,20 +1,11 @@
-"""Sums the stack's model_call log lines into the spend by UTC day and by kind of call. The logic
-behind scripts/docker-helper.sh --costs, which pipes docker compose logs --timestamps into it.
+"""Prints the model's spend by UTC day, by kind of call and in total, the table of
+scripts/docker-helper.sh --costs, from the rows tools/sql/model-costs.sql answers on stdin: one
+per day and kind, its fields separated by |."""
 
-The same file in every Docker repo. Each input line is the timestamp Docker recorded, in UTC, a
-space, and the line a service logged, in whatever format that service writes; the call's JSON
-object, which model_costs.py (or the Java agent's equivalent) logs per answered call, sits
-somewhere in it and is read from its opening brace. A line that merely mentions model_call holds
-no such object and does not count. A line without reasoning_tokens comes from an agent that does
-not report them, and adds none to the reasoning column.
-"""
-
-import json
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
-
-EVENT_PREFIX = '{"event": "model_call"'
+from decimal import Decimal
 
 
 @dataclass
@@ -27,53 +18,51 @@ class Total:
     cache_write_tokens: int = 0
     output_tokens: int = 0
     reasoning_tokens: int = 0
-    cost: float = 0.0
+    cost: Decimal = Decimal(0)
 
-    def add(self, call: dict) -> None:
-        self.calls += 1
-        self.input_tokens += call["input_tokens"]
-        self.cache_read_tokens += call["cache_read_tokens"]
-        self.cache_write_tokens += call["cache_write_tokens"]
-        self.output_tokens += call["output_tokens"]
-        if "reasoning_tokens" in call:
-            self.reasoning_tokens += call["reasoning_tokens"]
-        self.cost += call["cost"]
-
-
-def model_calls(lines):
-    """The (UTC day, call) of every model_call line among the logged lines."""
-    decoder = json.JSONDecoder()
-    for line in lines:
-        timestamp, logged = line.split(" ", 1)
-        start = logged.find(EVENT_PREFIX)
-        if start != -1:
-            call, _ = decoder.raw_decode(logged, start)
-            yield timestamp[:10], call
+    def add(self, other: "Total") -> None:
+        self.calls += other.calls
+        self.input_tokens += other.input_tokens
+        self.cache_read_tokens += other.cache_read_tokens
+        self.cache_write_tokens += other.cache_write_tokens
+        self.output_tokens += other.output_tokens
+        self.reasoning_tokens += other.reasoning_tokens
+        self.cost += other.cost
 
 
-def summarize(lines) -> str:
+def parse(row: str) -> tuple[str, str, Total]:
+    """The day, the kind and the sums of one row."""
+    day, kind, calls, read_in, cache_read, cache_write, out, reasoning, cost = (
+        row.split("|")
+    )
+    counts = (int(n) for n in (calls, read_in, cache_read, cache_write, out, reasoning))
+    return day, kind, Total(*counts, Decimal(cost))
+
+
+def summarize(rows) -> str:
     by_day: dict[str, Total] = defaultdict(Total)
     by_kind: dict[str, Total] = defaultdict(Total)
     total = Total()
-    for day, call in model_calls(lines):
-        by_day[day].add(call)
-        by_kind[call["kind"]].add(call)
-        total.add(call)
+    for row in rows:
+        day, kind, sums = parse(row.rstrip("\n"))
+        by_day[day].add(sums)
+        by_kind[kind].add(sums)
+        total.add(sums)
     header = (
         f"{'':<16}{'calls':>8}{'tokens in':>12}{'cache read':>12}{'cache write':>12}"
         f"{'tokens out':>12}{'reasoning':>12}{'cost $':>10}"
     )
 
-    def row(label: str, t: Total) -> str:
+    def row_line(label: str, t: Total) -> str:
         return (
             f"{label:<16}{t.calls:>8}{t.input_tokens:>12}{t.cache_read_tokens:>12}"
             f"{t.cache_write_tokens:>12}{t.output_tokens:>12}{t.reasoning_tokens:>12}"
             f"{t.cost:>10.4f}"
         )
 
-    out = ["by day (UTC)", header, *(row(d, by_day[d]) for d in sorted(by_day))]
-    out += ["", "by kind", header, *(row(k, by_kind[k]) for k in sorted(by_kind))]
-    out += ["", row("total", total)]
+    out = ["by day (UTC)", header, *(row_line(d, by_day[d]) for d in sorted(by_day))]
+    out += ["", "by kind", header, *(row_line(k, by_kind[k]) for k in sorted(by_kind))]
+    out += ["", row_line("total", total)]
     return "\n".join(out)
 
 

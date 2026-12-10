@@ -1,5 +1,5 @@
 """Tables of the loan agent: checks with their options, awaiting offers, recommendation and event
-log, and the times of deleted checks' events.
+log, the times of deleted checks' events, and the model's calls with what each cost.
 
 Every row belongs to a Google account id; options, awaiting offers and recommendations reach it
 through their check, while events also carry it themselves. Money inside JSONB columns is a
@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -113,3 +114,27 @@ class DeletedEventTimeRow(Base):
     user_id: Mapped[str] = mapped_column(Text)
     type: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ModelCallRow(Base):
+    """One answered model call. It names its check and person without a foreign key, so deleting
+    the check or resetting the person keeps it: the spend happened either way."""
+
+    __tablename__ = "model_calls"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    check_id: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer)
+    reasoning_tokens: Mapped[int] = mapped_column(Integer)
+    seconds: Mapped[float] = mapped_column(Numeric(8, 2, asdecimal=False))
+    cost: Mapped[Decimal] = mapped_column(Numeric(14, 10))
+    """Dollars."""

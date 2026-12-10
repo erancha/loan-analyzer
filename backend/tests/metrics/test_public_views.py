@@ -154,10 +154,12 @@ def test_both_roles_read_the_public_views(metrics_db: str, role: str, view: str)
         "metrics.round_trips",
         "metrics.checks",
         "metrics.people",
+        "metrics.model_calls",
         "check_events",
         "checks",
         "options",
         "recommendations",
+        "model_calls",
     ],
 )
 def test_the_guest_reads_nothing_that_names_a_person(metrics_db: str, relation: str) -> None:

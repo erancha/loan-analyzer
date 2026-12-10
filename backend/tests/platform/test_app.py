@@ -15,6 +15,7 @@ from fakes import NOW, FakeLoanEngine, ScriptedChatModel
 from loan_agent.adapters.postgres.repositories import (
     PostgresCheckEventStore,
     PostgresCheckRepository,
+    PostgresModelCallStore,
 )
 from loan_agent.domain.models import Check, Finances
 from loan_agent.platform import app as app_module
@@ -23,6 +24,7 @@ from loan_agent.platform.app import EngineUnreachableError, create_app
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
 from loan_agent.platform.config import Settings
 from loan_agent.platform.db import build_engine, session_factory
+from loan_agent.ports.model_calls import ModelCallStore
 
 ENGINE_URL = "http://127.0.0.1:1/mcp"
 ENGINE_TOKEN = "0123456789abcdef" * 3
@@ -71,8 +73,13 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> ScriptedChatModel:
     built: list[tuple[str, str, str, str | None]] = []
 
     def build_chat_model(
-        spec: str, api_key: str, kind: str, reasoning_effort: str | None = None
+        spec: str,
+        api_key: str,
+        kind: str,
+        calls: ModelCallStore,
+        reasoning_effort: str | None = None,
     ) -> ScriptedChatModel:
+        assert isinstance(calls, PostgresModelCallStore)
         built.append((spec, api_key, kind, reasoning_effort))
         return model
 

@@ -1,7 +1,8 @@
--- What the dashboards read, in two schemas over check_events and LangGraph's checkpoints.
+-- What the dashboards read, in two schemas over check_events, LangGraph's checkpoints and the
+-- model's calls.
 --
 -- metrics holds regular views that compute each metric of docs/metrics.md per round trip, per
--- check and per person. The role metrics_reader, which the administrator's Grafana data source
+-- check and per person, and the model's spend per call. The role metrics_reader, which the administrator's Grafana data source
 -- signs in as, reads them and the metrics_public views and nothing else, so no message text is
 -- within its reach.
 --
@@ -226,6 +227,13 @@ SELECT user_id, min(created_at) AS first_event,
 FROM public.check_events
 WHERE NOT copied
 GROUP BY user_id;
+
+-- One row per answered model call: when it was made, what it was for and the dollars it cost.
+-- Only the administrator's dashboard reads it; the public sees no spend.
+CREATE VIEW metrics.model_calls AS
+SELECT metrics_public.day_of(created_at) AS day, metrics_public.hour_of(created_at) AS hour, kind,
+       cost
+FROM public.model_calls;
 
 -- The totals of an hour: of the checks opened in it, how many have each step, an offer awaiting
 -- its lender or a simulation, and of the round trips started in it, how many involved the AI, how

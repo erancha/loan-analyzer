@@ -164,7 +164,10 @@ Postgres repositories on a real database: a check's loan, term, ceiling and fina
 stored finances object with a missing figure is refused, the latest finances skip the current
 check and incomplete ones, and a clone copies all of them. An awaiting offer round trips, a second
 save replaces it in its place and keeps its first time, one the check does not hold is not found,
-and removing one leaves the others. The domain tests prove a reading's JSON encoding both ways, the
+and removing one leaves the others. A model call is kept with its tokens and exact dollars; the
+recorder bills cached and reasoning tokens at their own rates, names the check and person of the
+run, records nothing for a call the provider failed, and fails a call whose record cannot be
+written. The domain tests prove a reading's JSON encoding both ways, the
 refusal of an unknown reading kind, and of an awaiting offer with a time that is not UTC.
 
 **Platform** tests drive the HTTP API through the real app with fake infrastructure: sign-in and the
@@ -207,8 +210,8 @@ receive only the keys it reads.
 
 **Metrics** tests (`tests/metrics/`) build the views of `metrics/schema.sql` on the migrated
 database and seeded events: each round trip's response time, failure and examples, each check's
-steps and where it stopped, the bars of a range, each day's totals, and that `metrics_guest` reads
-nothing that names a person. Every panel query runs as its role, the default range and the
+steps and where it stopped, the bars of a range, each day's totals, the model's cost over a range,
+and that `metrics_guest` reads nothing that names a person or a cost. Every panel query runs as its role, the default range and the
 refresh menu are checked, a dump restores where the metrics roles are gone, and Postgres receives
 each role's password only as its SCRAM verifier. `tests/scripts/` checks the public dashboard the
 deploy derives, the `--metrics` options of the scripts and the `--costs` sums;

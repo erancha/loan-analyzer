@@ -14,9 +14,11 @@ a stack of its own is in [ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over
 
 Every metric comes from `check_events`, the event log every check keeps
 ([Events](architecture/agent.md#events)), except whether an early round trip involved the AI,
-which LangGraph's checkpoints tell (below). A check cloned in the app is a check like any other: it
-opens when it is cloned and has the steps of its source. The events it copied (`copied`) are no
-round trips and no one's activity, so what was done once is counted once. A day is a day in Israel,
+which LangGraph's checkpoints tell (below), and the model's cost, which comes from `model_calls`,
+one row per answered model call with the dollars it cost at the model's listed prices then. A
+check cloned in the app is a check like any other: it opens when it is cloned and has the steps of
+its source. The events it copied (`copied`) are no round trips and no one's activity, so what was
+done once is counted once. A day is a day in Israel,
 and every panel counts the whole days the chosen range touches, so panels side by side cover the
 same span; the default range is the last 14 days, today included, and the range menu offers whole
 days only, from today alone to the last 5 years. A chart over time has one bar per hour on a range
@@ -52,6 +54,8 @@ does most card answers. A round trip's **response time** runs from its start to 
 | Round trips per hour, day, week, month or quarter | The same three counts over time: a bar's height is its round trips, split into AI and non-AI | When is the app used, and how much of that needs the AI? |
 | Median response time, Slowest response time | The response times of the AI round trips that ended with an answer, over the range | How long do people wait for an answer? |
 | AI response times per hour, day, week, month or quarter | The same, over time: a median and a slowest bar each | Is the app getting faster or slower? |
+| Model cost | The dollars of the AI model's answered calls in the range, and how many calls they were | What does the AI cost? |
+| Model cost per hour, day, week, month or quarter | The same dollars over time: a bar's height is the cost of the calls made in it | When does the AI cost the most, and is the cost growing? |
 | Checks with | Of the checks opened in the range, how many have a term (`term.set`), a real offer (`option.saved` with source `offer`, or `offer.awaiting`), a pending offer (an `offer.awaiting` that no later `offer.settled` or `offer.dropped` of the same id answered) and a simulation (`scenario.shown`) | How far do checks get, do people come back with the lender's answer, and do they simulate? |
 | Unfinished checks stopped at | Of the checks opened in the range with no recommendation over a real offer, the latest of offer, term and loan each has, or "opened" | Where do people stop? |
 | Checks | One row per check opened in the range: the account ID, when it opened, the steps it has, its round trips, AI round trips and slowest response time | What happened in a given check? |
@@ -77,6 +81,7 @@ nothing and are current on every read. The metrics deploy applies it each time i
 - `metrics.checks` — one row per check: its person, when it opened, the steps it has, whether
   an offer of it awaits its lender, whether it has a simulation, and where it stopped.
 - `metrics.people` — each person's first event.
+- `metrics.model_calls` — one row per answered model call: its day, hour, kind and dollars.
 - `metrics_public.hours` — the totals of each hour, with its day: checks opened, checks with each
   step, with a pending offer and with a simulation, round trips, AI and non-AI round trips, and
   requests for examples.
@@ -94,8 +99,8 @@ The site's administrator shows the dashboard live without showing who used the a
 dashboard opens with the checks (opened over time, Checks opened, Examples requested and Checks
 with beside the chart), then shows the round trips (over time, and the three counts in one
 panel) and the response times (over time, median, slowest). The People
-counts, Failed AI round trips, Unfinished checks stopped at and the Checks table are the
-administrator's alone.
+counts, Failed AI round trips, the model's cost, Unfinished checks stopped at and the Checks table
+are the administrator's alone.
 
 A viewer of a Grafana organization can send any query to its data sources, so hiding panels alone
 would protect nothing. The public dashboard lives in a Grafana organization of its own, `Public`,
@@ -121,6 +126,8 @@ Grafana's HTTP API after Grafana starts, and updates them on later deploys.
 - A sign-in that takes no action stores no event, so "People" counts people who did something.
 - A clone made with `sql-helper.sh --clone` copies a person's events with their original times,
   so it counts as the target account's activity on those days.
+- The model's cost starts on 2026-12-10, when the agent began to record each call; a deleted
+  check's calls and a reset person's calls stay, since the money was spent.
 
 ## Where it answers
 

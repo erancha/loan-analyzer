@@ -4,10 +4,10 @@ Core building blocks:
 - create_app: routes (sign-in, checks, events), error mapping and probes; its lifespan
   opens the infrastructure, builds the event sink, the agent graph and the CheckRunner, and ends
   the turns a stopped process left running before the app serves
-- production_infrastructure: the engine adapter (which must list its tools), the chat models (of
-  a turn's first call, of its later calls, and of the retry phrase when one is set), the Postgres
-  checkpointer, the database engine and the Postgres repositories, closed in reverse order on
-  shutdown
+- production_infrastructure: the engine adapter (which must list its tools), the Postgres
+  checkpointer, the database engine, the Postgres repositories and the chat models (of a turn's
+  first call, of its later calls, and of the retry phrase when one is set), which record each
+  call in the database; closed in reverse order on shutdown
 - /health answers while the process runs; /ready also needs the database to answer SELECT 1
 - signal_shutdown: tells open event streams to end when the server is asked to stop
 
@@ -45,6 +45,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresAwaitingOfferRepository,
     PostgresCheckEventStore,
     PostgresCheckRepository,
+    PostgresModelCallStore,
     PostgresOptionRepository,
     PostgresRecommendationRepository,
 )
@@ -94,25 +95,26 @@ async def production_infrastructure(settings: Settings) -> AsyncIterator[Infrast
             f"the loan engine at {settings.engine_url} did not list its tools ({error!r}); "
             "check that it runs, and ENGINE_URL and ENGINE_BEARER_TOKEN"
         ) from error
-    api_key = settings.llm_api_key.get_secret_value()
-    model = build_chat_model(settings.llm_model, api_key, "turn")
-    follow_up_model = build_chat_model(
-        settings.llm_model, api_key, "follow-up", settings.llm_follow_up_effort
-    )
-    retry_model = (
-        None
-        if settings.llm_retry_model is None
-        else RetryModel(
-            settings.llm_retry_model,
-            build_chat_model(settings.llm_retry_model, api_key, "retry turn"),
-        )
-    )
     database_url = settings.database_url.get_secret_value()
     async with AsyncExitStack() as stack:
         checkpointer = await stack.enter_async_context(open_checkpointer(libpq_dsn(database_url)))
         database = build_engine(database_url)
         stack.push_async_callback(database.dispose)
         sessions = session_factory(database)
+        calls = PostgresModelCallStore(sessions)
+        api_key = settings.llm_api_key.get_secret_value()
+        model = build_chat_model(settings.llm_model, api_key, "turn", calls)
+        follow_up_model = build_chat_model(
+            settings.llm_model, api_key, "follow-up", calls, settings.llm_follow_up_effort
+        )
+        retry_model = (
+            None
+            if settings.llm_retry_model is None
+            else RetryModel(
+                settings.llm_retry_model,
+                build_chat_model(settings.llm_retry_model, api_key, "retry turn", calls),
+            )
+        )
 
         async def ready() -> None:
             async with sessions() as session:

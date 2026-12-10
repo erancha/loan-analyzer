@@ -70,6 +70,7 @@ from loan_agent.application.check_tools import (
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import ReadingKind, TypeWord
 from loan_agent.ports.events import TURN_STEP
+from loan_agent.ports.model_calls import RUN_CHECK_ID, RUN_USER_ID
 
 log = logging.getLogger(__name__)
 
@@ -445,8 +446,11 @@ AgentGraph = CompiledStateGraph[MessagesState, None, MessagesState, MessagesStat
 
 
 def check_config(user_id: str, check_id: str) -> RunnableConfig:
+    """The metadata repeats the ids because LangGraph hands a model's callbacks the run's metadata
+    but not its configurable values, and each model call is recorded with its check and person."""
     return {
         "configurable": {_USER_ID: user_id, _CHECK_ID: check_id},
+        "metadata": {RUN_USER_ID: user_id, RUN_CHECK_ID: check_id},
         "recursion_limit": TURN_STEP_LIMIT,
     }
 

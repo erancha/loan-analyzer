@@ -106,11 +106,12 @@ Docker runs the stack; `deploy.sh` and `docker-helper.sh` stop when it is not re
 - [`docker-helper.sh`](../scripts/docker-helper.sh) — `--stop [--volumes] [--images]`,
   `--logs [-e]`, `--ps` or `--costs [--since <age>]` for the stack; `--volumes` also removes the
   stored market data and the database, and `--images`, with `--ec2` only, the images this repo
-  built for the instance. `--costs` sums the model calls of the running containers' logs by UTC
-  day and by kind of call (a turn, a follow-up, a retry turn), in dollars at the prices of
-  `backend/src/loan_agent/adapters/model_costs.py`. With `--ec2` as its first argument it acts
-  on the instance, and `--ec2 --delete-stack` deletes the EC2 stack. `--metrics`, after `--ec2`
-  when given, acts on the metrics stack instead.
+  built for the instance. `--costs` sums the `model_calls` table by UTC day and by kind of call
+  (a turn, a follow-up, a retry turn), in dollars at the prices of
+  `backend/src/loan_agent/adapters/model_costs.py` when each call was made, through
+  `tools/sql-helper.sh` on the same target, so it covers any period, deploys included. With
+  `--ec2` as its first argument it acts on the instance, and `--ec2 --delete-stack` deletes the
+  EC2 stack. `--metrics`, after `--ec2` when given, acts on the metrics stack instead.
 - [`test.sh`](../scripts/test.sh) — the quality gate, above.
 - [`init-env.sh`](../scripts/init-env.sh) — creates the settings files, above; `--force`
   replaces existing ones, hand-filled keys included.

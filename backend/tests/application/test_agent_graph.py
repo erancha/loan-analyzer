@@ -10,6 +10,7 @@ from typing import Any, get_args
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages.ai import UsageMetadata
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -32,6 +33,7 @@ from fakes import (
     engine_fixture,
 )
 from loan_agent.adapters.engine_mcp import MODEL_ENGINE_TOOLS
+from loan_agent.adapters.model_call_recorder import ModelCallRecorder
 from loan_agent.application.agent_graph import (
     EVALUATION_HEADING,
     RECOMMEND,
@@ -79,6 +81,7 @@ from loan_agent.ports.events import (
     STATUS_SHOWN,
     TURN_STEP,
 )
+from loan_agent.ports.model_calls import ModelCall
 
 PERSON = "1001"
 CHECK = "check-1"
@@ -202,6 +205,29 @@ def said(text: str) -> dict[str, Any]:
 
 def tool_messages(messages: list[Any]) -> list[ToolMessage]:
     return [message for message in messages if isinstance(message, ToolMessage)]
+
+
+class RecordedCalls:
+    def __init__(self) -> None:
+        self.added: list[ModelCall] = []
+
+    async def add(self, call: ModelCall) -> None:
+        self.added.append(call)
+
+
+async def test_a_model_call_of_a_check_run_is_recorded_for_its_check_and_person(
+    world: World,
+) -> None:
+    calls = RecordedCalls()
+    usage = UsageMetadata(input_tokens=10, output_tokens=2, total_tokens=12)
+    model = ScriptedChatModel(
+        replies=[AIMessage("שלום", usage_metadata=usage)],
+        callbacks=[ModelCallRecorder("openai:gpt-5-mini", "turn", calls)],
+    )
+
+    await run(world, model).ainvoke(said("שלום"), check_config(PERSON, CHECK))
+
+    assert [(call.check_id, call.user_id) for call in calls.added] == [(CHECK, PERSON)]
 
 
 async def test_tool_call_runs_and_model_sees_summary_only(world: World) -> None:

@@ -8,6 +8,7 @@ Core building blocks:
   what a check produced; a check keeps one recommendation
 - PostgresCheckEventStore: per-check event log; each append locks the check's row, so sequence
   numbers never collide
+- PostgresModelCallStore: the model's answered calls, with what each cost
 - Codecs between domain values and JSONB: money as decimal strings, dates as ISO strings
 
 Each call runs in its own session; a write commits before the call returns.
@@ -27,6 +28,7 @@ from loan_agent.adapters.postgres.orm import (
     CheckEventRow,
     CheckRow,
     DeletedEventTimeRow,
+    ModelCallRow,
     OptionRow,
     RecommendationRow,
 )
@@ -45,6 +47,7 @@ from loan_agent.domain.models import (
     Recommendation,
     TypeWord,
 )
+from loan_agent.ports.model_calls import ModelCall
 from loan_agent.ports.repositories import CheckIds, EventTimes, StoredEvent
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -575,3 +578,28 @@ class PostgresCheckEventStore:
                 .order_by(CheckEventRow.check_id)
             )
             return list(ids)
+
+
+class PostgresModelCallStore:
+    """The ModelCallStore port over the model_calls table."""
+
+    def __init__(self, sessions: Sessions) -> None:
+        self._sessions = sessions
+
+    async def add(self, call: ModelCall) -> None:
+        async with self._sessions.begin() as session:
+            session.add(
+                ModelCallRow(
+                    check_id=call.check_id,
+                    user_id=call.user_id,
+                    kind=call.kind,
+                    model=call.model,
+                    input_tokens=call.usage.input_tokens,
+                    output_tokens=call.usage.output_tokens,
+                    cache_read_tokens=call.usage.cache_read_tokens,
+                    cache_write_tokens=call.usage.cache_write_tokens,
+                    reasoning_tokens=call.usage.reasoning_tokens,
+                    seconds=round(call.seconds, 2),
+                    cost=call.cost,
+                )
+            )

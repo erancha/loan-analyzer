@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -233,6 +234,7 @@ def test_the_chart_titles_name_what_a_bar_covers(metrics_db: str) -> None:
         "Checks per $bar",
         "Round trips per $bar",
         "AI response times per $bar",
+        "Model cost per $bar",
     ]
     with psycopg.connect(metrics_db) as conn:
         conn.execute(f"SET ROLE {GUEST}".encode())
@@ -293,3 +295,31 @@ def test_the_daily_bars_of_checks_add_up_to_the_checks_opened(
     [sql] = [sql for title, sql in _panel_queries() if title == "Checks per $bar"]
     bars = _run(metrics_db, sql, RANGE)
     assert sum(opened for _, opened in bars) == _number(metrics_db, "Checks opened")
+
+
+def test_the_bars_of_model_cost_add_up_to_the_ranges_cost(metrics_db: str) -> None:
+    """Calls on both days of the range and one before it, which no bar and no total counts."""
+    calls = [
+        (datetime(2026, 11, 30, 21, 0, tzinfo=UTC), "0.5"),
+        (datetime(2026, 12, 1, 9, 0, tzinfo=UTC), "0.0012"),
+        (datetime(2026, 12, 2, 9, 0, tzinfo=UTC), "0.0030"),
+        (datetime(2026, 12, 2, 10, 0, tzinfo=UTC), "0.0008"),
+    ]
+    with psycopg.connect(metrics_db, autocommit=True) as conn:
+        for at, cost in calls:
+            conn.execute(
+                "INSERT INTO model_calls (created_at, check_id, user_id, kind, model, input_tokens,"
+                " output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, seconds,"
+                " cost) VALUES (%s, 'c', 'p', 'turn', 'openai:gpt-5-mini', 1, 1, 0, 0, 0, 1, %s)",
+                (at, Decimal(cost)),
+            )
+    try:
+        [sql] = [sql for title, sql in _panel_queries() if title == "Model cost per $bar"]
+        bars = _run(metrics_db, sql, RANGE)
+        [stat] = [sql for title, sql in _panel_queries() if title == "Model cost"]
+        [(total, count)] = _run(metrics_db, stat, RANGE)
+        assert [cost for _, cost in bars] == [Decimal("0.0012"), Decimal("0.0038"), 0]
+        assert (total, count) == (Decimal("0.0050"), 3)
+    finally:
+        with psycopg.connect(metrics_db, autocommit=True) as conn:
+            conn.execute("DELETE FROM model_calls")

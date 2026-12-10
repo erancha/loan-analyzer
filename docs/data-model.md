@@ -36,11 +36,17 @@ Each table, with its primary key and its index:
 - `deleted_event_times` (`id`; `user_id`, `type`, `created_at`) — the times of a deleted check's
   counted messages (`message.counted`), kept only while the turn cap's window still counts them
   ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
+- `model_calls` (`id`; `created_at`) — one answered call of the AI model: its check and person,
+  its kind (a turn, a follow-up, a retry turn), the model, the tokens billed at each rate with the
+  reasoning tokens among them, its seconds and its dollars. It names the check and the person
+  without a foreign key, so deleting the check or resetting the person keeps the spend. It is the
+  one record of the model's cost: `docker-helper.sh --costs` and the dashboard read it.
 
-The metrics dashboard reads two schemas of regular views over `check_events`, which store nothing
-and are created by its deploy, not by the migration: `metrics` (per round trip, per check, per
-person, read by the role `metrics_reader`) and `metrics_public` (totals per day, read by
-`metrics_reader` and `metrics_guest`). Neither role reads any table.
+The metrics dashboard reads two schemas of regular views over `check_events` and `model_calls`,
+which store nothing and are created by its deploy, not by the migration: `metrics` (per round
+trip, per check, per person, the model's calls, read by the role `metrics_reader`) and
+`metrics_public` (totals per day, read by `metrics_reader` and `metrics_guest`). Neither role
+reads any table.
 [Metrics](metrics.md#the-views) lists the views.
 
 ## Market data

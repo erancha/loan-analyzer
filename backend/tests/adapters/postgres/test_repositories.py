@@ -6,14 +6,15 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from loan_agent.adapters.postgres.orm import CheckRow
+from loan_agent.adapters.postgres.orm import CheckRow, ModelCallRow
 from loan_agent.adapters.postgres.repositories import (
     PostgresAwaitingOfferRepository,
     PostgresCheckEventStore,
     PostgresCheckRepository,
+    PostgresModelCallStore,
     PostgresOptionRepository,
     PostgresRecommendationRepository,
 )
@@ -30,6 +31,7 @@ from loan_agent.domain.models import (
     Recommendation,
 )
 from loan_agent.platform.db import build_engine, session_factory
+from loan_agent.ports.model_calls import ModelCall, Usage
 
 T0 = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
 PERSON = "1001"
@@ -516,3 +518,32 @@ async def test_clone_copies_the_loan_term_ceiling_and_finances_options_recommend
         (2, "message.assistant", {"text": "b"}),
     ]
     assert (await repos.events.count_since("cloner", "message.user", before))[0] == 1
+
+
+async def test_a_model_call_is_kept_with_its_tokens_and_exact_dollars(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    cost = Decimal("0.0001675")
+    await PostgresModelCallStore(sessions).add(
+        ModelCall(
+            "c-1", PERSON, "turn", "openai:gpt-5-mini", Usage(200, 50, 800, 0, 30), 1.234, cost
+        )
+    )
+
+    async with sessions() as session:
+        [row] = (await session.scalars(select(ModelCallRow))).all()
+    assert (row.check_id, row.user_id, row.kind, row.model) == (
+        "c-1",
+        PERSON,
+        "turn",
+        "openai:gpt-5-mini",
+    )
+    assert (
+        row.input_tokens,
+        row.output_tokens,
+        row.cache_read_tokens,
+        row.cache_write_tokens,
+        row.reasoning_tokens,
+    ) == (200, 50, 800, 0, 30)
+    assert (row.seconds, row.cost) == (1.23, cost)
+    assert row.created_at is not None

@@ -20,7 +20,8 @@
 #                                                    checks, last activity (newest first)
 #   ./scripts/tools/sql-helper.sh --reset <id>       delete every record of the person with that
 #                                                    account ID, so their next sign-in is a first
-#                                                    visit; asks to type the database's name
+#                                                    visit (their model calls stay: the money was
+#                                                    spent); asks to type the database's name
 #   ./scripts/tools/sql-helper.sh --reset-all        the same for everyone
 #   ./scripts/tools/sql-helper.sh --clone <from> <to>
 #                                                    copy every check of account <from> to

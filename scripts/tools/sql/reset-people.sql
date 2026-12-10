@@ -1,6 +1,7 @@
 -- Deletes every record of one person, or of everyone, so their next sign-in is a first visit:
 -- their checks with the options, awaiting offers, recommendations, event logs and LangGraph
 -- checkpoints under them, and the kept times of deleted checks, which the message limit counts.
+-- Their model calls stay in model_calls, since the money was spent.
 -- -v person=<account id> names the person; -v person='*' means everyone. One transaction, so a
 -- failure deletes nothing. sql-helper.sh --reset and --reset-all run this file.
 BEGIN;

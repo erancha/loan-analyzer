@@ -3,11 +3,13 @@ scripts/tools/turn-timing.sh, which checks the preconditions and documents the r
 
 The script starts an agent on this machine that verifies sign-ins with a key made for the run, so
 it signs its own token and never reaches Google. It drives the scenario through the agent's API
-as the page does, reads each turn's events from the check's event stream, and reads the model
-calls each turn made from the agent's log, where every answered call writes one model_call line.
+as the page does, reads each turn's events from the check's event stream, reads the model calls
+each turn made from the model_calls table, where every answered call is recorded with its check,
+and reads the provider's refusals from the agent's log.
 
 Core building blocks:
-- TestAgent: the agent process, its log file and the signed-in HTTP client
+- TestAgent: the agent process, its log file, the signed-in HTTP client and the check's
+  recorded model calls
 - SCENARIOS and steps_of: the scenarios a run can follow, each the requests the page would send
   for an offer from the offer form or for one described in words, with a question the person
   types after them when the run asks one
@@ -34,8 +36,10 @@ from typing import Any
 
 import httpx
 import jwt
+import psycopg
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from loan_agent.platform.checkpointer import libpq_dsn
 
 PORT = 8111
 BASE = f"http://127.0.0.1:{PORT}"
@@ -43,7 +47,6 @@ ISSUER = "https://turn-timing.invalid"
 ACCOUNT = "turn-timing"
 # A turn that has not ended after this long has hung, which the run reports instead of waiting on.
 TURN_TIMEOUT_SECONDS = 300
-MODEL_CALL_PREFIX = '{"event": "model_call"'
 # The lines httpx logs at INFO for each request the model's client sends, one per provider the
 # agent supports, with the HTTP status the provider answered; a refused request, such as a 429 over
 # a rate limit, is retried by the client inside one model call, so only these lines show it.
@@ -88,7 +91,11 @@ def _opening(amount: int) -> Step:
         "opening",
         "POST",
         "/opening",
-        {"text": f"רכב: הלוואה בסך {amount:,} ₪", "purpose": "רכב", "amount": str(amount)},
+        {
+            "text": f"רכב: הלוואה בסך {amount:,} ₪",
+            "purpose": "רכב",
+            "amount": str(amount),
+        },
         takes_turn=True,
     )
 
@@ -155,7 +162,10 @@ def _offer_in_words(
             "ceiling on card",
             "POST",
             "/term-ceiling",
-            {"text": f"החזר חודשי מרבי: {ceiling:,} ₪", "payment_ceiling": str(ceiling)},
+            {
+                "text": f"החזר חודשי מרבי: {ceiling:,} ₪",
+                "payment_ceiling": str(ceiling),
+            },
             takes_turn=True,
         ),
         Step(
@@ -234,7 +244,7 @@ class Call:
     kind: str
     seconds: float
     reasoning_tokens: int
-    cost: float
+    cost: Decimal
 
 
 @dataclass
@@ -292,14 +302,18 @@ class TestAgent:
     def wait_ready(self) -> None:
         for _ in range(60):
             if self._process.poll() is not None:
-                raise SystemExit(f"the test agent stopped while starting; see {self.log_file}")
+                raise SystemExit(
+                    f"the test agent stopped while starting; see {self.log_file}"
+                )
             try:
                 if self.client.get("/ready").status_code == 200:
                     return
             except httpx.TransportError:
                 pass
             time.sleep(1)
-        raise SystemExit(f"the test agent did not answer /ready in 60 s; see {self.log_file}")
+        raise SystemExit(
+            f"the test agent did not answer /ready in 60 s; see {self.log_file}"
+        )
 
     def sign_in(self) -> None:
         now = int(time.time())
@@ -318,40 +332,35 @@ class TestAgent:
         response = self.client.post("/api/auth/session", json={"credential": token})
         response.raise_for_status()
 
-    def model_calls_after(self, offset: int) -> tuple[list[Call], list[str], int]:
-        """The model_call lines the agent logged past offset bytes, the HTTP status of each
-        request to the provider that it refused, and the new offset."""
+    def provider_requests_after(self, offset: int) -> tuple[int, list[str], int]:
+        """The requests to the provider the agent logged past offset bytes, the HTTP status of
+        each that the provider refused, and the new offset."""
         with self.log_file.open("rb") as log:
             log.seek(offset)
             data = log.read()
-        calls = []
         refused = []
         requests = 0
-        decoder = json.JSONDecoder()
         for line in data.decode().splitlines():
             if any(request in line for request in PROVIDER_REQUESTS):
                 requests += 1
                 if '200 OK"' not in line:
                     refused.append(line[line.rindex('"HTTP/') :].strip('"'))
-            start = line.find(MODEL_CALL_PREFIX)
-            if start != -1:
-                call, _ = decoder.raw_decode(line, start)
-                calls.append(
-                    Call(
-                        call["kind"],
-                        call["seconds"],
-                        call["reasoning_tokens"],
-                        call["cost"],
-                    )
-                )
-        # Every answered call sent at least one request, so fewer request lines than calls means
-        # the log no longer shows them, and a refusal would go unseen.
-        if requests < len(calls):
-            raise SystemExit(
-                f"{len(calls)} model calls but {requests} provider request lines in "
-                f"{self.log_file}; the refusal count cannot be trusted"
-            )
-        return calls, refused, offset + len(data)
+        return requests, refused, offset + len(data)
+
+    def model_calls_after(self, check_id: str, after_id: int) -> tuple[list[Call], int]:
+        """The model calls recorded for the check after the record after_id, and the last
+        record's id."""
+        with psycopg.connect(libpq_dsn(os.environ["DATABASE_URL"])) as connection:
+            rows = connection.execute(
+                "SELECT id, kind, seconds, reasoning_tokens, cost FROM model_calls"
+                " WHERE check_id = %s AND id > %s ORDER BY id",
+                (check_id, after_id),
+            ).fetchall()
+        calls = [
+            Call(kind, float(seconds), reasoning, cost)
+            for _, kind, seconds, reasoning, cost in rows
+        ]
+        return calls, rows[-1][0] if rows else after_id
 
     def stop(self) -> None:
         self.client.close()
@@ -390,7 +399,9 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
         event_type = None
         for line in stream.iter_lines():
             if time.monotonic() > deadline:
-                raise SystemExit(f"a turn of check {check_id} ran past {TURN_TIMEOUT_SECONDS} s")
+                raise SystemExit(
+                    f"a turn of check {check_id} ran past {TURN_TIMEOUT_SECONDS} s"
+                )
             if line.startswith("id: "):
                 seq = int(line[4:])
             elif line.startswith("event: "):
@@ -408,7 +419,9 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
                     started = at
                 elif started is not None:
                     return TurnEvents(seq, at - started, tools, replies, awaiting_id)
-    raise SystemExit(f"the event stream of check {check_id} closed before its turn ended")
+    raise SystemExit(
+        f"the event stream of check {check_id} closed before its turn ended"
+    )
 
 
 def _seconds_of(iso: str) -> float:
@@ -429,7 +442,9 @@ def _recommendation_problems(
         return ["no recommendation"]
     made_for = recommendation["payment_ceiling"]
     if (None if made_for is None else Decimal(made_for)) != ceiling:
-        return [f"card not updated: made for ceiling {made_for or 'none'}, not {ceiling or 'none'}"]
+        return [
+            f"card not updated: made for ceiling {made_for or 'none'}, not {ceiling or 'none'}"
+        ]
 
     def risk(option: dict[str, Any]) -> Decimal:
         figures = option["figures"]
@@ -441,7 +456,9 @@ def _recommendation_problems(
         return [f"no option fits {ceiling}; the scenario expects one"]
     cheapest = min(fitting, key=lambda o: Decimal(o["figures"]["total_paid"]))
     if recommendation["preferred_option_id"] != cheapest["id"]:
-        chosen = next(o for o in options if o["id"] == recommendation["preferred_option_id"])
+        chosen = next(
+            o for o in options if o["id"] == recommendation["preferred_option_id"]
+        )
         return [
             (
                 f"prefers {_track(chosen)}, expected {_track(cheapest)}"
@@ -508,9 +525,12 @@ def run_once(
     try:
         seq = 0
         awaiting_id = None
+        last_call = 0
         for step in steps_of(scenario, question):
             path = step.path.format(awaiting_id=awaiting_id)
-            response = client.request(step.method, f"/api/checks/{check_id}{path}", json=step.body)
+            response = client.request(
+                step.method, f"/api/checks/{check_id}{path}", json=step.body
+            )
             if response.status_code >= 400:
                 raise SystemExit(f"{step.name}: {response.status_code} {response.text}")
             if not step.takes_turn:
@@ -518,11 +538,23 @@ def run_once(
             events = _wait_for_turn(client, check_id, seq)
             seq = events.seq
             awaiting_id = events.awaiting_id
-            calls, refused, log_offset = agent.model_calls_after(log_offset)
-            turn = Turn(step.name, events.seconds, calls, refused, events.tools, events.replies)
+            calls, last_call = agent.model_calls_after(check_id, last_call)
+            requests, refused, log_offset = agent.provider_requests_after(log_offset)
+            # Every answered call sent at least one request, so fewer request lines than calls
+            # means the log no longer shows them, and a refusal would go unseen.
+            if requests < len(calls):
+                raise SystemExit(
+                    f"{len(calls)} model calls but {requests} provider request lines in "
+                    f"{agent.log_file}; the refusal count cannot be trusted"
+                )
+            turn = Turn(
+                step.name, events.seconds, calls, refused, events.tools, events.replies
+            )
             if step.checks_recommendation:
                 view = client.get(f"/api/checks/{check_id}").raise_for_status().json()
-                turn.problems = _recommendation_problems(view, scenario.options, step.ceiling)
+                turn.problems = _recommendation_problems(
+                    view, scenario.options, step.ceiling
+                )
                 if step.checks_answer:
                     turn.problems += _answer_problems(view, events.replies)
             turns.append(turn)
@@ -532,13 +564,17 @@ def run_once(
 
 
 def _turn_line(turn: Turn, with_replies: bool) -> str:
-    calls = ", ".join(f"{c.kind} {c.seconds:.1f}s/{c.reasoning_tokens}" for c in turn.calls)
-    facts = "ok" if not turn.problems else "WRONG: " + "; ".join(turn.problems)
-    refused = f"  REFUSED by the provider: {', '.join(turn.refused)}" if turn.refused else ""
-    line = (
-        f"  {turn.name:<17}{turn.seconds:>6.1f} s  [{calls or 'no model call'}]  {facts}{refused}"
+    calls = ", ".join(
+        f"{c.kind} {c.seconds:.1f}s/{c.reasoning_tokens}" for c in turn.calls
     )
-    replies = "\n".join(f"      {text}" for reply in turn.replies for text in reply.splitlines())
+    facts = "ok" if not turn.problems else "WRONG: " + "; ".join(turn.problems)
+    refused = (
+        f"  REFUSED by the provider: {', '.join(turn.refused)}" if turn.refused else ""
+    )
+    line = f"  {turn.name:<17}{turn.seconds:>6.1f} s  [{calls or 'no model call'}]  {facts}{refused}"
+    replies = "\n".join(
+        f"      {text}" for reply in turn.replies for text in reply.splitlines()
+    )
     if turn.name == QUESTION_STEP:
         return f"{line}\n    tools: {', '.join(turn.tools) or 'none'}\n    answer:\n{replies}"
     return f"{line}\n{replies}" if with_replies and turn.replies else line
@@ -548,11 +584,15 @@ def report(scenario: Scenario, question: str | None, runs: list[list[Turn]]) -> 
     """Prints the summary and returns the number of turns whose facts were wrong."""
     print("\nsummary (seconds per turn across the runs)")
     print(f"  {'turn':<17}{'median':>8}{'slowest':>9}{'calls':>7}{'reasoning':>11}")
-    for index, step in enumerate(s for s in steps_of(scenario, question) if s.takes_turn):
+    for index, step in enumerate(
+        s for s in steps_of(scenario, question) if s.takes_turn
+    ):
         turns = [run[index] for run in runs]
         seconds = [t.seconds for t in turns]
         calls = statistics.median(len(t.calls) for t in turns)
-        reasoning = statistics.median(sum(c.reasoning_tokens for c in t.calls) for t in turns)
+        reasoning = statistics.median(
+            sum(c.reasoning_tokens for c in t.calls) for t in turns
+        )
         print(
             f"  {step.name:<17}{statistics.median(seconds):>8.1f}{max(seconds):>9.1f}"
             f"{calls:>7g}{reasoning:>11g}"
@@ -584,7 +624,7 @@ def main(argv: list[str]) -> int:
         try:
             agent.wait_ready()
             agent.sign_in()
-            _, _, log_offset = agent.model_calls_after(0)
+            _, _, log_offset = agent.provider_requests_after(0)
             runs = []
             for number in range(1, runs_wanted + 1):
                 if number > 1:

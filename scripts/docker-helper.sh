@@ -22,11 +22,11 @@
 #   ./scripts/docker-helper.sh --ps
 #       Show the containers' status.
 #   ./scripts/docker-helper.sh --costs [--since <age>]
-#       The model calls of the stack's logs by UTC day and by kind of call: calls, tokens in, cache
-#       reads and writes, tokens out with the reasoning among them, and dollars at the prices in
-#       model_costs.py, which a provider price change does not reach until the table is updated
-#       and deployed. <age> is 30m, 6h or 2d (default 1h). The logs are those of the containers
-#       now running: a container a deploy recreated starts its log anew.
+#       The model calls of the stack's model_calls table by UTC day and by kind of call: calls,
+#       tokens in, cache reads and writes, tokens out with the reasoning among them, and dollars
+#       at the prices in model_costs.py when each call was made, which a provider price change
+#       does not reach until the table is updated and deployed. <age> is 30m, 6h or 2d
+#       (default 1h). It reads the table through tools/sql-helper.sh on the same target.
 #   ./scripts/docker-helper.sh --ec2 --delete-stack
 #       Delete the EC2 stack of the git branch, after asking to type the stack's name. A host
 #       stack's deletion removes the instance, its address, the security group and the CloudFront
@@ -42,6 +42,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 source "$SCRIPT_DIR/common.sh"
+
+MODEL_COSTS_SQL="$SCRIPT_DIR/tools/sql/model-costs.sql"
 
 do_stop() {
   local -a down=(down --remove-orphans)
@@ -139,8 +141,7 @@ do_logs() {
   esac
 }
 
-# Docker reads --since as a duration in hours, minutes or seconds; a count of days becomes hours,
-# so --costs --since 2d reads as it does in the AWS repos.
+# --since takes minutes, hours or days, as in the AWS repos, and becomes a Postgres interval.
 do_costs() {
   local since=1h
   case "$#:${1:-}" in
@@ -148,10 +149,21 @@ do_costs() {
     2:--since) since="$2" ;;
     *) echo "--costs takes only --since <age>: $*" >&2; exit 2 ;;
   esac
-  if [[ "$since" =~ ^([0-9]+)d$ ]]; then since="$((BASH_REMATCH[1] * 24))h"; fi
-  compose logs --no-color --no-log-prefix --timestamps --since "$since" |
-    python3 "$SCRIPT_DIR/lib/docker_helper.py"
-  echo "The dollars use the prices in PRICE_PER_MILLION of model_costs.py, as last deployed." >&2
+  [[ "$since" =~ ^[0-9]+[mhd]$ ]] || { echo "--since takes 30m, 6h or 2d, not $since" >&2; exit 2; }
+  local interval
+  case "$since" in
+    *m) interval="${since%m} minutes" ;;
+    *h) interval="${since%h} hours" ;;
+    *d) interval="${since%d} days" ;;
+  esac
+  local target=()
+  if [ "$TARGET" = ec2 ]; then target+=(--ec2); fi
+  if [ "${DEPLOY_PREVIEW:-}" = 1 ]; then target+=(--preview); fi
+  # The rows are read whole first, so a failed query prints no table.
+  local rows
+  rows="$("$SCRIPT_DIR/tools/sql-helper.sh" "${target[@]}" -f "$MODEL_COSTS_SQL" -At -F '|' \
+    -v since="$interval")"
+  printf '%s' "${rows:+$rows$'\n'}" | python3 "$SCRIPT_DIR/lib/docker_helper.py"
 }
 
 TARGET=local
@@ -199,6 +211,11 @@ if [ "$mode" = --delete-stack ] && [ "$TARGET" != ec2 ]; then
   exit 2
 fi
 
+# sql-helper.sh reads the settings and reaches the target itself.
+if [ "$mode" = --costs ]; then
+  do_costs "$@"
+  exit 0
+fi
 # Every refusal of the arguments above comes before the settings are read, so a wrong command is
 # reported as one on a checkout with no settings files too.
 load_settings
@@ -218,7 +235,6 @@ case "$mode" in
     if [ "${DEPLOY_METRICS:-}" = 1 ]; then do_stop_metrics; else do_stop "$@"; fi ;;
   --logs) do_logs "$@" ;;
   --ps)   "$COMPOSE" ps "$@" ;;
-  --costs) do_costs "$@" ;;
   *) echo "Unknown command: $mode (expected --stop | --logs | --ps | --costs | --delete-stack;" \
        "see -h)" >&2
      exit 1 ;;
