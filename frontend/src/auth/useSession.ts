@@ -73,7 +73,6 @@ export function useSession() {
     return () => window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut)
   }, [])
 
-  const signedIn = useCallback((user: User) => setSession({ state: 'signed-in', user }), [])
   const latest = useLatest()
   const refresh = useCallback(() => {
     const request = latest.begin()
@@ -91,5 +90,5 @@ export function useSession() {
     await signOutRequest()
     setSession({ state: 'signed-out' })
   }, [])
-  return { session, signedIn, signOut, refresh }
+  return { session, signOut, refresh }
 }

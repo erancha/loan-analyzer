@@ -2280,11 +2280,6 @@ def _summary_value(value: object) -> str:
     return str(_json_value(value))
 
 
-def _named(option: Option) -> str:
-    """The lender of a real offer; an example has none."""
-    return "example" if option.lender is None else option.lender
-
-
 def _scenario_row(option: Option, on: ScenarioFigures, today: ScenarioFigures) -> dict[str, object]:
     """An option as the scenario table shows it: the option's own fields its card names it by,
     its figures on the scenario, and its highest payment and total in today's calculation."""

@@ -21,7 +21,6 @@ the check's status, on their screen; each check's conversation is one checkpoint
 - delete_conversation, copy_conversation: remove a check's saved conversation, or start
   another check's with its messages
 - record_exchange: append messages answered outside the model to a check's conversation
-- last_message: the last message of a check's conversation
 - people_said: the texts of the person's own messages, whose English words a reply may repeat
 - SYSTEM_PROMPT: the Hebrew instructions sent ahead of the messages on every model call, followed
   by the turn_state block of the check's stored loan, ceiling, finances, options and awaiting
@@ -472,12 +471,6 @@ async def record_exchange(
     """Appends messages answered outside the model to the check's conversation, as if a turn had
     said them, so the model's next turn reads them."""
     await graph.aupdate_state(config, {"messages": messages}, as_node=MODEL_NODE)
-
-
-async def last_message(graph: AgentGraph, check_id: str) -> BaseMessage | None:
-    """The last message of the check's conversation; None before its first turn."""
-    state = await graph.aget_state({"configurable": {_CHECK_ID: check_id}})
-    return state.values["messages"][-1] if state.values else None
 
 
 def _tools_for(config: RunnableConfig, deps: ToolDeps) -> CheckTools:

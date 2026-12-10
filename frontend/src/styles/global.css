@@ -1153,15 +1153,6 @@ button.primary:disabled,
   font-weight: 600;
 }
 
-.fold h4 {
-  margin: 12px 0 4px;
-  font-size: 0.95rem;
-}
-
-.fold h4 + p {
-  margin-block-start: 8px;
-}
-
 /* A moment's highlight on the table a reply's link brought into view. */
 .fold-flash {
   animation: fold-flash 1.6s ease-out;
