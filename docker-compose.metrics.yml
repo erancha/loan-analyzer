@@ -21,8 +21,9 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${METRICS_ADMIN_PASSWORD:?set in secrets.sh}
       # A visitor needs no credentials and reads, without changing anything, the public
       # organization alone, the one scripts/lib/deploy_metrics.py creates (PUBLIC_ORG), whose one
-      # data source reads only per-day totals. Grafana admits visitors without sign-in to one
-      # organization only, so the site's administrator signs in as admin to see both.
+      # data source reads only the metrics_public views: per-day totals and response times.
+      # Grafana admits visitors without sign-in to one organization only, so the site's
+      # administrator signs in as admin to see both.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_NAME: Public
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer

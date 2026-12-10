@@ -3,12 +3,12 @@
 The settings live in three files under scripts/lib/: the committed stack-params.sh, and
 params.example.sh and secrets.example.sh, which init-env.sh copies to the gitignored params.sh
 and secrets.sh. A key counts as documented when a line of one of them assigns it, commented out
-or not (export KEY="value" or # export KEY="value"). The files serve two services, so a key
-belongs to exactly one: the engine owns the ENGINE_-prefixed keys (its own test checks them)
-except ENGINE_URL, which the agent owns; the agent owns every other key, whether its Settings
-reads it or only docker-compose.yml does. Unfilled copies of the examples must not start the
-agent, and scripts/init-env.sh must fill in every agent key it owns, leaving only LLM_MODEL,
-LLM_API_KEY and GOOGLE_CLIENT_ID for the person.
+or not (export KEY="value" or # export KEY="value"). The engine owns the ENGINE_-prefixed keys
+(its own test checks them) except ENGINE_URL, which the agent owns; the keys only the settings
+guard, the EC2 deploy or the metrics stack read are listed here by reader; the agent owns every
+other key, whether its Settings reads it or only docker-compose.yml does. Unfilled copies of
+the examples must not start the agent, and scripts/init-env.sh must fill in every agent key it
+owns, leaving only LLM_MODEL, LLM_API_KEY and GOOGLE_CLIENT_ID for the person.
 """
 
 import re
@@ -38,7 +38,8 @@ COMPOSE_ONLY_KEYS = {
 }
 # Read by scripts/lib/settings-guard.sh only: the address tracked files may show.
 GUARD_ONLY_KEYS = {"LICENSE_CONTACT"}
-# Read by scripts/lib/ec2.sh only, for deploy.sh --ec2.
+# Read by the scripts' EC2 target (scripts/lib/ec2.sh, and load_settings of scripts/common.sh for
+# the instance the preview and the metrics stack run on), never by the agent.
 EC2_ONLY_KEYS = {"EC2_STACK", "EC2_HOST_STACK", "EC2_ORIGIN_PORT", "EC2_INSTANCE_TYPE"}
 # Read by the metrics stack only: docker-compose.metrics.yml and the scripts that deploy it.
 METRICS_SECRET_KEYS = {"METRICS_DB_PASSWORD", "METRICS_GUEST_DB_PASSWORD", "METRICS_ADMIN_PASSWORD"}

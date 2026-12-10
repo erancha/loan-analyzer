@@ -1,9 +1,8 @@
 """archived and cloned checks
 
-A check is archived once a profile save replaces the figures its recommendation was computed
-from. A cloned check copies its source's options under their own ids, so an option's id is
-unique within its check, not across all checks; and its copied events never count toward the
-person's message cap.
+A check keeps the time it was archived, after which it takes no more messages. A cloned check
+copies its source's options under their own ids, so an option's id is unique within its check,
+not across all checks; and its copied events never count toward the person's message cap.
 
 Revision ID: 0003
 Revises: 0002

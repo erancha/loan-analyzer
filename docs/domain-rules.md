@@ -344,13 +344,11 @@ With prime at 4.75% (a Bank of Israel rate of 3.25% plus the 1.5 margin):
   972.81 ₪; 6% in total and fixed 6% both start at 869.98 ₪, and fixed 6% linked at 871.41 ₪.
   Only the first is within 9.72 ₪ of 972 ₪, so the offer is prime + 6%, 10.75% today, though the
   words said קבוע.
-- **Max**, 20,000 ₪ over 24 months, "6.45 פריים, 934 בחודש", on a check of 45,000 ₪: prime +
-  6.45% starts at 933.85 ₪ on the quoted 20,000 ₪, so the offer is identified, but it waits for
-  Max's answer on lending 45,000 ₪ on the same terms; saved on 45,000 ₪ it would start near
-  2,100 ₪, a payment Max never quoted.
 - **Max**, 20,000 ₪ over 24 months, "6.45 פריים, 934 ₪": prime + 6.45% starts at 934.01 ₪, and
-  6.45% in total, the same as fixed 6.45%, at 890.47 ₪. The offer is prime + 6.45%, 11.2% today,
-  saved on the check's loan of 45,000 ₪ at 24 months.
+  6.45% in total, the same as fixed 6.45%, at 890.47 ₪. The offer is prime + 6.45%, 11.2% today.
+  On a check of 20,000 ₪ it is saved at 24 months. On a check of 45,000 ₪ it waits for Max's
+  answer on lending 45,000 ₪ on the same terms; saved on 45,000 ₪ it would start near 2,100 ₪, a
+  payment Max never quoted.
 - **Avis**, 45,000 ₪ over 60 months, "969 ₪, קבוע", no rate: the payment amounts to a fixed
   10.58%, so the card shows fixed 10.58% not linked, prime + 5.83%, and about 10.58% linked, with
   the unlinked fixed reading likely because of קבוע.

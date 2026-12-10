@@ -1,6 +1,7 @@
 """The turn state tells the model, at every call, the check's loan, term, ceiling, finances,
-saved offers, awaiting offers and recommendation, and the finances an earlier check of the person
-holds."""
+saved offers, awaiting offers and recommendation, the finances an earlier check of the person
+holds, the scenarios already shown with the option each found cheapest, and what a steady
+payment's certainty costs against an option of its term whose payment moves."""
 
 from dataclasses import replace
 from datetime import timedelta

@@ -30,19 +30,22 @@ TERM_SET = "term.set"
 CEILING_SET = "ceiling.set"
 FINANCES_UPDATED = "finances.updated"
 OPTION_SAVED = "option.saved"
-# A check's examples go once it holds a real offer, with a recommendation that names one.
+# A check's examples go once it holds a real offer or an offer awaiting its lender, with a
+# recommendation that names one.
 EXAMPLES_REMOVED = "examples.removed"
 # A new loan amount or term withdrew what no longer holds: the options of another amount, and the
 # recommendation of another amount or term. A corrected offer also sends it for the offer it
 # replaces, with a recommendation that names it.
 OPTIONS_REMOVED = "options.removed"
 RECOMMENDATION_PRESENTED = "recommendation.presented"
-# An offer whose type awaits its lender's answer; emitted again when a later message changes it.
+# An offer that awaits its lender's answer, on its type or, when quoted for less than the check's
+# loan, on lending the loan amount; emitted again when a later message changes it.
 OFFER_AWAITING = "offer.awaiting"
 OFFER_IDENTIFIED = "offer.identified"
 OFFER_UNRECOGNIZED = "offer.unrecognized"
 # An awaiting offer became a saved offer, with the reading it was saved by: the one the person
-# confirmed, or the one a later detail identified, which its card may not hold.
+# confirmed on its card, the one its lender agreed to lend at the loan amount, or the one a later
+# detail identified, which its card may not hold.
 OFFER_SETTLED = "offer.settled"
 # An awaiting offer quoted for less than the check's loan left the check: its lender does not
 # lend the loan amount on the same terms.

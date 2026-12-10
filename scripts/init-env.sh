@@ -53,7 +53,7 @@ secrets_draft="$(draft_of "$SECRETS_FILE")"
 [ -z "$secrets_draft" ] || drafts+=("$secrets_draft")
 params_draft="$(draft_of "$PARAMS_FILE")"
 [ -z "$params_draft" ] || drafts+=("$params_draft")
-# Only deploy.sh --ec2 reads it, so it may stay unfilled on a machine that deploys locally.
+# Only the --ec2 commands read it, so it may stay unfilled on a machine that deploys locally.
 aws_draft="$(draft_of "$AWS_CONFIG_FILE")"
 [ -z "$aws_draft" ] || drafts+=("$aws_draft")
 
@@ -84,7 +84,7 @@ fi
 [ -z "$secrets_draft" ] \
   || echo "Created scripts/lib/secrets.sh with a generated bearer token and generated passwords."
 [ -z "$params_draft" ] || echo "Created scripts/lib/params.sh."
-[ -z "$aws_draft" ] || echo "Created scripts/lib/aws-config.sh (needed for deploy.sh --ec2 only)."
+[ -z "$aws_draft" ] || echo "Created scripts/lib/aws-config.sh (needed only by the --ec2 commands)."
 # The reminder is for a file this run created; a kept file was filled in before.
 if [ -n "$secrets_draft$params_draft" ]; then
   echo "Fill in the settings left blank (docs/sign-in.md for GOOGLE_CLIENT_ID);" \

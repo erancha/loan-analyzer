@@ -9,13 +9,13 @@ agent reaches the `engine` service over MCP. The turns a route starts run as wor
 ## Agent HTTP API (`agent` service)
 
 FastAPI in `backend/src/loan_agent/platform/` (`app.py` and the routers under `api/`). Every
-route under `/api/checks` needs the session cookie that `POST /api/auth/session` sets, and acts
-only on the signed-in person's checks; [Sign-in](sign-in.md#how-it-works) has the cookie's
-lifetime and the 401 that ends it. The check routes share their errors: 404 for a check, or an
-awaiting offer, the person does not hold; 409 while the check runs a turn, or on an archived
-check; 422 naming the figure, or what the engine or a tool refused; 429 over the message cap,
-with the time of the next allowed message in the body and in `Retry-After`
-([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
+route under `/api/checks`, and `GET /api/account-data`, needs the session cookie that
+`POST /api/auth/session` sets, and acts only on the signed-in person's checks;
+[Sign-in](sign-in.md#how-it-works) has the cookie's lifetime and the 401 that ends it. The check
+routes share their errors: 404 for a check, or an awaiting offer, the person does not hold; 409
+while the check runs a turn, or on an archived check; 422 naming the figure, or what the engine or
+a tool refused; 429 over the message cap, with the time of the next allowed message in the body
+and in `Retry-After` ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
 
 ### Sign-in
 

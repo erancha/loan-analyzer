@@ -1,5 +1,6 @@
 """The migration run alone prepares every table the app needs, the checkpointer's included; the
-schema it builds matches the ORM, and its downgrade removes the agent's tables."""
+schema it builds matches the ORM, and its downgrade removes the agent's tables. The migrations
+that touch stored rows convert them, or refuse rows they cannot convert."""
 
 import json
 from datetime import UTC, datetime

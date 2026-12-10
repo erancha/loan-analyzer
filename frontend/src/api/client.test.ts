@@ -133,8 +133,8 @@ describe('saveFinances', () => {
   })
 })
 
-describe('the offers-first calls', () => {
-  it('each new call reaches its route with its body', async () => {
+describe('the sends of the opening, the term, an unanswered line and a reading', () => {
+  it('each call reaches its route with its body', async () => {
     const reaches = async (
       call: () => Promise<void>,
       url: string,

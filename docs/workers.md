@@ -7,10 +7,12 @@ daily market-data refresh and the one-shot schema migration. The routes that sta
 
 ## `CheckRunner` turns
 
-A turn is the agent's answer to one message, run by `CheckRunner` in
+A turn is the agent's answer to one message or card answer, run by `CheckRunner` in
 `platform/check_runner.py`. A person's message starts a turn:
 `POST /api/checks/{check_id}/messages` stores the message and answers 202, and the turn runs as a
-background task, so the reply arrives on the event stream. A check has at most one turn in flight
+background task, so the reply arrives on the event stream. The page's cards and chips start turns
+through routes of their own ([Messages and cards](api.md#messages-and-cards)), and code answers
+some of them with no model call. A check has at most one turn in flight
 (a message during a turn answers 409); turns on different checks run concurrently. Turns live in
 the process's memory, so the agent runs as one replica.
 

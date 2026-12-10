@@ -38,11 +38,11 @@ model node sends the Hebrew system prompt (`application/prompts/system_he.md`) a
 messages to the chat model, which either answers or asks for tool calls; the tool node runs the
 calls and appends their results; the loop repeats until the model answers without a tool call,
 puts a question on the person's screen with `ask`, `ask_term`, `ask_offer` or `compare_terms`, or
-has `read_offer` put an offer's readings, or the line that its type was not recognized, on the
-screen as every result of its calls. A refused question goes back to the model like any other
-tool error, and so does an identified offer, which the model compares and recommends on. A reply
-whose tool calls
-hold a NUL character in an argument never reaches the tool node: every call of it is answered
+has `read_offer` put an offer's readings, or the line that its type was not recognized, or
+`show_status` the check's status, on the screen as every result of its calls. A refused question
+goes back to the model like any other tool error, and so does an identified offer, which the
+model compares and recommends on. A reply whose tool calls hold a NUL character in an argument
+never reaches the tool node: every call of it is answered
 with a refusal and the model sends them again, because Postgres stores no NUL and a tool that
 saved one would end the turn. A reply with a NUL in its text is discarded and written again once,
 for the same reason. A prompt the provider's usage filter flags, which it does to ordinary loan
@@ -94,14 +94,16 @@ has seen their loan simulated, unless they ask for help. It is guidance for the 
 
 Every model call also carries a second system message, built from the stores at that moment
 (`application/turn_state.py`): the loan or "none yet", the confirmed term, the payment ceiling
-and its source (`stated` or `finances`), the check's two figures or "not told" with the ones
+and its source (`stated` or `finances`), for a derived ceiling the engine's two caps it is the
+lower of (`ceiling_basis`), the check's two figures or "not told" with the ones
 still missing, the figures of the person's latest other check that holds both, how many real
 offers and examples the check holds (`option_counts`), the saved options (`offers`: each with its
 source, lender, track, term, first payment, the highest payment on today's assumptions when the
 payment grows, the highest payment in the worst historical window, total, the range of its total
 across the historical windows for a payment that moves, marked when every window costs more or
 less than the total, and price), the offers awaiting their lender (`awaiting_offers`: each with
-its id, lender, monthly payment, the kinds of its readings and the likely one), whether the
+its id, lender, monthly payment, the kinds of its readings and the likely one, and, for one quoted
+for less than the loan, that it awaits the lender's answer on the amount), whether the
 recommendation is `none`, `unchecked` or `checked`, marked "of one option alone" when its card holds
 a single option, and the scenario tables shown since the latest saved option (`scenarios_shown`:
 each scenario's yearly figures, with the option it found cheapest and whether its lead is slight or
@@ -141,7 +143,7 @@ The model sees two sets of tools. An agent tool's result is a compact `key: valu
 |---|---|---|
 | Engine | `simulate_loan` | Cost and worst-case figures of a loan. |
 | Engine | `market_series` | Today's prime and the latest months of the prime and of the CPI's monthly change. |
-| Agent | `set_loan` | Saves the loan: its amount and an optional purpose, and a payment ceiling the person named in the same message, saved as stated before the term card proposes a term. Refuses an empty purpose, a ceiling of 0 or less, an amount of 0 or less, and an amount outside the principal limits the engine prices, naming them. When the check's recommendation is for another amount, it is withdrawn, and code recommends on the options of the new amount; with examples only, the result tells the model to save them again first. |
+| Agent | `set_loan` | Saves the loan: its amount and an optional purpose, and a payment ceiling the person named in the same message, saved as stated before the term card proposes a term. Refuses an empty purpose, a ceiling of 0 or less, an amount of 0 or less, and an amount outside the principal limits the engine prices, naming them. A new amount withdraws a recommendation of another amount and removes every option of another amount: the examples, which the result tells the model to save again; a real offer of a smaller amount, which awaits its lender's answer on the new amount under the same id; and a real offer of a larger amount, saved again at the new amount at the same terms. Code then recommends on the options of the new amount. |
 | Agent | `ask_term` | Puts the term card on the person's screen. Without a term it proposes one (below); with a number of months, it shows that term's first payment, and marks the card as the recommendation's suggested shorter term when the number is that term, as the person's typed term otherwise. Refuses a term outside 6 to 84 months, a check with no loan, and the term the last card already showed, which the person's answer confirms, so the model calls `set_term` instead of showing the same card again. |
 | Agent | `compare_terms` | Puts the terms card on the person's screen when they ask for a shorter or longer term without a number: the recommended option priced at its own term and at the next two terms 6 months apart in that direction, each with its payment today, its worst-case payment and its total. A shorter term whose payment is above the ceiling is left out, and a longer one stops at the longest term the option's lender allows. Refuses a check with no loan, no confirmed term or no recommendation, an offer whose lender fixed its term, and a direction with no term left to price. |
 | Agent | `ask_offer` | Puts the offer form on the person's screen, with the lender, tracks and longest term the person already said filled in, when a message about a real offer lacks one of them. Refuses a check with no loan, and an offer that lacks none of them, which `save_offer` saves: the form would ask the person again for what they said. The refusal names the longest term for `save_offer` to carry, so the saved offer keeps its term open. |
@@ -154,7 +156,7 @@ The model sees two sets of tools. An agent tool's result is a compact `key: valu
 | Agent | (runner) | `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}`, the reading the person confirms on an awaiting offer's card, saves that reading as a real offer and removes the awaiting offer, before the page sends the line "אישור: <reading>" that the model recommends on. It answers 404 for an offer the check does not hold, 409 while a turn runs or on an archived check, and 422 for a reading the offer lacks or an offer quoted for less than the check's loan, which is answered through its amount question. |
 | Agent | (runner) | `POST /api/checks/{check_id}/offer-sample`, where the page sends the offer chip's sentence, tapped or typed, once the check has a loan, shows the empty offer form through `ask_offer` with no model call, and records in the conversation that the form is on the screen. |
 | Agent | (runner) | `POST /api/checks/{check_id}/term-ceiling`, from the term card's ceiling box, saves the ceiling as stated through `set_ceiling` and shows a new card through `ask_term` with no term, with no model call, and records both in the conversation. When the new card would show the term the person just saw (`standing_card_term`: the same term, fitting the ceiling, on a check with no option), the runner saves that term in its place, says so in one line and shows the offer form. |
-| Agent | (runner) | `POST /api/checks/{check_id}/unanswered`, a line nothing answers (a skip of the ceiling question, the offer form's "אין לי עדיין הצעה"), stored as the person's message with no model call and no reply, so the person goes on in the chat as they choose; the model's conversation, which must end on a model message, never holds it. |
+| Agent | (runner) | `POST /api/checks/{check_id}/unanswered`, a line nothing answers (a skip of the ceiling question, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the person's message with no model call and no reply, so the person goes on in the chat as they choose; the model's conversation, which must end on a model message, never holds it. |
 | Agent | `set_term` | Saves a term the person typed in the conversation with no card open. A term confirmed on the card is saved by the page through `PUT /api/checks/{check_id}/term`, which runs the same tool code and saves a ceiling typed beside it as stated, before the line "אישור: N חודשים" reaches the model. Either way it prices every offer that leaves its term open again at the new term, up to the offer's maximum, before saving anything, and names those offers in its result. |
 | Agent | `set_ceiling` | Saves the monthly payment the person stated as the ceiling, replacing any ceiling the check held. Refuses 0 or less. When the check holds a recommendation, its result tells the model that code's recommendation against the new ceiling follows; or, when the term is confirmed and the check holds no option yet, to call `ask_term` with no term, so the person sees the term the new ceiling fits. |
 | Agent | `update_finances` | Saves net fixed income or fixed expenses on this check; once both are known, the engine's `assess_affordability` derives the ceiling, which replaces any ceiling the check held. |
@@ -253,14 +255,16 @@ refuses an option of another amount or term, an unknown id, naming the options i
 an option above the ceiling, telling the model what to say.
 
 When no option fits, the term is the person's to keep, so the cheapest worst-case payment is
-recommended and the card marks it above the ceiling. Its result names the remedy the model offers
-the person once: the shortest term up to 84 months at which an unlinked example track fits, with
-the tracks that do and their worst-case payments; else the largest loan that fits at the confirmed
-term (`largest_comfortable_loan`, at 84 months while no term is confirmed), with the question
-whether to borrow less or put in more own capital; else that no loan the analyzer prices fits.
-A check with real offers is measured by its offers alone. The result tells the model to change
-neither the amount nor the term until the person chooses, and that a kept term leaves the
-recommendation standing.
+recommended and the card marks it above the ceiling. When that option's highest payment at today's
+rates fits the ceiling and only its worst historical window passes it, the result has the model say
+so in one sentence, with both payments and that window's dates, and suggest no other term or amount.
+Otherwise its result names the remedy the model offers the person once: the shortest term up to 84
+months at which an unlinked example track fits, with the tracks that do and their worst-case
+payments; else the largest loan that fits at the confirmed term (`largest_comfortable_loan`, at 84
+months while no term is confirmed), with the question whether to borrow less or put in more own
+capital; else that no loan the analyzer prices fits. A check with real offers is measured by its
+offers alone. The result tells the model to change neither the amount nor the term until the person
+chooses, and that a kept term leaves the recommendation standing.
 
 The result gives the preferred and the alternative option's term and figures as they stand,
 `preferred_figures` and `alternative_figures`, and the reply quotes only those, so it never
@@ -368,7 +372,7 @@ The exchange is appended to the check's conversation, so a follow-up question re
 it. It passes the same guards as a message, the cap aside, as do the runner's other replies written
 without the model: the opening card, a confirmed term that brings the offer form, the offer chip, a
 ceiling typed on the term card, and a line nothing answers (a skip of the ceiling question, the
-offer form's "אין לי עדיין הצעה"), which gets no reply at all.
+offer form's "אין לי עדיין הצעה" or "ביטול"), which gets no reply at all.
 
 A message the model answers costs model calls, so a person may send at most `AGENT_TURN_LIMIT` of
 those (20), across all their checks, in any rolling window of `AGENT_TURN_WINDOW_HOURS` (24).
@@ -378,7 +382,8 @@ counted message leaves it one window after it was sent, so messages free one at 
 the API answers 429 with the time of the next allowed message in the body and in `Retry-After`. The
 runner stores a `message.counted` event beside the `message.user` of each send that reaches the
 model, and the count is read from those events and from `deleted_event_times`, so it survives
-restarts and deleting a check gives no messages back. `GET /api/auth/me` reports the same count as
+restarts and deleting a check gives no messages back; the copies a clone takes of its source's
+events are not counted again. `GET /api/auth/me` reports the same count as
 the person's message status: the limit, the messages left and, once one is used, the time the next
 one frees.
 
@@ -416,8 +421,8 @@ person may send another message.
 | `message.assistant` | A complete model message with text, under the message id its fragments carry. |
 | `loan.set`, `term.set` | A tool saved the loan or the confirmed term. |
 | `ceiling.set` | The person stated a ceiling; carries it with the source `stated`. |
-| `finances.updated` | A figure was saved; carries both figures, the ones missing, and the check's ceiling and its source after the save. |
-| `question.asked` | The runner put up the scenario form after a scenario table (kind `scenario`, with the movement it simulates) or the term card of the shorter term a recommendation suggested, or the model asked one question, or put up the term card (kind `term`, with the term, its first payment and `basis`: how the term was chosen, `first_payment_target` or `ceiling` with the amount and whether the term fits it, `shorter` for the shorter term a recommendation suggested, with the ceiling, the term it shortens, the worst-case payment and the saving, or `typed`), the terms card (kind `terms`, with the direction, the recommended option's lender and source, the ceiling and a row per term) or the offer form (kind `offer`, with what the person already said); the page renders it with a control. |
+| `finances.updated` | A figure was saved; carries both figures, the ones missing, the check's ceiling and its source after the save, and, when this save derived the ceiling, the engine's two caps with their shares. |
+| `question.asked` | The runner put up the scenario form after a scenario table (kind `scenario`, with the movement it simulates), the term card of the shorter term a recommendation suggested, or the ceiling question, or the model asked one question, or put up the term card (kind `term`, with the term, its first payment and `basis`: how the term was chosen, `first_payment_target` or `ceiling` with the amount and whether the term fits it, `shorter` for the shorter term a recommendation suggested, with the ceiling, the term it shortens, the worst-case payment and the saving, or `typed`), the terms card (kind `terms`, with the direction, the recommended option's lender and source, the ceiling and a row per term) or the offer form (kind `offer`, with what the person already said); the page renders it with a control. |
 | `chart.shown` | A market series for the page to draw: which series, its date and its monthly values. |
 | `status.shown` | The person asked what to do now; the page shows the check's status as its events up to this one give it. No data. |
 | `scenario.shown` | Every saved option priced on a scenario: the scenario with its defaults filled in, the values the person named, and per option the fields its card names it by, its payment today, highest payment and total on the scenario, and its highest payment and total in today's calculation. |

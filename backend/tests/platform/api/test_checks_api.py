@@ -1,7 +1,8 @@
-"""Checks over HTTP: a person creates, lists and reads only their own checks, sends messages
-and the answers to the page's cards within the turn rules, and their ID token never reaches a
-checkpoint. Startup ends the turns a stopped process left running; the health probe answers while
-the process runs and the readiness probe needs the database."""
+"""Checks over HTTP: a person creates, lists, reads, clones, archives, restores and deletes only
+their own checks, saves a check's finances, term and answers on its awaiting offers, sends
+messages and the answers to the page's cards within the turn rules, and their ID token never
+reaches a checkpoint. Startup ends the turns a stopped process left running; the health probe
+answers while the process runs and the readiness probe needs the database."""
 
 import asyncio
 import threading

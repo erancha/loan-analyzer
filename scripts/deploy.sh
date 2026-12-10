@@ -4,8 +4,8 @@
 # Docker Compose, then return once the agent answers.
 #
 #   ./scripts/deploy.sh          on this machine's Docker
-#   ./scripts/deploy.sh --ec2    on the EC2 instance this repo's stack owns (created on the first
-#                                run, reused afterwards), behind CloudFront
+#   ./scripts/deploy.sh --ec2    on the stack's EC2 instance, behind CloudFront: its own (created
+#                                on the first run, reused afterwards), or another repo's as a guest
 #   ./scripts/deploy.sh --ec2 --preview
 #                                the working tree beside production on the same instance: stack
 #                                loan-analyzer-preview, its own CloudFront address, database and

@@ -672,7 +672,8 @@ export function statusLines(
   return [...lines, statusNextStep(status)]
 }
 
-/** What a tap on a lender's chip in a scenario's table does, as the chip's tooltip. */
+/** Where a lender's chip in a scenario's table, or a lender named in the reply presenting the
+ * recommendation, leads, as its tooltip. */
 export const TO_OFFER = 'להצעה בכרטיס ההמלצה'
 
 export const OFFER_FORM_TITLE = 'פרטי ההצעה'

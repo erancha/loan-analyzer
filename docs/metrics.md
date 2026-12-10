@@ -13,7 +13,8 @@ a stack of its own is in [ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over
 ## The metrics
 
 Every metric comes from `check_events`, the event log every check keeps
-([Events](architecture/agent.md#events)). A check cloned in the app is a check like any other: it
+([Events](architecture/agent.md#events)), except whether an early round trip involved the AI,
+which LangGraph's checkpoints tell (below). A check cloned in the app is a check like any other: it
 opens when it is cloned and has the steps of its source. The events it copied (`copied`) are no
 round trips and no one's activity, so what was done once is counted once. A day is a day in Israel,
 and every panel counts the whole days the chosen range touches, so panels side by side cover the
@@ -44,16 +45,14 @@ does most card answers. A round trip's **response time** runs from its start to 
 | Returning people | People with an event in the range whose first event is before it | Do people come back? |
 | Checks opened | Checks whose first event is in the range | How much is the app used? |
 | Checks per day, week, month or quarter | The checks opened, over time: a bar's height is the checks whose first event is in it | When do people start a check? |
-| Round trips | Round trips started in the range | How much do people do in a check? |
-| AI round trips | The round trips among them that involved the AI | How many responses needed the AI, the ones that cost money? |
-| Non-AI round trips | The round trips among them the app's code answered | How much is answered with no AI call? |
+| Round trips | Round trips started in the range: all of them, those that involved the AI and those the app's code answered | How much do people do in a check, and how many responses needed the AI, the ones that cost money? |
 | Failed AI round trips | AI round trips with a `turn.failed` before their end, one a restart cut short included, since the agent's next start stores `turn.failed` for it | How often does the app fail a person? |
 | Examples requested | Round trips that saved example options (`option.saved` with source `example`), once per round trip however many it saved | How often do people ask for example offers? |
 | Round trips per day, week, month or quarter | The same three counts over time: a bar's height is its round trips, split into AI and non-AI | When is the app used, and how much of that needs the AI? |
 | Median response time, Slowest response time | The response times of the AI round trips that ended with an answer, over the range | How long do people wait for an answer? |
 | AI response times per day, week, month or quarter | The same, over time: a median and a slowest bar each | Is the app getting faster or slower? |
 | Checks with | Of the checks opened in the range, how many have a term (`term.set`), a real offer (`option.saved` with source `offer`, or `offer.awaiting`), a pending offer (an `offer.awaiting` that no later `offer.settled` or `offer.dropped` of the same id answered) and a simulation (`scenario.shown`) | How far do checks get, do people come back with the lender's answer, and do they simulate? |
-| Unfinished checks stopped at | Of those with no such recommendation, the latest of offer, term and loan each has, or "opened" | Where do people stop? |
+| Unfinished checks stopped at | Of the checks opened in the range with no recommendation over a real offer, the latest of offer, term and loan each has, or "opened" | Where do people stop? |
 | Checks | One row per check opened in the range: the account ID, when it opened, the steps it has, its round trips, AI round trips and slowest response time | What happened in a given check? |
 
 Response times count AI round trips that ended with an answer only. A non-AI round trip takes a
@@ -78,8 +77,8 @@ nothing and are current on every read. The metrics deploy applies it each time i
   an offer of it awaits its lender, whether it has a simulation, and where it stopped.
 - `metrics.people` — each person's first event.
 - `metrics_public.days` — the totals of each day: checks opened, checks with each step, with a
-  pending offer and with a simulation, round
-  trips, AI and non-AI round trips, and requests for examples.
+  pending offer and with a simulation, round trips, AI and non-AI round trips, and requests for
+  examples.
 - `metrics_public.response_times` — one row per AI round trip that ended with an answer, with its
   day and response time; a median over a range of days cannot be built from the days' medians.
 
@@ -100,11 +99,11 @@ administrator's alone.
 A viewer of a Grafana organization can send any query to its data sources, so hiding panels alone
 would protect nothing. The public dashboard lives in a Grafana organization of its own, `Public`,
 whose one data source signs in as `metrics_guest`, which reads only `metrics_public`: totals per
-day that name no person and no check. On a day with one active person, those totals describe that
-person's day, without naming them. A visitor needs no credentials, on this machine as on the EC2
-instance: Grafana admits anyone, read-only, to this organization alone, so whatever a visitor
-asks for, the database answers only what `metrics_guest` may read. Each organization opens on its
-own dashboard.
+day, and each AI round trip's day and response time, none of which names a person or a check. On a
+day with one active person, those rows describe that person's day, without naming them. A
+visitor needs no credentials, on this machine as on the EC2 instance: Grafana admits anyone,
+read-only, to this organization alone, so whatever a visitor asks for, the database answers only
+what `metrics_guest` may read. Each organization opens on its own dashboard.
 
 [`scripts/lib/deploy_metrics.py`](../scripts/lib/deploy_metrics.py) derives the public dashboard
 from the one dashboard file by keeping the panels of its list of public titles, so the public

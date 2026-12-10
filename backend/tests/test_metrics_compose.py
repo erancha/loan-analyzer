@@ -102,5 +102,5 @@ def test_on_the_instance_the_port_is_published_for_cloudfront() -> None:
 
 def test_on_the_instance_grafana_knows_its_public_address() -> None:
     environment = GRAFANA_EC2["environment"]
-    assert environment["GF_SERVER_ROOT_URL"] == "${METRICS_PUBLIC_URL:?set by scripts/deploy.sh}"
+    assert environment["GF_SERVER_ROOT_URL"] == "${METRICS_PUBLIC_URL:?set by scripts/common.sh}"
     assert environment["GF_SECURITY_COOKIE_SECURE"] == "true"

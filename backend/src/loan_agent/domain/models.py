@@ -103,7 +103,8 @@ class Finances:
         return {name: str(getattr(self, name)) for name in _MONEY_FIELDS}
 
 
-# The first payment the term card assumes when it proposes a term for a check with no ceiling.
+# The first payment a term proposal stays under for a check with no ceiling: the term card's, and
+# an open-term offer's saved before a term is confirmed.
 FIRST_PAYMENT_TARGET = Decimal(1000)
 
 

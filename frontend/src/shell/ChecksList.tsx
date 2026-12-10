@@ -70,12 +70,12 @@ interface Props {
  * undone, so its icon first asks beside the check, with focus on the cancel button. A live check
  * with offers awaiting the lender's answer has a yellow bubble counting them, which unfolds
  * under the check a list of links, one per offer, each opening the check on its conversation. A
- * check whose finances hold a figure has a finances link on its months row, which opens the
- * check on its conversation with the finances line shown, and hides the line again on a second
- * tap; the open check has no such link while its term card takes an answer. A check's item in
- * the list is a container rather than one button so the finances link can sit inside it: the
- * select button holds the title, its click area stretches over the item, and it takes the item's
- * text as its name.
+ * check with a payment ceiling or a finances figure has a finances link on its months row, which
+ * opens the check on its conversation with the finances line shown, and hides the line again on
+ * a second tap; the open check has no such link while its term card takes an answer. A check's
+ * item in the list is a container rather than one button so the finances link can sit inside it:
+ * the select button holds the title, its click area stretches over the item, and it takes the
+ * item's text as its name.
  */
 export function ChecksList({
   checks,

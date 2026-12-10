@@ -8,10 +8,10 @@ Queued message.delta events of a message the replay already sent complete are dr
 stream never sends a partial text after its complete message.
 
 Stored events are framed with their sequence number as the frame's id and their time in the
-frame's JSON. Live-only events (the reply's message.delta events) are framed without an id, so
-the browser's Last-Event-ID always names a stored event and a reconnect resumes from the log.
-Only the check's owner may subscribe; the session cookie identifies them, since the browser's
-event-stream object sends no headers.
+frame's JSON. Live-only events (message.delta, message.retracted, turn.step) are framed without
+an id, so the browser's Last-Event-ID always names a stored event and a reconnect resumes from
+the log. Only the check's owner may subscribe; the session cookie identifies them, since the
+browser's event-stream object sends no headers.
 """
 
 import asyncio

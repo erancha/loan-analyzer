@@ -1,9 +1,9 @@
 """The loan-engine tools, described for a language model, with money rounded to agorot
 (hundredths of a shekel).
 
-- Output models: Bounds, LoanSimulation (TrackSimulation, MonthRow), ScenarioSimulation
-  (PricedScenario, ScenarioTrack), ComfortableTerm, OfferTerm, ProposedTerm, LargestLoan,
-  TrackSuggestions, MarketSeries (PrimeMonth, CpiMonth), OfferReadings (Reading)
+- Output models: Bounds, LoanSimulation (TrackSimulation, Window, MoneyRange, MonthRow),
+  ScenarioSimulation (PricedScenario, ScenarioTrack), ComfortableTerm, OfferTerm, ProposedTerm,
+  LargestLoan, TrackSuggestions, MarketSeries (PrimeMonth, CpiMonth), OfferReadings (Reading)
 - register_tools(): adds the tools to a server; each reads market data from history_provider
 
 simulate_loan and simulate_scenario return their simulation as structured content and only a short

@@ -7,7 +7,7 @@ What each layer of tests proves, and how to run it; this page details the tests 
 ./scripts/test.sh            # every target (engine, backend and frontend)
 ./scripts/test.sh engine     # script syntax, ruff lint and format, mypy, import-linter, pytest
 ./scripts/test.sh backend    # the same gates for the agent
-./scripts/test.sh frontend   # oxlint, tsc, Vitest, the Vite build (needs Node.js 22)
+./scripts/test.sh frontend   # oxlint, Vitest, tsc, the Vite build (needs Node.js 22)
 ```
 
 `.github/workflows/ci.yml` runs each target of `./scripts/test.sh` on every push and pull request.
@@ -80,8 +80,10 @@ months, and that the term the last card showed is refused as a new card while an
 The comparison tests prove the classes of a gap (זניח, במקצת, ברור) on the figures of a real
 conversation, and that options of another term are not compared. The offer tests prove an open offer
 priced at the confirmed term or at its shorter maximum, a term change that prices open offers again
-and leaves fixed ones, an engine refusal there that saves nothing, and an option saved again with
-the same figures refused while another lender's is saved. For a new loan amount they prove that
+and leaves fixed ones, an engine refusal there that saves nothing, an option saved again with
+the same figures refused while another lender's is saved, and a corrected offer taking the place
+of the saved offer it names, while a refused correction keeps it and a correction naming no saved
+offer of the check is refused. For a new loan amount they prove that
 the recommendation and the options of the old amount go, that a larger amount puts each real offer
 to its lender under the same id, saved only by the lender's yes, and that a smaller amount saves
 each offer again at it; for a new term, that the recommendation goes; and each case in which a
@@ -103,7 +105,8 @@ quote, while the tools' amounts rounded to the shekel pass. The terms comparison
 recommended offer at the next two shorter or longer terms in whole 6-month steps, leaves out a
 shorter term whose payment today is above the ceiling, stops at the longest term the lender
 allows, and is refused, with the reason, for an offer of a fixed term, a check with no
-recommendation, or no term in that direction. A saved offer
+recommendation, no term in that direction, or no shorter term within the ceiling, which names the
+nearest shorter term. A saved offer
 deletes the check's examples with a recommendation that names one, and the examples are refused once
 the check holds an offer. The examples' tests prove that one call saves every track the engine
 suggests, that an engine refusal of one saves none, that an example already saved is kept while the
@@ -136,7 +139,8 @@ reading saves it as the offer while an unknown offer or kind is refused.
 
 The agent graph runs against a scripted fake chat model, which proves tool wiring, that every tool
 the system prompt names is bound, ask among them, that it lists the same loan sources as the page,
-the model's retry after a refusal, resuming a saved conversation, and that the person's ID token
+the model's retry after a refusal, an engine tool's result of content blocks going back to the
+model, resuming a saved conversation, and that the person's ID token
 never reaches a checkpoint (a test scans every saved blob). For ask it proves that the turn ends
 after a successful ask, even beside a failed sibling call, and that each refusal returns to the
 model as an error result: two asks in one message, a question with both or neither of field and
@@ -175,7 +179,8 @@ archived check, archiving by the person and restoring, the runner's streaming an
 turn after a model failure, the turn step limit, a turn ended at the third identical tool call, the
 market-data sample answered from the data with no model call and kept in the conversation, the offer
 chip answered with the offer form and no model call and recorded for the next turn, the ceiling
-typed on the term card saved with a card for it and no model call, the ceiling question the runner
+typed on the term card saved with a card for it and no model call, or, when the card's term
+still stands for it, that term confirmed, the ceiling question the runner
 asks once after a recommendation without a ceiling, and not over a question of the model's or an
 offer's readings card or unrecognized offer, restart recovery, settings validation, and that the
 migration builds the tables, `awaiting_offers` among them, matches the ORM, downgrades, and refuses
@@ -200,14 +205,24 @@ example of the check's term.
 variable, the agent to wait for the database, the migration and the engine, and each container to
 receive only the keys it reads.
 
+**Metrics** tests (`tests/metrics/`) build the views of `metrics/schema.sql` on the migrated
+database and seeded events: each round trip's response time, failure and examples, each check's
+steps and where it stopped, the bars of a range, each day's totals, and that `metrics_guest` reads
+nothing that names a person. Every panel query runs as its role, the default range and the
+refresh menu are checked, a dump restores where the metrics roles are gone, and Postgres receives
+each role's password only as its SCRAM verifier. `tests/scripts/` checks the public dashboard the
+deploy derives, the `--metrics` options of the scripts and the `--costs` sums;
+`test_metrics_compose.py` and `test_ec2_template.py` check the metrics stack's Compose files and
+the EC2 template.
+
 **The API document** is checked against the router: `tests/platform/api/test_api_doc.py` reads
 every route the app declares and fails, naming the route, when [API endpoints](api.md) leaves one
 out or names one the app does not declare.
 
 ## Frontend
 
-**Static gates** fail the run before any test: oxlint (including the rules of hooks), `tsc -b`
-over the app and the config, and, after the tests, the Vite build the Docker image also runs.
+**Static gates**: oxlint (including the rules of hooks) fails the run before any test; after the
+tests, `tsc -b` over the app and the config, then the Vite build the Docker image also runs.
 
 **Reducer.** `events.test.ts` replays recorded events into the state: a replay builds the
 conversation in order, a reply fragment is replaced by its complete message and ignored after it, a
@@ -257,9 +272,12 @@ new and streamed text and content that grows by itself until the reader scrolls 
 that a question is its own turn with a control only while live, that a question ending the
 conversation is announced with its lead-in and label, that the "דוגמאות" chip shows with a loan, a
 term and no offer and fills the chat box, and goes once an offer is saved or awaits, that the offer
-chip shows once the check has a loan and a term, that the terms chips show as offered and send
-their sentence at once, that the market chip stays at every stage and is the only chip while the
-offer form waits, and
+chip shows once the check has a loan and a term and sends its sentence at once, that the terms
+chips show as offered and send their sentence at once, that the simulation and monthly payment
+chips fill the chat box, that the market chip stays at every stage but gives way when every other
+chip shows, and is the only chip while an offer form that cannot be declined waits, that the offer
+chip stays pressed while a form it can decline waits and declines it, that the forms a person
+declined fold into one line that opens to them, and
 that a card the checks list asks to focus is brought into view and highlighted, again on a second
 request, while the log follows the end again once the person scrolls or sends.
 `serverSamples.test.ts` proves which wordings count as the market-data sample and as the offer
@@ -299,8 +317,9 @@ and no chips; the card sends the goal and the amount to its route once, a refuse
 card's own Hebrew line, another failure the page's notice, and the conversation and its input take
 the card's place once the check has events, or when it has stored messages and no loan. A
 confirmed term is saved and then sent to the term-confirmation route, never as a plain message;
-"דילוג" on the offer form goes to its own route, while the same word typed with no form open goes
-to the model; a link of the checks list brings its card into view; and an awaiting offer added or
+the ceiling question's skip and the offer form's cancel and no-offer buttons go to the route that
+stores a line with no reply, while the form's offer goes on the message route as fields with its
+line; a link of the checks list brings its card into view; and an awaiting offer added or
 settled that the list does not show refreshes the list once.
 
 **Opening card.** `OpeningCard.test.tsx` proves the title, the three goals, the amount switch and
@@ -311,26 +330,31 @@ that a refused loan shows the card's own line and keeps the card; that a sent ca
 disabled; and that an amount is grouped by thousands as it is typed and sent as plain digits,
 with the caret kept after a digit typed in its middle.
 
-**Readings card and offer replies.** `ReadingsCard.test.tsx` proves the card's parts and its
-likely reading chosen; that with no likely reading none is chosen and אישור asks for one; that
-אישור confirms the chosen reading, and a refused confirmation shows its reason and keeps the card,
-while one that went through keeps it locked until the offer settles; the copy button, which works
-while a turn runs; that המשך להצעה נוספת עד לבירור השאלה continues and leaves the card open; the
-market chip; a settled card showing the confirmed reading and no buttons; and that an offer emitted
-again, or with its readings narrowed, starts its choice from its new likely reading. `copy.test.ts`
-proves the wording: the identified reply with the prime, its date, the total and the payment, and
-the line for an offer quoted on another amount; each reading by its kind; the question for the
-lender; what "קבוע" and "צמוד" suggest; and the equivalent rate. `Chat.test.tsx` proves that a
-readings card stays answerable after later messages, the identified reply and the unrecognized one,
-and `CheckPage.test.tsx` that a confirmed reading is saved before its line, a refused one sends no
-line, and continuing asks for the offer form.
+**Readings card and offer replies.** `ReadingsCard.test.tsx` proves the card's parts and its likely
+reading chosen; that with no likely reading none is chosen and אישור asks for one; that אישור
+confirms the chosen reading, and a refused confirmation shows its reason and keeps the card, while
+one that went through keeps it locked until the offer settles; the copy button and the WhatsApp link
+with the question typed; the question's fold, which still opens, like the copy button, while a turn
+runs; that המשך להצעה נוספת עד לבירור השאלה continues and leaves the card open; a settled card
+showing the confirmed reading and no buttons; that an offer emitted again, or with its readings
+narrowed, starts its choice from its new likely reading; the questions and answers on the loan
+amount for an offer quoted for less; and a rate above the bank average flagged once, in the colour
+of its level, with how many times the average it is from twice. `copy.test.ts` proves the wording:
+the identified reply with the prime, its date, the total and the payment, and the line for an offer
+quoted on another amount; each reading by its kind; the question for the lender; what "קבוע" and
+"צמוד" suggest; and the equivalent rate. `Chat.test.tsx` proves that a readings card stays
+answerable after later messages, the identified reply and the unrecognized one, and
+`CheckPage.test.tsx` that a confirmed reading is saved before its line, a refused one sends no line,
+and continuing asks for the offer form.
 
 **Offer form.** `OfferForm.test.tsx` proves the message the form words from a lender, its tracks
 and the longest period; that an empty box, a percentage above 30, a lender of spaces or a period
 that is no whole number of months in range is marked and nothing is sent; that a comma or a
 percent sign in a percentage is read as the number; that the boxes start with what the assistant
-passed, a margin under prime as "פריים מינוס"; that rows are added up to four and removed; that
-"דילוג" sends its line whatever the boxes hold; and that an answered form shows neither button.
+passed, a margin under prime as "פריים מינוס"; that rows are added up to the limit and removed;
+that the form has no skip and its link above the boxes starts an offer in words; that "אין לי
+עדיין הצעה" points to the examples and sends nothing, and, with no examples chip to point to, a
+cancel button sends its line instead; and that an answered form shows no button.
 
 **Shell and sign-in.** `Shell.test.tsx` proves the header and sign-out, the empty state and creating
 a check, the list's titles, terms and markers (the ready chip only for a recommendation that

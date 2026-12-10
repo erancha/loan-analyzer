@@ -166,8 +166,8 @@ function examplesOnly({ preferred, alternative }: RecommendationPresented): bool
 
 /**
  * What the person typed for a message, or null for a tap (a skip or a choice), which types nothing,
- * for an answer to the term card or the offer form, which is worded from several boxes, and for a
- * term chosen on the terms card, a tap too.
+ * and for an answer to a card or form of its own kind (the term card, the terms card, the offer
+ * form, the scenario form), whose line the page words from its boxes or a tap.
  * An answer to any other live question was typed into the question's own box, as its value alone:
  * the money box shows its own ₪. Any other message was typed into the chat box.
  */

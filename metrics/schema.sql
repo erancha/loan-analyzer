@@ -1,19 +1,21 @@
--- What the dashboards read, in two schemas over check_events.
+-- What the dashboards read, in two schemas over check_events and LangGraph's checkpoints.
 --
 -- metrics holds regular views that compute each metric of docs/metrics.md per round trip, per
 -- check and per person. The role metrics_reader, which the administrator's Grafana data source
--- signs in as, reads them and nothing else, so no message text is within its reach.
+-- signs in as, reads them and the metrics_public views and nothing else, so no message text is
+-- within its reach.
 --
--- metrics_public holds totals per day that name no person and no check, built on the metrics
--- views. The role metrics_guest, which the public dashboard's data source signs in as, reads
--- only these: a visitor may send any query through Grafana, so what this role may read is what
--- the public can see.
+-- metrics_public holds what names no person and no check, built on the metrics views: totals
+-- per day, and the response time of each AI round trip with its day. The role metrics_guest,
+-- which the public dashboard's data source signs in as, reads only these: a visitor may send any
+-- query through Grafana, so what this role may read is what the public can see.
 --
 -- The metrics stack's deploy applies this file on every run (scripts/deploy.sh --metrics) and
 -- sets both roles' passwords.
 --
--- The views name columns of check_events, so Postgres refuses a migration that drops or retypes
--- one of them until the view stops naming it; docs/development.md gives the order.
+-- The views name columns of check_events and checkpoints, so Postgres refuses a migration that
+-- drops or retypes one of them until the view stops naming it; docs/development.md gives the
+-- order.
 --
 -- Every view takes a day as a day in Israel. The events a clone copied (copied) are no one's
 -- activity: they count in no round trip and for no person, and only tell which steps a check has.

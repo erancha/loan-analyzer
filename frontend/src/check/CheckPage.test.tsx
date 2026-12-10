@@ -62,8 +62,8 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
 }
 
-/** Stubs fetch: a finances PUT answers `onFinances`, a reading's PUT `onReading` and any POST
- * that starts a turn `onMessage`. */
+/** Stubs fetch: a finances PUT answers `onFinances`, the PUT of a reading or of an amount answer
+ * `onReading`, a term PUT an empty 204, and every POST of a line `onMessage`. */
 function stubApi(
   onMessage: () => Response | Promise<Response> = () => new Response(null, { status: 202 }),
   onFinances: () => Response | Promise<Response> = () => jsonResponse(200, {}),
@@ -984,7 +984,7 @@ test('a check with stored messages and no loan shows its conversation, not the c
 
 const OFFER_FORM: Question = { kind: 'offer', lender: null, tracks: [], max_term_months: null }
 
-test("the ceiling question's skip goes to its own route, which answers with no model", async () => {
+test("the ceiling question's skip goes to its own route and gets no reply", async () => {
   const fetchStub = stubApi()
   renderPage()
   const ceiling: Question = { field: 'payment_ceiling', text: null, choices: null }

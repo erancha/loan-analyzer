@@ -1,5 +1,6 @@
 """Each model call logs one model_call line: its kind, the provider:model, the tokens billed at
-each rate, the reasoning tokens among the output and the dollars they cost at the listed prices."""
+each rate, the reasoning tokens among the output, the seconds it took and the dollars the tokens
+cost at the listed prices."""
 
 import json
 import logging

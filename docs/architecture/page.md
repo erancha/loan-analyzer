@@ -136,7 +136,8 @@ flowchart LR
 The page asks for the session first. With a session it loads the account's data in one request
 (`GET /api/account-data`): the checks list, newest first, of which it opens one, and the market
 rates every check's offers are set against. `useCheckEvents` opens one event stream
-(`/api/checks/<id>/events`) for the open check and closes it when another check opens. The stream replays the check's stored events and then
+(`/api/checks/<id>/events`) for the open check and closes it when another check opens. The
+stream replays the check's stored events and then
 continues live; the browser reconnects by itself and the agent replays only what followed. The
 reducer (`check/events.ts`) folds each event into one state: the messages, the options by id, the
 latest recommendation, the loan, the confirmed term, the ceiling with its source, the check's two
@@ -209,21 +210,21 @@ the loan and answers with the term card. A refused loan shows the card's own Heb
 the card; any other failure shows the page's notice. Once the check has events, the conversation
 and its chat box take the card's place.
 
-The chat box is two rows tall when empty and grows with its text up to three, so a chip's
+The chat box is two rows tall when empty and grows with its text up to five, so a chip's
 sentence shows whole on a phone; a longer text scrolls inside it.
 
-Above the chat box sit up to six chips, in this order. "דוגמאות", "סימולציה", "החזר חודשי" and
-"פריים ומדדים" fill the chat box with their sentence for the person to send as it is or change
-first; the terms chips send theirs at once; "הצעה מגוף מלווה" opens the empty offer form at once,
-while an offer in the person's own words goes through the chat box. A chip that sends at once
-clears the chat box once its sentence is accepted, since it starts a step of its own. While the
-offer form waits for an answer, no chip puts a different request in the chat box beside the
-form: "פריים ומדדים" stays, and so does "הצעה מגוף מלווה" while the form shows its
-"אין לי עדיין הצעה" button, where the chip shows pressed (filled, `aria-pressed`) and a tap on
-it makes that button's choice:
+Above the chat box sits one line of at most five chips, in the order of the list below, with
+"דוגמאות" last, after every chip about the person's own loan. "פריים ומדדים" gives way when the
+others fill the line, since the person can still ask for market data in the chat. "דוגמאות",
+"סימולציה", "החזר חודשי" and "פריים ומדדים" fill the chat box with their sentence for the person to
+send as it is or change first; the terms chips send theirs at once; "הצעה מגוף מלווה" opens the
+empty offer form at once, while an offer in the person's own words goes through the chat box. A chip
+that sends at once clears the chat box once its sentence is accepted, since it starts a step of its
+own. While the offer form waits for an answer, no chip puts a different request in the chat box
+beside the form: "פריים ומדדים" stays, and so does "הצעה מגוף מלווה" while the form shows its
+"אין לי עדיין הצעה" button, where the chip shows pressed (filled, `aria-pressed`) and a tap on it
+makes that button's choice:
 
-- "דוגמאות", while the check has a loan, a term, no option, example or offer, and no awaiting
-  offer: its sentence goes to the model, which prices the example tracks.
 - "קיצור תקופה" and "הארכת תקופה", once a recommendation names an option whose term can move, an
   example or an offer that leaves its term open (`termComparisons` in `check/events.ts`): the
   first while a term above 6 months remains, the second below the longest term the option's
@@ -237,7 +238,9 @@ it makes that button's choice:
   "הדוגמאות" while it holds examples alone, "ההצעות שקיבלתי" once it holds a real offer.
 - "החזר חודשי", while the check has no ceiling: "ההחזר החודשי המקסימלי שלי הוא:", for the person
   to finish with the amount, which the model saves as the ceiling.
-- "פריים ומדדים", always: the market-data question.
+- "פריים ומדדים", whenever the line has room for it: the market-data question.
+- "דוגמאות", while the check has a loan, a term, no option, example or offer, and no awaiting
+  offer: its sentence goes to the model, which prices the example tracks.
 
 On the recommendation card the recommended option is labelled "מועדפת" and its alternative
 "חלופה", and only when the card shows more than one option: a label ranks options against each
@@ -361,15 +364,15 @@ its `offer.*` event:
   the payment amounts to today, when a payment was given; what the lender's words suggest, when
   "קבוע" or "צמוד" was said, with the warning that lenders say "קבוע" also when only the rate is
   fixed; the question to ask the lender, which asks only what tells the card's readings apart, as
-  a grey quote under a caption that names the lender in bold, with a
-  copy icon and a WhatsApp icon that opens WhatsApp with the question typed,
-  and on a phone folded to two lines, with a small "הצג עוד" under it that opens it
-  and "הצג פחות" that folds it back; the readings as radio
+  a grey quote under a caption that names the lender in bold, with a copy icon and a WhatsApp
+  icon that opens WhatsApp with the question typed, and on a phone folded to two lines, with a
+  small "הצג עוד" under it that opens it and "הצג פחות" that folds it back; the readings as radio
   buttons, each with a half-line on how its payment behaves, the likely one chosen and tagged
-  "הסביר ביותר", a fixed reading without its rate when the card's first line already states it; then the buttons in two rows at most, "המשך
-  להצעה נוספת עד לבירור השאלה" first, as the likely next step while the lender's answer is
-  awaited, and "אישור" beside it; and a closing line, in smaller type on a phone, that the person
-  may keep entering offers and come back from the yellow bubble beside the check. A rate above the bank average on consumer loans shows in dark red, and
+  "הסביר ביותר", a fixed reading without its rate when the card's first line already states it;
+  then the buttons in two rows at most, "המשך להצעה נוספת עד לבירור השאלה" first, as the likely
+  next step while the lender's answer is awaited, and "אישור" beside it; and a closing line, in
+  smaller type on a phone, that the person may keep entering offers and come back from the yellow
+  bubble beside the check. A rate above the bank average on consumer loans shows in dark red, and
   one at least twice the average in bright red (`check/rateLevel.ts`); the card's first line then
   ends with one flag in the same colour for its highest rate, "מעל הממוצע בבנקים, כ-7.9%" or
   "פי 3.7 מהממוצע בבנקים, כ-7.9%". A linked rate is set against the same average here, since the

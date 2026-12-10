@@ -175,7 +175,7 @@ export interface CheckSummary {
   archived: boolean
   /** The person has sent the check a message; before that it shows only the opening card. */
   started: boolean
-  /** The check's finances hold at least one figure. */
+  /** The check holds a payment ceiling or a finances figure: something its finances line shows. */
   has_finances: boolean
   /** Offers waiting on the lender's answer, oldest first. */
   awaiting_offers: AwaitingSummary[]

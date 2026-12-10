@@ -150,7 +150,7 @@ test('a line above the options says what a sample is, once, only when one is sho
   expect(screen.queryByText(EXAMPLES_NOTE)).not.toBeInTheDocument()
 })
 
-test('no cushion text remains', () => {
+test('the card names no cushion, down payment or safety margin', () => {
   const { container } = render(<RecommendationCard model={reference} />)
   expect(container.textContent).not.toMatch(/כרית|מקדמה|בטחון/)
 })

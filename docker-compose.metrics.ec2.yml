@@ -10,7 +10,7 @@ services:
     platform: linux/arm64
     restart: unless-stopped
     environment:
-      GF_SERVER_ROOT_URL: ${METRICS_PUBLIC_URL:?set by scripts/deploy.sh}
+      GF_SERVER_ROOT_URL: ${METRICS_PUBLIC_URL:?set by scripts/common.sh}
       GF_SECURITY_COOKIE_SECURE: "true"
     ports: !override
       - "${METRICS_HOST_PORT:?set in stack-params.sh}:${METRICS_PORT:?set in stack-params.sh}"

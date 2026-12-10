@@ -5,22 +5,24 @@ recommendation code makes from them.
 - ToolDeps: the ports, the clock and the id generator the tools act through
 - CheckTools: set_loan (a new amount withdraws the recommendation and every option of another
   amount, and a real offer awaits its lender again or is saved anew at it, under the same id),
-  set_term (a new term withdraws the recommendation), set_ceiling, update_finances,
-  save_examples (the engine's example tracks for the check's term, all in one step, refused once
-  the check holds a real offer of its loan amount or an awaiting offer), save_offer (each track
-  of a real offer as an option of its own, removing the check's examples and the saved offers
-  it corrects), save_form_offer (an
-  offer the page's form sent as fields, saved as save_offer saves it, with no model call) and
-  choose_option (the option the person chose, recommended while it fits the ceiling), each
-  returning a compact key: value summary for the model and emitting an event for the page; ask,
-  ask_term, ask_offer and compare_terms (the recommended option priced at its term and the next
-  terms in the direction the person asked), emitting a question for the page and returning
-  ASKED_RESULT, after which the turn ends; show_chart, emitting a market series for the page;
-  show_status, emitting the point at which the page shows where the check stands and returning
-  STATUS_ON_SCREEN, after which the turn ends;
-  show_scenario, emitting every option of the check's term priced on the scenario the person
-  named beside its total in today's calculation, as one table; suggested_shorter_term, the
-  shorter term at which the recommended option still fits the ceiling
+  set_term (a new term withdraws the recommendation and prices the open-term offers at it,
+  through save_term, which the page's term confirmation also calls), set_ceiling,
+  update_finances, save_examples (the engine's example tracks for the check's term, all in one
+  step, refused once the check holds a real offer of its loan amount or an awaiting offer),
+  save_offer (each track of a real offer as an option of its own, removing the check's examples
+  and the saved offers it corrects), save_form_offer (an offer the page's form sent as fields,
+  saved as save_offer saves it, with no model call) and choose_option (the option the person
+  chose, recommended while it fits the ceiling), each returning a compact key: value summary for
+  the model and emitting an event for the page; ask, ask_term, ask_offer and compare_terms (the
+  recommended option priced at its term and the next terms in the direction the person asked),
+  emitting a question for the page and returning ASKED_RESULT, after which the turn ends;
+  show_chart, emitting a market series for the page; show_status, emitting the point at which
+  the page shows where the check stands and returning STATUS_ON_SCREEN, after which the turn
+  ends; show_scenario, emitting every option of the check's term priced on the scenario the
+  person named beside its total in today's calculation, as one table; suggested_shorter_term,
+  the shorter term at which the recommended option still fits the ceiling; standing_card_term,
+  the term of the card the person just answered when a ceiling typed on it leaves that term
+  standing
 - recommendation_due and recommend: whether the person's card no longer describes the check, and
   code's recommendation that brings it up to date, with no model call: the person's choice while
   it fits the ceiling, else the cheapest in total of the options of the loan amount and term that
@@ -42,9 +44,10 @@ recommendation code makes from them.
 - ToolError: a refusal whose message tells the model what is wrong and what to do next
 - ENGLISH_WORD, english_words: what marks text the person would see as not Hebrew, and the
   English words of a reply that the person did not write themselves
-- price_text: an option's interest cost and its rate today against the market, which the save
-  and recommendation results and the turn state give the model; a recommendation whose card
-  holds one option alone also tells the model to evaluate it rather than recommend it
+- price_text, track_text: an option's interest cost and its rate today against the market, and
+  its single track's rate and linkage, which the save and recommendation results and the turn
+  state give the model; a recommendation whose card holds one option alone also tells the model
+  to evaluate it rather than recommend it
 - summary, finances_figures, shekels: the key: value text the model reads, the finances' part
   of it, and an amount as the person reads it
 """

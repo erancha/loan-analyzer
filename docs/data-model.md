@@ -31,7 +31,8 @@ Each table, with its primary key and its index:
 - `awaiting_offers` (`check_id`, `id`) — an offer waiting for its lender's answer.
 - `recommendations` (`check_id`) — the check's recommendation, one per check.
 - `check_events` (`check_id`, `seq`; `user_id`, `type`, `created_at`) — the check's append-only
-  event log ([Events](architecture/agent.md#events)).
+  event log ([Events](architecture/agent.md#events)); `copied` marks an event a clone copied from
+  its source, which the turn cap does not count again.
 - `deleted_event_times` (`id`; `user_id`, `type`, `created_at`) — the times of a deleted check's
   counted messages (`message.counted`), kept only while the turn cap's window still counts them
   ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
@@ -49,5 +50,6 @@ volume; [Market data](market-data.md#storage) has its format and how a save repl
 
 ## The page
 
-The page keeps only browser conveniences: the sign-in nonce in the tab's `sessionStorage`, and
-the recommendation card's width in `localStorage`.
+The page keeps only browser conveniences: the sign-in nonce in the tab's `sessionStorage`, and in
+`localStorage` the recommendation card's width and the count of the landing page's visits, which
+decides how long its demo link flashes.

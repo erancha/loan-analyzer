@@ -184,7 +184,7 @@ test('with an unused live check, the new-check button is disabled', async () => 
   expect(screen.getByRole('button', { name: '+ בדיקה חדשה' })).toBeDisabled()
 })
 
-test('lists checks with price and recommendation markers; the newest opens', async () => {
+test('lists checks with their loan title and recommendation chip; the newest opens', async () => {
   stubApi([
     [
       summary('old', '2026-01-01T00:00:00Z', {

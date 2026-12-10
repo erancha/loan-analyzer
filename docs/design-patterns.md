@@ -32,6 +32,6 @@ implementing the ports and never importing `application` or `platform`.
   and `langchain_core`), the check tools with the recommendation's rule, the choice between the
   readings of an offer described in words (`application/offer_reading.py`), and the event sink.
 - `adapters` implement the ports: the engine client over MCP, Google token verification, Postgres
-  repositories, the in-memory event bus and the chat model.
+  repositories, the in-memory event bus, and the chat model with a log line of each call's cost.
 - `platform` is the HTTP API, configuration, logging, the checkpointer, the check runner and the
   composition in `app.py`.

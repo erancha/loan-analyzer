@@ -1,6 +1,6 @@
 /**
- * Formats and parses shekel amounts from the API's decimal strings, never via numbers, and
- * formats its ISO dates and times.
+ * Formats, parses, compares and subtracts shekel amounts and rates on the API's decimal strings,
+ * never via numbers, and formats its ISO dates and times.
  */
 
 const DECIMAL = /^\d+(\.\d+)?$/

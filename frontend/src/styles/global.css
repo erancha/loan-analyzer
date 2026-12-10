@@ -103,8 +103,7 @@ body {
 }
 
 /* The tooltip anchors to the whole field, not the i button: it opens above the field, clear of
-   the pointer, which hangs below its tip, and at the field's width, inside the scrolling side
-   column. */
+   the pointer, which hangs below its tip, and at the field's width. */
 .field {
   position: relative;
 }
@@ -646,7 +645,7 @@ fieldset.field.changed {
   margin: 0 0 6px;
 }
 
-/* A card the checks list's link brought into view: a ring in the accent that fades once. It
+/* A card or table the page just brought into view: a ring in the accent that fades once. It
    moves nothing, so it stays under reduced motion. */
 .card-focus {
   animation: card-focus 3s ease-out;
@@ -1245,8 +1244,6 @@ button.primary:disabled,
   white-space: nowrap;
 }
 
-/* A narrow screen gives the table to its figures: an option is named by its lender alone, on one
-   line cut with "…", and its title holds the full track. */
 @media (max-width: 899px) {
   /* Small enough for the closing hint to take two lines of a phone's card. */
   .readings-hint {
@@ -1292,6 +1289,8 @@ button.primary:disabled,
     cursor: pointer;
   }
 
+  /* A narrow screen gives a scenario's table to its figures: an option is named by its lender
+     alone, on one line cut with "…", and its title holds the full track. */
   .scenario-track {
     display: none;
   }
@@ -1597,13 +1596,13 @@ button.primary:disabled,
   color: var(--accent);
 }
 
-/* A status of the check: one line a paragraph, close together inside one bubble. */
 /* A status is the page's own report of where the check stands, so it has a background of its
    own that sets it apart from the replies the model writes. */
 .status {
   background: var(--amber-bg);
 }
 
+/* A status of the check: one line a paragraph, close together inside one bubble. */
 .status p {
   margin: 0;
 }

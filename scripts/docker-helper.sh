@@ -22,18 +22,20 @@
 #   ./scripts/docker-helper.sh --ps
 #       Show the containers' status.
 #   ./scripts/docker-helper.sh --costs [--since <age>]
-#       The model calls of the stack's logs by UTC day and by kind of call: calls, tokens in and
-#       out, the reasoning among the tokens out, dollars at the prices in model_costs.py, which a
-#       provider price change does not reach until the table is updated and deployed. <age> is
-#       30m, 6h or 2d (default 1h). The logs are those of the containers now running: a container
-#       a deploy recreated starts its log anew.
+#       The model calls of the stack's logs by UTC day and by kind of call: calls, tokens in, cache
+#       reads and writes, tokens out with the reasoning among them, and dollars at the prices in
+#       model_costs.py, which a provider price change does not reach until the table is updated
+#       and deployed. <age> is 30m, 6h or 2d (default 1h). The logs are those of the containers
+#       now running: a container a deploy recreated starts its log anew.
 #   ./scripts/docker-helper.sh --ec2 --delete-stack
-#       Delete the EC2 stack of the git branch: the instance, its address, the security group
-#       and the CloudFront distribution, after asking to type the stack's name. The instance's
-#       disk, which holds the database, stays in the account; the command prints its volume id
-#       and how to delete it. With --ec2 --preview it deletes everything the preview owns, after
-#       one confirmation: its containers, database, market data and images on the instance, then
-#       its stack (port rule and CloudFront distribution); production is not touched.
+#       Delete the EC2 stack of the git branch, after asking to type the stack's name. A host
+#       stack's deletion removes the instance, its address, the security group and the CloudFront
+#       distribution; the instance's disk, which holds the database, stays in the account, and the
+#       command prints its volume id and how to delete it. A guest stack's deletion removes its
+#       port on the host's instance and its distribution. With --ec2 --preview it deletes
+#       everything the preview owns, after one confirmation: its containers, database, market
+#       data and images on the instance, then its stack (port rule and CloudFront distribution);
+#       production is not touched.
 #   -h, --help
 #       Show this help.
 set -euo pipefail

@@ -118,8 +118,9 @@ Docker runs the stack; `deploy.sh` and `docker-helper.sh` stop when it is not re
   stack's database: a shell, `-c`, a SQL file, row counts and rows of every table,
   `--backup <file>` and `--restore <file>` of the whole database, and `--people` with
   `--reset <account-id>` or `--reset-all`, which delete a person's records so their next
-  sign-in is a first visit, and `--clone <from> <to>`, which copies one account's checks to
-  another with no records; `--ec2` first acts on the instance, `--ec2 --preview` on the
+  sign-in is a first visit, `--clone <from> <to>`, which copies one account's checks to another
+  with no records, and `--demo-check <id>`, which writes a check's stored events to the
+  recording `demo.html` replays; `--ec2` first acts on the instance, `--ec2 --preview` on the
   preview, and `--ec2 --preview --copy-live` copies production's database into it; `--copy-live`
   alone copies it into this machine's database and migrates it there; no dump holds the metrics
   views),
@@ -247,11 +248,11 @@ can hold a password. The dashboard is a file in the image (`metrics/provisioning
 of public panels is in `scripts/lib/deploy_metrics.py`, which the deploy runs on this machine
 against Grafana's HTTP API, so a change to either takes one deploy too.
 
-The views name columns of `check_events`, and Postgres refuses a migration that drops or retypes
-a column a view names. The view changes first: edit `metrics/schema.sql` so it no longer names
-the column, run `deploy.sh --metrics` on each target, then deploy the loan analyzer with its
-migration. `./scripts/test.sh be` builds the views on the newest schema, so a view that no longer
-fits the tables fails there.
+The views name columns of `check_events` and of LangGraph's `checkpoints`, and Postgres refuses a
+migration that drops or retypes a column a view names. The view changes first: edit
+`metrics/schema.sql` so it no longer names the column, run `deploy.sh --metrics` on each target,
+then deploy the loan analyzer with its migration. `./scripts/test.sh be` builds the views on the
+newest schema, so a view that no longer fits the tables fails there.
 
 ## Addresses
 

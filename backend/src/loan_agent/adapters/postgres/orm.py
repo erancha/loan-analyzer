@@ -74,8 +74,8 @@ class RecommendationRow(Base):
 
 
 class AwaitingOfferRow(Base):
-    """An offer whose type awaits its lender's answer; its id is unique within its check, which a
-    clone keeps, as it keeps option ids."""
+    """An offer that awaits its lender's answer, on its type or on the loan amount; its id is
+    unique within its check, which a clone keeps, as it keeps option ids."""
 
     __tablename__ = "awaiting_offers"
 

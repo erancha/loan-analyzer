@@ -12,18 +12,18 @@
 # ── Ports ────────────────────────────────────────────────────────────────────────
 # The port the engine listens on inside its container.
 export ENGINE_PORT="8020"
-# Read by docker-compose.yml only: the port published on this machine's loopback interface, where
-# MCP Inspector connects; it must be free on the host.
+# Read by docker-compose.yml, by no service: the port published on this machine's loopback
+# interface, where MCP Inspector connects; it must be free on the host.
 export ENGINE_HOST_PORT="8100"
 # Read by docker-compose.yml only: the port the agent listens on inside its container; compose
 # passes it to the agent image's start command, not to the agent's settings.
 export AGENT_PORT="8000"
-# Read by docker-compose.yml only: the loopback port the agent's API is published on; the page and
-# sign-in use it. It must be free on the host.
+# Read by docker-compose.yml, by no service: the loopback port the agent's API is published on;
+# the page and sign-in use it. It must be free on the host.
 export AGENT_HOST_PORT="8101"
-# Read by docker-compose.yml only: the loopback port Postgres is published on, for an agent started
-# on the host (DATABASE_URL of secrets.sh names it) or a psql on this machine. It must be free on
-# the host.
+# Read by docker-compose.yml, by no service: the loopback port Postgres is published on, for an
+# agent started on the host (DATABASE_URL of secrets.sh names it) or a psql on this machine. It
+# must be free on the host.
 export DB_HOST_PORT="8102"
 
 # ── Metrics ──────────────────────────────────────────────────────────────────────
@@ -35,8 +35,8 @@ export METRICS_PORT="3000"
 export METRICS_HOST_PORT="8103"
 
 # ── EC2 ──────────────────────────────────────────────────────────────────────────
-# Read by scripts/lib/ec2.sh only, for deploy.sh --ec2. The stack's name on main; any other
-# branch deploys EC2_STACK-fb.
+# Read by scripts/lib/ec2.sh and load_settings of common.sh, for the --ec2 commands. The stack's
+# name on main; any other branch deploys EC2_STACK-fb.
 export EC2_STACK="loan-analyzer"
 # Used only when the stack is a host (EC2_HOST_STACK of params.sh blank): the instance's ARM
 # type, sized for every stack it runs; a change stops and starts the same instance.
@@ -88,10 +88,12 @@ export ENGINE_PUBLIC_URL="http://localhost:${ENGINE_HOST_PORT}"
 export ENGINE_URL="${ENGINE_PUBLIC_URL}/mcp"
 
 # ── Database ─────────────────────────────────────────────────────────────────────
-# Read by docker-compose.yml only: the port Postgres listens on inside its container.
+# The port Postgres listens on inside its container, where the agent and Grafana reach it: read by
+# docker-compose.yml, docker-compose.metrics.yml and lib/deploy_metrics.py.
 export DB_PORT="5432"
-# Read by docker-compose.yml only: the Postgres user and database the agent's tables live in; also
-# read by init-env.sh and tools/sql-helper.sh, and set when the database volume is first created.
+# The Postgres user and database the agent's tables live in, set when the database volume is first
+# created: read by docker-compose.yml (and POSTGRES_DB by the metrics stack), by init-env.sh, and
+# by the scripts that run psql.
 export POSTGRES_USER="loan"
 export POSTGRES_DB="loan"
 

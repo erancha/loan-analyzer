@@ -3,7 +3,10 @@
 Core building blocks:
 - InMemoryCheckRepository, InMemoryOptionRepository, InMemoryAwaitingOfferRepository,
   InMemoryRecommendationRepository: dict-backed storage
+- Clock, Ids: a clock a test sets, and ids numbered in order
 - awaiting_offer: an awaiting offer of a given lender and payment
+- ASSESSED_BOUNDS, PRIME_SIMULATION, BALLOON_SIMULATION: the captured engine results as the
+  adapter parses them
 - reading, readings_of, LEUMI_READINGS: the engine's readings of an offer, built by hand
 - FakeLoanEngine: answers with values captured from the real engine (adapters/fixtures/engine),
   overridable per test, and records its calls
@@ -464,9 +467,11 @@ class FakeLoanEngine:
     market_error, when set, are raised instead; scenarios are answered in order, or
     scenario_error raised when set; suggest answers the captured tracks at the
     principal and term asked for; market_series answers from the captured engine result.
-    comfortable_terms and largest_loans answer the ceiling searches, None meaning nothing fits.
-    offer_readings answers readings, captured from the engine for 45,000 over 60 months at a
-    payment of 969, or raises readings_error when it is set."""
+    comfortable_terms and largest_loans answer the ceiling searches, None meaning nothing fits;
+    offer_terms answers offer_term, or offer_term_error is raised when set; proposed answers both
+    first-payment searches; bounds answers assess. offer_readings answers readings, captured from
+    the engine for 45,000 over 60 months at a payment of 969, or raises readings_error when it is
+    set."""
 
     bounds: Bounds = ASSESSED_BOUNDS
     simulations: list[Simulation] = field(default_factory=list)

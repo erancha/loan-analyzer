@@ -10,7 +10,10 @@ the check's status, on their screen; each check's conversation is one checkpoint
   recommend call, and the model reads the conversation without the recommend calls recorded
   before the person's latest message; every call but a turn's first runs on the follow-up model,
   which thinks less, and every call publishes a live turn.step event when it starts and when it
-  chooses tools
+  chooses tools; a reply that states a recommendation the check lacks, promises results later,
+  holds a NUL character or has English words the person did not write is discarded and asked for
+  once more, and a model that asks for the same tool calls more than SAME_CALLS_LIMIT times in a
+  row fails the turn with RepeatedToolCallsError
 - code_call: a call code made, with its result, recorded in the conversation as if the model had
   made it, so the model reads it as its own
 - check_config: the run configuration naming the person and the check, with the turn's step

@@ -2,7 +2,9 @@
 recommend by the rule: the person's choice while it fits, else the cheapest in total of the
 options that fit the ceiling, with refusals the model can act on. read_offer saves an offer
 that one of the engine's readings fits, and keeps an offer that several readings fit, or that is
-quoted for less than the loan, awaiting the person's answer."""
+quoted for less than the loan, awaiting the person's answer. The tools that show rather than
+save put a question, an offer form, a term card, a comparison of terms, the check's status, a
+market chart or the options on a scenario on the person's screen."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
