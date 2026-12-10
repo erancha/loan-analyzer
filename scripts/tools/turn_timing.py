@@ -44,10 +44,13 @@ ACCOUNT = "turn-timing"
 # A turn that has not ended after this long has hung, which the run reports instead of waiting on.
 TURN_TIMEOUT_SECONDS = 300
 MODEL_CALL_PREFIX = '{"event": "model_call"'
-# The line httpx logs at INFO for each request the model's client sends, with the HTTP status the
-# provider answered; a refused request, such as a 429 over a rate limit, is retried by the client
-# inside one model call, so only these lines show it.
-PROVIDER_REQUEST = "HTTP Request: POST https://api.openai.com/"
+# The lines httpx logs at INFO for each request the model's client sends, one per provider the
+# agent supports, with the HTTP status the provider answered; a refused request, such as a 429 over
+# a rate limit, is retried by the client inside one model call, so only these lines show it.
+PROVIDER_REQUESTS = (
+    "HTTP Request: POST https://api.anthropic.com/",
+    "HTTP Request: POST https://api.openai.com/",
+)
 
 
 @dataclass(frozen=True)
@@ -326,7 +329,7 @@ class TestAgent:
         requests = 0
         decoder = json.JSONDecoder()
         for line in data.decode().splitlines():
-            if PROVIDER_REQUEST in line:
+            if any(request in line for request in PROVIDER_REQUESTS):
                 requests += 1
                 if '200 OK"' not in line:
                     refused.append(line[line.rindex('"HTTP/') :].strip('"'))
