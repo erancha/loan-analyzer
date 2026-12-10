@@ -674,7 +674,7 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "options of this check, or none; an example already saved is kept. Returns each "
             "example's track, option_id and figures. A real offer is saved with save_offer. "
             "Refused before the term is confirmed, and once the check holds a real offer of its "
-            "loan amount.",
+            "loan amount or an offer awaiting its lender's answer.",
             args_schema=SaveExamplesArgs,
         ),
         StructuredTool.from_function(
