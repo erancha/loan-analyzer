@@ -132,6 +132,8 @@ export interface OptionView {
   source: OptionData['source']
   lender: string | null
   offer_date: string | null
+  /** The longest term a real offer allows, when it leaves the term open. */
+  max_term_months: number | null
   loan: OptionData['loan']
   figures: OptionFigures
   created_at: string
