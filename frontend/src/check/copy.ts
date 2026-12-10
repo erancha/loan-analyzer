@@ -646,7 +646,7 @@ function statusNextStep(status: CheckStatus): string {
     return 'הצעד הבא: לענות בכרטיס של ההצעה שמחכה לתשובת הגוף המלווה, כאן בשיחה.'
   }
   const another = status.real_offers === 0 ? '' : ' נוספת'
-  return `כשתהיה הצעה${another} מגוף מלווה, אפשר לתאר אותה כאן או ללחוץ על "${OFFER_SAMPLE.label}".`
+  return `כשתהיה הצעה${another} מגוף מלווה, אפשר לתאר אותה בתיבה למטה או ללחוץ על "${OFFER_SAMPLE.label}".`
 }
 
 /**
