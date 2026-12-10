@@ -120,6 +120,8 @@ export function ReadingsCard({
   const [chosen, setChosen] = useState<ReadingKind | null>(offer.likely)
   const [error, setError] = useState<string | null>(null)
   const [questionOpen, setQuestionOpen] = useState(false)
+  // True while the readings flash, once per confirmation with none chosen.
+  const [choicesFlash, setChoicesFlash] = useState(false)
   // True from a click until its request ends; an answer that went through keeps the card locked
   // until offer.settled or offer.dropped replaces its questions, so a second click sends nothing.
   const [busy, setBusy] = useState(false)
@@ -178,6 +180,7 @@ export function ReadingsCard({
     if (offer.identified) return identifiedReading(offer)
     if (chosen === null) {
       setError(READING_MISSING)
+      setChoicesFlash(true)
       return null
     }
     return readingOf(offer.readings, chosen)
@@ -266,7 +269,11 @@ export function ReadingsCard({
           </div>
         )}
         {!offer.identified && (
-          <fieldset className="readings-choices" disabled={locked}>
+          <fieldset
+            className={choicesFlash ? 'readings-choices readings-flash' : 'readings-choices'}
+            disabled={locked}
+            onAnimationEnd={() => setChoicesFlash(false)}
+          >
             <legend>{READINGS_TITLE}</legend>
             {offer.readings.map((reading) => (
               <label
@@ -295,7 +302,16 @@ export function ReadingsCard({
         )}
         {error !== null && <p className="field-error">{error}</p>}
         <div className="question-actions readings-actions">
-          <button type="submit" className="primary" disabled={locked}>
+          <button
+            type="submit"
+            // Until a reading is chosen the answer looks disabled, yet a click still says why.
+            className={[
+              'primary',
+              ...(short ? [] : ['readings-answer-alone']),
+              ...(!offer.identified && chosen === null ? ['looks-disabled'] : []),
+            ].join(' ')}
+            disabled={locked}
+          >
             {short ? COVERS_SAME_TERMS : ANSWER}
           </button>
           {short && (

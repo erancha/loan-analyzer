@@ -726,6 +726,11 @@ fieldset.field.changed {
   background: var(--panel);
 }
 
+/* Confirming with no reading chosen flashes the readings once, beside the error saying why. */
+.readings-flash .reading {
+  animation: fold-flash 1.6s ease-out;
+}
+
 .reading-likely {
   border: 2px solid var(--accent);
 }
@@ -764,6 +769,11 @@ fieldset.field.changed {
 
 .readings-actions button:not(.readings-continue) {
   grid-column: 2;
+}
+
+/* With no second answer under it, the answer matches the continue button's full height. */
+.readings-actions .readings-answer-alone {
+  grid-row: 1 / span 2;
 }
 
 .caret::after {
@@ -972,8 +982,11 @@ button.primary {
 }
 
 /* A button that cannot be pressed looks it: the send button while a turn runs, a card's buttons
-   while its answer is sent, the new-check button while the demo replays. */
+   while its answer is sent, the new-check button while the demo replays. A readings card's
+   answer looks the same until a reading is chosen, though a click on it still says what is
+   missing. */
 button.primary:disabled,
+button.primary.looks-disabled,
 .question-actions button:disabled,
 .chat-input button:disabled {
   opacity: 0.5;

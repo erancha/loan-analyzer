@@ -106,9 +106,16 @@ test('with no likely reading none is chosen and אישור asks for a choice', a
     false,
   )
   expect(screen.queryByText('הסביר ביותר')).toBeNull()
-  await userEvent.click(screen.getByRole('button', { name: 'אישור' }))
+  const confirm = screen.getByRole('button', { name: 'אישור' })
+  expect(confirm).toBeEnabled()
+  expect(confirm).toHaveClass('looks-disabled')
+  await userEvent.click(confirm)
   expect(screen.getByText('צריך לבחור אחת מהאפשרויות')).toBeInTheDocument()
+  expect(screen.getByRole('group')).toHaveClass('readings-flash')
   expect(onConfirm).not.toHaveBeenCalled()
+
+  await userEvent.click(screen.getAllByRole('radio')[0])
+  expect(confirm).not.toHaveClass('looks-disabled')
 })
 
 test('אישור confirms the chosen reading', async () => {
