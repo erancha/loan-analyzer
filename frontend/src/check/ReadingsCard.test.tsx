@@ -86,7 +86,7 @@ test(SHOWS_ALL, () => {
     'האם ההחזר החודשי של 969 ₪ נשאר זהה עד סוף ההלוואה? האם הריבית קבועה או תלויה בריבית' +
       ' הפריים, והאם ההלוואה צמודה למדד?',
   )
-  const group = screen.getByRole('group', { name: 'לפי התשובה, זו אחת מהאפשרויות:' })
+  const group = screen.getByRole('group', { name: 'מה ענה סוכנות אוויס רכבים?' })
   const radios = within(group).getAllByRole('radio')
   expect(radios.map((radio) => radio.closest('label')?.textContent)).toEqual([
     'ריבית קבועה, לא צמודה למדד — החזר קבועהסביר ביותר',

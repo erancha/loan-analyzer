@@ -1130,7 +1130,7 @@ export function wordsSuggestText(
 }
 
 /** Leads the lender's name, which the card writes in bold after it. */
-export const LENDER_QUESTION_LEAD = 'צריך לשאול את'
+export const LENDER_QUESTION_LEAD = 'כדי להשוות את ההצעה הזאת לאחרות, צריך לשאול את'
 
 const PRIME_READINGS: readonly ReadingKind[] = ['prime_margin', 'prime_total']
 
@@ -1157,7 +1157,9 @@ export const SEND_BY_WHATSAPP = 'שליחה בוואטסאפ'
 /** Open and fold the lender's question, which a phone's card shows folded to two lines. */
 export const SHOW_WHOLE_QUESTION = '▾ הצג עוד'
 export const FOLD_QUESTION = '▴ הצג פחות'
-export const READINGS_TITLE = 'לפי התשובה, זו אחת מהאפשרויות:'
+export function readingsTitle(lender: string): string {
+  return `מה ענה ${lender}?`
+}
 export const MOST_LIKELY = 'הסביר ביותר'
 export const READING_MISSING = 'צריך לבחור אחת מהאפשרויות'
 /** The two lines of a readings card's button for describing another offer, broken where the

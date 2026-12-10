@@ -679,6 +679,12 @@ fieldset.field.changed {
   margin: 0;
 }
 
+/* Two pixels below the steps' headings, so each heading stands above what it leads. */
+.readings-quote p,
+.reading {
+  font-size: 0.875rem;
+}
+
 .readings-quote p::before,
 .readings-quote p::after {
   content: '"';
@@ -693,8 +699,12 @@ fieldset.field.changed {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: var(--mute);
-  font-size: 0.8rem;
+}
+
+/* Asking the lender and choosing the answer are the card's two steps, so both lead alike. */
+.readings-ask-caption,
+.readings-choices legend {
+  font-weight: 600;
 }
 
 .readings-ask-actions {
@@ -714,7 +724,6 @@ fieldset.field.changed {
 
 .readings-choices legend {
   padding: 0;
-  font-weight: 600;
 }
 
 .reading {

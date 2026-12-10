@@ -20,7 +20,7 @@ import {
   NOT_COVERED,
   READING_BEHAVIOUR,
   READING_MISSING,
-  READINGS_TITLE,
+  readingsTitle,
   READINGS_CLOSING,
   readingChoiceText,
   SEND_BY_WHATSAPP,
@@ -231,7 +231,7 @@ export function ReadingsCard({
           <div className="readings-ask">
             <div className="readings-ask-caption">
               <span>
-                {LENDER_QUESTION_LEAD} <strong>{offer.lender}</strong>
+                {LENDER_QUESTION_LEAD} <strong>{offer.lender}</strong>:
               </span>
               <span className="readings-ask-actions">
                 <button
@@ -274,7 +274,7 @@ export function ReadingsCard({
             disabled={locked}
             onAnimationEnd={() => setChoicesFlash(false)}
           >
-            <legend>{READINGS_TITLE}</legend>
+            <legend>{readingsTitle(offer.lender)}</legend>
             {offer.readings.map((reading) => (
               <label
                 key={reading.kind}
