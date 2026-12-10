@@ -380,7 +380,7 @@ def test_a_dashboard_role_cannot_hold_the_database(metrics_db: str, role: str) -
 
 
 @pytest.mark.parametrize(
-    "view", ["metrics.round_trips", "metrics_public.days", "metrics_public.response_times"]
+    "view", ["metrics.round_trips", "metrics_public.hours", "metrics_public.response_times"]
 )
 def test_a_view_reads_the_events_once(metrics_db: str, view: str) -> None:
     """A subquery run once per send would read every event again for each send, so the cost would

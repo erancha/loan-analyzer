@@ -1,4 +1,4 @@
-"""The public views hold totals per Israel day that name no person and no check, and the public
+"""The public views hold totals per Israel hour that name no person and no check, and the public
 dashboard's role reads them and nothing else."""
 
 from datetime import UTC, date, datetime, timedelta
@@ -50,15 +50,17 @@ def two_days(seed: Seed) -> None:
     )
 
 
-def test_a_day_holds_its_totals(metrics_db: str, two_days: None) -> None:
-    days = rows(
+def test_an_hour_holds_its_totals(metrics_db: str, two_days: None) -> None:
+    hours = rows(
         metrics_db,
-        "SELECT * FROM metrics_public.days WHERE day BETWEEN '2031-03-01' AND '2031-03-02'"
-        " ORDER BY day",
+        "SELECT * FROM metrics_public.hours WHERE day BETWEEN '2031-03-01' AND '2031-03-02'"
+        " ORDER BY hour",
     )
-    assert days == [
+    # 09:00 UTC is 11:00 in Israel in March.
+    assert hours == [
         {
             "day": date(2031, 3, 1),
+            "hour": datetime(2031, 3, 1, 11),
             "checks_opened": 1,
             "with_loan": 1,
             "with_term": 1,
@@ -73,6 +75,7 @@ def test_a_day_holds_its_totals(metrics_db: str, two_days: None) -> None:
         },
         {
             "day": date(2031, 3, 2),
+            "hour": datetime(2031, 3, 2, 11),
             "checks_opened": 1,
             "with_loan": 1,
             "with_term": 0,
@@ -88,20 +91,20 @@ def test_a_day_holds_its_totals(metrics_db: str, two_days: None) -> None:
     ]
 
 
-def test_a_day_with_round_trips_and_no_new_check_is_listed(metrics_db: str, seed: Seed) -> None:
+def test_an_hour_with_round_trips_and_no_new_check_is_listed(metrics_db: str, seed: Seed) -> None:
     seed(
         [
             Event("p-old", "p-user", "loan.set", DAY1 + timedelta(days=30)),
             *turn("p-old", DAY1 + timedelta(days=31), 2),
         ]
     )
-    [day] = rows(metrics_db, "SELECT * FROM metrics_public.days WHERE day = '2031-04-01'")
-    assert (day["checks_opened"], day["with_loan"], day["round_trips"], day["ai_round_trips"]) == (
-        0,
-        0,
-        1,
-        1,
-    )
+    [hour] = rows(metrics_db, "SELECT * FROM metrics_public.hours WHERE day = '2031-04-01'")
+    assert (
+        hour["checks_opened"],
+        hour["with_loan"],
+        hour["round_trips"],
+        hour["ai_round_trips"],
+    ) == (0, 0, 1, 1)
 
 
 def test_response_times_list_only_ai_round_trips_that_ended_with_an_answer(
@@ -113,8 +116,8 @@ def test_response_times_list_only_ai_round_trips_that_ended_with_an_answer(
         " WHERE day BETWEEN '2031-03-01' AND '2031-03-02' ORDER BY day",
     )
     assert times == [
-        {"day": date(2031, 3, 1), "response_seconds": 6},
-        {"day": date(2031, 3, 2), "response_seconds": 3},
+        {"day": date(2031, 3, 1), "hour": datetime(2031, 3, 1, 11), "response_seconds": 6},
+        {"day": date(2031, 3, 2), "hour": datetime(2031, 3, 2, 11), "response_seconds": 3},
     ]
 
 
@@ -127,11 +130,17 @@ def test_no_public_view_names_a_person_or_a_check(metrics_db: str) -> None:
     assert columns
     for column in columns:
         assert column["column_name"] not in {"user_id", "check_id", "data", "text"}, column
-        assert column["data_type"] in {"date", "bigint", "integer", "numeric"}, column
+        assert column["data_type"] in {
+            "date",
+            "timestamp without time zone",
+            "bigint",
+            "integer",
+            "numeric",
+        }, column
 
 
 @pytest.mark.parametrize("role", [GUEST, READER])
-@pytest.mark.parametrize("view", ["days", "response_times"])
+@pytest.mark.parametrize("view", ["hours", "response_times"])
 def test_both_roles_read_the_public_views(metrics_db: str, role: str, view: str) -> None:
     with psycopg.connect(metrics_db) as conn:
         conn.execute(f"SET ROLE {role}".encode())

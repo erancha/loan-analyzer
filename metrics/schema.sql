@@ -6,7 +6,7 @@
 -- within its reach.
 --
 -- metrics_public holds what names no person and no check, built on the metrics views: totals
--- per day, and the response time of each AI round trip with its day. The role metrics_guest,
+-- per hour, and the response time of each AI round trip with its hour. The role metrics_guest,
 -- which the public dashboard's data source signs in as, reads only these: a visitor may send any
 -- query through Grafana, so what this role may read is what the public can see.
 --
@@ -17,8 +17,9 @@
 -- drops or retypes one of them until the view stops naming it; docs/development.md gives the
 -- order.
 --
--- Every view takes a day as a day in Israel. The events a clone copied (copied) are no one's
--- activity: they count in no round trip and for no person, and only tell which steps a check has.
+-- Every view takes a day or an hour as one in Israel. The events a clone copied (copied) are no
+-- one's activity: they count in no round trip and for no person, and only tell which steps a check
+-- has.
 
 BEGIN;
 
@@ -29,28 +30,35 @@ DROP SCHEMA IF EXISTS metrics CASCADE;
 CREATE SCHEMA metrics;
 CREATE SCHEMA metrics_public;
 
--- The day in Israel a moment falls on: the one place in SQL that names the time zone, which the
--- dashboard's own setting repeats for its range picker. It is in the public schema because the
--- public panels call it to turn the chosen range into days.
+-- The hour in Israel a moment falls on, as the local time it starts at: the one place in SQL that
+-- names the time zone, which the dashboard's own setting repeats for its range picker. On the night
+-- the clocks go back the repeated hour is one hour of the day.
+CREATE FUNCTION metrics_public.hour_of(timestamptz) RETURNS timestamp
+  LANGUAGE sql STABLE AS $$ SELECT date_trunc('hour', $1 AT TIME ZONE 'Asia/Jerusalem') $$;
+
+-- The day in Israel a moment falls on. It is in the public schema because the public panels call
+-- it to turn the chosen range into days.
 CREATE FUNCTION metrics_public.day_of(timestamptz) RETURNS date
-  LANGUAGE sql STABLE AS $$ SELECT ($1 AT TIME ZONE 'Asia/Jerusalem')::date $$;
+  LANGUAGE sql STABLE AS $$ SELECT metrics_public.hour_of($1)::date $$;
 
 -- What one bar of a chart over time covers, chosen from the days the range touches so that a
--- chart holds at most about thirty bars: a day up to a month, a week up to six months, a month
--- up to two years, a quarter beyond.
+-- chart holds at most about thirty bars: an hour on a range of one day, a day up to a month, a
+-- week up to six months, a month up to two years, a quarter beyond.
 CREATE FUNCTION metrics_public.bar_unit(first_day date, last_day date) RETURNS text
   LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE WHEN last_day - first_day <= 31 THEN 'day'
+  SELECT CASE WHEN last_day = first_day THEN 'hour'
+              WHEN last_day - first_day <= 31 THEN 'day'
               WHEN last_day - first_day <= 184 THEN 'week'
               WHEN last_day - first_day <= 731 THEN 'month'
               ELSE 'quarter' END
 $$;
 
 -- One row per bar of a chart over the range, a bar with no activity included: its label, and the
--- days of the range it covers, so the first and the last bar hold only the range's own days. A
--- week starts on Sunday, as in Israel, and is labelled by that day.
+-- first and the last hour of the range it covers, so the first and the last bar hold only the
+-- range's own days. A week starts on Sunday, as in Israel, and is labelled by that day; an hour is
+-- labelled by its time of day.
 CREATE FUNCTION metrics_public.bars(range_start timestamptz, range_end timestamptz)
-  RETURNS TABLE (starts date, label text, first_day date, last_day date)
+  RETURNS TABLE (starts timestamp, label text, first_hour timestamp, last_hour timestamp)
   LANGUAGE sql STABLE AS $$
   WITH span AS (
     SELECT metrics_public.day_of(range_start) AS first_day,
@@ -62,16 +70,18 @@ CREATE FUNCTION metrics_public.bars(range_start timestamptz, range_end timestamp
   first_bar AS (
     SELECT *, CASE unit WHEN 'quarter' THEN interval '3 months'
                         ELSE ('1 ' || unit)::interval END AS step,
-           CASE unit WHEN 'week' THEN first_day - extract(dow FROM first_day)::int
-                        ELSE date_trunc(unit, first_day)::date END AS first_start
+           CASE unit WHEN 'week' THEN (first_day - extract(dow FROM first_day)::int)::timestamp
+                        ELSE date_trunc(unit, first_day::timestamp) END AS first_start,
+           -- Every bar starts on a whole hour, so the last one starts by the range's last hour.
+           (last_day + 1)::timestamp - interval '1 hour' AS last_hour
     FROM unit
   )
-  SELECT bar::date,
-         to_char(bar, CASE unit WHEN 'month' THEN 'YYYY-MM' WHEN 'quarter' THEN 'YYYY "Q"Q'
-                                ELSE 'YYYY-MM-DD' END),
-         greatest(bar::date, first_day),
-         least((bar + step)::date - 1, last_day)
-  FROM first_bar, generate_series(first_start::timestamp, last_day, step) AS bar
+  SELECT bar,
+         to_char(bar, CASE unit WHEN 'hour' THEN 'HH24:00' WHEN 'month' THEN 'YYYY-MM'
+                                WHEN 'quarter' THEN 'YYYY "Q"Q' ELSE 'YYYY-MM-DD' END),
+         greatest(bar, first_day::timestamp),
+         least(bar + step - interval '1 hour', last_hour)
+  FROM first_bar, generate_series(first_start, last_hour, step) AS bar
 $$;
 
 -- One row per event, without its type or content: who did anything, in which check, and when.
@@ -154,7 +164,8 @@ decided AS (
   JOIN stepped USING (check_id, trip)
   CROSS JOIN marker
 )
-SELECT check_id, user_id, started, metrics_public.day_of(started) AS day, ended,
+SELECT check_id, user_id, started, metrics_public.day_of(started) AS day,
+       metrics_public.hour_of(started) AS hour, ended,
        uses_ai, failed,
        CASE WHEN uses_ai AND NOT failed
             THEN round(extract(epoch FROM ended - started)::numeric, 3) END AS response_seconds,
@@ -198,6 +209,7 @@ awaiting AS (
   SELECT DISTINCT subject AS check_id FROM offer_states WHERE type = 'offer.awaiting'
 )
 SELECT check_id, user_id, opened, metrics_public.day_of(opened) AS day,
+       metrics_public.hour_of(opened) AS hour,
        last_event, has_loan, has_term, has_offer, has_recommendation,
        awaiting.check_id IS NOT NULL AS has_awaiting_offer, has_simulation,
        CASE WHEN has_recommendation THEN NULL
@@ -215,12 +227,12 @@ FROM public.check_events
 WHERE NOT copied
 GROUP BY user_id;
 
--- The totals of a day: of the checks opened on it, how many have each step, an offer awaiting its
--- lender or a simulation, and of the round trips
--- started on it, how many involved the AI, how many did not, and how many asked for examples.
-CREATE VIEW metrics_public.days AS
+-- The totals of an hour: of the checks opened in it, how many have each step, an offer awaiting
+-- its lender or a simulation, and of the round trips started in it, how many involved the AI, how
+-- many did not, and how many asked for examples. The day it falls on lets a panel pick whole days.
+CREATE VIEW metrics_public.hours AS
 WITH opened AS (
-  SELECT day, count(*) AS checks_opened,
+  SELECT hour, count(*) AS checks_opened,
          count(*) FILTER (WHERE has_loan) AS with_loan,
          count(*) FILTER (WHERE has_term) AS with_term,
          count(*) FILTER (WHERE has_offer) AS with_offer,
@@ -228,17 +240,17 @@ WITH opened AS (
          count(*) FILTER (WHERE has_awaiting_offer) AS with_awaiting_offer,
          count(*) FILTER (WHERE has_simulation) AS with_simulation
   FROM metrics.checks
-  GROUP BY day
+  GROUP BY hour
 ),
 sent AS (
-  SELECT day, count(*) AS round_trips,
+  SELECT hour, count(*) AS round_trips,
          count(*) FILTER (WHERE uses_ai) AS ai_round_trips,
          count(*) FILTER (WHERE NOT uses_ai) AS non_ai_round_trips,
          count(*) FILTER (WHERE example_options > 0) AS examples_requested
   FROM metrics.round_trips
-  GROUP BY day
+  GROUP BY hour
 )
-SELECT day,
+SELECT hour::date AS day, hour,
        coalesce(checks_opened, 0) AS checks_opened,
        coalesce(with_loan, 0) AS with_loan,
        coalesce(with_term, 0) AS with_term,
@@ -250,12 +262,12 @@ SELECT day,
        coalesce(ai_round_trips, 0) AS ai_round_trips,
        coalesce(non_ai_round_trips, 0) AS non_ai_round_trips,
        coalesce(examples_requested, 0) AS examples_requested
-FROM opened FULL JOIN sent USING (day);
+FROM opened FULL JOIN sent USING (hour);
 
--- One row per AI round trip that ended with an answer, with its day and response time and nothing
--- else: a median over a range of days cannot be built from the days' medians.
+-- One row per AI round trip that ended with an answer, with its day, hour and response time and
+-- nothing else: a median over a range cannot be built from the hours' medians.
 CREATE VIEW metrics_public.response_times AS
-SELECT day, response_seconds
+SELECT day, hour, response_seconds
 FROM metrics.round_trips
 WHERE response_seconds IS NOT NULL;
 

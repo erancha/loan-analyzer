@@ -21,6 +21,11 @@
     ],
     "quick_ranges": [
       {
+        "display": "Today",
+        "from": "now/d",
+        "to": "now/d"
+      },
+      {
         "display": "Last 3 days",
         "from": "now-2d/d",
         "to": "now/d"
@@ -294,7 +299,7 @@
       "id": 5,
       "type": "barchart",
       "title": "Checks per $bar",
-      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. The bar's height is the checks opened in it.\n\nA check is one loan a person examines in the app: its purpose, amount and term, the offers for it, and the app's recommendation.",
+      "description": "One bar per hour in Israel on a range of one day, per day up to a month, or per week, month or quarter on a longer range. The bar's height is the checks opened in it.\n\nA check is one loan a person examines in the app: its purpose, amount and term, the offers for it, and the app's recommendation.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
@@ -313,7 +318,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT b.label AS bar, coalesce(sum(d.checks_opened), 0) AS \"opened\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.days d ON d.day BETWEEN b.first_day AND b.last_day GROUP BY b.starts, b.label ORDER BY b.starts",
+          "rawSql": "SELECT b.label AS bar, coalesce(sum(d.checks_opened), 0) AS \"opened\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.hours d ON d.hour BETWEEN b.first_hour AND b.last_hour GROUP BY b.starts, b.label ORDER BY b.starts",
           "refId": "A"
         }
       ],
@@ -367,7 +372,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT coalesce(sum(checks_opened), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "rawSql": "SELECT coalesce(sum(checks_opened), 0) FROM metrics_public.hours WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
           "refId": "A"
         }
       ],
@@ -417,7 +422,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT coalesce(sum(examples_requested), 0) FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "rawSql": "SELECT coalesce(sum(examples_requested), 0) FROM metrics_public.hours WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
           "refId": "A"
         }
       ],
@@ -467,7 +472,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT coalesce(sum(with_term), 0) AS \"a term\", coalesce(sum(with_offer), 0) AS \"a real offer\", coalesce(sum(with_awaiting_offer), 0) AS \"a pending offer\", coalesce(sum(with_simulation), 0) AS \"a simulation\" FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "rawSql": "SELECT coalesce(sum(with_term), 0) AS \"a term\", coalesce(sum(with_offer), 0) AS \"a real offer\", coalesce(sum(with_awaiting_offer), 0) AS \"a pending offer\", coalesce(sum(with_simulation), 0) AS \"a simulation\" FROM metrics_public.hours WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
           "refId": "A"
         }
       ],
@@ -500,7 +505,7 @@
       "id": 9,
       "type": "barchart",
       "title": "Round trips per $bar",
-      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. The bar's height is the round trips started in it, split into those whose response involved the AI model and those the app's own code answered.\n\nA round trip is one exchange: from a person's action (a typed message or an answer on a card) until the app has finished responding.",
+      "description": "One bar per hour in Israel on a range of one day, per day up to a month, or per week, month or quarter on a longer range. The bar's height is the round trips started in it, split into those whose response involved the AI model and those the app's own code answered.\n\nA round trip is one exchange: from a person's action (a typed message or an answer on a card) until the app has finished responding.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
@@ -519,7 +524,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT b.label AS bar, coalesce(sum(d.ai_round_trips), 0) AS \"AI\", coalesce(sum(d.non_ai_round_trips), 0) AS \"non-AI\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.days d ON d.day BETWEEN b.first_day AND b.last_day GROUP BY b.starts, b.label ORDER BY b.starts",
+          "rawSql": "SELECT b.label AS bar, coalesce(sum(d.ai_round_trips), 0) AS \"AI\", coalesce(sum(d.non_ai_round_trips), 0) AS \"non-AI\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.hours d ON d.hour BETWEEN b.first_hour AND b.last_hour GROUP BY b.starts, b.label ORDER BY b.starts",
           "refId": "A"
         }
       ],
@@ -603,7 +608,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT coalesce(sum(round_trips), 0) AS \"all\", coalesce(sum(ai_round_trips), 0) AS \"AI\", coalesce(sum(non_ai_round_trips), 0) AS \"non-AI\" FROM metrics_public.days WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
+          "rawSql": "SELECT coalesce(sum(round_trips), 0) AS \"all\", coalesce(sum(ai_round_trips), 0) AS \"AI\", coalesce(sum(non_ai_round_trips), 0) AS \"non-AI\" FROM metrics_public.hours WHERE day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo())",
           "refId": "A"
         }
       ],
@@ -635,7 +640,7 @@
       "id": 11,
       "type": "barchart",
       "title": "AI response times per $bar",
-      "description": "One bar per day in Israel, or per week, month or quarter on a longer range. Each bar pair is the median and the slowest response time of the AI round trips that ended with an answer.\n\nA response time runs from a person's action to the end of the app's response. The median is the middle one: half the responses were faster and half were slower.",
+      "description": "One bar per hour in Israel on a range of one day, per day up to a month, or per week, month or quarter on a longer range. Each bar pair is the median and the slowest response time of the AI round trips that ended with an answer.\n\nA response time runs from a person's action to the end of the app's response. The median is the middle one: half the responses were faster and half were slower.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "loan-analyzer-db"
@@ -654,7 +659,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT b.label AS bar, percentile_cont(0.5) WITHIN GROUP (ORDER BY r.response_seconds) AS \"median\", max(r.response_seconds) AS \"slowest\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.response_times r ON r.day BETWEEN b.first_day AND b.last_day GROUP BY b.starts, b.label ORDER BY b.starts",
+          "rawSql": "SELECT b.label AS bar, percentile_cont(0.5) WITHIN GROUP (ORDER BY r.response_seconds) AS \"median\", max(r.response_seconds) AS \"slowest\" FROM metrics_public.bars($__timeFrom(), $__timeTo()) b LEFT JOIN metrics_public.response_times r ON r.hour BETWEEN b.first_hour AND b.last_hour GROUP BY b.starts, b.label ORDER BY b.starts",
           "refId": "A"
         }
       ],

@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import psycopg
 import pytest
@@ -154,6 +155,18 @@ def test_the_daily_bars_of_round_trips_add_up_to_the_range_numbers(
     assert sum(bar_non_ai for _bar, _ai, bar_non_ai in bars) == non_ai
 
 
+def test_a_one_day_range_has_a_bar_per_hour_holding_that_hours_round_trips(
+    metrics_db: str, two_people: None
+) -> None:
+    israel = ZoneInfo("Asia/Jerusalem")
+    one_day = (datetime(2026, 12, 2, tzinfo=israel), datetime(2026, 12, 2, 23, 59, tzinfo=israel))
+    [sql] = [sql for title, sql in _panel_queries() if title == "Round trips per $bar"]
+    bars = _run(metrics_db, sql, one_day)
+    assert len(bars) == 24
+    # The day's round trips start at 09:00 UTC, 11:00 in Israel.
+    assert [bar for bar in bars if bar[1] or bar[2]] == [("11:00", 2, 1)]
+
+
 def test_every_public_panel_query_runs_as_the_guest(metrics_db: str, two_people: None) -> None:
     public = {
         "Checks opened",
@@ -194,6 +207,7 @@ def test_the_default_range_is_the_last_14_whole_days() -> None:
 def test_the_range_menu_offers_whole_days_only() -> None:
     ranges = DASHBOARD["timepicker"]["quick_ranges"]
     assert [choice["display"] for choice in ranges] == [
+        "Today",
         "Last 3 days",
         "Last 7 days",
         "Last 14 days",
