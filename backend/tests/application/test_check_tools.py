@@ -1132,15 +1132,19 @@ async def test_an_unchanged_recommendation_with_a_term_card_confirms_the_change_
 
 
 async def test_the_card_of_the_suggested_shorter_term_states_what_it_saves(world: World) -> None:
+    """The card prices the recommended offer itself, so it names no market rate."""
     await fitting_with_room(world, OfferTerm(term_months=24, comfortable=True), max_term_months=84)
     world.sink.events.clear()
-    # The card's first payment from the two lender examples, then the offer at the shorter term.
-    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION, figures_of("1100", "26400")]
+    world.engine.simulations = [figures_of("1100", "26400")]
 
     await world.tools.ask_term(24)
 
     (asked,) = world.events_of(QUESTION_ASKED)
-    assert isinstance(asked, dict) and asked["question"]["basis"] == {
+    assert isinstance(asked, dict)
+    question = asked["question"]
+    assert question["first_payment"] == "1100"
+    assert "market" not in question
+    assert question["basis"] == {
         "kind": "shorter",
         "amount": "3000",
         "from_term_months": 48,

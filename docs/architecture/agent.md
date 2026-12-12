@@ -283,7 +283,8 @@ search finds the shortest term at which its track still fits; a shorter one come
 term card for it follows the reply, where the person confirms it or keeps their term. The runner,
 not the model, shows that card after the turn, once per term: a turn that ends on another question
 leaves it to a later recommendation, and a term a card already showed is not offered again. The
-card states those figures, not the reply, since the person decides on the card. A term confirmed
+card states those figures, not the reply, since the person decides on the card. It is priced on
+the recommended option, so unlike a card priced on the lender examples it names no market rate. A term confirmed
 before the ceiling was known is otherwise never revisited.
 
 The result also gives each named option's price, `preferred_price` and `alternative_price`, as

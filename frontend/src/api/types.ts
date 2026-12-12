@@ -267,7 +267,8 @@ export type Question =
       /** Absent from a term card stored before the basis was sent; the card then states none. */
       basis?: TermBasis
       /** The Bank of Israel's average consumer loan rate the card was worked out at, and its
-       * month; absent from a term card stored before it was sent. */
+       * month; absent from the card of a suggested shorter term, which is priced on the
+       * recommended option, and from a term card stored before it was sent. */
       market?: { rate: string; month: string }
     }
   | {

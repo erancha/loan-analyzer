@@ -271,11 +271,12 @@ class _Quote:
 @dataclass(frozen=True)
 class _ShorterTerm:
     """A term shorter than the preferred option's own (from_term_months) at which the option
-    still fits the ceiling: its highest monthly payment there in today's calculation and the
-    total it saves, both in whole shekels."""
+    still fits the ceiling: its first payment there, its highest monthly payment in today's
+    calculation and the total it saves, the last two in whole shekels."""
 
     term_months: int
     from_term_months: int
+    first_payment: Decimal
     peak_payment: Decimal
     saving: Decimal
 
@@ -449,8 +450,7 @@ class CheckTools:
         if term_months is None:
             proposed, basis = await self._proposed_term(check, loan)
         else:
-            proposed = ProposedTerm(term_months, await self._first_payment(loan, term_months))
-            basis = await self._typed_or_suggested(check, term_months)
+            proposed, basis = await self._explicit_term(check, loan, term_months)
         await self._show_term_card(proposed, basis)
         return ASKED_RESULT
 
@@ -472,24 +472,26 @@ class CheckTools:
         if check.term_months is None or await holds_option(self._deps, self._check_id):
             return False
         loan = _require_loan(check, "set_term")
-        proposed = ProposedTerm(term_months, await self._first_payment(loan, term_months))
-        await self._show_term_card(proposed, await self._typed_or_suggested(check, term_months))
+        await self._show_term_card(*await self._explicit_term(check, loan, term_months))
         return True
 
     async def _show_term_card(self, proposed: ProposedTerm, basis: Mapping[str, object]) -> None:
-        """Puts the term card for the proposed term and its basis on the person's screen."""
-        # The card names the market rate it was worked out at, so it never reads as an offer.
-        market = await self._deps.engine.market_series(1)
-        question = {
+        """Puts the term card for the proposed term and its basis on the person's screen. A card
+        priced on the lender examples names the market rate it was worked out at, so it never
+        reads as an offer; the shorter term the recommendation suggests is priced on the
+        recommended option itself, so its card names none."""
+        question: dict[str, object] = {
             "kind": "term",
             "term_months": proposed.term_months,
             "first_payment": str(proposed.first_payment),
             "basis": basis,
-            "market": {
+        }
+        if basis["kind"] != "shorter":
+            market = await self._deps.engine.market_series(1)
+            question["market"] = {
                 "rate": str(market.consumer_rate),
                 "month": market.consumer_rate_month.isoformat(),
-            },
-        }
+            }
         await self._deps.sink.emit(
             self._check_id, QUESTION_ASKED, {"question": question, "lead_in": None}
         )
@@ -589,12 +591,15 @@ class CheckTools:
         )
         return ASKED_RESULT
 
-    async def _typed_or_suggested(self, check: Check, term_months: int) -> dict[str, object]:
-        """The basis of a card for an explicit term: the shorter term the check's recommendation
-        suggests when the term is that one, so the card states what it saves; otherwise typed."""
+    async def _explicit_term(
+        self, check: Check, loan: LoanRequest, term_months: int
+    ) -> tuple[ProposedTerm, dict[str, object]]:
+        """The card of an explicit term with its basis: the shorter term the check's
+        recommendation suggests when the term is that one, priced on the recommended option so
+        the card states what it saves; otherwise a typed term, priced on the lender examples."""
         shorter = await self._suggested_shorter_term(check)
         if shorter is not None and shorter.term_months == term_months:
-            return {
+            basis: dict[str, object] = {
                 "kind": "shorter",
                 "amount": str(check.payment_ceiling),
                 "from_term_months": shorter.from_term_months,
@@ -602,7 +607,9 @@ class CheckTools:
                 "worst_payment": str(shorter.peak_payment),
                 "saving": str(shorter.saving),
             }
-        return {"kind": "typed"}
+            return ProposedTerm(term_months, shorter.first_payment), basis
+        first_payment = await self._first_payment(loan, term_months)
+        return ProposedTerm(term_months, first_payment), {"kind": "typed"}
 
     async def suggested_shorter_term(self) -> int | None:
         """The shortest term at which the check's recommended option still fits its ceiling, when
@@ -1603,6 +1610,7 @@ class CheckTools:
         return _ShorterTerm(
             term_months=found.term_months,
             from_term_months=from_term,
+            first_payment=figures.first_payment,
             peak_payment=figures.peak_payment.quantize(Decimal(1)),
             saving=(preferred.summary.total_paid - figures.total_paid).quantize(Decimal(1)),
         )
