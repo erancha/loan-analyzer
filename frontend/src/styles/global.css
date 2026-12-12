@@ -1250,21 +1250,6 @@ button.primary.looks-disabled,
 }
 
 @media (max-width: 899px) {
-  /* Small enough for the closing hint to take two lines of a phone's card. */
-  .readings-hint {
-    font-size: 0.75rem;
-  }
-
-  /* The two columns of buttons span a phone's card exactly, as the readings above them do: the
-     answers take the width going on to another offer leaves, and narrower padding makes room. */
-  .readings-actions {
-    grid-template-columns: auto 1fr;
-  }
-
-  .readings-actions button {
-    padding-inline: 10px;
-  }
-
   /* On a phone every bubble, card, table and chart takes up to 85% of the conversation's width:
      as much room as the screen allows, with a margin that still shows whose side it is on. */
   .bubble,
@@ -1281,6 +1266,21 @@ button.primary.looks-disabled,
   /* The term card's title is smaller on a phone, so it stays on one line at that width. */
   .term-card .question-label {
     font-size: 0.875rem;
+  }
+
+  /* Small enough for the closing hint to take two lines of a phone's card. */
+  .readings-hint {
+    font-size: 0.75rem;
+  }
+
+  /* The two columns of buttons span a phone's card exactly, as the readings above them do: the
+     answers take the width going on to another offer leaves, and narrower padding makes room. */
+  .readings-actions {
+    grid-template-columns: auto 1fr;
+  }
+
+  .readings-actions button {
+    padding-inline: 10px;
   }
 
   /* A reading and the half-line on its payment share one line of a phone's card. */

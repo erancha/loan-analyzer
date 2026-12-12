@@ -314,8 +314,8 @@ export function Chat({
     const box = input.current
     if (box === null) return
     box.style.height = 'auto'
-    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
     if (box.scrollHeight === 0) return
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
   }, [draft])
   const log = useRef<HTMLDivElement>(null)
   const following = useRef(true)
