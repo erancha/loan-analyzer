@@ -569,9 +569,9 @@ export function termsTodayNote(ceiling: string): string {
   )
 }
 
+/** Under the terms card's table: what a marked worst-period payment means. */
 export function termsCeilingNote(ceiling: string): string {
-  return `מסומן: ההחזר היה עובר את התקרה שלך, ${formatShekels(ceiling)}, בתקופה הגרועה בעבר.` +
-    ' אפשר לבחור גם מספר חודשים כזה.'
+  return `מסומן: ההחזר היה עובר את התקרה שלך, ${formatShekels(ceiling)}, בתקופה הגרועה בעבר.`
 }
 
 /** The question a bubble shows: a field's question, the term card's line, the title of the terms
