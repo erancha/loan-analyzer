@@ -59,7 +59,12 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
     response = client.get("/api/account-data")
 
     assert response.status_code == 200
-    assert response.json()["market_rates"] == {"average": "7.9", "above_from": "8.15"}
+    assert response.json()["market_rates"] == {
+        "average": "7.9",
+        "above_from": "8.15",
+        "fixed_example": "7.5",
+        "prime_margin_example": "3",
+    }
     assert response.json()["checks"] == [
         {
             "id": "c-new",

@@ -698,7 +698,7 @@ export const OFFER_IN_WORDS_SAMPLE =
 export const OFFER_LENDER_LABEL = 'מי הגוף המלווה?'
 export const OFFER_MONTHS_LABEL = 'לכמה חודשים לכל היותר?'
 /** What an empty box of the offer form shows, so the person sees what goes in it. */
-export const OFFER_EXAMPLE = { lender: 'למשל: קרן ההשתלמות', rate: '1.5', months: '60' }
+export const OFFER_EXAMPLE = { lender: 'למשל: קרן ההשתלמות', underPrime: '0.5', months: '60' }
 export const OFFER_MONTHS_UNIT = 'חודשים'
 export const OFFER_LINKED = 'צמוד למדד'
 /** The same, said of a rate (ריבית), which Hebrew makes feminine. */

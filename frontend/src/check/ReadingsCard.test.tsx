@@ -40,7 +40,12 @@ interface Options {
 }
 
 const USUAL_MARKET: MarketRates = MARKET_RATES
-const MARKET: MarketRates = { average: '7.9', above_from: '8.15' }
+const MARKET: MarketRates = {
+  average: '7.9',
+  above_from: '8.15',
+  fixed_example: '7.5',
+  prime_margin_example: '1.5',
+}
 
 function renderCard({
   offer = LIKELY_FIXED,

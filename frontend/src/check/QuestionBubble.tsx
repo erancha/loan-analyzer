@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import type {
   Finances,
   FormOffer,
+  MarketRates,
   Question,
   QuestionField,
   TermBasis,
@@ -96,6 +97,8 @@ interface Props {
   ceiling: string | null
   /** How the ceiling was derived from the finances; null for a stated ceiling or none. */
   ceilingFormula: string | null
+  /** The market's rates, from which the offer form takes the examples of its rate boxes. */
+  marketRates: MarketRates
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused save. */
   onAnswer: (answer: Answer) => Promise<boolean>
   onSkip: (line: string) => Promise<boolean>
@@ -179,6 +182,7 @@ export function QuestionBubble(props: Props) {
       <OfferForm
         entry={props.entry}
         question={question}
+        market={props.marketRates}
         live={props.live}
         onAnswer={props.onAnswer}
         onSkip={props.onSkip}

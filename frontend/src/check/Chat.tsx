@@ -492,6 +492,7 @@ export function Chat({
             finances={finances}
             ceiling={ceiling}
             ceilingFormula={ceilingFormula}
+            marketRates={marketRates}
             onAnswer={onAnswer}
             onSkip={onSkip}
             onNoOffer={samplesOffered ? declineOfferForm : null}

@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
 import type { Finances, Question, TermBasis } from '../api/types.ts'
 import { PAYMENT_PLANNING } from './copy.ts'
-import { finances } from '../test/fixtures.ts'
+import { MARKET_RATES, finances } from '../test/fixtures.ts'
 import { wholeText } from '../test/wholeText.ts'
 import type { QuestionEntry } from './events.ts'
 import { QuestionBubble } from './QuestionBubble.tsx'
@@ -20,6 +20,7 @@ it('a money answer is saved and sent as a labelled line', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'net_fixed_income', text: null, choices: null })}
       live
       finances={null}
@@ -43,6 +44,7 @@ it('a money answer is saved and sent as a labelled line', async () => {
 it('a money box starts from the stored amount', () => {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'net_fixed_income', text: null, choices: null })}
       live
       finances={finances}
@@ -63,6 +65,7 @@ it('normalises the typed amount; empty does not answer', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -92,6 +95,7 @@ it('a fixed expenses answer is saved before its line is sent', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'fixed_expenses', text: null, choices: null })}
       live
       finances={null}
@@ -117,6 +121,7 @@ it('a purpose choice sends no finances save', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'purpose', text: null, choices: null })}
       live
       finances={null}
@@ -138,6 +143,7 @@ it('a loan with no particular purpose is a choice, with no text box', async () =
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'purpose', text: null, choices: null })}
       live
       finances={null}
@@ -162,6 +168,7 @@ it('a loan amount answer is a shekel line without a finances save', async () => 
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'amount', text: null, choices: null })}
       live
       finances={finances}
@@ -184,6 +191,7 @@ it('a free question with choices renders them as buttons', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: null, text: 'חדש או משומש?', choices: ['חדש', 'משומש'] })}
       live
       finances={null}
@@ -208,6 +216,7 @@ it('a free question without choices takes typed text', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: null, text: 'מאיזו שנה הרכב?', choices: null })}
       live
       finances={null}
@@ -227,6 +236,7 @@ it('a free question without choices takes typed text', async () => {
 it('a free question with choices has no skip', () => {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({
         field: null,
         text: 'איזו הלוואה לקחת?',
@@ -253,6 +263,7 @@ it('skip sends the skip line', async () => {
   const onSkip = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'fixed_expenses', text: null, choices: null })}
       live
       finances={null}
@@ -277,6 +288,7 @@ it('a refused save stays on the question with its reason', async () => {
     .mockRejectedValue(new ApiException(422, 'amount cannot be negative'))
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -303,6 +315,7 @@ it('text that is not a number is refused before anything is sent', async () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -327,6 +340,7 @@ it('an unsaved answer keeps the question open without a message', async () => {
   const onAnswer = vi.fn().mockResolvedValue(false)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -350,6 +364,7 @@ it('an unsaved answer keeps the question open without a message', async () => {
 it('a closed bubble shows the question without controls', () => {
   const { container } = render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(amountQuestion, 'כמעט סיימנו.')}
       live={false}
       finances={null}
@@ -372,6 +387,7 @@ it('a closed bubble shows the question without controls', () => {
 it('a live bubble shows the lead-in, the label and its hint', () => {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(amountQuestion, 'עוד דבר אחד.')}
       live
       finances={null}
@@ -394,6 +410,7 @@ it('a live bubble shows the lead-in, the label and its hint', () => {
 it('a term question shows its proposed term and first payment', () => {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ kind: 'term', term_months: 60, first_payment: '812.4' })}
       live
       finances={null}
@@ -432,6 +449,7 @@ it('only the card of the assumed payment is titled a first calculation', () => {
 it('a live term card says it is a calculation on the Bank of Israel average, not an offer', () => {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({
         ...termQuestion,
         market: { rate: '7.9', month: '2026-08-01' },
@@ -459,6 +477,7 @@ it('a live term card says it is a calculation on the Bank of Israel average, not
 it('a term card stored without its basis shows the title alone', () => {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ kind: 'term', term_months: 60, first_payment: '812.4' })}
       live
       finances={null}
@@ -498,6 +517,7 @@ const termQuestion: Question = {
 function termCard(basis: TermBasis) {
   return (
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ kind: 'term', term_months: 60, first_payment: '812.4', basis })}
       live
       finances={null}
@@ -521,6 +541,7 @@ function renderTerm(
 ) {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(termQuestion)}
       live
       finances={checkFinances}
@@ -627,6 +648,7 @@ it('the ceiling question offers the payment planning help, תכנון ההחזר
   const onSkip = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'payment_ceiling', text: null, choices: null })}
       live
       finances={null}
@@ -649,6 +671,7 @@ it('an income answer hands its update with its line', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'net_fixed_income', text: null, choices: null })}
       live
       finances={null}
@@ -705,6 +728,7 @@ const termsQuestion: Question = {
 function renderTerms(live: boolean, onAnswer = vi.fn().mockResolvedValue(true)) {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor(termsQuestion)}
       live={live}
       finances={null}
@@ -758,6 +782,7 @@ it('an answered terms card keeps its table without the buttons', () => {
 function renderScenarioForm(movement: 'prime' | 'cpi', onAnswer = vi.fn().mockResolvedValue(true)) {
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ kind: 'scenario', movement })}
       live
       finances={null}
@@ -805,6 +830,7 @@ it('a money box groups the amount by thousands as it is typed', async () => {
   const user = userEvent.setup()
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entryFor({ field: 'payment_ceiling', text: null, choices: null })}
       live
       finances={null}

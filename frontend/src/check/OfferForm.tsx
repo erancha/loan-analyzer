@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import type { FormOffer, OfferTrackDraft, Question } from '../api/types.ts'
+import type { FormOffer, MarketRates, OfferTrackDraft, Question } from '../api/types.ts'
 import {
   CONTINUE,
   OFFER_ADD_TRACK,
@@ -115,9 +115,17 @@ function typedMonths(text: string): number | null {
   return count >= TERM_MIN_MONTHS && count <= TERM_MAX_MONTHS ? count : null
 }
 
+/** What an empty rate box shows: a rate near the market's for the row's kind of interest. */
+function rateExample(kind: OfferKind, market: MarketRates): string {
+  if (kind === 'fixed') return market.fixed_example
+  return kind === 'prime_plus' ? market.prime_margin_example : OFFER_EXAMPLE.underPrime
+}
+
 interface Props {
   entry: QuestionEntry
   question: Extract<Question, { kind: 'offer' }>
+  /** The rates an empty rate box shows as its example. */
+  market: MarketRates
   /** Only a live form shows its boxes; an answered one keeps its title as text. */
   live: boolean
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused send. */
@@ -146,6 +154,7 @@ interface Props {
 export function OfferForm({
   entry,
   question,
+  market,
   live,
   onAnswer,
   onSkip,
@@ -265,7 +274,7 @@ export function OfferForm({
                     inputMode="decimal"
                     dir="ltr"
                     aria-label={offerRateBox(index + 1)}
-                    placeholder={OFFER_EXAMPLE.rate}
+                    placeholder={rateExample(row.kind, market)}
                     value={row.rate}
                     onChange={(event) => change(row.key, typedRow(row.kind, event.target.value))}
                   />

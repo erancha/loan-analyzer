@@ -19,6 +19,7 @@ Core building blocks:
 """
 
 import math
+from decimal import ROUND_FLOOR, Decimal
 
 from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -111,9 +112,23 @@ async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
             for check in await deps.checks.list(user.id)
         ],
         market_rates=MarketRates(
-            average=market.consumer_rate, above_from=market.above_consumer_rate_from
+            average=market.consumer_rate,
+            above_from=market.above_consumer_rate_from,
+            fixed_example=_down_to_half(market.consumer_rate),
+            prime_margin_example=max(
+                _down_to_half(market.consumer_rate - market.prime[-1].value), _HALF_PERCENT
+            ),
         ),
     )
+
+
+_HALF_PERCENT = Decimal("0.5")
+
+
+def _down_to_half(rate: Decimal) -> Decimal:
+    """The rate rounded down to half a percent, written without a trailing zero."""
+    halves = (rate / _HALF_PERCENT).to_integral_value(ROUND_FLOOR)
+    return (halves * _HALF_PERCENT).normalize() + Decimal(0)
 
 
 @router.get("/{check_id}")

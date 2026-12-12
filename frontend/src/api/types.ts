@@ -359,6 +359,11 @@ export interface Reading {
 export interface MarketRates {
   average: string
   above_from: string
+  /** What an empty rate box of the offer form shows, for fixed interest and for a margin
+   * over prime: the average, and the average less today's prime, each rounded down to half a
+   * percent. */
+  fixed_example: string
+  prime_margin_example: string
 }
 
 /** What the page loads for a signed-in person. */

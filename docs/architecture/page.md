@@ -329,7 +329,10 @@ before sending ([Offers described in words](#offers-described-in-words)). It ask
 up to four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and
 the longest term the lender allows. It refuses what the engine does not price: a period outside 6
 to 84 months, a margin over prime above 20, one under prime above 1.5, or a fixed rate above 30%.
-An empty box shows an example of what goes in it; המשך sends
+An empty box shows an example of what goes in it. A rate box's example follows the market, from
+the `market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a
+percent for fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down
+the same way, for a margin over prime; a margin under prime shows 0.5. המשך sends
 the offer's fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the
 server saves the fields with no model call, so the model reads the line only as part of the
 conversation. In the line, the lender's name follows its own label ("הגוף המלווה: מקס"), and the

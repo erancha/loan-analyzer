@@ -139,6 +139,12 @@ class MarketRates(BaseModel):
     above_from: Decimal
     """The annual percent over which the engine calls a rate above the average, not similar to
     it."""
+    fixed_example: Decimal
+    """The rate an empty box of the offer form shows for fixed interest: the average, rounded
+    down to half a percent."""
+    prime_margin_example: Decimal
+    """The margin that box shows for a track over prime: the average less today's prime, rounded
+    down to half a percent, and half a percent at least."""
 
 
 class AccountData(BaseModel):

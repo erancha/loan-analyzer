@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { Question } from '../api/types.ts'
+import { MARKET_RATES } from '../test/fixtures.ts'
 import {
   CONTINUE,
   OFFER_ADD_TRACK,
@@ -44,6 +45,7 @@ function form(
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
+      marketRates={MARKET_RATES}
       entry={entry}
       live={live}
       finances={null}
@@ -90,11 +92,15 @@ test('a live form says what it is for, and a closed one keeps only its title', (
   expect(document.querySelector('.card-note')).toBeNull()
 })
 
-test('the empty boxes show an example of what goes in each', () => {
+test('the empty boxes show an example of what goes in each', async () => {
   form(EMPTY)
   expect(lenderBox()).toHaveAttribute('placeholder', 'למשל: קרן ההשתלמות')
-  expect(screen.getByRole('textbox', { name: offerRateBox(1) })).toHaveAttribute('placeholder', '1.5')
+  expect(rateBox(1)).toHaveAttribute('placeholder', MARKET_RATES.prime_margin_example)
   expect(monthsBox()).toHaveAttribute('placeholder', '60')
+  await userEvent.selectOptions(kindBox(1), 'fixed')
+  expect(rateBox(1)).toHaveAttribute('placeholder', MARKET_RATES.fixed_example)
+  await userEvent.selectOptions(kindBox(1), 'prime_minus')
+  expect(rateBox(1)).toHaveAttribute('placeholder', '0.5')
 })
 
 test('the tracks have no heading, and the months box sits on its question\'s line with no unit', () => {

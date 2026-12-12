@@ -67,7 +67,12 @@ const TURN_ROUTES = [
 ]
 const SOURCE_CHECK_ID = 'demo-source'
 /** The bank average the recording was priced with. */
-const MARKET_RATES: MarketRates = { average: '7.9', above_from: '8.15' }
+const MARKET_RATES: MarketRates = {
+  average: '7.9',
+  above_from: '8.15',
+  fixed_example: '7.5',
+  prime_margin_example: '1.5',
+}
 const DEMO_USER: User = { id: 'demo', email: 'demo@example.com', name: 'הדגמה', messages: null }
 // The checks list's created_at, which the list shows; the replay starts the check now, and a clone
 // is listed a moment after its source, so the list puts it first, as it does the newest check.

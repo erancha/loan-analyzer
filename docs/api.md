@@ -34,8 +34,10 @@ and in `Retry-After` ([Turns and the turn cap](architecture/agent.md#turns-and-t
 - `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`,
   the person's checks, newest first, each with its loan, term, latest recommendation, awaiting
   offers and whether it is archived or started; and `market_rates`, the same for every check:
-  the engine's latest average bank rate on consumer loans (`average`) and the rate over which a
-  rate is above it (`above_from`).
+  the engine's latest average bank rate on consumer loans (`average`), the rate over which a
+  rate is above it (`above_from`), and the examples the offer form's empty rate boxes show: the
+  average rounded down to half a percent (`fixed_example`), and the average less today's prime,
+  rounded down the same way and half a percent at least (`prime_margin_example`).
 - `GET /api/checks/{check_id}` — one check with its finances, options and recommendation.
 - `POST /api/checks/{check_id}/clone` — copies an idle check, its conversation and all it
   produced into a new check, and answers the copy's id (201).

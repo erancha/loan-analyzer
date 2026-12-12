@@ -511,4 +511,9 @@ export function statusShown(seq: number): EventOf<'status.shown'> {
 }
 
 /** A bank average above the rates of the tests' offers, so no card carries a flag. */
-export const MARKET_RATES: MarketRates = { average: '12', above_from: '12.25' }
+export const MARKET_RATES: MarketRates = {
+  average: '12',
+  above_from: '12.25',
+  fixed_example: '12',
+  prime_margin_example: '6',
+}
