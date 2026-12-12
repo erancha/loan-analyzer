@@ -202,14 +202,16 @@ show but take no edit.
 A check the person has not started, with nothing in its conversation, shows only the opening card
 (`check/OpeningCard.tsx`), titled "פרטי ההלוואה": no chat box and no chips. It has two panels,
 one per thing the person decides. The first asks for the goal, one tap among רכב, שיפוץ and כללי.
-The second asks for the amount, through a switch between "סכום ההלוואה" (one box) and "מחיר והון
-עצמי" (two boxes, with the loan they leave shown under them), with the boxes under the switch
-they belong to. Each choice is a button as wide as its share of the row, filled when chosen; its
-radio input stays in the page, out of sight, for the keyboard and screen readers. An amount box
+The second, with המשך under it, shows once a goal is chosen and stays. It asks for the amount,
+through a switch between "סכום ההלוואה" (one box) and "מחיר והון עצמי" (two boxes, with the loan
+they leave shown under them), with the boxes under the switch they belong to. Each choice is a
+button as wide as its share of the row, filled when chosen; its radio input stays in the page,
+out of sight, for the keyboard and screen readers. An amount box
 groups its digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the
-caret after the digit it followed. The card is as wide as the chat allows, up to 26rem. המשך judges
-every box and marks a missing goal, an amount outside 10,000 to 10,000,000 ₪, or own capital that
-covers the price, sending nothing. A valid card goes once to `POST /api/checks/<id>/opening` with
+caret after the digit it followed. The card is as wide as the chat allows, up to 26rem. המשך is
+enabled only while the amount is valid: own capital that covers the price is marked as it is
+typed, and an amount outside 10,000 to 10,000,000 ₪ once the person leaves its boxes. A valid card
+goes once to `POST /api/checks/<id>/opening` with
 the goal, the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves
 the loan and answers with the term card. A refused loan shows the card's own Hebrew line and keeps
 the card; any other failure shows the page's notice. Once the check has events, the conversation

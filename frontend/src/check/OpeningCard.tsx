@@ -11,7 +11,6 @@ import {
   OPENING_MODE_LABEL,
   OPENING_PRICE_LABEL,
   OPENING_PURPOSE_LABEL,
-  OPENING_PURPOSE_MISSING,
   OPENING_TITLE,
   openingLoanLine,
   PURPOSE_CHOICES,
@@ -21,7 +20,7 @@ import { isRefusal } from './rejection.ts'
 
 type Mode = keyof typeof OPENING_MODE
 
-/** The decimal a box holds; null when it is empty or no number, which the card marks. */
+/** The decimal a box holds; null when it is empty or no number. */
 function typedAmount(text: string): string | null {
   try {
     return normaliseMoneyInput(text)
@@ -47,9 +46,11 @@ interface Props {
 
 /**
  * The card a new check opens with, in two panels: the loan's goal, and its amount, typed directly
- * or worked out from the purchase price less the person's own capital. Pressing the button judges
- * every box and marks the ones that are empty or out of range, sending nothing; a valid card is
- * sent once, with the amount as a decimal string.
+ * or worked out from the purchase price less the person's own capital. The amount panel and the
+ * button show once a goal is chosen, and stay, since a chosen goal can change but not be unset.
+ * The button is enabled only while the amount is valid: own capital that covers the price is
+ * marked as it is typed, and an amount out of range once the person leaves its boxes. A valid
+ * card is sent once, with the amount as a decimal string.
  */
 export function OpeningCard({ onSubmit }: Props) {
   const id = useId()
@@ -58,8 +59,8 @@ export function OpeningCard({ onSubmit }: Props) {
   const [loanText, setLoanText] = useState('')
   const [priceText, setPriceText] = useState('')
   const [capitalText, setCapitalText] = useState('')
-  // The boxes are judged once the person tries to send, not while they are still typing.
-  const [tried, setTried] = useState(false)
+  // An amount out of range is marked once the person leaves its boxes, not while they type it.
+  const [left, setLeft] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -70,11 +71,13 @@ export function OpeningCard({ onSubmit }: Props) {
   const amount =
     mode === 'loan' ? typedAmount(loanText) : priced ? subtractAmounts(price, capital) : null
   const amountValid = amount !== null && inLoanRange(amount)
+  const outOfRange = amount !== null && !amountValid
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setTried(true)
-    if (purpose === null || amount === null || !amountValid) return
+    if (purpose === null || amount === null || !amountValid) {
+      throw new Error('the button is enabled only once the goal and a valid amount are given')
+    }
     setRejection(null)
     setBusy(true)
     try {
@@ -115,66 +118,71 @@ export function OpeningCard({ onSubmit }: Props) {
             ))}
           </span>
         </fieldset>
-        {tried && purpose === null && <p className="field-error">{OPENING_PURPOSE_MISSING}</p>}
       </div>
 
-      <div className="opening-panel">
-        <fieldset className="opening-row">
-          <legend>{OPENING_MODE_LABEL}</legend>
-          <span className="opening-choices">
-            {(Object.keys(OPENING_MODE) as Mode[]).map((choice) => (
-              <label key={choice} className="opening-choice">
-                <input
-                  type="radio"
-                  name={`${id}-mode`}
-                  checked={mode === choice}
-                  onChange={() => setMode(choice)}
-                />
-                {OPENING_MODE[choice]}
-              </label>
-            ))}
-          </span>
-        </fieldset>
+      {purpose !== null && (
+        <>
+          <div className="opening-panel" onBlur={() => setLeft(true)}>
+            <fieldset className="opening-row">
+              <legend>{OPENING_MODE_LABEL}</legend>
+              <span className="opening-choices">
+                {(Object.keys(OPENING_MODE) as Mode[]).map((choice) => (
+                  <label key={choice} className="opening-choice">
+                    <input
+                      type="radio"
+                      name={`${id}-mode`}
+                      checked={mode === choice}
+                      onChange={() => setMode(choice)}
+                    />
+                    {OPENING_MODE[choice]}
+                  </label>
+                ))}
+              </span>
+            </fieldset>
 
-        {mode === 'loan' ? (
-          <div className="opening-row">
-            <label htmlFor={loanId}>{OPENING_MODE.loan}</label>
-            <span className="field-input">
-              <GroupedAmountInput id={loanId} value={loanText} onChange={setLoanText} />
-              <span className="unit">₪</span>
-            </span>
+            {mode === 'loan' ? (
+              <div className="opening-row">
+                <label htmlFor={loanId}>{OPENING_MODE.loan}</label>
+                <span className="field-input">
+                  <GroupedAmountInput id={loanId} value={loanText} onChange={setLoanText} />
+                  <span className="unit">₪</span>
+                </span>
+              </div>
+            ) : (
+              <>
+                <div className="opening-row">
+                  <label htmlFor={priceId}>{OPENING_PRICE_LABEL}</label>
+                  <span className="field-input">
+                    <GroupedAmountInput id={priceId} value={priceText} onChange={setPriceText} />
+                    <span className="unit">₪</span>
+                  </span>
+                </div>
+                <div className="opening-row">
+                  <label htmlFor={capitalId}>{OPENING_CAPITAL_LABEL}</label>
+                  <span className="field-input">
+                    <GroupedAmountInput
+                      id={capitalId}
+                      value={capitalText}
+                      onChange={setCapitalText}
+                    />
+                    <span className="unit">₪</span>
+                  </span>
+                </div>
+                {amount !== null && <p className="opening-hint">{openingLoanLine(amount)}</p>}
+              </>
+            )}
+            {covers && <p className="field-error">{OPENING_CAPITAL_COVERS}</p>}
+            {left && outOfRange && <p className="field-error">{OPENING_AMOUNT_INVALID}</p>}
+            {rejection !== null && <p className="field-error">{rejection}</p>}
           </div>
-        ) : (
-          <>
-            <div className="opening-row">
-              <label htmlFor={priceId}>{OPENING_PRICE_LABEL}</label>
-              <span className="field-input">
-                <GroupedAmountInput id={priceId} value={priceText} onChange={setPriceText} />
-                <span className="unit">₪</span>
-              </span>
-            </div>
-            <div className="opening-row">
-              <label htmlFor={capitalId}>{OPENING_CAPITAL_LABEL}</label>
-              <span className="field-input">
-                <GroupedAmountInput id={capitalId} value={capitalText} onChange={setCapitalText} />
-                <span className="unit">₪</span>
-              </span>
-            </div>
-            {amount !== null && <p className="opening-hint">{openingLoanLine(amount)}</p>}
-          </>
-        )}
-        {tried && covers && <p className="field-error">{OPENING_CAPITAL_COVERS}</p>}
-        {tried && !covers && !amountValid && (
-          <p className="field-error">{OPENING_AMOUNT_INVALID}</p>
-        )}
-        {rejection !== null && <p className="field-error">{rejection}</p>}
-      </div>
 
-      <div className="question-actions">
-        <button type="submit" className="primary" disabled={busy}>
-          {CONTINUE}
-        </button>
-      </div>
+          <div className="question-actions">
+            <button type="submit" className="primary" disabled={busy || !amountValid}>
+              {CONTINUE}
+            </button>
+          </div>
+        </>
+      )}
     </form>
   )
 }

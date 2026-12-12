@@ -951,7 +951,6 @@ export const OPENING_CAPITAL_LABEL = 'הון עצמי'
 export const LOAN_MIN_AMOUNT = '10000'
 export const LOAN_MAX_AMOUNT = '10000000'
 
-export const OPENING_PURPOSE_MISSING = 'צריך לבחור מטרה'
 export const OPENING_AMOUNT_INVALID =
   `צריך סכום הלוואה בין ${formatAmount(LOAN_MIN_AMOUNT)} ל-${formatShekels(LOAN_MAX_AMOUNT)}`
 export const OPENING_CAPITAL_COVERS = 'ההון העצמי מכסה את כל המחיר, אז אין צורך בהלוואה'

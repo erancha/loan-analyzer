@@ -11,7 +11,6 @@ import {
   OPENING_MODE_LABEL,
   OPENING_PRICE_LABEL,
   OPENING_PURPOSE_LABEL,
-  OPENING_PURPOSE_MISSING,
   OPENING_TITLE,
   openingLoanLine,
   PURPOSE_CHOICES,
@@ -27,11 +26,20 @@ const goal = (name: string) => screen.getByRole('radio', { name })
 const loanBox = () => screen.getByRole('textbox', { name: OPENING_MODE.loan })
 const proceed = () => screen.getByRole('button', { name: CONTINUE })
 
-test('the card shows its title, the three goals, the amount switch and one amount box', () => {
+test('the card opens on its goals; a goal shows the amount panel for good', async () => {
   card()
   expect(screen.getByText(OPENING_TITLE)).toBeTruthy()
   expect(screen.getByRole('group', { name: OPENING_PURPOSE_LABEL })).toBeTruthy()
   for (const purpose of PURPOSE_CHOICES) expect(goal(purpose)).toBeTruthy()
+  expect(screen.queryByRole('group', { name: OPENING_MODE_LABEL })).toBeNull()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: CONTINUE })).toBeNull()
+
+  await userEvent.click(goal('רכב'))
+  await userEvent.type(loanBox(), '45000')
+  await userEvent.click(goal('שיפוץ'))
+  expect(loanBox()).toHaveValue('45,000')
+  expect(proceed()).toBeTruthy()
   expect(screen.getByRole('group', { name: OPENING_MODE_LABEL })).toBeTruthy()
   expect((goal(OPENING_MODE.loan) as HTMLInputElement).checked).toBe(true)
   expect((goal(OPENING_MODE.price) as HTMLInputElement).checked).toBe(false)
@@ -60,29 +68,36 @@ test('price and own capital show the loan they come to and send it', async () =>
   expect(onSubmit).toHaveBeenCalledWith('רכב', '45000')
 })
 
-test('no goal, no amount or an amount outside 10,000 to 10,000,000 is marked and sends nothing', async () => {
+test('the button is enabled only for an amount from 10,000 to 10,000,000', async () => {
   const onSubmit = card()
-  await userEvent.click(proceed())
-  expect(screen.getByText(OPENING_PURPOSE_MISSING)).toBeTruthy()
-  expect(screen.getByText(OPENING_AMOUNT_INVALID)).toBeTruthy()
-
   await userEvent.click(goal('רכב'))
-  expect(screen.queryByText(OPENING_PURPOSE_MISSING)).toBeNull()
+  expect(proceed()).toBeDisabled()
+  expect(screen.queryByText(OPENING_AMOUNT_INVALID)).toBeNull()
+
   for (const amount of ['9,999', '10,000,001', 'abc']) {
     await userEvent.clear(loanBox())
     await userEvent.type(loanBox(), amount)
-    await userEvent.click(proceed())
-    expect(screen.getByText(OPENING_AMOUNT_INVALID)).toBeTruthy()
+    expect(proceed()).toBeDisabled()
   }
   expect(onSubmit).not.toHaveBeenCalled()
 
   await userEvent.clear(loanBox())
   await userEvent.type(loanBox(), '10,000')
+  expect(proceed()).toBeEnabled()
   await userEvent.click(proceed())
   expect(onSubmit).toHaveBeenCalledWith('רכב', '10000')
 })
 
-test('own capital at or above the price is marked and sends nothing', async () => {
+test('an amount out of range is marked once the person leaves its box', async () => {
+  card()
+  await userEvent.click(goal('רכב'))
+  await userEvent.type(loanBox(), '9,999')
+  expect(screen.queryByText(OPENING_AMOUNT_INVALID)).toBeNull()
+  await userEvent.tab()
+  expect(screen.getByText(OPENING_AMOUNT_INVALID)).toBeTruthy()
+})
+
+test('own capital at or above the price is marked as typed, the button disabled', async () => {
   const onSubmit = card()
   await userEvent.click(goal('רכב'))
   await userEvent.click(goal(OPENING_MODE.price))
@@ -91,8 +106,8 @@ test('own capital at or above the price is marked and sends nothing', async () =
   for (const amount of ['55,000', '60,000']) {
     await userEvent.clear(capital)
     await userEvent.type(capital, amount)
-    await userEvent.click(proceed())
     expect(screen.getByText(OPENING_CAPITAL_COVERS)).toBeTruthy()
+    expect(proceed()).toBeDisabled()
   }
   expect(onSubmit).not.toHaveBeenCalled()
 })
@@ -148,6 +163,7 @@ test('an amount is grouped by thousands as it is typed, and sent as plain digits
 
 test('a digit typed in the middle of an amount keeps the caret after it', async () => {
   card()
+  await userEvent.click(goal('רכב'))
   await userEvent.type(loanBox(), '1000')
   expect(loanBox()).toHaveValue('1,000')
 
