@@ -419,6 +419,7 @@ class CheckTools:
             lender=offer.lender,
             amount=offer.principal,
             term_months=term_months,
+            max_term_months=offer.max_term_months,
             stated_rate=rate,
             monthly_payment=None,
             payment_rate=None,
@@ -946,6 +947,7 @@ class CheckTools:
                 lender=quote.lender,
                 amount=quote.amount,
                 term_months=quote.term_months,
+                max_term_months=None if stored is None else stored.max_term_months,
                 stated_rate=quote.stated_rate,
                 monthly_payment=quote.monthly_payment,
                 payment_rate=priced.payment_rate,
@@ -967,7 +969,11 @@ class CheckTools:
         (reading,) = decision.readings
         assert quote.monthly_payment is not None, "only a quoted payment identifies an offer"
         saved = await self._save_reading(
-            reading, quote.lender, quote.term_months, None if stored is None else stored.id
+            reading,
+            quote.lender,
+            quote.term_months,
+            None if stored is None else stored.max_term_months,
+            None if stored is None else stored.id,
         )
         if stored is not None:
             await self._settle(stored.id, reading)
@@ -1006,7 +1012,7 @@ class CheckTools:
                 f"loan amount of {loan.amount}; answer its amount question instead"
             )
         reading = _held_reading(offer, kind)
-        await self._save_reading(reading, offer.lender, offer.term_months, offer.id)
+        await self._save_reading(*_saved_as(reading, offer))
         await self._settle(offer.id, reading)
 
     async def answer_amount(self, awaiting_id: str, covers: bool, kind: ReadingKind | None) -> str:
@@ -1045,7 +1051,7 @@ class CheckTools:
             (reading,) = offer.readings
         else:
             reading = _held_reading(offer, kind)
-        saved = await self._save_reading(reading, offer.lender, offer.term_months, offer.id)
+        saved = await self._save_reading(*_saved_as(reading, offer))
         await self._settle(offer.id, reading)
         return summary({**saved, "next_step": _RECOMMENDED_NEXT})
 
@@ -1099,10 +1105,16 @@ class CheckTools:
                 )
 
     async def _save_reading(
-        self, reading: Reading, lender: str, term_months: int, awaiting_id: str | None
+        self,
+        reading: Reading,
+        lender: str,
+        term_months: int,
+        max_term_months: int | None,
+        awaiting_id: str | None,
     ) -> dict[str, object]:
         """Saves the reading's track as a real offer of the check's loan amount at the quoted
-        term, removing the check's examples; the offer of an awaiting one keeps its id."""
+        term, with the longest term its lender allows, removing the check's examples; the offer
+        of an awaiting one keeps its id."""
         amount = _require_loan(await self._check(), "the offer").amount
         track = {**reading.track, "principal": str(amount), "term_months": term_months}
         (saved,) = await self._save_options(
@@ -1110,7 +1122,7 @@ class CheckTools:
             "offer",
             lender,
             None,
-            None,
+            max_term_months,
             confirmed_reading=True,
             option_id=awaiting_id,
         )
@@ -1907,6 +1919,11 @@ def _all_above_ceiling(ceiling: Decimal | None, nearest: int) -> str:
         "you a higher ceiling or a smaller loan amount. Word it as what they can write, never as "
         "something to agree to"
     )
+
+
+def _saved_as(reading: Reading, offer: AwaitingOffer) -> tuple[Reading, str, int, int | None, str]:
+    """The arguments of _save_reading for a reading of an awaiting offer."""
+    return reading, offer.lender, offer.term_months, offer.max_term_months, offer.id
 
 
 def _require_term(term_months: int) -> None:

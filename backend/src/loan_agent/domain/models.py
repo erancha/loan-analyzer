@@ -400,6 +400,9 @@ class AwaitingOffer:
     amount: Decimal
     """The amount the lender quoted, which may differ from the check's loan."""
     term_months: int
+    max_term_months: int | None
+    """The longest term the lender allows, kept for the saved offer; None for an offer of a fixed
+    term, as one described in words is."""
     stated_rate: Decimal | None
     monthly_payment: Decimal | None
     payment_rate: Decimal | None

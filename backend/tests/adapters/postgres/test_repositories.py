@@ -110,6 +110,7 @@ def make_awaiting(awaiting_id: str, check_id: str, created_at: datetime = T0) ->
         lender="בנק הפועלים",
         amount=Decimal(45000),
         term_months=60,
+        max_term_months=None,
         stated_rate=Decimal("5.83"),
         monthly_payment=Decimal("969.00"),
         payment_rate=Decimal("10.58"),

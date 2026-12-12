@@ -128,6 +128,7 @@ async def test_turn_state_lists_the_saved_offers_and_the_awaiting_ones(deps: Too
             lender="אוויס",
             amount=Decimal(45000),
             term_months=60,
+            max_term_months=None,
             stated_rate=None,
             monthly_payment=Decimal(969),
             payment_rate=avis.payment_rate,

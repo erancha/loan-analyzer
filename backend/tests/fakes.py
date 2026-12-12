@@ -360,6 +360,7 @@ def awaiting_offer(
         lender=lender,
         amount=amount,
         term_months=60,
+        max_term_months=None,
         stated_rate=Decimal("5.83"),
         monthly_payment=monthly_payment,
         payment_rate=None,

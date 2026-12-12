@@ -265,6 +265,7 @@ def test_an_awaiting_offer_with_a_naive_created_at_is_refused() -> None:
             lender="בנק הפועלים",
             amount=Decimal(45000),
             term_months=60,
+            max_term_months=None,
             stated_rate=None,
             monthly_payment=Decimal(969),
             payment_rate=Decimal("10.58"),

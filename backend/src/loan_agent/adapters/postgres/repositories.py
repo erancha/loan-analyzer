@@ -409,6 +409,7 @@ def _awaiting_data(offer: AwaitingOffer) -> dict[str, Any]:
     return {
         "amount": str(offer.amount),
         "term_months": offer.term_months,
+        "max_term_months": offer.max_term_months,
         "stated_rate": _text_or_none(offer.stated_rate),
         "monthly_payment": _text_or_none(offer.monthly_payment),
         "payment_rate": _text_or_none(offer.payment_rate),
@@ -428,6 +429,7 @@ def _awaiting(row: AwaitingOfferRow) -> AwaitingOffer:
         lender=row.lender,
         amount=Decimal(data["amount"]),
         term_months=data["term_months"],
+        max_term_months=data["max_term_months"],
         stated_rate=_decimal_or_none(data["stated_rate"]),
         monthly_payment=_decimal_or_none(data["monthly_payment"]),
         payment_rate=_decimal_or_none(data["payment_rate"]),

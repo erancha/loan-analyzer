@@ -29,7 +29,9 @@ Each table, with its primary key and its index:
 - `candidate_loans` (`check_id`, `id`; `check_id`) — one priced track of a check, a real offer
   or an example, which the code calls an option: its loan, source, lender, offer date, longest
   term and the engine's figures.
-- `awaiting_offers` (`check_id`, `id`) — an offer waiting for its lender's answer.
+- `awaiting_offers` (`check_id`, `id`) — an offer waiting for its lender's answer, with the
+  longest term its lender allows (null for a fixed term), which the offer saved from the answer
+  keeps.
 - `recommendations` (`check_id`) — the check's recommendation, one per check.
 - `check_events` (`check_id`, `seq`; `user_id`, `type`, `created_at`) — the check's append-only
   event log ([Events](architecture/agent.md#events)); `copied` marks an event a clone copied from

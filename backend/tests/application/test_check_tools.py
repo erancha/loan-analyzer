@@ -1620,6 +1620,29 @@ async def test_an_offer_put_to_its_lender_is_saved_only_by_the_lenders_yes(world
     assert await world.awaiting.list(CHECK) == []
 
 
+async def test_an_open_term_offer_keeps_its_longest_term_through_the_lenders_yes(
+    world: World,
+) -> None:
+    """An offer up to 84 months, put to its lender at a larger amount, is saved from the yes
+    still open up to 84 months, so a longer term stays a remedy for the ceiling."""
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(48)
+    world.engine.simulations = [PRIME_SIMULATION]
+    await world.tools.save_offer([PRIME_TRACK], "הראל", max_term_months=84)
+    world.engine.readings = readings_of(
+        reading("prime_margin", "1.5", "1900.00", "6.25", "80000", 48)
+    )
+    await world.tools.set_loan(None, "90000")
+    (offer,) = await world.awaiting.list(CHECK)
+    assert offer.max_term_months == 84
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    await world.tools.answer_offer_amount(offer.id, True, None)
+
+    (saved,) = await world.options.list(CHECK)
+    assert saved.max_term_months == 84
+
+
 async def test_a_smaller_amount_saves_each_offer_again_at_it(world: World) -> None:
     await save_prime_offer(world)
     world.engine.simulations = [PRIME_SIMULATION]
