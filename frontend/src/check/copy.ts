@@ -171,9 +171,10 @@ export function decisionText(
 /** Under the decision of a recommendation made without a payment ceiling. */
 export const UNCHECKED_NOTE = 'ההמלצה לפי ההלוואות עצמן; עוד לא נבדקה מול ההחזר שנוח לך'
 
-/** Under the decision of a recommendation whose worst-case payment passes the ceiling. */
-export function aboveCeilingText(worst: string, ceiling: string): string {
-  return `מעל התקרה שלך: ${formatShekels(worst)} מול ${formatShekels(ceiling)}`
+/** Under the decision of a recommendation whose highest payment in today's calculation passes
+ * the ceiling. */
+export function aboveCeilingText(peak: string, ceiling: string): string {
+  return `מעל התקרה שלך: ${formatShekels(peak)} מול ${formatShekels(ceiling)}`
 }
 
 /** Under the decision of a recommendation within the ceiling today, above it only in the worst
@@ -360,8 +361,10 @@ export const TERM_MIN_MONTHS = 6
 export const TERM_MAX_MONTHS = 84
 export const TERM_BOX_LABEL = 'מספר חודשים'
 export const TERM_BOX_PLACEHOLDER = `${TERM_MIN_MONTHS}–${TERM_MAX_MONTHS}`
-/** A ceiling the check holds cannot be removed from the term card, only replaced. */
-export const CEILING_CLEARED = 'אפשר להקליד החזר מרבי אחר, אך לא למחוק אותו'
+/** The term card's choice of what to work the term out from, a maximum payment or a term. */
+export const CALCULATE_BY = 'לפי מה לחשב?'
+/** The fewest digits of a maximum payment the term card accepts: 100 ₪ and up. */
+export const CEILING_MIN_DIGITS = 3
 /** An offer priced at its lender's maximum, shorter than the check's term. */
 export const offerMaxNote = (months: number) => `הגוף המלווה מאפשר עד ${termText(months)}`
 /**
@@ -460,54 +463,50 @@ const INITIAL_CALCULATION = 'חישוב ראשוני: '
 const SHORTER_TERM = 'אפשר לקצר: '
 
 /**
- * The term question's card line: the term and the first payment it gives. The card worked out
- * from the analyzer's own assumed payment is titled an initial calculation, and the card of a
- * shorter term the recommendation suggests is titled a possible shortening, so a card the person
- * did not ask for says what it is; a term that follows the person's ceiling or that they typed
- * has no title.
+ * The term question's card line. A term worked out from a payment leads with that payment, the
+ * one figure most people come with, then the term; a term the person typed, or one that cannot
+ * keep to the payment, leads with the term and its first payment. The card worked out from the
+ * analyzer's own assumed payment is titled an initial calculation, and the card of a shorter
+ * term the recommendation suggests is titled a possible shortening, so a card the person did not
+ * ask for says what it is.
  */
 export function termLine(termMonths: number, firstPayment: string, basis?: TermBasis): string {
-  const line = `${termText(termMonths)} · החזר מ-${formatShekels(firstPayment)}`
+  const term = termText(termMonths)
+  const line =
+    basis !== undefined && basis.kind !== 'typed' && (basis.kind === 'shorter' || basis.fits)
+      ? `החזר עד ${formatShekels(basis.amount)} · ${term}`
+      : `${term} · החזר מ-${formatShekels(firstPayment)}`
   if (basis?.kind === 'first_payment_target') return `${INITIAL_CALCULATION}${line}`
   return basis?.kind === 'shorter' ? `${SHORTER_TERM}${line}` : line
 }
 
 const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהכלי מחשב,`
-const CHANGE_TERM_OR_CEILING = 'אפשר לשנות כאן את מספר החודשים, או לכתוב החזר חודשי מרבי אחר.'
-const SHORTEN_TERM_OR_NAME_CEILING = 'אפשר לקצר כאן את מספר החודשים, או לכתוב החזר חודשי מרבי.'
-const CHANGE_PARAMETERS = 'אפשר לשנות כאן את הפרמטרים.'
 
 /**
- * The term card's line under its title: what the term was worked out from. The first payment the
- * analyzer aims at before the person named one is its own starting point, so a loan that cannot
- * meet it even at the longest term is told what that term gives, the lowest payment the loan
- * allows, with no word of an amount nobody chose.
+ * The term card's line under its title: what the title alone does not say, or null when it says
+ * it all. The payment the analyzer assumes before the person named one is its own starting
+ * point, so a loan that cannot meet it even at the longest term is told what that term gives,
+ * the lowest payment the loan allows, with no word of an amount nobody chose.
  */
-export function termBasisLine(basis: TermBasis, firstPayment: string): string {
-  if (basis.kind === 'typed') return `זה החישוב למספר החודשים שבחרת. ${CHANGE_PARAMETERS}`
-  const amount = formatShekels(basis.amount)
+export function termBasisLine(basis: TermBasis, firstPayment: string): string | null {
+  if (basis.kind === 'typed') return 'זה החישוב למספר החודשים שבחרת.'
   if (basis.kind === 'shorter') {
     return (
-      `זה מספר החודשים המיטבי לפי ההחזר החודשי המרבי שלך, ${amount}: במקום` +
-      ` ${termText(basis.from_term_months)}, ההחזר נשאר עד` +
-      ` כ-${formatShekels(basis.worst_payment)} גם אם הריבית תעלה כמו בעבר, והסכום הכולל להחזר` +
-      ` קטן ב-${formatShekels(basis.saving)}.` +
-      ` ${CHANGE_PARAMETERS}`
+      `במקום ${termText(basis.from_term_months)}, ההחזר הוא` +
+      ` כ-${formatShekels(basis.worst_payment)} בחודש היום, והסכום הכולל להחזר` +
+      ` קטן ב-${formatShekels(basis.saving)}.`
     )
   }
   if (basis.kind === 'first_payment_target') {
     return basis.fits
-      ? `בהנחה ראשונית שההחזר החודשי יהיה עד כ-${amount}, זה מספר החודשים המתאים.` +
-          ` ${CHANGE_TERM_OR_CEILING}`
-      : `${termText(TERM_MAX_MONTHS)} היא התקופה הארוכה ביותר שהכלי מחשב. בתקופה כזו` +
-          ` ההחזר החודשי הנמוך ביותר הוא כ-${formatShekels(firstPayment)} בהתחלה.` +
-          ` ${SHORTEN_TERM_OR_NAME_CEILING}`
+      ? null
+      : `${termText(TERM_MAX_MONTHS)} היא התקופה הארוכה ביותר שהכלי מחשב, וההחזר בה מתחיל` +
+          ` בכ-${formatShekels(firstPayment)}.`
   }
   return basis.fits
-    ? `לפי ההחזר החודשי המרבי שלך, ${amount}, זה מספר החודשים המתאים, גם אם הריבית תעלה כמו` +
-        ` בעבר. ${CHANGE_PARAMETERS}`
-    : `${LONGEST_TERM} ההחזר עלול לעלות על ההחזר החודשי המרבי שלך, ${amount}, אם הריבית תעלה` +
-        ` כמו בעבר. ${CHANGE_PARAMETERS}`
+    ? 'לפי ההחזר המרבי שלך, זה מספר החודשים הקצר ביותר שמתאים.'
+    : `${LONGEST_TERM} ההחזר עולה על ההחזר החודשי המרבי שלך,` +
+        ` ${formatShekels(basis.amount)}.`
 }
 
 /** The chips that ask for the terms card, shorter or longer than the recommended option's term.
@@ -944,9 +943,8 @@ export function termMarketLine(rate: string, month: string): string {
   return `חישוב לפי הריבית הממוצעת להלוואות, ${rate}% (בנק ישראל, ${formatMonth(month)})`
 }
 
-/** The control for a person who cannot name a comfortable payment, a link on the term card and a
- * button on the ceiling question; sent as their message, as it is, it starts the help with the
- * ceiling. */
+/** The control for a person who cannot name a comfortable payment, a button on the ceiling
+ * question; sent as their message, as it is, it starts the help with the ceiling. */
 export const PAYMENT_PLANNING = 'תכנון ההחזר'
 /** The chip that asks the model for example loans of the check's amount and term. */
 export const SAMPLES_CHIP = {

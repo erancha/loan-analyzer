@@ -69,7 +69,7 @@ from loan_agent.platform.check_runner import (
     OFFER_FORM_SHOWN,
     OPENING_CARD_ANSWERED,
     SHORTER_TERM_OFFERED,
-    TERM_CARD_FOR_CEILING,
+    TERM_CONFIRMED_FOR_CEILING,
     TOOL_CALL_OUTCOME_UNKNOWN,
     CheckRunner,
     RetryRoute,
@@ -1275,8 +1275,8 @@ async def open_offer_under_the_ceiling(world: World, checks: CheckRunner) -> Che
     check = await checks.create(PERSON)
     tools = CheckTools(PERSON.id, check.id, world.deps)
     await tools.set_loan(None, "80000")
-    await tools.set_term(48)
     await tools.set_ceiling("3000")
+    await tools.set_term(48)
     world.engine.simulations = [PRIME_SIMULATION]
     await tools.save_offer([PRIME_TRACK], "בנק", max_term_months=84)
     # The recommendation's shorter term, the runner's, and the card's examples and shorter term.
@@ -1380,45 +1380,21 @@ async def test_a_turn_ending_with_the_models_question_is_left_alone(world: World
     assert [question["question"]["field"] for question in asked] == ["net_fixed_income"]
 
 
-async def test_a_ceiling_that_leaves_the_cards_term_standing_confirms_it(world: World) -> None:
-    """The card that would follow repeats the one the person answered, so its term is confirmed
-    in its place, said in one line, and the offer form follows as after any confirmed term."""
+OPENING = "רכב: הלוואה בסך 45,000 ₪"
+
+
+async def test_a_ceiling_on_the_term_card_settles_the_term_and_shows_the_offer_form(
+    world: World,
+) -> None:
+    """The ceiling decides the term with no second confirmation: the card for it is shown and its
+    term saved, then the offer form follows, as after any confirmed term, with no model call."""
     model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)
     check = await checks.create(PERSON)
-    await world.checks.set_loan(check.id, LoanRequest(None, Decimal(60000)))
-    world.engine.comfortable_terms = 72
-    world.engine.simulations = [PRIME_SIMULATION] * 4
-    await checks.send_term_ceiling(PERSON, check.id, "החזר חודשי מרבי: 1,000 ₪", Decimal(1000))
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(60000))
     await checks.drain()
-
-    await checks.send_term_ceiling(PERSON, check.id, "החזר חודשי מרבי: 1,100 ₪", Decimal(1100))
-    await checks.drain()
-
-    saved = await world.checks.get(PERSON.id, check.id)
-    assert (saved.payment_ceiling, saved.term_months) == (Decimal(1100), 72)
-    events = (await stored(world, check.id))[5:]
-    assert [type for type, _ in events] == [
-        "message.user",
-        "turn.status",
-        "ceiling.set",
-        "term.set",
-        "message.assistant",
-        "question.asked",
-        "turn.status",
-    ]
-    assert events[4][1]["text"] == (
-        "מספר החודשים המתאים להחזר חודשי מרבי של 1,100 ₪ הוא 72. שניהם נשמרו."
-    )
-    assert events[5][1]["question"]["kind"] == "offer"
-    assert model.received == []
-
-
-async def test_a_ceiling_on_the_term_card_is_saved_and_brings_a_card_for_it(world: World) -> None:
-    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
-    checks = runner(world, model)
-    check = await checks.create(PERSON)
-    await world.checks.set_loan(check.id, LoanRequest(None, Decimal(60000)))
+    opened = len(await stored(world, check.id))
     world.engine.comfortable_terms = 72
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
 
@@ -1427,30 +1403,49 @@ async def test_a_ceiling_on_the_term_card_is_saved_and_brings_a_card_for_it(worl
 
     saved = await world.checks.get(PERSON.id, check.id)
     assert (saved.payment_ceiling, saved.ceiling_source) == (Decimal(1000), "stated")
-    events = await stored(world, check.id)
+    assert saved.term_months == 72
+    events = (await stored(world, check.id))[opened:]
     assert [type for type, _ in events] == [
         "message.user",
         "turn.status",
         "ceiling.set",
         "question.asked",
+        "term.set",
+        "question.asked",
         "turn.status",
     ]
-    question = events[3][1]["question"]
-    assert question["term_months"] == 72
-    basis = question["basis"]
-    assert (basis["kind"], Decimal(basis["amount"]), basis["fits"]) == ("ceiling", 1000, True)
+    card = events[3][1]["question"]
+    assert (card["kind"], card["term_months"], card["basis"]["kind"]) == ("term", 72, "ceiling")
+    assert events[5][1]["question"]["kind"] == "offer"
     assert model.received == []
 
-    await checks.send(PERSON, check.id, "אישור: 72 חודשים")
+    await checks.send(PERSON, check.id, "מקס, פריים פלוס 1.5")
     await checks.drain()
     said = [m for m in model.received[0] if isinstance(m, HumanMessage | AIMessage)]
     assert [str(m.content) for m in said][-3:-1] == [
         "החזר חודשי מרבי: 1,000 ₪",
-        TERM_CARD_FOR_CEILING,
+        TERM_CONFIRMED_FOR_CEILING.format(term_months=72),
     ]
 
 
-OPENING = "רכב: הלוואה בסך 45,000 ₪"
+async def test_a_ceiling_on_the_term_card_of_a_check_with_options_runs_a_model_turn(
+    world: World,
+) -> None:
+    """The options are priced again at the term the ceiling decides, so the model recommends on
+    them, as after a confirmed term."""
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await recommended_check(world, checks)
+    world.engine.comfortable_terms = 72
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+
+    await checks.send_term_ceiling(PERSON, check.id, "החזר חודשי מרבי: 2,000 ₪", Decimal(2000))
+    await checks.drain()
+
+    saved = await world.checks.get(PERSON.id, check.id)
+    assert (saved.payment_ceiling, saved.term_months) == (Decimal(2000), 72)
+    said = [m for m in model.received[0] if isinstance(m, HumanMessage)]
+    assert str(said[-1].content) == "החזר חודשי מרבי: 2,000 ₪"
 
 
 async def test_the_opening_card_saves_the_loan_and_shows_the_term_card_with_no_model_call(

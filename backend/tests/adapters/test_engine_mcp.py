@@ -132,12 +132,6 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         return _result(term, json.dumps(term))
 
     @server.tool()
-    def propose_term(principal: str, payment_limit: str) -> CallToolResult:
-        calls.append(("propose_term", {"principal": principal, "payment_limit": payment_limit}))
-        term = {"term_months": 30, "first_payment": "1750.50"}
-        return _result(term, json.dumps(term))
-
-    @server.tool()
     def propose_offer_term(track: dict[str, Any], payment_limit: str) -> CallToolResult:
         calls.append(("propose_offer_term", {"track": track, "payment_limit": payment_limit}))
         term = {"term_months": 36, "first_payment": "1500.00"}
@@ -281,16 +275,13 @@ async def test_assess_parses_bounds(engine: McpLoanEngine, stub: StubEngine) -> 
     assert stub.calls == [("assess_affordability", {"profile": profile})]
 
 
-async def test_propose_term_parses_term_and_first_payment(
+async def test_propose_offer_term_parses_term_and_first_payment(
     engine: McpLoanEngine, stub: StubEngine
 ) -> None:
-    proposed = await engine.propose_term(Decimal(80000), Decimal("1800.00"))
     offered = await engine.propose_offer_term({"principal": "32000"}, Decimal(1600))
 
-    assert proposed == ProposedTerm(term_months=30, first_payment=Decimal("1750.50"))
     assert offered == ProposedTerm(term_months=36, first_payment=Decimal("1500.00"))
     assert stub.calls == [
-        ("propose_term", {"principal": "80000", "payment_limit": "1800.00"}),
         ("propose_offer_term", {"track": {"principal": "32000"}, "payment_limit": "1600"}),
     ]
 

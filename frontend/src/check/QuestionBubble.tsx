@@ -17,8 +17,9 @@ import {
   termsCeilingNote,
   amountText,
   answerLine,
-  CEILING_CLEARED,
+  CALCULATE_BY,
   CEILING_LABEL,
+  CEILING_MIN_DIGITS,
   CLONE_CHOICE,
   confirmedTermLine,
   NOT_A_NUMBER,
@@ -43,7 +44,6 @@ import { withValues } from './emphasis.tsx'
 import type { QuestionEntry } from './events.ts'
 import { FieldHint } from './FieldHint.tsx'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
-import { hasBothFinances } from './FinancesPanel.tsx'
 import { OfferForm } from './OfferForm.tsx'
 import { ScenarioForm } from './ScenarioForm.tsx'
 import { rejectionText } from './rejection.ts'
@@ -206,24 +206,33 @@ function ceilingDraft(ceiling: string | null): string {
   return ceiling === null ? '' : formatAmount(ceiling)
 }
 
+/** Whether the typed maximum payment is one the term card sends: a number of at least
+ * CEILING_MIN_DIGITS whole digits. */
+function ceilingReady(text: string): boolean {
+  try {
+    const amount = normaliseMoneyInput(text)
+    return amount !== null && amount.split('.')[0].length >= CEILING_MIN_DIGITS
+  } catch (caught) {
+    if (caught instanceof RangeError) return false
+    throw caught
+  }
+}
+
 /**
- * The term card: a first calculation of a term with its first payment, the assumption it was
- * worked out from when the stored question carries one, both with their amounts and months in the
- * colour of a value as a reply shows them, and one form with the term and the payment ceiling,
- * each starting at the check's value, and one confirm button. Beside the ceiling
- * box a link sends that the person wants to plan the monthly payment first; nothing is saved. Once
- * the check holds both finances figures that planning is done, so the link is not offered. A new
- * ceiling with the term left as calculated asks for a card worked out from that ceiling; anything
- * else confirms the term in the box, with the new ceiling when there is one.
+ * The term card: a calculation of a term with its first payment, the line its basis adds when
+ * the stored question carries one, both with their amounts and months in the colour of a value
+ * as a reply shows them, and a form that works the term out from one of two figures, chosen
+ * first. The maximum payment, chosen at the start and starting at the check's ceiling, confirms
+ * the card's term when left as it is and asks for a card worked out from it when changed; the
+ * button waits for an amount of CEILING_MIN_DIGITS digits. The term, starting at the card's,
+ * confirms the term typed. A person who cannot name a payment asks in the conversation.
  */
 function TermBubble({
   entry,
   live,
-  finances,
   ceiling,
   ceilingFormula,
   onAnswer,
-  onSkip,
   termMonths,
   firstPayment,
   basis,
@@ -234,6 +243,7 @@ function TermBubble({
   basis: TermBasis | undefined
   market: { rate: string; month: string } | undefined
 }) {
+  const [byCeiling, setByCeiling] = useState(true)
   const [termDraft, setTermDraft] = useState(String(termMonths))
   const [ceilingText, setCeilingText] = useState(() => ceilingDraft(ceiling))
   const [error, setError] = useState<string | null>(null)
@@ -241,27 +251,18 @@ function TermBubble({
 
   /** The answer the form holds, or the text of what is wrong with it. */
   function built(): Answer | string {
-    const months = typedTerm(termDraft)
-    if (months === null || months < TERM_MIN_MONTHS || months > TERM_MAX_MONTHS) {
-      return TERM_OUT_OF_RANGE
+    if (!byCeiling) {
+      const months = typedTerm(termDraft)
+      if (months === null || months < TERM_MIN_MONTHS || months > TERM_MAX_MONTHS) {
+        return TERM_OUT_OF_RANGE
+      }
+      return termConfirmation(months, null)
     }
     const typed = normaliseMoneyInput(ceilingText)
-    if (typed === null && ceiling !== null) return CEILING_CLEARED
     const held = ceiling === null ? null : normaliseMoneyInput(ceilingDraft(ceiling))
-    const newCeiling = typed === held ? null : typed
-    if (newCeiling !== null && months === termMonths) {
-      return { line: answerLine(CEILING_LABEL, amountText(newCeiling)), ceiling: newCeiling }
-    }
-    return termConfirmation(months, newCeiling)
-  }
-
-  async function plan() {
-    setBusy(true)
-    try {
-      await onSkip(PAYMENT_PLANNING)
-    } finally {
-      setBusy(false)
-    }
+    if (typed === null) throw new Error('the confirm button waits for a maximum payment')
+    if (typed === held) return termConfirmation(termMonths, null)
+    return { line: answerLine(CEILING_LABEL, amountText(typed)), ceiling: typed }
   }
 
   async function submit(event: FormEvent) {
@@ -288,47 +289,70 @@ function TermBubble({
     }
   }
 
+  const choose = (ceilingChosen: boolean) => {
+    setByCeiling(ceilingChosen)
+    setError(null)
+  }
+  const note = basis === undefined ? null : termBasisLine(basis, firstPayment)
   const termId = `${entry.id}-term`
   const ceilingId = `${entry.id}-ceiling`
   return (
     <div className="bubble bubble-assistant bubble-question term-card">
       {entry.leadIn !== null && <p className="question-lead-in">{entry.leadIn}</p>}
       <p className="question-label">{withValues(questionText(entry.question))}</p>
-      {live && basis !== undefined && (
-        <p className="card-note">{withValues(termBasisLine(basis, firstPayment))}</p>
-      )}
+      {live && note !== null && <p className="card-note">{withValues(note)}</p>}
       {live && (
         <form className="term-form" onSubmit={(event) => void submit(event)}>
-          <label htmlFor={termId}>{TERM_BOX_LABEL}</label>
-          <input
-            id={termId}
-            type="text"
-            inputMode="numeric"
-            placeholder={TERM_BOX_PLACEHOLDER}
-            value={termDraft}
-            onChange={(event) => setTermDraft(event.target.value)}
-          />
-          <label htmlFor={ceilingId}>{CEILING_LABEL}</label>
-          <span className="field-input">
-            <GroupedAmountInput id={ceilingId} value={ceilingText} onChange={setCeilingText} />
-            <span className="unit">₪</span>
-            {ceilingFormula !== null && ceilingText === ceilingDraft(ceiling) && (
-              <span className="ceiling-formula">{ceilingFormula}</span>
-            )}
-            {(finances === null || !hasBothFinances(finances)) && (
-              <button
-                type="button"
-                className="underline-link term-planning"
-                disabled={busy}
-                onClick={() => void plan()}
-              >
-                {PAYMENT_PLANNING}
-              </button>
-            )}
-          </span>
+          <fieldset className="calculate-by">
+            <legend>{CALCULATE_BY}</legend>
+            <span className="opening-choices">
+              {[true, false].map((ceilingChosen) => (
+                <label key={String(ceilingChosen)} className="opening-choice">
+                  <input
+                    type="radio"
+                    name={`${entry.id}-by`}
+                    checked={byCeiling === ceilingChosen}
+                    disabled={busy}
+                    onChange={() => choose(ceilingChosen)}
+                  />
+                  {ceilingChosen ? CEILING_LABEL : TERM_BOX_LABEL}
+                </label>
+              ))}
+            </span>
+          </fieldset>
+          {byCeiling ? (
+            <div className="opening-row">
+              <label htmlFor={ceilingId}>{CEILING_LABEL}</label>
+              <span className="field-input">
+                <GroupedAmountInput id={ceilingId} value={ceilingText} onChange={setCeilingText} />
+                <span className="unit">₪</span>
+                {ceilingFormula !== null && ceilingText === ceilingDraft(ceiling) && (
+                  <span className="ceiling-formula">{ceilingFormula}</span>
+                )}
+              </span>
+            </div>
+          ) : (
+            <div className="opening-row">
+              <label htmlFor={termId}>{TERM_BOX_LABEL}</label>
+              <span className="field-input">
+                <input
+                  id={termId}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={TERM_BOX_PLACEHOLDER}
+                  value={termDraft}
+                  onChange={(event) => setTermDraft(event.target.value)}
+                />
+              </span>
+            </div>
+          )}
           {error !== null && <p className="field-error">{error}</p>}
           <div className="question-actions">
-            <button type="submit" className="primary" disabled={busy}>
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || (byCeiling && !ceilingReady(ceilingText))}
+            >
               {ANSWER}
             </button>
             {market !== undefined && (

@@ -568,7 +568,7 @@ def register_tools(
     ) -> ComfortableTerm:
         """Call this to choose the term of the example tracks: the shortest term, in steps of
         6 months, at which suggest_tracks' unlinked fixed and prime tracks keep their highest
-        payment, in the worst historical window too, within the payment ceiling, or with
+        payment in today's calculation within the payment ceiling, or with
         any_track at least one of them; the pension fund track is left out, as few lenders offer
         it. term_months is null when no term up to the longest the analyzer prices fits.
         """
@@ -594,8 +594,8 @@ def register_tools(
     ) -> OfferTerm:
         """Call this when a real offer lets the person choose the term up to a maximum ("up to 84
         months"): a longer term only adds interest, so the offer is priced at the shortest term,
-        in steps of 6 months up to its maximum, that keeps its highest payment, in the worst
-        historical window too, within the payment ceiling. When no term does, returns the
+        in steps of 6 months up to its maximum, that keeps its highest payment in today's
+        calculation within the payment ceiling. When no term does, returns the
         offer's maximum with comfortable false.
         """
         market = history_provider()
@@ -655,7 +655,7 @@ def register_tools(
     ) -> LargestLoan:
         """Call this to tell the person the largest loan their payment ceiling carries at a term:
         the largest amount for which suggest_tracks' unlinked fixed or prime track keeps its
-        highest payment, in the worst historical window too, within the ceiling. loan_amount is null
+        highest payment in today's calculation within the ceiling. loan_amount is null
         when even the smallest loan the analyzer prices does not fit.
         """
         loan = policy.largest_comfortable_loan(payment_ceiling, term_months, history_provider())

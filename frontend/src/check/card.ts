@@ -11,6 +11,7 @@ import type { OptionData, OptionSaved, RecommendationPresented, Track } from '..
 import {
   decimalText,
   exceeds,
+  exceedsByPercent,
   formatDate,
   formatMonth,
   formatShekelRange,
@@ -64,7 +65,11 @@ export interface OptionCard {
   termNote: string | null
   isExample: boolean
   paymentToday: string
-  chip: { tone: 'green'; text: typeof CHIP_UNCHANGING } | { tone: 'amber'; text: string }
+  /** bigJump: the worst period's payment is more than BIG_JUMP_PERCENT above today's, so the
+   * card shows its amount in bold. */
+  chip:
+    | { tone: 'green'; text: typeof CHIP_UNCHANGING }
+    | { tone: 'amber'; text: string; amount: string; bigJump: boolean }
   balloon: string | null
   totalToday: string
   /** The range of totals over past periods, with how many periods it was replayed over. */
@@ -129,6 +134,9 @@ function trackText(track: Track): string {
   return parts.join(', ')
 }
 
+/** A worst-period payment more than this share above today's payment is a big jump. */
+const BIG_JUMP_PERCENT = 10
+
 function chipOf(option: OptionSaved, track: Track): OptionCard['chip'] {
   const { worst_peak_payment: peak, worst_start: start, worst_end: end } = option.figures
   if (peak === null) return { tone: 'green', text: CHIP_UNCHANGING }
@@ -138,12 +146,13 @@ function chipOf(option: OptionSaved, track: Track): OptionCard['chip'] {
   if (track.rate_kind !== 'prime' && !track.cpi_linked) {
     throw new Error(`option ${option.option_id} is a fixed unlinked track with a worst window`)
   }
-  const text = chipText(
-    formatShekels(peak, { approx: true }),
-    formatYearRange(start, end),
-    { prime: track.rate_kind === 'prime', cpiLinked: track.cpi_linked },
-  )
-  return { tone: 'amber', text }
+  const amount = formatShekels(peak, { approx: true })
+  const text = chipText(amount, formatYearRange(start, end), {
+    prime: track.rate_kind === 'prime',
+    cpiLinked: track.cpi_linked,
+  })
+  const bigJump = exceedsByPercent(peak, option.figures.first_payment, BIG_JUMP_PERCENT)
+  return { tone: 'amber', text, amount, bigJump }
 }
 
 function totalRangeOf(option: OptionSaved): OptionCard['totalRange'] {
@@ -262,10 +271,11 @@ function checkOf(
   const worst = worstPayment(preferred)
   if (state.ceiling !== null && exceeds(worst, state.ceiling.amount)) {
     const ceiling = state.ceiling.amount
-    if (!exceeds(preferred.figures.peak_payment, ceiling)) {
+    const peak = preferred.figures.peak_payment
+    if (!exceeds(peak, ceiling)) {
       return { check: 'history', checkNote: historyAboveCeilingText(worst, ceiling) }
     }
-    return { check: 'above', checkNote: aboveCeilingText(worst, ceiling) }
+    return { check: 'above', checkNote: aboveCeilingText(peak, ceiling) }
   }
   if (recommendation.payment_ceiling !== null) return { check: 'fits', checkNote: null }
   return { check: 'unchecked', checkNote: UNCHECKED_NOTE }

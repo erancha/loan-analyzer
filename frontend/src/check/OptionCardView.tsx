@@ -63,8 +63,24 @@ export function OptionCardView({ option }: { option: OptionCard }) {
           {withValues(option.price.rate, RATE_CLASS[option.price.rateLevel])}
         </p>
       )}
-      <span className={`chip chip-${option.chip.tone}`}>{option.chip.text}</span>
+      <span className={`chip chip-${option.chip.tone}`}>
+        {option.chip.tone === 'amber' && option.chip.bigJump
+          ? boldAmount(option.chip.text, option.chip.amount)
+          : option.chip.text}
+      </span>
       {option.balloon !== null && <p className="option-balloon">{option.balloon}</p>}
     </article>
+  )
+}
+
+/** The chip's text with its amount in bold, for a worst-period payment far above today's. */
+function boldAmount(text: string, amount: string) {
+  const [before, after] = text.split(amount)
+  return (
+    <>
+      {before}
+      <strong>{amount}</strong>
+      {after}
+    </>
   )
 }

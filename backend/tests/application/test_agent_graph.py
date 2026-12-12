@@ -1014,6 +1014,7 @@ async def test_a_hebrew_reply_with_numbers_and_shekels_stands(world: World) -> N
 
 async def test_ask_term_ends_the_turn(world: World) -> None:
     await world.checks.set_loan(CHECK, LoanRequest(None, Decimal(80000)))
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
     model = ScriptedChatModel(replies=[calls(("ask_term", {})), AIMessage("never reached")])
     graph = run(world, model)
 
@@ -1026,8 +1027,8 @@ async def test_ask_term_ends_the_turn(world: World) -> None:
             "question": {
                 "kind": "term",
                 "term_months": 24,
-                "first_payment": "1750.00",
-                "basis": {"kind": "first_payment_target", "amount": "1000", "fits": False},
+                "first_payment": "1887.99",
+                "basis": {"kind": "first_payment_target", "amount": "1000", "fits": True},
                 "market": {"rate": "7.9", "month": "2026-08-01"},
             },
             "lead_in": None,

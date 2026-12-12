@@ -468,10 +468,10 @@ class FakeLoanEngine:
     scenario_error raised when set; suggest answers the captured tracks at the
     principal and term asked for; market_series answers from the captured engine result.
     comfortable_terms and largest_loans answer the ceiling searches, None meaning nothing fits;
-    offer_terms answers offer_term, or offer_term_error is raised when set; proposed answers both
-    first-payment searches; bounds answers assess. offer_readings answers readings, captured from
-    the engine for 45,000 over 60 months at a payment of 969, or raises readings_error when it is
-    set."""
+    offer_terms answers offer_term, or offer_term_error is raised when set; proposed answers the
+    offer first-payment search; bounds answers assess. offer_readings answers readings, captured
+    from the engine for 45,000 over 60 months at a payment of 969, or raises readings_error when
+    it is set."""
 
     bounds: Bounds = ASSESSED_BOUNDS
     simulations: list[Simulation] = field(default_factory=list)
@@ -518,12 +518,6 @@ class FakeLoanEngine:
         if self.offer_term_error is not None:
             raise self.offer_term_error
         return self.offer_terms
-
-    async def propose_term(self, principal: Decimal, payment_limit: Decimal) -> ProposedTerm:
-        self.calls.append(
-            ("propose_term", {"principal": principal, "payment_limit": payment_limit})
-        )
-        return self.proposed
 
     async def propose_offer_term(
         self, track: Mapping[str, object], payment_limit: Decimal

@@ -51,9 +51,10 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   and the ceiling when there is one. Every figure on it comes from the engine's results, never
   from the model's text. The amount recommended is always the amount the person asked for.
   Without a ceiling the card says the recommendation is not yet checked against what the person
-  can pay; with one, code recommends the cheapest option whose worst case fits it, and the
-  assistant offers a longer term or names the largest loan that fits. A term the person picks that
-  fits today and passes the ceiling only in the worst past window stands, with that warning; the
+  can pay; with one, code recommends the cheapest option whose payment today fits it, and the
+  assistant offers a longer term or names the largest loan that fits. The worst case informs and
+  decides nothing: an option that passes the ceiling only in the worst past window fits, with
+  that payment shown beside it; the
   "קיצור תקופה" and "הארכת תקופה" chips compare the term with two shorter or longer ones.
 - **Market data**: refreshed daily from public sources: the Bank of Israel rate and its average
   rate on new consumer loans, and the consumer price index of the Central Bureau of Statistics

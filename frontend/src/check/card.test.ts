@@ -39,7 +39,12 @@ const PRIME_CARD = {
   termNote: null,
   isExample: true,
   paymentToday: '904 ₪',
-  chip: { tone: 'amber', text: 'עד ~955 ₪ אם הריבית תעלה כמו ב-2022–2025' },
+  chip: {
+    tone: 'amber',
+    text: 'עד ~955 ₪ אם הריבית תעלה כמו ב-2022–2025',
+    amount: '~955 ₪',
+    bigJump: false,
+  },
   balloon: null,
   totalToday: '32,547 ₪',
   totalRange: { range: '32,432–34,026 ₪', basis: 'לפי 85 תקופות מהעבר' },
@@ -262,7 +267,7 @@ test('balloon option shows the balloon line with the amber chip', () => {
   const [option] = buildCard(stateOf(optionBalloon)).others!.options
   expect(option.track).toBe('מסלול פריים − 0.5%, בלון (חלק מהקרן נדחה לסוף), 36 חודשים')
   expect(option.balloon).toBe('ובסוף התקופה תשלום אחד של 10,000 ₪')
-  expect(option.chip).toEqual({
+  expect(option.chip).toMatchObject({
     tone: 'amber',
     text: 'עד ~688 ₪ אם הריבית תעלה כמו ב-2022–2025',
   })
@@ -290,7 +295,7 @@ describe('a CPI-linked fixed track', () => {
     expect(option.track).toBe(
       `ריבית קבועה 3.1%, ${SPITZER_BY_INDEX}, 36 חודשים, צמוד למדד`,
     )
-    expect(option.chip).toEqual({
+    expect(option.chip).toMatchObject({
       tone: 'amber',
       text: 'עד ~980 ₪ אם המחירים יעלו כמו ב-2022–2025',
     })
@@ -325,7 +330,7 @@ test('a prime track linked to the index says both the rate and prices', () => {
   }
   const [option] = buildCard(stateOf(linked)).others!.options
   expect(option.track.endsWith(', צמוד למדד')).toBe(true)
-  expect(option.chip).toEqual({
+  expect(option.chip).toMatchObject({
     tone: 'amber',
     text: 'עד ~955 ₪ אם הריבית והמחירים יעלו כמו ב-2022–2025',
   })
@@ -378,6 +383,21 @@ test('a recommendation made with a ceiling fits and shows the ceiling with its s
   })
 })
 
+test('a worst-period payment more than 10% above the payment today is a big jump', () => {
+  const worstAt = (worst: string): CheckEvent => ({
+    ...optionPrime36,
+    data: {
+      ...optionPrime36.data,
+      figures: { ...optionPrime36.data.figures, worst_peak_payment: worst },
+    },
+  })
+  // The payment today is 904.08, so the line is at 994.49.
+  const [near] = buildCard(stateOf(worstAt('994.48'))).others!.options
+  const [far] = buildCard(stateOf(worstAt('994.49'))).others!.options
+  expect(near.chip).toMatchObject({ amount: '~994 ₪', bigJump: false })
+  expect(far.chip).toMatchObject({ amount: '~994 ₪', bigJump: true })
+})
+
 test('a recommendation above the ceiling shows both payments', () => {
   const lower: CheckEvent = {
     ...ceilingSet,
@@ -386,7 +406,7 @@ test('a recommendation above the ceiling shows both payments', () => {
   }
   const card = buildCard(stateOf(optionPrime36, optionFixed36, recommendationPrime, lower))
   expect(card.check).toBe('above')
-  expect(card.checkNote).toBe('מעל התקרה שלך: 955 ₪ מול 900 ₪')
+  expect(card.checkNote).toBe('מעל התקרה שלך: 904 ₪ מול 900 ₪')
 })
 
 test('a recommendation above the ceiling only in the worst period says it fits today', () => {

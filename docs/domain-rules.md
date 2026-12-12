@@ -159,10 +159,16 @@ call, and the first recommendation's message shows the person the calculation.
 
 ### Fits the ceiling
 
-An option fits a ceiling when its highest recurring payment, in its worst historical window for a
-variable track, is at or below the ceiling itself: there is no safety margin. A balloon is paid
-once at the end, so it is not counted. Each option is judged on its own, so a fixed track may fit
-a ceiling that the prime track, at its worst window's payment, passes.
+An option fits a ceiling when its highest recurring payment in today's calculation is at or below
+the ceiling itself: there is no safety margin. Today's calculation is at today's rates, with the
+inflation it assumes for a linked track, whose payment therefore rises in it. A balloon is paid
+once at the end, so it is not counted. Each option is judged on its own.
+
+The worst historical window informs the person and decides nothing: the card shows its payment
+beside every option whose payment can move, in bold when it is more than 10% above the payment
+today, and no term, recommendation or remedy is chosen by it. A person told "up to 1,000 ₪" reads
+the payment lenders quote, and a term chosen against a 2022-size rate rise would cost them
+interest for a case they did not ask about.
 
 ### Typical tracks
 
@@ -192,7 +198,7 @@ recommendation that names one, and no example is saved while the check holds an 
 amount or an awaiting offer. From then on offers are compared only with each other, so no offer
 is ever measured against an example. The term card's proposal and the searches below price the
 two typical tracks alone, without saving them, since they are what most lenders offer; the
-pension fund example is priced at the check's term, and when its worst case passes the ceiling
+pension fund example is priced at the check's term, and when its payment passes the ceiling
 the card says so as for any option.
 
 ### The price of an offer
@@ -223,11 +229,11 @@ The term card is a first calculation from a stated assumption, which the person 
 card; a real offer later carries its own term. The agent chooses the term the same way for every
 purpose, from the engine's searches in 6-month steps up to 84 months:
 
-- While the check has no ceiling, the card assumes a first payment of 1,000 ₪
-  (`FIRST_PAYMENT_TARGET` in `backend/src/loan_agent/domain/models.py`) and takes the shortest
-  term at which both typical tracks' first payment is under it (`propose_term`), else 84 months.
-- Once the check has a ceiling, stated or derived, it takes the shortest term at which both
-  typical tracks' worst-case payments fit it (`shortest_comfortable_term`), else 84 months.
+- The card takes the shortest term at which both typical tracks fit the check's ceiling, stated
+  or derived (`shortest_comfortable_term`), else 84 months.
+- While the check has no ceiling, the card assumes a payment of 1,000 ₪ (`FIRST_PAYMENT_TARGET`
+  in `backend/src/loan_agent/domain/models.py`) and searches it the same way, so typing 1,000 ₪
+  as the ceiling confirms the term the card showed.
 
 The first payment shown on the card is the higher of the two tracks' first payments at that term.
 The card states which assumption it used, with its amount, and says so when even 84 months does
@@ -250,9 +256,9 @@ priced at it, and the recommendation is made again.
 ### Remedies above the ceiling
 
 When the recommended options do not fit the ceiling and no saved option for the term does, the
-recommendation stands above the ceiling. When their payment at today's rates fits and only the
-worst historical window passes the ceiling, the card says so ("בתוך התקרה שלך היום") with the
-worst payment, and no remedy is offered: the person chose the term with that window in view. A
+recommendation stands above the ceiling. An option that fits, whose worst historical window
+alone passes the ceiling, is within it: the card says so ("בתוך התקרה שלך היום") with the
+worst payment, and no remedy is offered. A
 check with real offers is measured by its offers alone:
 the remedy is the shortest term, within what each lender allows, at which an offer that leaves its
 term open fits (`shortest_comfortable_offer_term`), else asking the lenders for a longer term or
@@ -260,8 +266,7 @@ borrowing less. A check with examples only gets two searches that give the perso
 concrete:
 
 - The shortest term up to 84 months at which at least one typical track fits
-  (`shortest_comfortable_term` with `any_track`). For a prime track that is the payment in its
-  worst historical window, so a past rate rise lengthens the term.
+  (`shortest_comfortable_term` with `any_track`).
 - When no term fits, the largest loan (`largest_comfortable_loan`), in whole 1,000 ₪ up to the
   largest principal, on which at least one typical track fits at the confirmed term, or at 84
   months while the person has confirmed none; none when even 10,000 ₪ does not. A typical track

@@ -20,14 +20,13 @@ recommendation code makes from them.
   the page shows where the check stands and returning STATUS_ON_SCREEN, after which the turn
   ends; show_scenario, emitting every option of the check's term priced on the scenario the
   person named beside its total in today's calculation, as one table; suggested_shorter_term,
-  the shorter term at which the recommended option still fits the ceiling; standing_card_term,
-  the term of the card the person just answered when a ceiling typed on it leaves that term
-  standing
+  the shorter term at which the recommended option still fits the ceiling;
+  confirm_term_for_ceiling, showing and saving the term the check's ceiling decides
 - recommendation_due and recommend: whether the person's card no longer describes the check, and
   code's recommendation that brings it up to date, with no model call: the person's choice while
   it fits the ceiling, else the cheapest in total of the options of the loan amount and term that
   fit it, the next cheapest that fits as the alternative, and the card's sentence of why by the
-  case of the rule; when none fits, the lowest worst-case payment, with the remedy to offer
+  case of the rule; when none fits, the lowest payment today, with the remedy to offer
 - holds_option: whether a check holds an option or an offer awaiting its lender
 - scenario_offer_next: the movement no scenario table since the latest saved option named, which
   the runner offers as a form after a turn that showed a table
@@ -191,36 +190,33 @@ _RECHECK_THE_RECOMMENDATION = (
     f"{_RECOMMENDED_NEXT}"
 )
 
-# Before any option, the term card is where a ceiling shows what it changes: the shortest term
-# whose worst case fits it, which the person confirms or keeps.
-_SHOW_THE_TERM_CARD = (
-    "The term is confirmed and the check holds no option yet: call ask_term without term_months "
-    "in this turn, so the person sees the term this ceiling fits and confirms it"
+# Before any option, a term the person decides, by a ceiling or by a number, is shown on a closed
+# term card and saved, so the person goes on to the offer they received.
+_TERM_CARD_SAVED = (
+    "The screen showed the term card for {term_months} months and saved it as the check's term. "
+    "Call ask_offer with no lender, no tracks and no max_term_months in this turn, and write "
+    "nothing beside the card or the form"
 )
 
 # The rule recommend applies, as the recommendation's result names it to the model.
 _RULE_TEXT = (
-    "the rule: the cheapest in total of the options whose worst-case monthly payment fits the "
-    "ceiling, of all of them without a ceiling, else the lowest worst-case payment"
+    "the rule: the cheapest in total of the options whose highest monthly payment in today's "
+    "calculation fits the ceiling, of all of them without a ceiling, else the lowest such payment"
 )
 
-# The card's sentence on why the preferred option is recommended, one per case of the rule. "The
-# worst period of history" is the card's own name for the worst-case payment.
+# The card's sentence on why the preferred option is recommended, one per case of the rule. The
+# payment it names is today's calculation's; the card shows the worst past period beside it.
 _WHY_CHEAPEST = "המסלול הזול ביותר בסך הכול מבין המסלולים שנבדקו."
 _WHY_CHEAPEST_FITTING = (
-    "המסלול הזול ביותר בסך הכול מבין המסלולים שההחזר החודשי שלהם, גם בתקופה הגרועה ביותר בעבר, "
-    "לא עולה על ההחזר המרבי שקבעת."
+    "המסלול הזול ביותר בסך הכול מבין המסלולים שההחזר החודשי שלהם לא עולה על ההחזר המרבי שקבעת."
 )
-_WHY_ONE_FITS = (
-    "המסלול היחיד שההחזר החודשי שלו, גם בתקופה הגרועה ביותר בעבר, לא עולה על ההחזר המרבי שקבעת."
-)
+_WHY_ONE_FITS = "המסלול היחיד שההחזר החודשי שלו לא עולה על ההחזר המרבי שקבעת."
 _WHY_NONE_FITS = (
-    "באף מסלול ההחזר החודשי בתקופה הגרועה ביותר בעבר לא נשאר בתוך ההחזר המרבי שקבעת; במסלול הזה "
-    "הוא הנמוך ביותר."
+    "באף מסלול ההחזר החודשי לא נשאר בתוך ההחזר המרבי שקבעת; במסלול הזה הוא הנמוך ביותר."
 )
 _WHY_ONLY = "זו ההצעה היחידה שנבדקה עד עכשיו."
-_WHY_ONLY_FITS = "ההחזר החודשי שלה, גם בתקופה הגרועה ביותר בעבר, לא עולה על ההחזר המרבי שקבעת."
-_WHY_ONLY_ABOVE = "ההחזר החודשי שלה בתקופה הגרועה ביותר בעבר עולה על ההחזר המרבי שקבעת."
+_WHY_ONLY_FITS = "ההחזר החודשי שלה לא עולה על ההחזר המרבי שקבעת."
+_WHY_ONLY_ABOVE = "ההחזר החודשי שלה עולה על ההחזר המרבי שקבעת."
 _WHY_CHOSEN = 'בחרת במסלול הזה: "{words}".'
 
 # One option alone has nothing to be ranked against, so the card evaluates it and shows its price.
@@ -239,15 +235,6 @@ _PERSON_DECIDES = (
     "recommendation stands and the remedy is not offered again."
 )
 
-
-# The term a person keeps although only the worst period of history puts it above their ceiling
-# is an informed choice: the card warns of that period, and the model does not push back.
-_HISTORY_ONLY = (
-    "Today's payment fits the ceiling, so the card marks the recommendation as within the ceiling "
-    "today and above it only in the worst historical period. Say so in one sentence with both "
-    "payments and that period's dates. Do not suggest another term or amount, in this turn or "
-    "later: the person chose this term, and the comparison chips let them look at other terms"
-)
 
 _EXAMPLES_REFUSED = (
     "this check holds a real offer, so examples are no longer saved: the check compares real "
@@ -274,12 +261,12 @@ class _Quote:
 @dataclass(frozen=True)
 class _ShorterTerm:
     """A term shorter than the preferred option's own (from_term_months) at which the option
-    still fits the ceiling: its worst-case monthly payment there and the total it saves, both
-    in whole shekels."""
+    still fits the ceiling: its highest monthly payment there in today's calculation and the
+    total it saves, both in whole shekels."""
 
     term_months: int
     from_term_months: int
-    worst_payment: Decimal
+    peak_payment: Decimal
     saving: Decimal
 
 
@@ -454,6 +441,33 @@ class CheckTools:
         else:
             proposed = ProposedTerm(term_months, await self._first_payment(loan, term_months))
             basis = await self._typed_or_suggested(check, term_months)
+        await self._show_term_card(proposed, basis)
+        return ASKED_RESULT
+
+    async def confirm_term_for_ceiling(self) -> int:
+        """Shows the term card the check's ceiling decides and saves its term, so a ceiling the
+        person names settles the term without a second confirmation. Returns the term."""
+        check = await self._check()
+        loan = _require_loan(check, "a term for the ceiling")
+        assert check.payment_ceiling is not None, "a term for the ceiling needs a ceiling"
+        proposed, basis = await self._proposed_term(check, loan)
+        await self._show_term_card(proposed, basis)
+        await self.save_term(proposed.term_months)
+        return proposed.term_months
+
+    async def _settle_named_term(self, check: Check, term_months: int) -> bool:
+        """Shows the closed term card of a term the person names after confirming one, on a check
+        that holds no option yet, so they see its first payment with no second confirmation.
+        Returns whether it did."""
+        if check.term_months is None or await holds_option(self._deps, self._check_id):
+            return False
+        loan = _require_loan(check, "set_term")
+        proposed = ProposedTerm(term_months, await self._first_payment(loan, term_months))
+        await self._show_term_card(proposed, await self._typed_or_suggested(check, term_months))
+        return True
+
+    async def _show_term_card(self, proposed: ProposedTerm, basis: Mapping[str, object]) -> None:
+        """Puts the term card for the proposed term and its basis on the person's screen."""
         # The card names the market rate it was worked out at, so it never reads as an offer.
         market = await self._deps.engine.market_series(1)
         question = {
@@ -469,7 +483,6 @@ class CheckTools:
         await self._deps.sink.emit(
             self._check_id, QUESTION_ASKED, {"question": question, "lead_in": None}
         )
-        return ASKED_RESULT
 
     async def ask_offer(
         self,
@@ -575,7 +588,8 @@ class CheckTools:
                 "kind": "shorter",
                 "amount": str(check.payment_ceiling),
                 "from_term_months": shorter.from_term_months,
-                "worst_payment": str(shorter.worst_payment),
+                # The key stored term cards already carry for this payment.
+                "worst_payment": str(shorter.peak_payment),
                 "saving": str(shorter.saving),
             }
         return {"kind": "typed"}
@@ -595,19 +609,6 @@ class CheckTools:
         preferred = await self._deps.options.get(self._check_id, recommendation.preferred_option_id)
         return await self._shorter_term(preferred, ceiling)
 
-    async def standing_card_term(self) -> int | None:
-        """The term of the term card the person just answered, when the check's ceiling proposes
-        that same term, fits it, and the check holds no option to price again: the card that
-        would follow repeats the one they answered, so its term can be confirmed in its place.
-        None otherwise."""
-        check = await self._check()
-        loan = _require_loan(check, "ask_term")
-        shown = await self._last_card_term()
-        if shown is None or await holds_option(self._deps, self._check_id):
-            return None
-        proposed, basis = await self._proposed_term(check, loan)
-        return shown if proposed.term_months == shown and basis["fits"] else None
-
     async def _last_card_term(self) -> int | None:
         """The term of the check's latest question when it is a term card."""
         asked = await self._deps.sink.latest(self._check_id, QUESTION_ASKED)
@@ -619,18 +620,18 @@ class CheckTools:
     async def _proposed_term(
         self, check: Check, loan: LoanRequest
     ) -> tuple[ProposedTerm, dict[str, object]]:
-        """The proposed term with the basis the card states for it. With a ceiling, the shortest
-        term at which every lender example's worst case fits it, or the longest term when none
-        does: a limit the person knows decides the term. Without one, the shortest term whose
-        first payment is under the target the card assumes, or the longest when none is."""
-        ceiling = check.payment_ceiling
-        if ceiling is None:
-            proposed = await self._deps.engine.propose_term(loan.amount, FIRST_PAYMENT_TARGET)
-            fits = proposed.first_payment < FIRST_PAYMENT_TARGET
-            return proposed, _term_basis("first_payment_target", FIRST_PAYMENT_TARGET, fits)
+        """The proposed term with the basis the card states for it: the shortest term at which
+        every lender example's highest payment today fits the check's ceiling, or the longest
+        term when none does. Without a ceiling, the payment the card assumes stands in for one
+        and is searched the same way, so typing that payment as the ceiling confirms the same
+        term."""
+        known = check.payment_ceiling
+        ceiling = FIRST_PAYMENT_TARGET if known is None else known
         found = await self._comfortable_term(loan.amount, ceiling, any_track=False)
         term = MAX_TERM if found is None else found
         proposed = ProposedTerm(term, await self._first_payment(loan, term))
+        if known is None:
+            return proposed, _term_basis("first_payment_target", ceiling, found is not None)
         return proposed, _term_basis("ceiling", ceiling, found is not None)
 
     async def _first_payment(self, loan: LoanRequest, term_months: int) -> Decimal:
@@ -653,6 +654,8 @@ class CheckTools:
         return examples
 
     async def set_term(self, term_months: int) -> str:
+        _require_term(term_months)
+        settled = await self._settle_named_term(await self._check(), term_months)
         try:
             repriced = await self.save_term(term_months)
         except EngineError as error:
@@ -662,6 +665,8 @@ class CheckTools:
         data: dict[str, object] = {"term_months": term_months}
         if repriced:
             data["offers_repriced"] = ", ".join(repriced)
+        if settled:
+            data["next_step"] = _TERM_CARD_SAVED.format(term_months=term_months)
         return summary(data)
 
     async def save_term(self, term_months: int) -> list[str]:
@@ -712,13 +717,17 @@ class CheckTools:
 
     async def _with_recheck(self, data: Mapping[str, object]) -> str:
         """The summary, telling the model what a ceiling change calls for in the same turn: to
-        recommend again when the check holds a recommendation, or, when its term is confirmed and
-        it holds no option yet, to show the term card for the new ceiling."""
+        recommend again when the check holds a recommendation, or, when it holds no option yet
+        and its term is confirmed or its term card is the open question, the offer form, once the
+        term the ceiling decides is shown and saved."""
         if await self._deps.recommendations.latest(self._check_id) is not None:
             return summary({**data, "next_step": _RECHECK_THE_RECOMMENDATION})
         check = await self._check()
-        if check.term_months is not None and not await holds_option(self._deps, self._check_id):
-            return summary({**data, "next_step": _SHOW_THE_TERM_CARD})
+        term_asked = check.term_months is not None or await self._last_card_term() is not None
+        if term_asked and not await holds_option(self._deps, self._check_id):
+            term_months = await self.confirm_term_for_ceiling()
+            next_step = _TERM_CARD_SAVED.format(term_months=term_months)
+            return summary({**data, "next_step": next_step})
         return summary(data)
 
     async def update_finances(self, **fields: object) -> str:
@@ -1403,7 +1412,7 @@ class CheckTools:
         """Code's recommendation, made whenever recommendation_due: the person's choice while it
         stays recommendable and fits the ceiling; else the cheapest in total of the options that
         fit it, or of them all without a ceiling, with the next cheapest that fits as the
-        alternative; when none fits, the option of the lowest worst-case payment, presented above
+        alternative; when none fits, the option of the lowest payment today, presented above
         the ceiling with the remedy for the model to offer."""
         check = await self._check()
         loan = _require_loan(check, "a recommendation")
@@ -1420,13 +1429,13 @@ class CheckTools:
             return await self._present(check, loan, options, chosen, latest.person_choice)
         if fitting:
             return await self._present(check, loan, options, fitting[0], None)
-        lowest = min(options, key=lambda option: option.summary.risk_payment)
+        lowest = min(options, key=lambda option: option.summary.peak_payment)
         return await self._present(check, loan, options, lowest, None)
 
     async def choose_option(self, option_id: str, person_words: str) -> str:
         """Recommends the option the person chose, which recommend keeps while it stays
         recommendable and fits the ceiling. Refused for an option of another amount or term, and
-        for one whose worst-case payment is above the ceiling."""
+        for one whose highest payment in today's calculation is above the ceiling."""
         check = await self._check()
         loan = _require_loan(check, "a choice of option")
         if not person_words.strip():
@@ -1441,8 +1450,8 @@ class CheckTools:
         ceiling = check.payment_ceiling
         if ceiling is not None and not _fits(option, ceiling):
             raise ToolError(
-                f"option {option.id} has a worst-case monthly payment of "
-                f"{option.summary.risk_payment}, above the payment_ceiling of {ceiling}, so it is "
+                f"option {option.id} has a highest monthly payment of "
+                f"{option.summary.peak_payment}, above the payment_ceiling of {ceiling}, so it is "
                 "not recommended; tell the person in one sentence, with both amounts, and that a "
                 "higher ceiling would let them choose it"
             )
@@ -1582,7 +1591,7 @@ class CheckTools:
         return _ShorterTerm(
             term_months=found.term_months,
             from_term_months=from_term,
-            worst_payment=figures.risk_payment.quantize(Decimal(1)),
+            peak_payment=figures.peak_payment.quantize(Decimal(1)),
             saving=(preferred.summary.total_paid - figures.total_paid).quantize(Decimal(1)),
         )
 
@@ -1594,14 +1603,12 @@ class CheckTools:
         preferred: Option,
         options: list[Option],
     ) -> str:
-        """What the result tells the model when no saved option for the term fits the ceiling: a
-        warning alone when the preferred option fits today, else the remedy."""
+        """What the result tells the model when no saved option for the term fits the ceiling:
+        the two payments and the remedy."""
         payments = (
-            f"the preferred option {preferred.id} has a worst-case monthly payment of "
-            f"{preferred.summary.risk_payment}, above the payment_ceiling of {ceiling}"
+            f"the preferred option {preferred.id} has a highest monthly payment of "
+            f"{preferred.summary.peak_payment}, above the payment_ceiling of {ceiling}"
         )
-        if _fits_today(preferred, ceiling):
-            return f"{payments}. {_HISTORY_ONLY}"
         return (
             f"{payments}, and no saved option for the term fits, so the card marks the "
             "recommendation above the ceiling; say so in one sentence with both payments. "
@@ -1622,10 +1629,10 @@ class CheckTools:
         term = await self._comfortable_term(loan.amount, ceiling, any_track=True)
         if term is not None:
             tracks = [
-                f"the {track['rate_kind']} track, with a worst-case monthly payment of "
-                f"{figures.risk_payment},"
+                f"the {track['rate_kind']} track, with a highest monthly payment of "
+                f"{figures.peak_payment},"
                 for track, figures in await self._lender_examples(loan.amount, term)
-                if figures.risk_payment <= ceiling
+                if figures.peak_payment <= ceiling
             ]
             assert tracks, "the engine's term search found a term at which a lender example fits"
             return (
@@ -1841,8 +1848,9 @@ def _all_above_ceiling(ceiling: Decimal | None, nearest: int) -> str:
     return (
         f"at {nearest} months, the nearest shorter term the comparison prices, the payment today "
         f"is already above the ceiling of {ceiling}; tell the person in one line, naming that "
-        "term and not every shorter term, and that a higher ceiling or a smaller loan would "
-        "allow it"
+        "term and not every shorter term, and in a second line that to shorten they can write "
+        "you a higher ceiling or a smaller loan amount. Word it as what they can write, never as "
+        "something to agree to"
     )
 
 
@@ -1869,13 +1877,9 @@ def _known_fields(check: Check) -> dict[str, object]:
 
 
 def _fits(option: Option, ceiling: Decimal) -> bool:
-    """A balloon is paid once at the end, so the test reads the recurring payment only."""
-    return option.summary.risk_payment <= ceiling
-
-
-def _fits_today(option: Option, ceiling: Decimal) -> bool:
-    """Whether the option's highest payment at today's rates stays within the ceiling, whatever
-    the worst period history holds."""
+    """Whether the option's highest payment in today's calculation stays within the ceiling.
+    The worst period of history informs the person and decides nothing. A balloon is paid once at
+    the end, so the test reads the recurring payment only."""
     return option.summary.peak_payment <= ceiling
 
 
@@ -1976,7 +1980,7 @@ def _shorter_term_step(shorter: _ShorterTerm) -> str:
     """The instruction a recommendation's result gives the model for a shorter term that fits."""
     return (
         f"the preferred option also fits the ceiling at {shorter.term_months} months, with a "
-        f"worst-case monthly payment of {shorter.worst_payment} and "
+        f"highest monthly payment of {shorter.peak_payment} and "
         f"{shorter.saving} less in total than at {shorter.from_term_months} months. After your "
         f"reply the screen shows a term card for {shorter.term_months} months that states these "
         "figures, so the person confirms the shorter term there or keeps theirs: call no "
@@ -1986,9 +1990,9 @@ def _shorter_term_step(shorter: _ShorterTerm) -> str:
 
 
 def _margin(option: Option, ceiling: Decimal) -> str:
-    """How far the option's worst-case recurring payment is below the ceiling, in shekels and as
-    a share of the ceiling."""
-    margin = ceiling - option.summary.risk_payment
+    """How far the option's highest recurring payment in today's calculation is below the
+    ceiling, in shekels and as a share of the ceiling."""
+    margin = ceiling - option.summary.peak_payment
     share = (margin / ceiling * 100).quantize(Decimal(1), ROUND_HALF_UP)
     return f"{margin.quantize(Decimal(1), ROUND_HALF_UP)} ({share}%)"
 

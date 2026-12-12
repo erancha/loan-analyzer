@@ -92,6 +92,11 @@ also opened, since on a wide screen it sits low on the card beside the chat. A r
 these phrases carries one link under its bubble instead, "השוואת המספרים בכרטיס: למה המספרים
 האלה", to the table.
 
+In any later reply the heading alone leads to the preferred option's card. The reply after a
+simulation "like the last n years" uses it to point at the worst period's figures on the card
+("בכרטיס, ליד ההמלצה שלי, מסומן מה שהיה קורה בתקופה הגרועה ביותר."), with no numbers in the
+chat.
+
 A status (`check/StatusBubble.tsx`) is an entry of its own kind, placed by a `status.shown` event
 the agent stores when the person asks what to do now. The event holds no data: the page composes
 the status from the check's state at that point of its events (`statusOf` of `check/events.ts`) and
@@ -256,49 +261,53 @@ the recommendation rests on examples, which nobody can take. Both follow one rul
 When the model asks a question, `check/QuestionBubble.tsx` renders it as an assistant bubble with
 the lead-in and the field's label. While the question is live it also shows a hint, a control fitted
 to the field (a text box for an amount, tap choices for a purpose), a confirm button for typed
-answers and a skip button. The ceiling question also has a "תכנון ההחזר" button, the term card's
-words, which the agent takes as a request for help: it asks for the two finances figures
+answers and a skip button. The ceiling question also has a "תכנון ההחזר" button, which the agent
+takes as a request for help: it asks for the two finances figures
 instead. Its skip goes to `POST /api/checks/<id>/unanswered`, which stores it and answers
 nothing, so the person goes on in the chat as they choose. A question with choices of its own
 (the purpose, a free question the model gave choices, or the clone offer) has no skip, since the
 chat box takes any other answer and a skip only gets the question asked again. A closed question
 shows only the text.
 
-The term card is a question of its own kind, a calculation the person tunes: one line with the term
-in months and its first payment ("48 חודשים · החזר מ-975 ₪"), titled "חישוב ראשוני" only when the
-term was worked out from the analyzer's own assumed payment, not from the person's ceiling or typed
-term; a line on the assumption the term was worked out from, which the question's `basis` carries:
-the assumed first payment of 1,000 ₪ when the check has no ceiling, or the check's ceiling, each
-with the amount, or the term the person typed. Beside its אישור button, where the person looks
-before confirming, a short note says the figures are a calculation, not an offer: "לא הצעה: חישוב
-לפי הריבית הממוצעת להלוואות, 7.9% (בנק ישראל, 08/2026)", with the rate and month the question's
-`market` carries from the engine's market data. The card of a shorter term a recommendation suggests
-is titled "אפשר לקצר", and its line says the term is the best one under the ceiling, with the term
-it shortens, the worst-case payment and what it saves in total, so a card the person did not ask for
-explains itself. When even 84 months does not keep the payment under the check's ceiling, the line
-says so plainly. When the person named no ceiling and 84 months cannot meet the assumed payment, the
-line names no assumed amount, since the person never chose one: it states that 84 months is the
-longest term and gives the lowest payment the loan allows, the card's first payment. A card stored
-before the basis was sent shows the title alone. Then one form with two boxes and one "אישור"
-button. The term box starts at the proposed term; the ceiling box starts at the check's payment
-ceiling, or empty when it has none, and may stay empty. A ceiling derived from the finances shows
-its calculation beside the box while the box holds it: the lower of the engine's two caps, as
-`finances.updated` carries them, such as "(50% מההפרש בין הכנסה של 10,000 ₪ להוצאות של 6,500 ₪)".
-While the check lacks a finances figure, an underlined link beside the ceiling box, "תכנון ההחזר",
-sends those words and saves nothing; the agent takes them as a request for help with the ceiling, as
-it does from the ceiling question. On אישור:
+The term card is a question of its own kind, a calculation the person tunes. Its title leads with
+the payment a term was worked out from, the figure most people come with, then the term ("החזר עד
+1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at 84
+months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). It is titled
+"חישוב ראשוני" when the term was worked out from the analyzer's own assumed first payment, and
+"אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
+term was worked out from, and a line under the title adds what the title does not say: none for
+the first calculation, that the term is the shortest that fits the person's ceiling, that even
+84 months does not, the term a suggested shorter one replaces with its payment today and what it
+saves in total, or that the term is the one the person typed. When the person
+named no ceiling and 84 months cannot meet the assumed payment, the title and line name no
+assumed amount, since the person never chose one: the line says 84 months is the longest term
+and gives the payment it starts at. A card stored before the basis was sent shows the title
+alone. Beside its אישור button, where the person looks before confirming, a short note says the
+figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9% (בנק
+ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's market
+data.
 
-- A new ceiling with the term left as proposed goes with its line to
-  `POST /api/checks/<id>/term-ceiling`; the agent saves it as the stated ceiling and answers with a
-  card worked out from it, with no model call: the shortest term whose worst-case payment fits the
-  ceiling, or 84 months. When that term is the one the card already showed, it fits the ceiling
-  and the check holds no option, a second card would repeat the first, so the agent confirms the
-  term in its place, says so in one line and shows the offer form.
-- Anything else confirms the term in the box. The page saves it, with a new ceiling when there is
-  one (`PUT /api/checks/<id>/term`), and sends "אישור: 48 חודשים", or "אישור: 48 חודשים, החזר
-  חודשי מרבי: 1,000 ₪", to `POST /api/checks/<id>/term-confirmation`. A check with no offer is
-  answered with the offer form and no model call; for one with offers the model reads both as
-  set rather than judging the line, and recommends on its offers.
+The form asks "לפי מה לחשב?" with two choices, the opening card's choice buttons, and shows only
+the field of the chosen one, so the person never gives two figures that disagree. The maximum
+payment is chosen when the card opens, its box starting at the check's ceiling or empty, and
+אישור waits for an amount of at least three digits. A ceiling derived from the finances shows its
+calculation beside the box while the box holds it: the lower of the engine's two caps, as
+`finances.updated` carries them, such as "(50% מההפרש בין הכנסה של 10,000 ₪ להוצאות של 6,500 ₪)".
+Choosing "מספר חודשים" shows the term box instead, starting at the card's term. A person who
+cannot name a payment asks in the chat, and the agent starts the help with the ceiling from their
+words. On אישור:
+
+- A new maximum payment goes with its line to `POST /api/checks/<id>/term-ceiling`, and decides
+  the term with no second confirmation. The agent saves it as the stated ceiling, shows the card
+  worked out from it (the shortest term whose payment today fits the ceiling, or 84 months),
+  which the next question closes, and saves that term. A check with no offer goes on to the offer
+  form with no model call; for one with offers the model recommends at the new term. A ceiling
+  the person writes in the chat while the card is open does the same, through `set_ceiling`.
+- The check's own ceiling left as it is confirms the card's term, and the term box confirms the
+  term typed. The page saves it (`PUT /api/checks/<id>/term`) and sends "אישור: 48 חודשים" to
+  `POST /api/checks/<id>/term-confirmation`. A check with no offer is answered with the offer form
+  and no model call; for one with offers the model reads the term as set rather than judging the
+  line, and recommends on its offers.
 
 The terms card is a question of its own kind too: a table with the recommended option's own term
 first and the next terms shorter or longer under it, each row with its payment today and the
@@ -308,10 +317,9 @@ first row is labelled "התקופה הנוכחית" and each other row has a "ל
 that term exactly as the term card's אישור does; a marked term stays a choice. A closed card
 keeps its table without the buttons.
 
-A term outside 6 to 84 months, or a ceiling the check holds cleared from its box, is refused in
-the bubble. The card's own term typed in the chat ("60" or "60 חודשים") while the card is open
-confirms it the same way; another number typed there goes to the model, which answers with a card
-for it.
+A term outside 6 to 84 months is refused in the bubble. The card's own term typed in the chat ("60"
+or "60 חודשים") while the card is open confirms it the same way; another number typed there goes to
+the model, which answers with a card for that term.
 
 The offer form (`check/OfferForm.tsx`), titled "פרטי ההצעה", opens with a line saying the offer may
 be filled in there or described in words in the chat. The line's "לתאר במילים בצ'אט למטה" is a link
@@ -416,12 +424,12 @@ from the model's text. `check/card.ts` maps the state to a model the card render
 | On the card | Comes from |
 |---|---|
 | Decision sentence: loan amount, term and today's payment | The recommendation's loan amount; the term and today's payment from the preferred option |
-| The check line under it: unchecked, or above the ceiling with both payments | The recommendation's ceiling, or none, and the preferred option's worst-case payment against the ceiling the check holds now |
+| The check line under it: unchecked, or above the ceiling with both payments | The recommendation's ceiling, or none, and the preferred option's highest payment today against the ceiling the check holds now |
 | Ceiling line: the amount and its source | The check's ceiling, from `ceiling.set` or `finances.updated`; absent while the check has none |
 | Track line and source (published average, a pension fund's published terms, or a lender and date) | The option's loan and source; an example linked to the CPI is the pension fund's |
 | Filled chip "דוגמא", a dashed outline and one line above the options | The option is an example, so nobody can take it |
 | Green chip "התשלום לא ישתנה" | The option has no worst-case payment: the payment cannot move |
-| Amber chip: the worst-case payment and its period | The option's worst peak payment and the start and end of its worst window |
+| Amber chip: the worst-case payment and its period, the amount in bold when it is more than 10% above the payment today | The option's worst peak payment and the start and end of its worst window, and its first payment |
 | Balloon line | The option's balloon due |
 | A real offer's price under its payment: "ריבית: כ-13,368 ₪ על 45,000 ₪", and its rate today against the market ("10.75% היום — מעל הריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)", or "4% מעל המדד" for a linked one). The rate is dark red when the comparison is "מעל" and bright red from twice the average, a linked rate included | The option's total paid minus its principal, and its stored price: the rate today, the comparison and the average with its month; an offer stored before the engine priced rates has the interest line alone |
 | Total cost today, and the range across history | The option's total paid, and the range of its simulation's historical windows with their count |
@@ -432,8 +440,9 @@ from the model's text. `check/card.ts` maps the state to a model the card render
 ceiling, it is unchecked, and the card says so: "ההמלצה לפי ההלוואות עצמן; עוד לא נבדקה מול ההחזר
 שנוח לך", with the ceiling line "החזר חודשי מרבי: לא נקבע". Made against a ceiling, it fits,
 and the card shows the ceiling line alone, with the ceiling and its source. When the
-preferred option's worst-case payment is above the ceiling the check holds now, for instance just
-after the person gave one, the card marks it above, "מעל התקרה שלך: <worst> מול <ceiling>", until
+preferred option's highest payment today is above the ceiling the check holds now, for instance
+just after the person gave one, the card marks it above, "מעל התקרה שלך: <payment> מול <ceiling>",
+until
 the agent recommends again.
 
 A recommended option missing from the saved options, or an amber chip without a worst window,

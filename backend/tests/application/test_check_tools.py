@@ -38,6 +38,7 @@ from loan_agent.application.check_tools import (
     _WHY_ONE_FITS,
     _WHY_ONLY,
     _WHY_ONLY_ABOVE,
+    _WHY_ONLY_FITS,
     ASKED_RESULT,
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
@@ -53,7 +54,6 @@ from loan_agent.domain.models import Check, Finances, LoanRequest, Option
 from loan_agent.ports.engine import (
     EngineError,
     OfferTerm,
-    ProposedTerm,
     ScenarioFigures,
     Simulation,
 )
@@ -99,10 +99,10 @@ BALLOON_TRACK = {
 }
 
 
-def worst_case(simulation: Simulation, payment: str) -> Simulation:
-    return replace(
-        simulation, figures=replace(simulation.figures, worst_peak_payment=Decimal(payment))
-    )
+def peak_at(simulation: Simulation, payment: str) -> Simulation:
+    """The simulation with that highest payment in today's calculation, which is what a ceiling
+    is checked against."""
+    return replace(simulation, figures=replace(simulation.figures, peak_payment=Decimal(payment)))
 
 
 @dataclass
@@ -245,25 +245,35 @@ async def test_set_loan_refuses_an_amount_that_is_not_a_positive_number(
     assert (await world.check()).loan is None
 
 
-async def test_ask_term_proposes_a_cars_term_from_the_first_payment_target(world: World) -> None:
+@pytest.mark.parametrize(("found", "proposed"), [(66, 66), (None, 84)])
+async def test_ask_term_without_a_ceiling_searches_the_assumed_payment_as_one(
+    world: World, found: int | None, proposed: int
+) -> None:
+    """The card's assumed payment is searched as a ceiling is, so typing it as the ceiling
+    confirms the same term."""
     await world.tools.set_loan("רכב", "60000")
-    world.engine.proposed = ProposedTerm(term_months=66, first_payment=Decimal("998.40"))
+    world.engine.comfortable_terms = found
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
     world.engine.calls.clear()
 
     result = await world.tools.ask_term(None)
 
     assert result == ASKED_RESULT
-    assert world.engine.calls == [
-        ("propose_term", {"principal": Decimal(60000), "payment_limit": Decimal(1000)}),
-        ("market_series", {"months": 1}),
-    ]
+    assert world.engine.calls[0] == (
+        "comfortable_term",
+        {"principal": Decimal(60000), "payment_ceiling": Decimal(1000), "any_track": False},
+    )
     assert world.events_of(QUESTION_ASKED) == [
         {
             "question": {
                 "kind": "term",
-                "term_months": 66,
-                "first_payment": "998.40",
-                "basis": {"kind": "first_payment_target", "amount": "1000", "fits": True},
+                "term_months": proposed,
+                "first_payment": "1887.99",
+                "basis": {
+                    "kind": "first_payment_target",
+                    "amount": "1000",
+                    "fits": found is not None,
+                },
                 "market": {"rate": "7.9", "month": "2026-08-01"},
             },
             "lead_in": None,
@@ -282,31 +292,6 @@ async def test_a_ceiling_decides_a_cars_term_too(world: World) -> None:
     (asked,) = world.events_of(QUESTION_ASKED)
     assert isinstance(asked, dict) and asked["question"]["term_months"] == 24
     assert "comfortable_term" in [name for name, _ in world.engine.calls]
-
-
-async def test_ask_term_proposes_the_first_payment_term_without_a_ceiling(world: World) -> None:
-    await world.tools.set_loan("שיפוץ", "100000")
-    world.engine.proposed = ProposedTerm(term_months=84, first_payment=Decimal("1554.00"))
-    world.engine.calls.clear()
-
-    await world.tools.ask_term(None)
-
-    assert world.engine.calls == [
-        ("propose_term", {"principal": Decimal(100000), "payment_limit": Decimal(1000)}),
-        ("market_series", {"months": 1}),
-    ]
-    assert world.events_of(QUESTION_ASKED) == [
-        {
-            "question": {
-                "kind": "term",
-                "term_months": 84,
-                "first_payment": "1554.00",
-                "basis": {"kind": "first_payment_target", "amount": "1000", "fits": False},
-                "market": {"rate": "7.9", "month": "2026-08-01"},
-            },
-            "lead_in": None,
-        }
-    ]
 
 
 @pytest.mark.parametrize(("found", "proposed"), [(72, 72), (None, 84)])
@@ -357,7 +342,8 @@ async def test_the_term_the_last_card_showed_is_a_confirmation_not_a_new_card(
     world: World,
 ) -> None:
     await world.tools.set_loan(None, "60000")
-    world.engine.proposed = ProposedTerm(term_months=78, first_payment=Decimal("986.03"))
+    world.engine.comfortable_terms = 78
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
     await world.tools.ask_term(None)
 
     with pytest.raises(ToolError, match="call set_term with 78"):
@@ -368,7 +354,8 @@ async def test_the_term_the_last_card_showed_is_a_confirmation_not_a_new_card(
 
 async def test_another_term_after_a_card_gets_its_own_card(world: World) -> None:
     await world.tools.set_loan(None, "60000")
-    world.engine.proposed = ProposedTerm(term_months=78, first_payment=Decimal("986.03"))
+    world.engine.comfortable_terms = 78
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
     await world.tools.ask_term(None)
     world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
 
@@ -502,18 +489,48 @@ async def test_update_finances_passes_an_engine_refusal_to_the_model(world: Worl
     assert (await world.check()).finances == Finances()
 
 
-async def test_a_ceiling_after_a_confirmed_term_with_no_option_asks_for_the_term_card(
+async def test_a_ceiling_before_any_option_shows_and_saves_the_term_it_decides(
     world: World,
 ) -> None:
+    """A ceiling the person names settles the term: the card for it is shown and its term saved,
+    and the model is told to go on to the offer form."""
     await world.tools.set_loan("רכב", "40000")
-    before_term = await world.tools.set_ceiling("1500")
-    await world.checks.set_term(CHECK, 48)
+    before_card = await world.tools.set_ceiling("1200")
+    world.engine.comfortable_terms = 72
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    await world.tools.ask_term(None)
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
 
-    after_term = await world.tools.set_ceiling("2000")
+    result = await world.tools.set_ceiling("1500")
 
-    assert "ask_term" not in before_term
-    assert "next_step: The term is confirmed" in after_term
-    assert "ask_term without term_months" in after_term
+    assert "next_step" not in before_card
+
+    assert (await world.check()).term_months == 72
+    question = world.events_of(QUESTION_ASKED)[-1]["question"]
+    assert (question["kind"], question["term_months"]) == ("term", 72)
+    assert question["basis"]["kind"] == "ceiling"
+    assert "term card for 72 months and saved it" in result
+    assert "Call ask_offer" in result
+
+
+async def test_a_term_named_after_the_confirmed_one_shows_its_card_and_saves_it(
+    world: World,
+) -> None:
+    """Before any option, a new term the person names is shown with its first payment and saved,
+    and the model is told to show the offer form again; the first confirmation shows no card."""
+    await world.tools.set_loan("רכב", "45000")
+    first = await world.tools.set_term(54)
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+
+    result = await world.tools.set_term(36)
+
+    assert "next_step" not in first
+    assert (await world.check()).term_months == 36
+    (question,) = [event["question"] for event in world.events_of(QUESTION_ASKED)]
+    assert (question["kind"], question["term_months"]) == ("term", 36)
+    assert question["basis"]["kind"] == "typed"
+    assert "saved it as the check's term" in result
+    assert "Call ask_offer" in result
 
 
 async def test_a_ceiling_change_asks_to_recheck_the_recommendation(world: World) -> None:
@@ -610,7 +627,7 @@ async def test_save_offer_refuses_a_track_listed_twice_naming_both(world: World)
     assert await world.options.list(CHECK) == []
 
 
-THIRD_SIMULATION = worst_case(PRIME_SIMULATION, "2100")
+THIRD_SIMULATION = peak_at(PRIME_SIMULATION, "2100")
 
 
 async def examples_ready(world: World) -> None:
@@ -971,7 +988,7 @@ async def test_the_persons_choice_stands_while_it_fits_and_yields_to_the_rule_on
 ) -> None:
     await world.tools.set_loan(None, "24000")
     await world.tools.set_term(48)
-    dearer = worst_case(figures_of("760", "27400"), "2850")
+    dearer = peak_at(figures_of("760", "27400"), "2850")
     world.engine.simulations = [figures_of("751", "27035"), dearer]
     track = {**PRIME_TRACK, "principal": "24000"}
     await world.tools.save_offer([track, {**track, "prime_spread": "2"}], "Fund")
@@ -1015,8 +1032,8 @@ async def fitting_with_room(world: World, offered: OfferTerm, **offer: object) -
     """A loan of 24,000 at 48 months under a ceiling of 3,000, its one option, an offer from Fund
     with a worst-case payment of 2,039, presented; the engine's search answers offered."""
     await world.tools.set_loan(None, "24000")
-    await world.tools.set_term(48)
     await world.tools.set_ceiling("3000")
+    await world.tools.set_term(48)
     world.engine.simulations = [figures_of("751", "27035"), figures_of("1100", "26400")]
     world.engine.offer_terms = offered
     track = {**PRIME_TRACK, "principal": "24000"}
@@ -1027,7 +1044,7 @@ async def fitting_with_room(world: World, offered: OfferTerm, **offer: object) -
 async def test_a_fitting_recommendation_names_its_margin_under_the_ceiling(world: World) -> None:
     result = await fitting_with_room(world, OfferTerm(term_months=48, comfortable=True))
 
-    assert "preferred_ceiling_margin: 961 (32%)" in result.splitlines()
+    assert "preferred_ceiling_margin: 1112 (37%)" in result.splitlines()
     assert "alternative_ceiling_margin" not in result
     assert "next_step" not in result
 
@@ -1056,12 +1073,12 @@ async def test_a_fitting_recommendation_names_the_margin_of_its_alternative_too(
     world: World,
 ) -> None:
     await world.tools.set_loan(None, "24000")
-    await world.tools.set_term(48)
     await world.tools.set_ceiling("3000")
+    await world.tools.set_term(48)
     dearer = figures_of("760", "27400")
     world.engine.simulations = [
         figures_of("751", "27035"),
-        Simulation(replace(dearer.figures, worst_peak_payment=Decimal(2850)), dearer.structured),
+        peak_at(dearer, "2850"),
     ]
     track = {**PRIME_TRACK, "principal": "24000"}
     await world.tools.save_offer([track, {**track, "prime_spread": "2"}], "Fund")
@@ -1069,7 +1086,7 @@ async def test_a_fitting_recommendation_names_the_margin_of_its_alternative_too(
     result = await world.tools.recommend()
 
     lines = result.splitlines()
-    assert "preferred_ceiling_margin: 961 (32%)" in lines
+    assert "preferred_ceiling_margin: 1112 (37%)" in lines
     assert "alternative_ceiling_margin: 150 (5%)" in lines
 
 
@@ -1109,7 +1126,7 @@ async def test_the_card_of_the_suggested_shorter_term_states_what_it_saves(world
         "kind": "shorter",
         "amount": "3000",
         "from_term_months": 48,
-        "worst_payment": "2039",
+        "worst_payment": "1888",
         "saving": "635",
     }
 
@@ -1254,13 +1271,13 @@ async def test_nothing_fitting_at_the_term_presents_above_the_ceiling_and_names_
     await world.tools.set_ceiling("1000")
     world.engine.comfortable_terms = 84
     world.engine.simulations = [
-        worst_case(BALLOON_SIMULATION, "932"),
-        worst_case(PRIME_SIMULATION, "1004"),
+        peak_at(BALLOON_SIMULATION, "932"),
+        peak_at(PRIME_SIMULATION, "1004"),
     ]
 
     summary = await world.tools.recommend()
 
-    assert "option-2" in summary and "1482.61" in summary and "1000" in summary
+    assert "option-2" in summary and "1376.53" in summary and "1000" in summary
     assert "card marks the recommendation above the ceiling" in summary
     assert "84 months" in summary
     assert "fixed track" in summary and "932" in summary
@@ -1285,7 +1302,7 @@ async def offer_above_the_ceiling(world: World, offered: OfferTerm, **offer: obj
     recommended; offered answers the engine's search over the offer's terms."""
     await world.tools.set_loan(None, "80000")
     await world.tools.set_term(48)
-    world.engine.simulations = [worst_case(PRIME_SIMULATION, "1004")]
+    world.engine.simulations = [peak_at(PRIME_SIMULATION, "1004")]
     await world.tools.save_offer([PRIME_TRACK], "Bank", **offer)
     await world.tools.set_ceiling("1000")
     world.engine.offer_terms = offered
@@ -1317,6 +1334,8 @@ async def test_an_offer_above_the_ceiling_at_every_term_it_allows_sends_to_the_l
 
     assert "no saved offer fits the ceiling at any term its lender allows" in summary
     assert "comfortable_term" not in [name for name, _ in world.engine.calls]
+    (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
+    assert presented["reasoning"] == f"{_WHY_ONLY} {_WHY_ONLY_ABOVE}"
 
 
 async def test_an_option_of_another_term_is_neither_recommended_nor_offered_as_fitting(
@@ -1324,7 +1343,7 @@ async def test_an_option_of_another_term_is_neither_recommended_nor_offered_as_f
 ) -> None:
     await ready_for_recommendation(world)
     shorter = {**PRIME_TRACK, "term_months": 36}
-    world.engine.simulations = [worst_case(PRIME_SIMULATION, "900")]
+    world.engine.simulations = [peak_at(PRIME_SIMULATION, "900")]
     await add_example(world, shorter)
     await world.tools.set_ceiling("1000")
     world.engine.comfortable_terms = 84
@@ -1332,8 +1351,8 @@ async def test_an_option_of_another_term_is_neither_recommended_nor_offered_as_f
     with pytest.raises(ToolError, match="option-3 is not one of the check's options"):
         await world.tools.choose_option("option-3", "את הקצרה")
     world.engine.simulations = [
-        worst_case(BALLOON_SIMULATION, "932"),
-        worst_case(PRIME_SIMULATION, "1004"),
+        peak_at(BALLOON_SIMULATION, "932"),
+        peak_at(PRIME_SIMULATION, "1004"),
     ]
     summary = await world.tools.recommend()
 
@@ -1368,7 +1387,7 @@ async def test_choose_option_refuses_an_option_above_the_ceiling(world: World) -
         await world.tools.choose_option("option-1", "אני רוצה פריים")
 
     message = str(refused.value)
-    assert "option-1" in message and "2038.63" in message
+    assert "option-1" in message and "1887.99" in message
     assert "above the payment_ceiling of 1500" in message
     assert world.recommendations.rows == {}
 
@@ -1954,7 +1973,7 @@ async def test_show_scenario_leaves_out_an_example_of_a_term_the_check_has_left(
     # A saved example is told from a new one by its figures, which differ between terms.
     for term, worst in ((48, "2000"), (36, "2500")):
         await world.tools.set_term(term)
-        world.engine.simulations = [worst_case(each, worst) for each in simulations]
+        world.engine.simulations = [peak_at(each, worst) for each in simulations]
         await world.tools.save_examples()
     world.engine.scenarios = [scenario_figures("5", "0", "1.00")] * 6
 
@@ -2513,8 +2532,8 @@ async def car_offer_recommended(world: World, **offer: object) -> None:
     """The car loan at 72 months, its offer saved and recommended; the shorter-term search finds
     nothing shorter, so the recommendation's result asks for no term card."""
     await world.tools.set_loan("רכב", "100000")
-    await world.tools.set_term(72)
     await world.tools.set_ceiling("2000")
+    await world.tools.set_term(72)
     world.engine.simulations = [AT_72]
     world.engine.offer_terms = OfferTerm(term_months=72, comfortable=True)
     await world.tools.save_offer([CAR_TRACK], "Bank", **offer)
@@ -2633,22 +2652,22 @@ def test_compared_terms_are_whole_steps_within_the_limits(
     assert _compared_terms(current, direction, longest) == expected
 
 
-async def test_a_term_above_the_ceiling_only_in_the_worst_period_is_not_pushed_back(
+async def test_an_offer_above_the_ceiling_only_in_the_worst_period_fits_it(
     world: World,
 ) -> None:
+    """The worst period informs the person and decides nothing: an offer whose payment today is
+    within the ceiling fits it, whatever that period holds (2,100.93 over a ceiling of 2,000)."""
     await world.tools.set_loan("רכב", "100000")
-    await world.tools.set_term(60)
     await world.tools.set_ceiling("2000")
+    await world.tools.set_term(60)
     world.engine.simulations = [AT_60]
+    world.engine.offer_terms = OfferTerm(term_months=60, comfortable=True)
     await world.tools.save_offer([{**CAR_TRACK, "term_months": 60}], "Bank", max_term_months=84)
 
     summary = await world.tools.recommend()
 
-    (next_step,) = [line for line in summary.splitlines() if line.startswith("next_step")]
-    assert "2100.93, above the payment_ceiling of 2000" in next_step
-    assert "within the ceiling today and above it only in the worst historical period" in next_step
-    assert "Do not suggest another term" in next_step
-    assert "offer_term" not in [name for name, _ in world.engine.calls]
+    assert "above the payment_ceiling" not in summary
+    assert "preferred_ceiling_margin: 78 (4%)" in summary.splitlines()
     assert world.recommendations.rows[CHECK].preferred_option_id == "option-1"
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
-    assert presented["reasoning"] == f"{_WHY_ONLY} {_WHY_ONLY_ABOVE}"
+    assert presented["reasoning"] == f"{_WHY_ONLY} {_WHY_ONLY_FITS}"

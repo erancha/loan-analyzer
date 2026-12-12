@@ -128,11 +128,6 @@ class LoanEngine(Protocol):
         """track: an engine Loan track whose term_months is the longest the offer allows."""
         ...
 
-    async def propose_term(self, principal: Decimal, payment_limit: Decimal) -> ProposedTerm:
-        """The shortest term at which the unlinked example tracks both start below
-        payment_limit."""
-        ...
-
     async def propose_offer_term(
         self, track: Mapping[str, object], payment_limit: Decimal
     ) -> ProposedTerm:

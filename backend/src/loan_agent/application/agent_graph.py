@@ -642,7 +642,8 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         StructuredTool.from_function(
             coroutine=set_term,
             name="set_term",
-            description="Save the term the person confirmed on the term card.",
+            description="Save the term the person confirmed on the term card, or a term they "
+            "name in the chat.",
             args_schema=SetTermArgs,
         ),
         StructuredTool.from_function(

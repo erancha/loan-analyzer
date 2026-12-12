@@ -188,8 +188,7 @@ fieldset.field label {
   gap: 6px;
 }
 
-.ceiling-formula,
-.term-planning {
+.ceiling-formula {
   color: var(--mute);
   font-size: 0.85em;
 }
@@ -329,8 +328,9 @@ fieldset.field.changed {
   border-radius: 10px;
 }
 
-/* A label over its control, both the panel's width. */
-.opening-card .opening-row {
+/* A label over its control, both the panel's width; the term card's field takes the same row. */
+.opening-card .opening-row,
+.term-form .opening-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -341,7 +341,8 @@ fieldset.field.changed {
 }
 
 .opening-card legend,
-.opening-card .opening-row > label {
+.opening-card .opening-row > label,
+.term-form .opening-row > label {
   color: var(--mute);
   font-size: 0.85rem;
 }
@@ -390,7 +391,8 @@ fieldset.field.changed {
   outline-offset: 2px;
 }
 
-.opening-card .field-input input {
+.opening-card .field-input input,
+.term-form .field-input input {
   flex: 1;
   min-width: 0;
   padding: 7px 8px;
@@ -462,22 +464,35 @@ fieldset.field.changed {
 }
 
 .term-form {
-  display: grid;
-  grid-template-columns: auto auto;
-  justify-content: start;
-  gap: 8px 10px;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 10px;
-  color: var(--mute);
 }
 
-.term-form input {
-  width: 6em;
+/* How a derived ceiling was reached takes its own line under the box, which keeps its width. */
+.term-form .field-input {
+  flex-wrap: wrap;
 }
 
-.term-form .field-error,
-.term-form .question-actions {
-  grid-column: 1 / -1;
+.term-form .ceiling-formula {
+  flex-basis: 100%;
+}
+
+/* The term card's choice of what the term is worked out from, the opening card's choice buttons
+   across the form's width above the one field it shows. */
+.calculate-by {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.calculate-by legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--ink);
+  font-weight: 700;
 }
 
 /* Three or four narrow columns fit a phone's bubble; the numbers align for comparing down a

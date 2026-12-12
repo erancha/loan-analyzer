@@ -103,8 +103,8 @@ class Finances:
         return {name: str(getattr(self, name)) for name in _MONEY_FIELDS}
 
 
-# The first payment a term proposal stays under for a check with no ceiling: the term card's, and
-# an open-term offer's saved before a term is confirmed.
+# The payment assumed for a check with no ceiling: the term card searches it as a ceiling, and
+# an open-term offer saved before a term is confirmed keeps its first payment under it.
 FIRST_PAYMENT_TARGET = Decimal(1000)
 
 
@@ -210,12 +210,6 @@ class OptionFigures:
     price: OptionPrice | None
     """None when the stored figures hold no price: those of an option saved by a release whose
     engine reported no rates."""
-
-    @property
-    def risk_payment(self) -> Decimal:
-        if self.worst_peak_payment is not None:
-            return self.worst_peak_payment
-        return self.peak_payment
 
     def to_json(self) -> dict[str, object]:
         """The one encoding of the figures, stored and sent to the page alike: money as decimal

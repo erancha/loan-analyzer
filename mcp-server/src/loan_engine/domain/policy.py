@@ -80,9 +80,8 @@ def shortest_comfortable_term(
     any_track: bool = False,
 ) -> int | None:
     """The shortest term, in TERM_STEP-month steps up to MAX_TERM, at which every lender
-    track's highest recurring payment, in its worst historical window for a variable track, stays
-    within the payment ceiling, or with any_track at least one track's does; None when no term
-    does."""
+    track's highest recurring payment in today's calculation stays within the payment ceiling, or
+    with any_track at least one track's does; None when no term does."""
     return _first_term(
         _TERMS,
         lambda term: lender_tracks(principal, term, history),
@@ -142,10 +141,10 @@ def largest_comfortable_loan(
 
 
 def _peak_payments(tracks: list[Track], history: MarketHistory) -> list[Decimal]:
-    """Each track's highest recurring payment, in its worst historical window for a variable
-    track."""
-    outcomes = [simulate(track, history) for track in tracks]
-    return [o.base.max_payment if o.worst is None else o.worst.max_payment for o in outcomes]
+    """Each track's highest recurring payment in today's calculation: at today's rates, with
+    the inflation that calculation assumes for a linked track. The worst historical window
+    informs the person and decides nothing, so no search reads it."""
+    return [simulate(track, history).base.max_payment for track in tracks]
 
 
 def _offer_terms(offer: Track) -> list[int]:

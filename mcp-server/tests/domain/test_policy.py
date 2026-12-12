@@ -2,6 +2,7 @@
 payments within a ceiling or under a limit; an unlinked rate is set against the average."""
 
 import dataclasses
+from dataclasses import replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -83,13 +84,13 @@ FLAT = ten_years([Decimal("3.5")] * 120)
 
 
 def _peak(principal: Decimal, term: int, history: MarketHistory) -> Decimal:
+    """The higher of the lender tracks' highest payments in today's calculation."""
     return max(
-        (o.base.max_payment if o.worst is None else o.worst.max_payment)
-        for o in (simulate(t, history) for t in lender_tracks(principal, term, history))
+        simulate(t, history).base.max_payment for t in lender_tracks(principal, term, history)
     )
 
 
-def test_the_shortest_term_keeps_the_worst_payment_within_the_ceiling() -> None:
+def test_the_shortest_term_keeps_todays_highest_payment_within_the_ceiling() -> None:
     rising = ten_years([Decimal(i) / 4 for i in range(120)])
     ceiling = Decimal(1600)
     term = shortest_comfortable_term(Decimal(31000), ceiling, rising)
@@ -100,11 +101,16 @@ def test_the_shortest_term_keeps_the_worst_payment_within_the_ceiling() -> None:
 
 
 def test_any_track_takes_the_first_term_where_one_track_fits() -> None:
-    rising = ten_years([Decimal(i) / 4 for i in range(120)])
-    principal, ceiling = Decimal(50000), Decimal(800)
+    # Prime has risen since the month of the published average, so the prime track costs more
+    # today than the fixed one.
+    dearer_prime = replace(FLAT, current_boi_rate=Decimal("6.5"))
+    principal, ceiling = Decimal(50000), Decimal(1000)
 
-    assert shortest_comfortable_term(principal, ceiling, rising) is None
-    assert shortest_comfortable_term(principal, ceiling, rising, any_track=True) == MAX_TERM
+    every = shortest_comfortable_term(principal, ceiling, dearer_prime)
+    one = shortest_comfortable_term(principal, ceiling, dearer_prime, any_track=True)
+
+    assert every is not None and one is not None
+    assert one < every
 
 
 def test_no_term_fits_a_ceiling_too_low_for_the_loan() -> None:
@@ -125,8 +131,8 @@ def _fits_on_one_track(
     principal: Decimal, ceiling: Decimal, term: int, history: MarketHistory
 ) -> bool:
     return any(
-        (o.base.max_payment if o.worst is None else o.worst.max_payment) <= ceiling
-        for o in (simulate(t, history) for t in lender_tracks(principal, term, history))
+        simulate(t, history).base.max_payment <= ceiling
+        for t in lender_tracks(principal, term, history)
     )
 
 
@@ -176,12 +182,13 @@ def test_no_term_of_an_offer_fits_a_ceiling_too_low_for_it() -> None:
     assert shortest_comfortable_offer_term(_offer(84), Decimal(300), FLAT) is None
 
 
-def test_a_rate_rise_in_history_lengthens_the_term_through_the_prime_track() -> None:
+def test_a_rate_rise_in_history_leaves_the_term_as_it_is() -> None:
+    """The worst historical window informs the person and decides nothing."""
     rising = ten_years([Decimal(i) / 4 for i in range(120)])
     flat_term = shortest_comfortable_term(Decimal(31000), Decimal(1000), FLAT)
     rising_term = shortest_comfortable_term(Decimal(31000), Decimal(1000), rising)
-    assert flat_term is not None and rising_term is not None
-    assert rising_term > flat_term
+    assert flat_term is not None
+    assert rising_term == flat_term
 
 
 def _first_payment(principal: Decimal, term: int, history: MarketHistory) -> Decimal:

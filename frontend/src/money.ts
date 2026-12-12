@@ -32,6 +32,14 @@ export function exceeds(amount: string, limit: string): boolean {
   return scaled(amount, places) > scaled(limit, places)
 }
 
+/** Whether the first amount is more than the given whole percent above the second. */
+export function exceedsByPercent(amount: string, base: string, percent: number): boolean {
+  assertDecimal(amount)
+  assertDecimal(base)
+  const places = Math.max(amount.split('.')[1]?.length ?? 0, base.split('.')[1]?.length ?? 0)
+  return scaled(amount, places) * 100n > scaled(base, places) * BigInt(100 + percent)
+}
+
 /** The digits of a decimal as one integer, scaled to the given number of places. */
 function scaled(text: string, places: number): bigint {
   const [whole, fraction = ''] = text.split('.')

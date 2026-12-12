@@ -63,17 +63,18 @@ test('a question is labelled from the field copy, the term card or the model', (
       first_payment: '812.4',
       basis: { kind: 'first_payment_target', amount: '1000', fits: true },
     }),
-  ).toBe('חישוב ראשוני: 60 חודשים · החזר מ-812 ₪')
+  ).toBe('חישוב ראשוני: החזר עד 1,000 ₪ · 60 חודשים')
 })
 
-test('the term card states the assumption its term was worked out from', () => {
-  expect(termBasisLine({ kind: 'first_payment_target', amount: '1000', fits: true }, '992.9')).toBe(
-    'בהנחה ראשונית שההחזר החודשי יהיה עד כ-1,000 ₪, זה מספר החודשים המתאים. אפשר לשנות כאן' +
-      ' את מספר החודשים, או לכתוב החזר חודשי מרבי אחר.',
-  )
-  expect(termBasisLine({ kind: 'ceiling', amount: '1750.00', fits: true }, '1096.4')).toBe(
-    'לפי ההחזר החודשי המרבי שלך, 1,750 ₪, זה מספר החודשים המתאים, גם אם הריבית תעלה כמו בעבר.' +
-      ' אפשר לשנות כאן את הפרמטרים.',
+test('a term worked out from a payment leads with the payment, which its title gives', () => {
+  const ceiling = { kind: 'ceiling', amount: '1750.00', fits: true } as const
+  const assumed = { kind: 'first_payment_target', amount: '1000', fits: true } as const
+  expect(
+    questionLabel({ kind: 'term', term_months: 48, first_payment: '1096.4', basis: ceiling }),
+  ).toBe('החזר עד 1,750 ₪ · 48 חודשים')
+  expect(termBasisLine(assumed, '992.9')).toBeNull()
+  expect(termBasisLine(ceiling, '1096.4')).toBe(
+    'לפי ההחזר המרבי שלך, זה מספר החודשים הקצר ביותר שמתאים.',
   )
 })
 
@@ -81,18 +82,31 @@ test('a term that fits nothing is not called a fit', () => {
   const stated = termBasisLine({ kind: 'ceiling', amount: '700', fits: false }, '1553.64')
   expect(stated).toContain('גם ב-84 חודשים')
   expect(stated).not.toContain('המתאים')
-  expect(stated).toContain('אפשר לשנות כאן')
   expect(stated).toContain('700 ₪')
+  expect(
+    questionLabel({
+      kind: 'term',
+      term_months: 84,
+      first_payment: '1553.64',
+      basis: { kind: 'ceiling', amount: '700', fits: false },
+    }),
+  ).toBe('84 חודשים · החזר מ-1,554 ₪')
 })
 
 test('with no payment from the person, the longest term states the lowest payment the loan allows', () => {
   // The first payment the analyzer aims at is its own starting point, never the person's, so
   // the card that cannot meet it says what the longest term gives and names no assumed amount.
   expect(termBasisLine({ kind: 'first_payment_target', amount: '1000', fits: false }, '1553.64')).toBe(
-    '84 חודשים היא התקופה הארוכה ביותר שהכלי מחשב. בתקופה כזו ההחזר החודשי הנמוך ביותר הוא' +
-      ' כ-1,554 ₪ בהתחלה. אפשר לקצר כאן את מספר החודשים, או לכתוב החזר' +
-      ' חודשי מרבי.',
+    '84 חודשים היא התקופה הארוכה ביותר שהכלי מחשב, וההחזר בה מתחיל בכ-1,554 ₪.',
   )
+  expect(
+    questionLabel({
+      kind: 'term',
+      term_months: 84,
+      first_payment: '1553.64',
+      basis: { kind: 'first_payment_target', amount: '1000', fits: false },
+    }),
+  ).toBe('חישוב ראשוני: 84 חודשים · החזר מ-1,554 ₪')
 })
 
 test('a suggested shorter term is titled as one and states what it saves', () => {
@@ -105,11 +119,10 @@ test('a suggested shorter term is titled as one and states what it saves', () =>
   } as const
   expect(
     questionLabel({ kind: 'term', term_months: 66, first_payment: '1872.99', basis }),
-  ).toBe('אפשר לקצר: 66 חודשים · החזר מ-1,873 ₪')
+  ).toBe('אפשר לקצר: החזר עד 2,000 ₪ · 66 חודשים')
   expect(termBasisLine(basis, '1872.99')).toBe(
-    'זה מספר החודשים המיטבי לפי ההחזר החודשי המרבי שלך, 2,000 ₪: במקום 72 חודשים, ההחזר נשאר' +
-      ' עד כ-1,936 ₪ גם אם הריבית תעלה כמו בעבר, והסכום הכולל להחזר קטן ב-1,595 ₪.' +
-      ' אפשר לשנות כאן את הפרמטרים.',
+    'במקום 72 חודשים, ההחזר הוא כ-1,936 ₪ בחודש היום, והסכום הכולל להחזר' +
+      ' קטן ב-1,595 ₪.',
   )
 })
 

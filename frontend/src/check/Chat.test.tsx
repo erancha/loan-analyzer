@@ -192,6 +192,39 @@ test("the recommendation reply's own words lead into the card, in place of the l
   expect(screen.queryByRole('button', { name: TO_CARD })).toBeNull()
 })
 
+test('a later reply leads into the card by the heading alone', async () => {
+  const onShowCard = vi.fn()
+  const onShowOption = vi.fn()
+  const messages: ChatMessage[] = [
+    { id: 'a1', role: 'assistant', text: '**ההמלצה שלי:** בנק לאומי.', complete: true },
+    {
+      id: 'a2',
+      role: 'assistant',
+      text: 'בכרטיס, ליד ההמלצה שלי, מסומן מה שהיה קורה בתקופה הגרועה ביותר, ובסך הכול כך.',
+      complete: true,
+    },
+  ]
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  render(
+    <Chat
+      {...props}
+      messages={messages}
+      cardReplyId="a1"
+      cardPhrases={[
+        { phrase: 'ההמלצה שלי', title: TO_OFFER, optionId: 'fixed-36' },
+        { phrase: 'בסך הכול', title: TO_CARD, optionId: null },
+      ]}
+      onShowCard={onShowCard}
+      onShowOption={onShowOption}
+    />,
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getAllByRole('button', { name: 'ההמלצה שלי' })[1])
+
+  expect(onShowOption).toHaveBeenCalledExactlyOnceWith('fixed-36')
+  expect(screen.queryByRole('button', { name: 'בסך הכול' })).toBeNull()
+})
+
 test('a status says what the check holds and the next step, with the way to the card', async () => {
   const onShowCardPane = vi.fn()
   const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }

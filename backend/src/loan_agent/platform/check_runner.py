@@ -6,8 +6,8 @@ Core building blocks:
   retry phrase of a person RetryRoute lists reruns their last other message on its stronger
   model
 - CheckRunner.send_term_ceiling: records the payment ceiling the person typed on the term card,
-  saves it and shows a term card for it, or, when the card's term still stands for it on a check
-  with no option, confirms that term and shows the offer form; no model call either way
+  saves it, shows the term card for it and saves its term, then shows the offer form with no
+  model call, or, on a check with options, runs a model turn as a confirmed term does
 - CheckRunner.send_offer_sample: records the page's offer chip sentence and answers it with the
   offer form, with no model call
 - CheckRunner.send_market_sample: records the page's market-data sample and answers it from the
@@ -97,7 +97,6 @@ from loan_agent.application.check_tools import (
     english_words,
     holds_option,
     scenario_offer_next,
-    shekels,
 )
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
@@ -143,23 +142,14 @@ CEILING_QUESTION = {
     "question": {"field": CEILING_FIELD, "offer_clone": False, "text": None, "choices": None},
     "lead_in": None,
 }
-# What the model's conversation records of a ceiling typed on the term card.
-TERM_CARD_FOR_CEILING = (
-    "The screen saved that payment ceiling as stated and showed a new term card for it: the "
-    "shortest term at which both unlinked example tracks' worst-case payments fit the ceiling, "
-    "or 84 months when none does. The person's answer to that card arrives as the next message."
-)
-# What the model's conversation records of a ceiling typed on the term card that leaves the
-# card's term standing.
-TERM_STANDS_FOR_CEILING = (
-    "The screen saved that payment ceiling as stated. The term card's {term_months} months are "
-    "still the shortest term that fits it, so the screen confirmed that term, told the person "
-    "so, and showed the offer form with nothing filled in. The person's answer arrives as the "
-    "next message: a complete offer in words, at equal monthly payments."
-)
-# What the person reads when a ceiling typed on the term card leaves the card's term standing.
-TERM_STANDS_LINE = (
-    "מספר החודשים המתאים להחזר חודשי מרבי של {ceiling} ₪ הוא {term_months}. שניהם נשמרו."
+# What the model's conversation records of a ceiling typed on the term card of a check with no
+# option yet.
+TERM_CONFIRMED_FOR_CEILING = (
+    "The screen saved that payment ceiling as stated, showed the term card for it and saved its "
+    "{term_months} months as the check's term: the shortest term at which both unlinked example "
+    "tracks' highest payments today fit the ceiling, or 84 months when none does. Then it showed "
+    "the offer form with nothing filled in. The person's answer arrives as the next message: a "
+    "complete offer in words, at equal monthly payments."
 )
 # What the model's conversation records of the offer chip.
 OFFER_FORM_SHOWN = (
@@ -174,7 +164,7 @@ OPENING_CARD_ANSWERED = (
 # What the model's conversation records of the runner's shorter-term card, by its term.
 SHORTER_TERM_OFFERED = (
     "The screen showed a term card for {term_months} months, the shortest term at which the "
-    "recommended option still fits the payment ceiling, with its worst-case payment and what it "
+    "recommended option still fits the payment ceiling, with its highest payment today and what it "
     "saves; the person's answer to that card arrives as the next message."
 )
 # What the model's conversation records of the runner's scenario form, by the movement it offers.
@@ -299,12 +289,39 @@ class CheckRunner:
     async def send_term_ceiling(
         self, user: User, check_id: str, text: str, payment_ceiling: Decimal
     ) -> None:
-        """The term card's own ceiling: it raises as send does, the cap aside."""
+        """The term card's own ceiling, which decides the term: the ceiling is saved and the
+        term card for it shown and its term saved. A check with no option, example or offer, and
+        no awaiting offer goes on to the offer form with no model call; any other runs a model
+        turn, as a confirmed term does. It raises as send does, and counts toward the cap only as
+        a model turn."""
 
-        async def answer(user_id: str, check_id: str, text: str) -> None:
+        async def without_model(user_id: str, check_id: str, text: str) -> None:
             await self._answer_term_ceiling(user_id, check_id, text, payment_ceiling)
 
-        await self._start(user, check_id, text, answer, reaches_model=False)
+        answer: _Answer = without_model
+
+        async def with_model(user_id: str, check_id: str, text: str) -> None:
+            tools = CheckTools(user_id, check_id, self._tool_deps)
+            try:
+                await tools.set_ceiling(str(payment_ceiling))
+                await tools.confirm_term_for_ceiling()
+            except Exception:
+                log.exception("term ceiling failed", check_id=check_id)
+                await self._report_failure(check_id)
+                return
+            await self._run(user_id, check_id, text)
+
+        async def reaches_model() -> bool:
+            nonlocal answer
+            if not await holds_option(self._tool_deps, check_id):
+                return False
+            answer = with_model
+            return True
+
+        async def respond(user_id: str, check_id: str, text: str) -> None:
+            await answer(user_id, check_id, text)
+
+        await self._start(user, check_id, text, respond, reaches_model=reaches_model)
 
     async def send_market_sample(self, user: User, check_id: str, text: str) -> None:
         """The page sends the market-data sample here, the person's own wording of it included;
@@ -719,18 +736,11 @@ class CheckRunner:
         self, user_id: str, check_id: str, text: str, payment_ceiling: Decimal
     ) -> None:
         async def reply(tools: CheckTools) -> AIMessage:
+            # With no option yet, set_ceiling shows and saves the term the ceiling decides.
             await tools.set_ceiling(str(payment_ceiling))
-            term_months = await tools.standing_card_term()
-            if term_months is None:
-                await tools.ask_term(None)
-                return AIMessage(TERM_CARD_FOR_CEILING)
-            await tools.save_term(term_months)
-            line = TERM_STANDS_LINE.format(
-                ceiling=f"{shekels(payment_ceiling):,}", term_months=term_months
-            )
-            await self._say(check_id, line)
+            term_months = (await self._checks.get(user_id, check_id)).term_months
             await tools.ask_offer(None, [], None)
-            return AIMessage(TERM_STANDS_FOR_CEILING.format(term_months=term_months))
+            return AIMessage(TERM_CONFIRMED_FOR_CEILING.format(term_months=term_months))
 
         await self._answer_without_model(user_id, check_id, text, "term ceiling", reply)
 

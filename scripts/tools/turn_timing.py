@@ -433,7 +433,7 @@ def _recommendation_problems(
 ) -> list[str]:
     """The facts a recommendation must hold: one option saved per track, the card made for the
     check's ceiling, and the preferred one the cheapest in total among those whose highest
-    payment, in the worst historical window when the payment moves, fits the ceiling."""
+    payment in today's calculation fits the ceiling."""
     options = view["options"]
     if len(options) != tracks:
         return [f"{len(options)} options saved, not {tracks}"]
@@ -446,12 +446,10 @@ def _recommendation_problems(
             f"card not updated: made for ceiling {made_for or 'none'}, not {ceiling or 'none'}"
         ]
 
-    def risk(option: dict[str, Any]) -> Decimal:
-        figures = option["figures"]
-        worst = figures["worst_peak_payment"]
-        return Decimal(worst if worst is not None else figures["peak_payment"])
+    def peak(option: dict[str, Any]) -> Decimal:
+        return Decimal(option["figures"]["peak_payment"])
 
-    fitting = [o for o in options if ceiling is None or risk(o) <= ceiling]
+    fitting = [o for o in options if ceiling is None or peak(o) <= ceiling]
     if not fitting:
         return [f"no option fits {ceiling}; the scenario expects one"]
     cheapest = min(fitting, key=lambda o: Decimal(o["figures"]["total_paid"]))

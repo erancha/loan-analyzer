@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
 import type { Finances, Question, TermBasis } from '../api/types.ts'
-import { PAYMENT_PLANNING, termBasisLine } from './copy.ts'
+import { PAYMENT_PLANNING } from './copy.ts'
 import { finances } from '../test/fixtures.ts'
 import { wholeText } from '../test/wholeText.ts'
 import type { QuestionEntry } from './events.ts'
@@ -410,23 +410,23 @@ it('a term question shows its proposed term and first payment', () => {
   expect(screen.queryByRole('button', { name: 'דילוג' })).not.toBeInTheDocument()
 })
 
-it('the term card is a first calculation that states its assumption', () => {
+it('the first calculation leads with the payment it assumed, which needs no line under it', () => {
   renderTerm()
   expect(screen.getByText(wholeText(TERM_TITLE))).toBeInTheDocument()
-  expect(screen.getByText(wholeText(termBasisLine(termBasis, '812.4')))).toBeInTheDocument()
+  expect(document.querySelector('.card-note')).toBeNull()
 })
 
 it('the term card colours its values as a reply does', () => {
   renderTerm()
   const values = [...document.querySelectorAll('.bubble-question .reply-value')]
-  expect(values.map((value) => value.textContent)).toEqual(['60', '812 ₪', '1,000 ₪'])
+  expect(values.map((value) => value.textContent)).toEqual(['1,000 ₪', '60'])
 })
 
 it('only the card of the assumed payment is titled a first calculation', () => {
   const { rerender } = render(termCard({ kind: 'typed' }))
   expect(screen.getByText(wholeText(TERM_LINE))).toBeInTheDocument()
   rerender(termCard({ kind: 'ceiling', amount: '2000', fits: true }))
-  expect(screen.getByText(wholeText(TERM_LINE))).toBeInTheDocument()
+  expect(screen.getByText(wholeText('החזר עד 2,000 ₪ · 60 חודשים'))).toBeInTheDocument()
 })
 
 it('a live term card says it is a calculation on the Bank of Israel average, not an offer', () => {
@@ -474,29 +474,6 @@ it('a term card stored without its basis shows the title alone', () => {
   expect(document.querySelector('.card-note')).toBeNull()
 })
 
-it('the ceiling box has no placeholder and may stay empty', async () => {
-  const user = userEvent.setup()
-  const onAnswer = renderTerm()
-  expect(ceilingBox()).not.toHaveAttribute('placeholder')
-  await confirm(user)
-  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 60 חודשים', term: 60, ceiling: null })
-})
-
-it('the payment planning chip sends its sentence and saves nothing', async () => {
-  const user = userEvent.setup()
-  const onAnswer = vi.fn().mockResolvedValue(true)
-  const onSkip = vi.fn().mockResolvedValue(true)
-  renderTerm(null, onAnswer, onSkip)
-  await user.click(screen.getByRole('button', { name: PAYMENT_PLANNING }))
-  expect(onSkip).toHaveBeenCalledWith('תכנון ההחזר')
-  expect(onAnswer).not.toHaveBeenCalled()
-})
-
-it('the term card offers no payment planning once both finances figures are recorded', () => {
-  renderTerm(null, undefined, undefined, finances)
-  expect(screen.queryByRole('button', { name: PAYMENT_PLANNING })).toBeNull()
-})
-
 it('the term card shows how a derived ceiling was reached beside its box', async () => {
   const user = userEvent.setup()
   const formula = '(50% מההפרש בין הכנסה של 10,000 ₪ להוצאות של 6,500 ₪)'
@@ -508,14 +485,9 @@ it('the term card shows how a derived ceiling was reached beside its box', async
   expect(screen.queryByText(formula)).toBeNull()
 })
 
-it('the term card offers payment planning while a finances figure is missing', () => {
-  renderTerm(null, undefined, undefined, { ...finances, fixed_expenses: null })
-  expect(screen.getByRole('button', { name: PAYMENT_PLANNING })).toBeEnabled()
-})
-
 const termBasis = { kind: 'first_payment_target', amount: '1000', fits: true } as const
 const TERM_LINE = '60 חודשים · החזר מ-812 ₪'
-const TERM_TITLE = `חישוב ראשוני: ${TERM_LINE}`
+const TERM_TITLE = 'חישוב ראשוני: החזר עד 1,000 ₪ · 60 חודשים'
 const termQuestion: Question = {
   kind: 'term',
   term_months: 60,
@@ -569,37 +541,29 @@ const ceilingBox = () => screen.getByRole('textbox', { name: 'החזר חודש�
 const confirm = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: 'אישור' }))
 
-it('the term card starts with the proposed term and the check\'s ceiling', () => {
+const chooseTerm = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('radio', { name: 'מספר חודשים' }))
+
+it('the term card opens on the maximum payment, at the check\'s ceiling, with no term box', () => {
   renderTerm('1000.00')
-  expect(termBox()).toHaveValue('60')
+  expect(screen.getByRole('radio', { name: 'החזר חודשי מרבי' })).toBeChecked()
   expect(ceilingBox()).toHaveValue('1,000')
-  expect(screen.getAllByRole('button')).toHaveLength(2)
+  expect(screen.queryByRole('textbox', { name: 'מספר חודשים' })).toBeNull()
+  expect(screen.queryByRole('button', { name: PAYMENT_PLANNING })).toBeNull()
 })
 
-it('confirm as proposed sends the term', async () => {
+it('confirm waits for a maximum payment of three digits', async () => {
   const user = userEvent.setup()
-  const onAnswer = renderTerm()
-  await confirm(user)
-  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 60 חודשים', term: 60, ceiling: null })
+  renderTerm()
+  const button = screen.getByRole('button', { name: 'אישור' })
+  expect(button).toBeDisabled()
+  await user.type(ceilingBox(), '95')
+  expect(button).toBeDisabled()
+  await user.type(ceilingBox(), '0')
+  expect(button).toBeEnabled()
 })
 
-it('the check\'s own ceiling, left as it is, is not sent again', async () => {
-  const user = userEvent.setup()
-  const onAnswer = renderTerm('1000.00')
-  await confirm(user)
-  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 60 חודשים', term: 60, ceiling: null })
-})
-
-it('another term confirms that term', async () => {
-  const user = userEvent.setup()
-  const onAnswer = renderTerm()
-  await user.clear(termBox())
-  await user.type(termBox(), '48')
-  await confirm(user)
-  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 48 חודשים', term: 48, ceiling: null })
-})
-
-it('a new ceiling with the proposed term asks for a card worked out from it', async () => {
+it('a new maximum payment asks for a card worked out from it', async () => {
   const user = userEvent.setup()
   const onAnswer = renderTerm()
   await user.type(ceilingBox(), '1000')
@@ -607,24 +571,37 @@ it('a new ceiling with the proposed term asks for a card worked out from it', as
   expect(onAnswer).toHaveBeenCalledWith({ line: 'החזר חודשי מרבי: 1,000 ₪', ceiling: '1000' })
 })
 
-it('a new ceiling with another term confirms both', async () => {
+it('the check\'s own ceiling, left as it is, confirms the card\'s term', async () => {
   const user = userEvent.setup()
   const onAnswer = renderTerm('1000.00')
+  await confirm(user)
+  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 60 חודשים', term: 60, ceiling: null })
+})
+
+it('choosing the term shows its box at the card\'s term in place of the payment', async () => {
+  const user = userEvent.setup()
+  const onAnswer = renderTerm()
+  await chooseTerm(user)
+  expect(termBox()).toHaveValue('60')
+  expect(screen.queryByRole('textbox', { name: 'החזר חודשי מרבי' })).toBeNull()
+  await confirm(user)
+  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 60 חודשים', term: 60, ceiling: null })
+})
+
+it('another term confirms that term', async () => {
+  const user = userEvent.setup()
+  const onAnswer = renderTerm()
+  await chooseTerm(user)
   await user.clear(termBox())
   await user.type(termBox(), '48')
-  await user.clear(ceilingBox())
-  await user.type(ceilingBox(), '1,200')
   await confirm(user)
-  expect(onAnswer).toHaveBeenCalledWith({
-    line: 'אישור: 48 חודשים, החזר חודשי מרבי: 1,200 ₪',
-    term: 48,
-    ceiling: '1200',
-  })
+  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 48 חודשים', term: 48, ceiling: null })
 })
 
 it('a term outside 6–84 is refused', async () => {
   const user = userEvent.setup()
   const onAnswer = renderTerm()
+  await chooseTerm(user)
   for (const bad of ['5', '85', '12.5', 'abc', '']) {
     await user.clear(termBox())
     if (bad !== '') await user.type(termBox(), bad)
@@ -640,24 +617,12 @@ it('a term outside 6–84 is refused', async () => {
   expect(onAnswer).toHaveBeenCalledTimes(2)
 })
 
-it('a ceiling that is not a number, or a held ceiling cleared, is refused', async () => {
-  const user = userEvent.setup()
-  const onAnswer = renderTerm('1000.00')
-  await user.clear(ceilingBox())
-  await confirm(user)
-  expect(screen.getByText('אפשר להקליד החזר מרבי אחר, אך לא למחוק אותו')).toBeInTheDocument()
-  await user.type(ceilingBox(), 'abc')
-  await confirm(user)
-  expect(screen.getByText('אפשר להקליד רק מספר, למשל 12,500')).toBeInTheDocument()
-  expect(onAnswer).not.toHaveBeenCalled()
-})
-
 it('the term card offers no skip', () => {
   renderTerm()
   expect(screen.queryByRole('button', { name: 'דילוג' })).not.toBeInTheDocument()
 })
 
-it('the ceiling question offers the same help as the term card, תכנון ההחזר', async () => {
+it('the ceiling question offers the payment planning help, תכנון ההחזר', async () => {
   const user = userEvent.setup()
   const onSkip = vi.fn().mockResolvedValue(true)
   render(

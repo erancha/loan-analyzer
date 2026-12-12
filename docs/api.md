@@ -66,8 +66,9 @@ does.
   saved.
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose` and `amount`, saved as the
   loan before the line is stored.
-- `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card; a
-  term card for it follows, or the confirmation of the card's term when it still stands.
+- `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
+  decides the term: the card for it is shown and its term saved, then the offer form follows, or,
+  on a check with options, a model turn.
 - `POST /api/checks/{check_id}/term-confirmation` — the line of a term saved through the term
   route above; a check with no option and no awaiting offer gets the offer form, any other a
   model turn.
@@ -114,12 +115,13 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   payment is below a limit, else 84 months, with that first payment.
 - `propose_offer_term` — the same search for one real offer, up to the longest term it allows.
 - `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which every
-  suggested track's worst-case payment is at or below a ceiling, or with `any_track` at least one;
+  suggested track's highest payment in today's calculation is at or below a ceiling, or with
+  `any_track` at least one;
   null when none is.
 - `shortest_comfortable_offer_term` — the same search for one real offer, up to the longest term it
   allows.
 - `largest_comfortable_loan` — the largest loan, in whole thousands of shekels, on which at least
-  one suggested track's worst-case payment fits a ceiling at a given term; null when none does.
+  one suggested track fits a ceiling at a given term, by the same payment; null when none does.
 - `assess_affordability` — the payment ceiling from net fixed income and fixed expenses, with the
   two caps it is the lower of and reason codes.
 - `offer_readings` — the one-track loans an offer may mean, from the number it states or from its

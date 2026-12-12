@@ -73,8 +73,8 @@ encoding with their price, and figures stored without one decoding to no price, 
 cost as its total minus its principal, which options are for the check's term, the market-data
 answer's lines (an unchanged prime, a single change, a falling CPI), and the check tools, each
 refusal with the message the model reads. The loan and term tools prove the saved loan, an amount
-the engine does not price, the first-payment search without a ceiling for a car as for any purpose,
-the ceiling deciding a car's term with one, the worst-case search with one, the basis each card
+the engine does not price, the ceiling deciding a car's term, the same search for the assumed
+payment without one, the basis each card
 carries (the assumed payment or the ceiling, and whether the term fits it), a term outside 6 to 84
 months, and that the term the last card showed is refused as a new card while another term gets one.
 The comparison tests prove the classes of a gap (זניח, במקצת, ברור) on the figures of a real
@@ -98,8 +98,8 @@ unknown one with the options it can choose, an option above the ceiling and empt
 answer when nothing fits: a recommendation presented above the ceiling with its remedy, a longer
 term, the largest loan when 84 months do not fit, and none for a ceiling too low for any loan; for
 a check with offers, the longer term an open offer allows or the turn to the lenders, with no
-example search; a term that fits today and passes the ceiling only in the worst
-window is presented with no remedy; and a balloon is judged on its recurring payment. An
+example search; an offer that fits today and passes the ceiling only in the worst
+window fits it; and a balloon is judged on its recurring payment. An
 explanation quoting a shekel amount no tool result gave is refused, naming the amounts it may
 quote, while the tools' amounts rounded to the shekel pass. The terms comparison prices the
 recommended offer at the next two shorter or longer terms in whole 6-month steps, leaves out a
@@ -182,8 +182,8 @@ archived check, archiving by the person and restoring, the runner's streaming an
 turn after a model failure, the turn step limit, a turn ended at the third identical tool call, the
 market-data sample answered from the data with no model call and kept in the conversation, the offer
 chip answered with the offer form and no model call and recorded for the next turn, the ceiling
-typed on the term card saved with a card for it and no model call, or, when the card's term
-still stands for it, that term confirmed, the ceiling question the runner
+typed on the term card saved with the term it decides and the offer form after it and no model
+call, or a model turn on a check with options, the ceiling question the runner
 asks once after a recommendation without a ceiling, and not over a question of the model's or an
 offer's readings card or unrecognized offer, restart recovery, settings validation, and that the
 migration builds the tables, `awaiting_offers` among them, matches the ORM, downgrades, and refuses
@@ -289,13 +289,13 @@ chip's sentence.
 **Question bubble.** `QuestionBubble.test.tsx` proves each control and the line it sends: a money
 answer saved and sent, a loan amount sent without a save, purpose choices with no text box, free
 questions with and without choices, the skip line, and the ceiling question's "תכנון ההחזר". The
-term card shows its term and first payment, starts its two boxes at the proposed term and the
-check's ceiling, confirms the term in its box with a new ceiling only when one was typed, asks for a
-card from a new ceiling when the term is left as proposed, refuses a term outside 6 to 84 months or
-a cleared ceiling, and has one button. It is titled "חישוב ראשוני" only on the basis of the assumed
-payment, and "אפשר לקצר" with what it saves on a suggested shorter term, with the line on its basis,
-a card stored without a basis shows its term line alone, its ceiling box has no placeholder and may
-stay empty, and its "תכנון ההחזר" link sends its sentence and saves nothing. The terms card lists
+term card opens on the maximum payment at the check's ceiling with no term box and no
+"תכנון ההחזר", waits for three digits before its button turns on, asks for a card from a new
+payment, confirms its term when the check's ceiling is left as it is, shows the term box at the
+card's term once the term is chosen, confirms a typed term and refuses one outside 6 to 84 months.
+Its title leads with the payment, is titled "חישוב ראשוני" only on the basis of the assumed
+payment, and "אפשר לקצר" with what it saves on a suggested shorter term; a card stored without a
+basis shows its term line alone. The terms card lists
 each term with its payment today and in the worst window, marks a worst payment above the ceiling
 while keeping its term a choice, confirms a chosen term as the term card does, and keeps its table
 without buttons once answered. It also proves that a refused save or a non-number keeps the question

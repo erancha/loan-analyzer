@@ -556,9 +556,10 @@ const CONFIRMED = [
   `POST ${TERM_CONFIRMATION} {"text":"אישור: 60 חודשים"}`,
 ]
 
-test('the term card\'s confirm saves the term, then asks for what follows it', async () => {
+test('the term card\'s confirm by term saves the term, then asks for what follows it', async () => {
   const fetchStub = stubApi()
   askTerm()
+  await userEvent.click(screen.getByRole('radio', { name: 'מספר חודשים' }))
   await userEvent.click(screen.getByRole('button', { name: 'אישור' }))
   await waitFor(() => expect(requests(fetchStub)).toEqual(CONFIRMED))
 })
@@ -585,18 +586,18 @@ test('a new ceiling alone on the term card is one request with its line', async 
   )
 })
 
-test('another term with a new ceiling saves both, then sends the confirmation', async () => {
+test('another term chosen on the term card saves it alone, then confirms it', async () => {
   const fetchStub = stubApi()
   askTerm()
+  await userEvent.click(screen.getByRole('radio', { name: 'מספר חודשים' }))
   const term = screen.getByRole('textbox', { name: 'מספר חודשים' })
   await userEvent.clear(term)
   await userEvent.type(term, '48')
-  await userEvent.type(screen.getByRole('textbox', { name: 'החזר חודשי מרבי' }), '1000')
   await userEvent.click(screen.getByRole('button', { name: 'אישור' }))
   await waitFor(() =>
     expect(requests(fetchStub)).toEqual([
-      `PUT ${TERM} {"term_months":48,"payment_ceiling":"1000"}`,
-      `POST ${TERM_CONFIRMATION} {"text":"אישור: 48 חודשים, החזר חודשי מרבי: 1,000 ₪"}`,
+      `PUT ${TERM} {"term_months":48,"payment_ceiling":null}`,
+      `POST ${TERM_CONFIRMATION} {"text":"אישור: 48 חודשים"}`,
     ]),
   )
 })

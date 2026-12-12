@@ -56,9 +56,10 @@ loan and goes to the offers:
    shows the term card, with no model call. A loan the person writes in the chat, as an
    amount or as a price and the own capital put in, the model saves itself; the loan is the price
    less the own capital, and neither is stored.
-2. The term card shows a first calculation of a term with its first payment and the assumption
-   it rests on, in one form with the payment ceiling beside it; the person confirms the term in
-   the form, or sets a ceiling alone, which brings a new card worked out from it. A check with no
+2. The term card shows a first calculation of a term with its first payment and the payment it
+   assumed, and asks for one of two figures: a maximum payment, which decides the term with no
+   second confirmation (the card worked out from it is shown and its term saved), or a term,
+   which confirms that term. A check with no
    option, example or offer, and no awaiting offer answers the confirmed term with the offer form,
    with no model call. Any other check gets a model turn: one that holds only examples has them made
    again at the term; one with offers recommends on the saved ones, since the open ones were priced
@@ -82,8 +83,8 @@ loan and goes to the offers:
    give a number, skip, or choose "don't know", which opens a help path:
    net fixed income and fixed expenses, from which the engine derives the ceiling. The ceiling
    is optional: a skip of either figure ends the path, and the recommendation stands without a
-   ceiling until the person comes back to it. The term
-   card's "תכנון ההחזר" link opens the same path. When an earlier check of the person holds
+   ceiling until the person comes back to it. Saying in the chat, on the term card, that they
+   don't know what they can pay opens the same path. When an earlier check of the person holds
    both figures, the model first offers to reuse them.
 6. A pause for the person to collect more offers, and a comparison once they are in.
 
@@ -155,10 +156,10 @@ The model sees two sets of tools. An agent tool's result is a compact `key: valu
 | Agent | (runner) | `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}/amount`, the lender's answer on the card of an offer quoted for less than the check's loan (`covers`, and the chosen `reading`): saves the offer on the loan amount or drops it, before the page sends "אישור: <loan> באותם תנאים אצל <lender>, <reading>" or "לא: אין הצעה של <lender> על <loan>", the line the model answers. It answers 404, 409 and 422 as the reading confirmation does, and 422 for an offer with no amount question. |
 | Agent | (runner) | `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}`, the reading the person confirms on an awaiting offer's card, saves that reading as a real offer and removes the awaiting offer, before the page sends the line "אישור: <reading>" that the model recommends on. It answers 404 for an offer the check does not hold, 409 while a turn runs or on an archived check, and 422 for a reading the offer lacks or an offer quoted for less than the check's loan, which is answered through its amount question. |
 | Agent | (runner) | `POST /api/checks/{check_id}/offer-sample`, where the page sends the offer chip's sentence, tapped or typed, once the check has a loan, shows the empty offer form through `ask_offer` with no model call, and records in the conversation that the form is on the screen. |
-| Agent | (runner) | `POST /api/checks/{check_id}/term-ceiling`, from the term card's ceiling box, saves the ceiling as stated through `set_ceiling` and shows a new card through `ask_term` with no term, with no model call, and records both in the conversation. When the new card would show the term the person just saw (`standing_card_term`: the same term, fitting the ceiling, on a check with no option), the runner saves that term in its place, says so in one line and shows the offer form. |
+| Agent | (runner) | `POST /api/checks/{check_id}/term-ceiling`, from the term card's ceiling box, saves the ceiling as stated through `set_ceiling`, which on a check with no option shows the card the ceiling decides and saves its term (`confirm_term_for_ceiling`); the runner then shows the offer form with no model call and records it all in the conversation. On a check with options it saves the ceiling and the term the same way, then runs a model turn that recommends at that term. |
 | Agent | (runner) | `POST /api/checks/{check_id}/unanswered`, a line nothing answers (a skip of the ceiling question, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the person's message with no model call and no reply, so the person goes on in the chat as they choose; the model's conversation, which must end on a model message, never holds it. |
-| Agent | `set_term` | Saves a term the person typed in the conversation with no card open. A term confirmed on the card is saved by the page through `PUT /api/checks/{check_id}/term`, which runs the same tool code and saves a ceiling typed beside it as stated, before the line "אישור: N חודשים" reaches the model. Either way it prices every offer that leaves its term open again at the new term, up to the offer's maximum, before saving anything, and names those offers in its result. |
-| Agent | `set_ceiling` | Saves the monthly payment the person stated as the ceiling, replacing any ceiling the check held. Refuses 0 or less. When the check holds a recommendation, its result tells the model that code's recommendation against the new ceiling follows; or, when the term is confirmed and the check holds no option yet, to call `ask_term` with no term, so the person sees the term the new ceiling fits. |
+| Agent | `set_term` | Saves a term the person typed in the conversation with no card open. When it replaces a confirmed term on a check with no option yet, it first shows that term's card, already answered, with its first payment, and tells the model to show the offer form again. A term confirmed on the card is saved by the page through `PUT /api/checks/{check_id}/term`, which runs the same tool code, before the line "אישור: N חודשים" reaches the model. Either way it prices every offer that leaves its term open again at the new term, up to the offer's maximum, before saving anything, and names those offers in its result. |
+| Agent | `set_ceiling` | Saves the monthly payment the person stated as the ceiling, replacing any ceiling the check held. Refuses 0 or less. When the check holds a recommendation, its result tells the model that code's recommendation against the new ceiling follows; or, when the check holds no option yet and its term is confirmed or its term card is the open question, it shows the card the ceiling decides, saves its term, and tells the model to show the offer form. |
 | Agent | `update_finances` | Saves net fixed income or fixed expenses on this check; once both are known, the engine's `assess_affordability` derives the ceiling, which replaces any ceiling the check held. |
 | Agent | `ask` | Puts one question on the person's screen: a loan, ceiling or finances field, the offer to clone the check, or free text with two or more optional choices, under an optional Hebrew lead-in. Refuses a field the check already holds, the clone offer while the check has no recommendation, an English word in the text the person would see, and every question of a model message that asks more than one. |
 | Agent | `save_examples` | Saves the example tracks for the check's loan amount and term in one call: it asks the engine's `suggest_tracks` for them (a fixed and a prime track priced from the published average rate, and a pension fund's fixed track linked to the CPI), simulates each and saves all of them as options, or none. The model takes no part in choosing them, so the check never holds some of the examples. An example already saved with the same figures is kept in place of saving it again. Refuses a check with no confirmed term, and any example once the check holds a real offer of its loan amount or an offer awaiting its lender. Its result names each example's track and compares it with each saved option of the same term, classing each gap: a first-payment gap under 2% of the larger is "זניח" and not mentioned; a total-cost gap under 3% is "במקצת" and worded so, since the total still decides; anything larger is "ברור". The classes are Hebrew because the model quotes them. |
@@ -175,11 +176,10 @@ tools too, but only the check tools call them, so the rule behind a proposed ter
 ceiling, an offer's reading or a remedy is fixed in code rather than left to the model's choice
 of tool:
 
-- **The proposed term.** With a ceiling, any purpose gets `shortest_comfortable_term`: the
-  shortest term at which both unlinked example tracks' worst-case payments fit the ceiling, else 84
-  months, since a limit the person knows decides the term. Without one, any purpose gets
-  `propose_term`: the shortest term in 6-month steps whose first payment on both unlinked example
-  tracks is under the assumed 1,000 ₪, else 84 months. The card's question carries this basis
+- **The proposed term.** Any purpose gets `shortest_comfortable_term`: the shortest term at which
+  both unlinked example tracks fit the ceiling, else 84 months, since a limit
+  the person knows decides the term. Without a ceiling, the assumed 1,000 ₪ is searched the same
+  way, so typing it as the ceiling confirms the same term. The card's question carries this basis
   (the rule, its amount and whether the term fits it), so the card states the assumption. The
   pension fund example is left out of both searches: few lenders offer a linked loan.
 - **An offer that leaves the term open** ("up to 84 months") is priced at the check's confirmed
@@ -241,8 +241,8 @@ nothing sizes it. Its rule:
 
 - only options of the check's loan amount and term count. Offers count at any term, since saving
   the term prices an open offer at it, and saving a real offer removes the examples;
-- the preferred option is the cheapest in total paid among those whose worst-case recurring
-  payment, from the replay of history, fits the ceiling, or among all of them without a ceiling.
+- the preferred option is the cheapest in total paid among those whose highest recurring
+  payment in today's calculation fits the ceiling, or among all of them without a ceiling.
   Fits means at or below the full ceiling, with no safety margin, and each option is judged on
   its own. A balloon is paid once at the end, so it is not a recurring payment;
 - the alternative is the next cheapest by the same rule, when there is one;
@@ -254,12 +254,12 @@ one that fits, none fits, the only offer, the person's choice), never the model'
 refuses an option of another amount or term, an unknown id, naming the options it can choose, and
 an option above the ceiling, telling the model what to say.
 
-When no option fits, the term is the person's to keep, so the cheapest worst-case payment is
-recommended and the card marks it above the ceiling. When that option's highest payment at today's
-rates fits the ceiling and only its worst historical window passes it, the result has the model say
-so in one sentence, with both payments and that window's dates, and suggest no other term or amount.
-Otherwise its result names the remedy the model offers the person once: the shortest term up to 84
-months at which an unlinked example track fits, with the tracks that do and their worst-case
+When no option fits, the term is the person's to keep, so the lowest payment today is
+recommended and the card marks it above the ceiling. An option whose worst historical window
+alone passes the ceiling fits it: the card shows that payment, and the recommendation's message
+says nothing of it.
+Its result names the remedy the model offers the person once: the shortest term up to 84
+months at which an unlinked example track fits, with the tracks that do and their
 payments; else the largest loan that fits at the confirmed term (`largest_comfortable_loan`, at 84
 months while no term is confirmed), with the question whether to borrow less or put in more own
 capital; else that no loan the analyzer prices fits. A check with real offers is measured by its
@@ -271,12 +271,12 @@ The result gives the preferred and the alternative option's term and figures as 
 repeats figures from before a term change. An option whose payment never changes has no worst
 period in history: its figures say `payment_changes never` in place of the three historical
 figures, so the model has no period to describe. With a ceiling, it also gives
-`preferred_ceiling_margin` and `alternative_ceiling_margin`: how far each option's worst-case
-payment is below the ceiling, in shekels and as a share of it, so the reply states the distance
+`preferred_ceiling_margin` and `alternative_ceiling_margin`: how far each option's highest
+payment today is below the ceiling, in shekels and as a share of it, so the reply states the distance
 beside that payment, in numbers the model did not compute. When the preferred
 option's term may move (an example, or an offer that leaves its term open), the engine's offer
 search finds the shortest term at which its track still fits; a shorter one comes back as a
-`next_step` with its worst-case payment and the interest it saves, telling the model that the
+`next_step` with its payment today and the interest it saves, telling the model that the
 term card for it follows the reply, where the person confirms it or keeps their term. The runner,
 not the model, shows that card after the turn, once per term: a turn that ends on another question
 leaves it to a later recommendation, and a term a card already showed is not offered again. The

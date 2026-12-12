@@ -90,12 +90,6 @@ class McpLoanEngine:
         )
         return OfferTerm(term_months=result["term_months"], comfortable=result["comfortable"])
 
-    async def propose_term(self, principal: Decimal, payment_limit: Decimal) -> ProposedTerm:
-        result = await self._call(
-            "propose_term", {"principal": str(principal), "payment_limit": str(payment_limit)}
-        )
-        return _proposed(result)
-
     async def propose_offer_term(
         self, track: Mapping[str, object], payment_limit: Decimal
     ) -> ProposedTerm:

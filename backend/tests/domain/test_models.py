@@ -133,11 +133,6 @@ def test_a_recommendation_without_a_ceiling_is_unchecked() -> None:
     assert recommendation(Decimal(2000)).checked
 
 
-def test_risk_payment_prefers_worst_window() -> None:
-    assert figures(Decimal(1500)).risk_payment == Decimal(1500)
-    assert figures(None).risk_payment == Decimal(1100)
-
-
 def test_naive_datetime_is_rejected() -> None:
     with pytest.raises(ValueError, match="created_at"):
         make_check(created_at=datetime(2026, 1, 1))
