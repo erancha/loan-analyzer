@@ -225,10 +225,20 @@ _ONLY_OPTION = (
     "as the only offer so far and never call it preferred or recommended (no מועדף, מומלץ or "
     "המלצה), and suggest getting another offer to compare it with"
 )
-# The card already shows this preferred option, so a message presenting it again says nothing new.
+# The card already shows this preferred option, so a message presenting it again says nothing
+# new; the person still has to read that what they changed was weighed against it.
 _PREFERRED_UNCHANGED = (
     "the card already recommended this preferred option before this change: write no "
-    "recommendation message, only the one sentence on what is new"
+    "recommendation message, only one sentence that says the recommendation stays and how what "
+    "is new stands against it: a new offer by how it compares with the preferred option, a new "
+    "ceiling by the recommendation fitting it. Never only that the offer was saved"
+)
+# The term card that follows answers the change, so the reply only confirms the change itself.
+_PREFERRED_UNCHANGED_WITH_CARD = (
+    "the card already recommended this preferred option before this change, and a term card "
+    "follows your reply: write no recommendation message and nothing on the recommendation "
+    "standing or fitting, only one sentence confirming the change the person made, such as the "
+    "new ceiling"
 )
 _PERSON_DECIDES = (
     "Change neither the amount nor the term until the person chooses; when they keep them, the "
@@ -1537,7 +1547,9 @@ class CheckTools:
         if only_option:
             data["only_option"] = _ONLY_OPTION
         if previous is not None and previous.preferred_option_id == preferred.id:
-            data["preferred_unchanged"] = _PREFERRED_UNCHANGED
+            data["preferred_unchanged"] = (
+                _PREFERRED_UNCHANGED if shorter is None else _PREFERRED_UNCHANGED_WITH_CARD
+            )
         if ceiling is not None and above_ceiling is None:
             data["preferred_ceiling_margin"] = _margin(preferred, ceiling)
             if alternative is not None:

@@ -1009,14 +1009,17 @@ async def test_a_recommendation_says_when_its_preferred_option_is_the_one_shown_
     world: World,
 ) -> None:
     """The result marks a preferred option the card showed before the change, here a new ceiling,
-    so the model does not present it a second time; a first recommendation carries no mark."""
+    so the model does not present it a second time and says how what is new stands against it;
+    a first recommendation carries no mark."""
     await two_offer_tracks(world)
     first = await world.tools.recommend()
     await world.tools.set_ceiling("3000")
     kept = await world.tools.recommend()
 
     assert "preferred_unchanged" not in first
-    assert "preferred_unchanged:" in kept
+    (unchanged,) = [line for line in kept.splitlines() if line.startswith("preferred_unchanged:")]
+    assert "a new offer by how it compares with the preferred option" in unchanged
+    assert "Never only that the offer was saved" in unchanged
 
 
 async def test_choose_option_refuses_empty_words(world: World) -> None:
@@ -1111,6 +1114,21 @@ async def test_room_under_the_ceiling_offers_the_shortest_term_that_still_fits(
     assert "635 less in total than at 48 months" in next_step
     assert "a term card for 24 months" in next_step
     assert "the reply says nothing of them" in next_step
+
+
+async def test_an_unchanged_recommendation_with_a_term_card_confirms_the_change_alone(
+    world: World,
+) -> None:
+    """The term card that follows answers the change, so the reply says nothing of the
+    recommendation standing."""
+    await fitting_with_room(world, OfferTerm(term_months=24, comfortable=True), max_term_months=84)
+    world.engine.simulations = [figures_of("1100", "26400")]
+
+    again = await world.tools.recommend()
+
+    (unchanged,) = [line for line in again.splitlines() if line.startswith("preferred_unchanged")]
+    assert "a term card follows your reply" in unchanged
+    assert "only one sentence confirming the change the person made" in unchanged
 
 
 async def test_the_card_of_the_suggested_shorter_term_states_what_it_saves(world: World) -> None:
