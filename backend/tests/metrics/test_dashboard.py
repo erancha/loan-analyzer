@@ -235,6 +235,8 @@ def test_the_chart_titles_name_what_a_bar_covers(metrics_db: str) -> None:
         "Round trips per $bar",
         "AI response times per $bar",
         "Model cost per $bar",
+        "Model call cost per $bar",
+        "Model calls per $bar",
     ]
     with psycopg.connect(metrics_db) as conn:
         conn.execute(f"SET ROLE {GUEST}".encode())
@@ -297,7 +299,9 @@ def test_the_daily_bars_of_checks_add_up_to_the_checks_opened(
     assert sum(opened for _, opened in bars) == _number(metrics_db, "Checks opened")
 
 
-def test_the_bars_of_model_cost_add_up_to_the_ranges_cost(metrics_db: str) -> None:
+def test_the_bars_of_model_cost_add_up_to_the_ranges_cost_average_and_count_its_calls(
+    metrics_db: str,
+) -> None:
     """Calls on both days of the range and one before it, which no bar and no total counts."""
     calls = [
         (datetime(2026, 11, 30, 21, 0, tzinfo=UTC), "0.5"),
@@ -318,8 +322,14 @@ def test_the_bars_of_model_cost_add_up_to_the_ranges_cost(metrics_db: str) -> No
         bars = _run(metrics_db, sql, RANGE)
         [stat] = [sql for title, sql in _panel_queries() if title == "Model cost"]
         [(total, count)] = _run(metrics_db, stat, RANGE)
+        [per_call] = [sql for title, sql in _panel_queries() if title == "Model call cost per $bar"]
+        averages = _run(metrics_db, per_call, RANGE)
+        [per_bar] = [sql for title, sql in _panel_queries() if title == "Model calls per $bar"]
+        counts = _run(metrics_db, per_bar, RANGE)
         assert [cost for _, cost in bars] == [Decimal("0.0012"), Decimal("0.0038"), 0]
         assert (total, count) == (Decimal("0.0050"), 3)
+        assert [cost for _, cost in averages] == [Decimal("0.0012"), Decimal("0.0019"), None]
+        assert [calls for _, calls in counts] == [1, 2, 0]
     finally:
         with psycopg.connect(metrics_db, autocommit=True) as conn:
             conn.execute("DELETE FROM model_calls")

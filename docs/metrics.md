@@ -56,6 +56,8 @@ does most card answers. A round trip's **response time** runs from its start to 
 | AI response times per hour, day, week, month or quarter | The same, over time: a median and a slowest bar each | Is the app getting faster or slower? |
 | Model cost | The dollars of the AI model's answered calls in the range, and how many calls they were | What does the AI cost? |
 | Model cost per hour, day, week, month or quarter | The same dollars over time: a bar's height is the cost of the calls made in it | When does the AI cost the most, and is the cost growing? |
+| Model call cost per hour, day, week, month or quarter | Below the model cost chart, on the same time axis: a bar's height is the average cost of one call made in it | Did a change of model or prompt make each call dearer? |
+| Model calls per hour, day, week, month or quarter | Beside the call cost chart: a bar's height is how many calls were made in it | When is the AI called most? |
 | Checks with | Of the checks opened in the range, how many have a term (`term.set`), a real offer (`option.saved` with source `offer`, or `offer.awaiting`), a pending offer (an `offer.awaiting` that no later `offer.settled` or `offer.dropped` of the same id answered) and a simulation (`scenario.shown`) | How far do checks get, do people come back with the lender's answer, and do they simulate? |
 | Unfinished checks stopped at | Of the checks opened in the range with no recommendation over a real offer, the latest of offer, term and loan each has, or "opened" | Where do people stop? |
 | Checks | One row per check opened in the range: the account ID, when it opened, the steps it has, its round trips, AI round trips and slowest response time | What happened in a given check? |
