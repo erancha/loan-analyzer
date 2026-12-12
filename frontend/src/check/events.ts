@@ -35,7 +35,7 @@ import type {
   TurnStep,
 } from '../api/types.ts'
 import { exceeds } from '../money.ts'
-import { TERM_MAX_MONTHS, TERM_MIN_MONTHS } from './copy.ts'
+import { aboveCeilingText, TERM_MAX_MONTHS, TERM_MIN_MONTHS } from './copy.ts'
 
 export interface ChatMessage {
   id: string
@@ -591,6 +591,31 @@ const RETURN_QUIET_MS = 6 * 60 * 60 * 1000
 /** How far the device's clock may run ahead of the server's and still count an event stored
  * right after the check was opened as part of the visit. */
 const CLOCK_SLACK_MS = 60 * 1000
+
+/** The line the conversation shows where a recommendation above its ceiling was presented, with
+ * the entry it sits under. */
+export interface CeilingAlert {
+  text: string
+  /** The last entry before the recommendation; null when the conversation held none. */
+  afterId: string | null
+}
+
+/**
+ * The alert for the check's recommendation when its highest payment today passes the ceiling it
+ * was checked against, from the recommendation's own figures, so it stands whatever the reply
+ * says; null otherwise.
+ */
+export function ceilingAlert(state: CheckState): CeilingAlert | null {
+  const { recommendation, recommendationAt } = state
+  if (recommendation === null || recommendationAt === null) return null
+  const ceiling = recommendation.payment_ceiling
+  const peak = recommendation.preferred.figures.peak_payment
+  if (ceiling === null || !exceeds(peak, ceiling)) return null
+  return {
+    text: aboveCeilingText(peak, ceiling),
+    afterId: settledIdBefore(state, recommendationAt),
+  }
+}
 
 /** The status of a check where a quiet period ended, with the entry it sits under. */
 export interface ReturnStatus {

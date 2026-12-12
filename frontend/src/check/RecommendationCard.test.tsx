@@ -44,6 +44,25 @@ test('the reference model shows the decision and both labelled options', () => {
   expect(within(alternative).getByText('התשלום לא ישתנה')).toHaveClass('chip', 'chip-green')
 })
 
+test('a recommendation above the ceiling says so in red; one that fits has no such line', () => {
+  const above = {
+    ...recommendationPrime,
+    data: { ...recommendationPrime.data, payment_ceiling: '900' },
+  }
+  const ceiling: CheckEvent = {
+    type: 'ceiling.set',
+    data: { payment_ceiling: '900', ceiling_source: 'stated' },
+    seq: 9,
+  }
+  render(<RecommendationCard model={modelOf(optionPrime36, optionFixed36, above, ceiling)} />)
+  expect(screen.getByText('מעל התקרה שלך: 904 ₪ מול 900 ₪')).toHaveClass('ceiling-alert')
+})
+
+test('a recommendation that fits its ceiling shows no red line', () => {
+  const { container } = render(<RecommendationCard model={reference} />)
+  expect(container.querySelector('.ceiling-alert')).toBeNull()
+})
+
 test('options outside the recommendation sit in their titled group', () => {
   render(<RecommendationCard model={reference} />)
   const group = screen.getByRole('region', { name: 'הצעות חדשות, עוד לא נכללו בהמלצה' })

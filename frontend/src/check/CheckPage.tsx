@@ -46,6 +46,7 @@ import {
   optionsKind,
   recommendationReplyId,
   returnStatus,
+  ceilingAlert,
   termComparisons,
   withoutSupersededStatuses,
 } from './events.ts'
@@ -348,6 +349,7 @@ export function CheckPage({
               revealFigures()
             }}
             cardShown={state.recommendation !== null}
+            ceilingAlert={ceilingAlert(state)}
             returnStatus={returnStatus(state, openedAt)}
             onShowCardPane={onShowCard}
             onShowOption={(optionId) => {

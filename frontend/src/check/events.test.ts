@@ -44,6 +44,7 @@ import {
   liveQuestion,
   quotedBelowLoan,
   recommendationReplyId,
+  ceilingAlert,
   reduce,
   returnStatus,
   termComparisons,
@@ -115,6 +116,17 @@ test('a new recommendation clears optionsSinceRecommendation', () => {
     withSeq(recommendationPrime, 20),
   ])
   expect(state.optionsSinceRecommendation).toEqual([])
+})
+
+test('a recommendation above its ceiling is alerted under the entry before it', () => {
+  const above: CheckEvent = {
+    ...recommendationPrime,
+    seq: 2,
+    data: { ...recommendationPrime.data, payment_ceiling: '900' },
+  }
+  const state = play([userMessage(1, '900'), above, assistantMessage(3, 'm1', 'ההמלצה שלי')])
+  expect(ceilingAlert(state)).toEqual({ text: 'מעל התקרה שלך: 904 ₪ מול 900 ₪', afterId: 'u-1' })
+  expect(ceilingAlert(play([userMessage(1, 'שלום'), withSeq(recommendationPrime, 2)]))).toBeNull()
 })
 
 test('the reply that presents a recommendation is the first one after it, in its turn', () => {

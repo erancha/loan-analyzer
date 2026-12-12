@@ -61,6 +61,7 @@ const noQuestion = {
   cardPhrases: [],
   onShowCard: vi.fn(),
   cardShown: false,
+  ceilingAlert: null,
   returnStatus: null,
   onShowCardPane: vi.fn(),
   onShowOption: vi.fn(),
@@ -114,6 +115,33 @@ function renderChat({
   )
   return { onSend, unmount }
 }
+
+test('a recommendation above its ceiling is marked in red where it was presented', () => {
+  render(
+    <Chat
+      {...noQuestion}
+      messages={[
+        { id: 'u-1', role: 'user', text: '3500', complete: true },
+        { id: 'a-1', role: 'assistant', text: 'בנק הפועלים, צמוד למדד', complete: true },
+      ]}
+      turn="idle"
+      failure={null}
+      notice={null}
+      onSend={vi.fn()}
+      ceilingAlert={{ text: 'מעל התקרה שלך: 6,637 ₪ מול 3,500 ₪', afterId: 'u-1' }}
+    />,
+  )
+  const alert = screen.getByRole('note')
+  expect(alert).toHaveTextContent('מעל התקרה שלך: 6,637 ₪ מול 3,500 ₪')
+  expect(alert).toHaveClass('ceiling-alert')
+  const person = screen.getByText('3500')
+  // The live region repeats the latest reply; the conversation's copy is the one placed.
+  const [reply] = screen
+    .getAllByText('בנק הפועלים, צמוד למדד')
+    .filter((element) => element.closest('.chat-messages') !== null)
+  expect(person.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(alert.compareDocumentPosition(reply)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
 
 test("a form's line shows as the person's sentence; what they typed shows as typed", () => {
   renderChat({

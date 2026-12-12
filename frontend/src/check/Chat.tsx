@@ -39,6 +39,7 @@ import type {
   ChatMessage,
   CheckState,
   ReturnStatus,
+  CeilingAlert,
   IdentifiedEntry,
   QuestionEntry,
   ReadingsEntry,
@@ -115,6 +116,9 @@ interface Props {
   onShowCard: () => void
   /** The check has a recommendation, so a status can lead to its card. */
   cardShown: boolean
+  /** The line marking a recommendation above its ceiling, with the entry it sits under; null
+   * when the recommendation fits or there is none. */
+  ceilingAlert: CeilingAlert | null
   /** The status a person who opened the check after a quiet period sees, with the entry it sits
    * under; null otherwise. */
   returnStatus: ReturnStatus | null
@@ -253,6 +257,7 @@ export function Chat({
   onShowCard,
   cardShown,
   returnStatus,
+  ceilingAlert,
   onShowCardPane,
   onShowOption,
 }: Props) {
@@ -575,11 +580,20 @@ export function Chat({
     </li>
   )
 
+  const alertTurn = ceilingAlert !== null && (
+    <li key="ceiling-alert" className="chat-turn">
+      <p className="bubble bubble-assistant ceiling-alert" role="note">
+        {ceilingAlert.text}
+      </p>
+    </li>
+  )
+
   return (
     <div className="chat">
       <div className="chat-log" ref={log} onScroll={trackFollowing}>
         <ol className="chat-messages">
           {opening !== null && <li className="chat-turn">{opening}</li>}
+          {ceilingAlert !== null && ceilingAlert.afterId === null && alertTurn}
           {returnStatus !== null && returnStatus.afterId === null && returnTurn}
           {foldDeclinedForms(entries).flatMap((row) => [
             'declined' in row ? (
@@ -600,6 +614,7 @@ export function Chat({
                 {renderEntry(row)}
               </li>
             ),
+            ceilingAlert !== null && rowHolds(row, ceilingAlert.afterId) ? alertTurn : null,
             returnStatus !== null && rowHolds(row, returnStatus.afterId) ? returnTurn : null,
           ])}
           {running && !streaming && (

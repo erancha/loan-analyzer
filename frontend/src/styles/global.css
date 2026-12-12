@@ -1031,6 +1031,14 @@ button.primary.looks-disabled,
   font-weight: 400;
 }
 
+/* A recommendation above the ceiling, on the card and in the conversation, in red: whole, values
+   included, so the excess is not read past. */
+.ceiling-alert,
+.decision .ceiling-alert {
+  color: var(--red);
+  font-weight: 600;
+}
+
 .option {
   margin: 0 0 10px;
   padding: 10px 12px;

@@ -124,7 +124,8 @@ function Fold({ fold, options }: FoldProps) {
  * recommendation follows the lender's answer.
  */
 export function RecommendationCard({ model }: { model: CardModel }) {
-  const { decision, checkNote, ceiling, recommended, others, awaiting, reasoning, fold } = model
+  const { decision, check, checkNote, ceiling, recommended, others, awaiting, reasoning, fold } =
+    model
   if (recommended.length === 0 && others === null) {
     if (awaiting.length > 0) return <p className="card-empty">{AWAITING_ONLY}</p>
     return <p className="card-empty">{EMPTY_CARD}</p>
@@ -138,7 +139,12 @@ export function RecommendationCard({ model }: { model: CardModel }) {
         <section className="decision">
           <h3 className="decision-title">{DECISION_TITLE}</h3>
           <p>{withValues(decision)}</p>
-          {checkNote !== null && <p className="check-note">{withValues(checkNote)}</p>}
+          {/* Above the ceiling the note is one red line: its values take no color of their own. */}
+          {checkNote !== null && (
+            <p className={check === 'above' ? 'check-note ceiling-alert' : 'check-note'}>
+              {check === 'above' ? checkNote : withValues(checkNote)}
+            </p>
+          )}
           <p className="ceiling-line">
             {ceiling.label}: {withValues(ceiling.amount)}
             {ceiling.source !== null && ` · ${ceiling.source}`}

@@ -449,8 +449,10 @@ ceiling, it is unchecked, and the card says so: "ההמלצה לפי ההלוו�
 and the card shows the ceiling line alone, with the ceiling and its source. When the
 preferred option's highest payment today is above the ceiling the check holds now, for instance
 just after the person gave one, the card marks it above, "מעל התקרה שלך: <payment> מול <ceiling>",
-until
-the agent recommends again.
+in red, until the agent recommends again. The conversation shows the same line in red where a
+recommendation above the ceiling it was checked against was presented, under the entry before it
+(`ceilingAlert` in `check/events.ts`). Both are computed from the recommendation's figures, never
+from the reply's words, so the line stands whatever the model wrote.
 
 A recommended option missing from the saved options, or an amber chip without a worst window,
 throws, so a card never shows a quietly wrong figure. An error boundary around the card pane
