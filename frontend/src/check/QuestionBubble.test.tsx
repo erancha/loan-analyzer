@@ -701,6 +701,42 @@ it('the ceiling question offers the payment planning help, תכנון ההחזר
   expect(onSkip).toHaveBeenCalledWith('תכנון ההחזר')
 })
 
+it('a ceiling question for a change above it opens on the new highest payment', async () => {
+  const user = userEvent.setup()
+  const onAnswer = vi.fn().mockResolvedValue(true)
+  const above = { ceiling: '3500', peak_payment: '6637' }
+  render(
+    <QuestionBubble
+      marketRates={MARKET_RATES}
+      entry={entryFor({
+        field: 'payment_ceiling',
+        text: null,
+        choices: null,
+        above,
+      })}
+      live
+      finances={null}
+      ceiling="3500"
+      ceilingFormula={null}
+      onAnswer={onAnswer}
+      onSkip={vi.fn()}
+      onNoOffer={null}
+      onDescribeOffer={vi.fn()}
+      onClone={vi.fn()}
+    />,
+  )
+  expect(
+    screen.getByText(
+      'ההחזר החודשי הגבוה ביותר בהמלצה החדשה הוא 6,637 ₪, מעל התקרה שלך של 3,500 ₪.',
+    ),
+  ).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'אישור' }))
+  expect(onAnswer).toHaveBeenCalledWith({
+    line: expect.stringContaining('6,637 ₪'),
+    update: null,
+  })
+})
+
 it('an income answer hands its update with its line', async () => {
   const user = userEvent.setup()
   const onAnswer = vi.fn().mockResolvedValue(true)

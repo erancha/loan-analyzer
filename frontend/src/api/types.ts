@@ -260,7 +260,17 @@ export interface TermRow {
  * app version that asked it wrote it.
  */
 export type Question =
-  | { kind?: undefined; field: QuestionField; text: null; choices: null; offer_clone?: false }
+  | {
+      kind?: undefined
+      field: QuestionField
+      text: null
+      choices: null
+      offer_clone?: false
+      /** On the ceiling question asked after the person's change to the loan left the
+       * recommendation above the ceiling: that ceiling, and the new highest payment rounded up to
+       * the shekel, which the box starts at. */
+      above?: { ceiling: string; peak_payment: string }
+    }
   | { kind?: undefined; field: null; text: string; choices: string[] | null; offer_clone?: false }
   | { kind?: undefined; field: null; text: null; choices: null; offer_clone: true }
   | {

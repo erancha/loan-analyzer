@@ -443,6 +443,15 @@ const FIELD_COPY: Record<QuestionField, { label: string; text: string; hint: str
   },
 }
 
+/** Opens the ceiling question asked after the person's change to the loan left the
+ * recommendation above the ceiling. */
+export function ceilingPassedLine(above: { ceiling: string; peak_payment: string }): string {
+  return (
+    `ההחזר החודשי הגבוה ביותר בהמלצה החדשה הוא ${formatShekels(above.peak_payment)},` +
+    ` מעל התקרה שלך של ${formatShekels(above.ceiling)}.`
+  )
+}
+
 /** The label a field carries in a question and in the answer line. */
 export function fieldLabel(field: QuestionField): string {
   return FIELD_COPY[field].label

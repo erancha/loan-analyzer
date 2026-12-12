@@ -27,6 +27,7 @@ import {
   amountText,
   answerLine,
   CALCULATE_BY,
+  ceilingPassedLine,
   CEILING_LABEL,
   CEILING_MIN_DIGITS,
   CLONE_CHOICE,
@@ -119,8 +120,12 @@ interface Props {
   onClone: () => Promise<void>
 }
 
-/** The text box's starting value: a finances figure the person already gave, grouped. */
+/** The text box's starting value, grouped: the new highest payment of a ceiling question asked
+ * because the recommendation passed the ceiling, or a finances figure the person already gave. */
 function initialDraft(question: FieldQuestion, finances: Finances | null): string {
+  if ('above' in question && question.above !== undefined) {
+    return formatAmount(question.above.peak_payment)
+  }
   const { field } = question
   if (field === null || finances === null || !isFinancesField(field)) return ''
   const stored = finances[field]
@@ -504,6 +509,10 @@ function FieldBubble({
   const hintId = `${entry.id}-hint`
   const describedBy = hint === null ? undefined : hintId
   const [draft, setDraft] = useState(() => initialDraft(question, finances))
+  const leadIn =
+    'above' in question && question.above !== undefined
+      ? ceilingPassedLine(question.above)
+      : entry.leadIn
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -604,7 +613,7 @@ function FieldBubble({
 
   return (
     <div className="bubble bubble-assistant bubble-question">
-      {entry.leadIn !== null && <p className="question-lead-in">{entry.leadIn}</p>}
+      {leadIn !== null && <p className="question-lead-in">{leadIn}</p>}
       <p className="question-label">
         {questionText(question)}
         {live && hint !== null && <FieldHint id={hintId} text={hint} />}

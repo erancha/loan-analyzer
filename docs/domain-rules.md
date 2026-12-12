@@ -266,7 +266,9 @@ note under the table says so.
 When the recommended options do not fit the ceiling and no saved option for the term does, the
 recommendation stands above the ceiling. An option that fits, whose worst historical window
 alone passes the ceiling, is within it: the card says so ("בתוך התקרה שלך היום") with the
-worst payment, and no remedy is offered. A
+worst payment, and no remedy is offered. When the person's own change to the loan amount or
+term of a recommendation put it above the ceiling, the turn also ends with the ceiling question,
+its box filled with the new highest payment rounded up to the shekel, once per change. A
 check with real offers is measured by its offers alone:
 the remedy is the shortest term, within what each lender allows, at which an offer that leaves its
 term open fits (`shortest_comfortable_offer_term`), else asking the lenders for a longer term or

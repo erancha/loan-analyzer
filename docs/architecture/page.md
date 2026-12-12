@@ -262,8 +262,10 @@ When the model asks a question, `check/QuestionBubble.tsx` renders it as an assi
 the lead-in and the field's label. While the question is live it also shows a hint, a control fitted
 to the field (a text box for an amount, tap choices for a purpose), a confirm button for typed
 answers and a skip button. The ceiling question also has a "תכנון ההחזר" button, which the agent
-takes as a request for help: it asks for the two finances figures
-instead. Its skip goes to `POST /api/checks/<id>/unanswered`, which stores it and answers
+takes as a request for help: it asks for the two finances figures instead. The ceiling question
+the runner asks after the person's change to the loan left the recommendation above the ceiling
+opens with a line naming the new highest payment and the ceiling, and its box starts at that
+payment. Its skip goes to `POST /api/checks/<id>/unanswered`, which stores it and answers
 nothing, so the person goes on in the chat as they choose. A question with choices of its own
 (the purpose, a free question the model gave choices, or the clone offer) has no skip, since the
 chat box takes any other answer and a skip only gets the question asked again. A closed question

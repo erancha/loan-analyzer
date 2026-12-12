@@ -1667,6 +1667,8 @@ class CheckTools:
         return (
             f"{payments}, and no saved option for the term fits, so the card marks the "
             "recommendation above the ceiling; say so in one sentence with both payments. "
+            "Do not ask for a new ceiling yourself: after the person's own change to the loan "
+            "amount or term, the page asks for it after your reply. "
             + await self._remedy(check, loan, ceiling, options)
         )
 

@@ -1272,6 +1272,58 @@ async def test_no_ceiling_question_with_a_ceiling_or_without_a_recommendation(
         assert "question.asked" not in [type for type, _ in await stored(world, check.id)]
 
 
+async def recommended_above_the_ceiling(
+    world: World, checks: CheckRunner, *, changed: bool
+) -> Check:
+    """A check whose ceiling of 3,500 its recommendation passes, at a highest payment of 6,636.40;
+    changed: the person changed the loan amount of an earlier recommendation first."""
+    check = await unchecked_check(world, checks)
+    await world.checks.set_ceiling(check.id, Decimal(3500), "stated")
+    await world.store.append(check.id, "ceiling.set", {"payment_ceiling": "3500"})
+    if changed:
+        await world.store.append(check.id, "loan.set", {"amount": "75000"})
+        await world.store.append(
+            check.id, "options.removed", {"option_ids": [], "recommendation_removed": True}
+        )
+    preferred = {"figures": {"peak_payment": "6636.40"}}
+    await world.store.append(
+        check.id,
+        "recommendation.presented",
+        {"payment_ceiling": "3500", "preferred": preferred},
+    )
+    return check
+
+
+async def test_a_loan_change_that_passes_the_ceiling_ends_with_the_ceiling_question_once(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage(REPLY), AIMessage(REPLY)]))
+    check = await recommended_above_the_ceiling(world, checks, changed=True)
+
+    await checks.send(PERSON, check.id, "מה עכשיו?")
+    await checks.drain()
+    await checks.send(PERSON, check.id, "ומה עוד?")
+    await checks.drain()
+
+    asked = [data for type, data in await stored(world, check.id) if type == "question.asked"]
+    above = {"ceiling": "3500", "peak_payment": "6637"}
+    assert asked == [
+        {"question": {**CEILING_QUESTION_DATA["question"], "above": above}, "lead_in": None}
+    ]
+
+
+async def test_a_recommendation_above_the_ceiling_without_a_loan_change_asks_nothing(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage(REPLY)]))
+    check = await recommended_above_the_ceiling(world, checks, changed=False)
+
+    await checks.send(PERSON, check.id, "מה עכשיו?")
+    await checks.drain()
+
+    assert "question.asked" not in [type for type, _ in await stored(world, check.id)]
+
+
 async def open_offer_under_the_ceiling(world: World, checks: CheckRunner) -> Check:
     """A check of 80,000 at 48 months with a ceiling of 3,000 and one offer that leaves its term
     open up to 84 months; the engine's search finds it fits the ceiling at 24 months too."""

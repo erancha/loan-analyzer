@@ -52,8 +52,10 @@ model turn that showed a scenario table ends with the form of the movement not y
 the check's offers. The runner offers both rather than leaving them to the model. A model turn
 that leaves the check with a recommendation and no payment ceiling ends with the ceiling question,
 asked once per check by the runner rather than left to the model, so the person meets it after the
-first recommendation. A turn that ends on a question of the model's or on an offer's reading
-leaves these to a later turn, since the person answers that first.
+first recommendation. The person's own change to the loan amount or term of a recommendation that
+leaves the new one above the ceiling ends the turn with the ceiling question too, its box filled
+with the new highest payment, once per change. A turn that ends on a question of the model's or
+on an offer's reading leaves these to a later turn, since the person answers that first.
 
 A turn streams the model's text to open pages as live message.delta events, each carrying the
 whole text of its message so far, so a page that joins mid-reply catches up from the next one.
@@ -71,7 +73,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import cast
 
 import structlog
@@ -108,10 +110,12 @@ from loan_agent.domain.errors import (
 )
 from loan_agent.domain.models import Check, Finances, MessageStatus, ReadingKind, User
 from loan_agent.ports.events import (
+    CEILING_SET,
     CHART_SHOWN,
     CHECK_ARCHIVED,
     CHECK_CLONED,
     CHECK_RESTORED,
+    LOAN_SET,
     MESSAGE_ASSISTANT,
     MESSAGE_COUNTED,
     MESSAGE_DELTA,
@@ -119,9 +123,11 @@ from loan_agent.ports.events import (
     MESSAGE_USER,
     OFFER_AWAITING,
     OFFER_UNRECOGNIZED,
+    OPTIONS_REMOVED,
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
     SCENARIO_SHOWN,
+    TERM_SET,
     TURN_FAILED,
     TURN_STATUS,
     EventSink,
@@ -138,10 +144,8 @@ _ANSWERED_ON_SCREEN = frozenset({QUESTION_ASKED, OFFER_AWAITING, OFFER_UNRECOGNI
 
 FAILURE_MESSAGE = "לא הצלחתי להשלים את התשובה. אפשר לנסות שוב."
 CEILING_FIELD = "payment_ceiling"
-CEILING_QUESTION = {
-    "question": {"field": CEILING_FIELD, "offer_clone": False, "text": None, "choices": None},
-    "lead_in": None,
-}
+CEILING_ASKED = {"field": CEILING_FIELD, "offer_clone": False, "text": None, "choices": None}
+CEILING_QUESTION = {"question": CEILING_ASKED, "lead_in": None}
 # What the model's conversation records of a ceiling typed on the term card of a check with no
 # option yet.
 TERM_CONFIRMED_FOR_CEILING = (
@@ -713,22 +717,25 @@ class CheckRunner:
     async def _ask_ceiling_when_due(self, user_id: str, check_id: str) -> None:
         """Asks for the payment ceiling once a check has a recommendation and no ceiling, unless
         the check was asked before (a clone keeps its source's asking), or the turn already ends
-        with a question of the model's or with an offer's reading the person answers first.
+        with a question of the model's or with an offer's reading the person answers first. Asks
+        for a new one when the person's change to the loan left the recommendation above it.
         The page words the question and sends it back with the answer, so the model reads both
         in the person's next message."""
         check = await self._checks.get(user_id, check_id)
-        if check.payment_ceiling is not None:
-            return
         if await self._tool_deps.recommendations.latest(check_id) is None:
             return
         events = await self._events.list(check_id, 0)
         if events[-1].type in _ANSWERED_ON_SCREEN:
             return
-        if any(
-            event.type == QUESTION_ASKED
-            and cast(Mapping[str, object], event.data["question"]).get("field") == CEILING_FIELD
-            for event in events
-        ):
+        if check.payment_ceiling is not None:
+            above = _ceiling_passed_by_change(events)
+            if above is not None:
+                question = {**CEILING_ASKED, "above": above}
+                await self._sink.emit(
+                    check_id, QUESTION_ASKED, {"question": question, "lead_in": None}
+                )
+            return
+        if any(_is_ceiling_question(event) for event in events):
             return
         await self._sink.emit(check_id, QUESTION_ASKED, CEILING_QUESTION)
 
@@ -858,3 +865,45 @@ def _model_text(message: BaseMessage) -> dict[str, str] | None:
         return None
     assert message.id is not None, "the chat model stamps every message and chunk with an id"
     return {"message_id": message.id, "text": message.text}
+
+
+def _is_ceiling_question(event: StoredEvent) -> bool:
+    return (
+        event.type == QUESTION_ASKED
+        and cast(Mapping[str, object], event.data["question"]).get("field") == CEILING_FIELD
+    )
+
+
+def _ceiling_passed_by_change(events: Sequence[StoredEvent]) -> dict[str, str] | None:
+    """The ceiling and the highest payment, rounded up to the shekel, of a recommendation above
+    the ceiling made after the person changed the amount or term of an earlier one, while no
+    ceiling was set or asked for since that change; None otherwise. Such a change withdraws the
+    recommendation: set_loan and save_term store options.removed with recommendation_removed
+    before any other recommendation. A recommendation that passes the ceiling for another reason,
+    such as a lender's fixed term, gets the remedy the model offers instead."""
+    change = None
+    for index, event in enumerate(events):
+        if event.type in (LOAN_SET, TERM_SET):
+            change = index
+        elif event.type == RECOMMENDATION_PRESENTED and change is not None:
+            withdrawn = any(
+                earlier.type == OPTIONS_REMOVED and earlier.data["recommendation_removed"]
+                for earlier in events[change:index]
+            )
+            if not withdrawn:
+                change = None
+    if change is None:
+        return None
+    since = events[change:]
+    if any(event.type == CEILING_SET or _is_ceiling_question(event) for event in since):
+        return None
+    presented = [event.data for event in since if event.type == RECOMMENDATION_PRESENTED]
+    if not presented:
+        return None
+    ceiling = presented[-1]["payment_ceiling"]
+    preferred = cast(Mapping[str, object], presented[-1]["preferred"])
+    figures = cast(Mapping[str, object], preferred["figures"])
+    peak = Decimal(str(figures["peak_payment"])).quantize(Decimal(1), ROUND_CEILING)
+    if ceiling is None or peak <= Decimal(str(ceiling)):
+        return None
+    return {"ceiling": str(ceiling), "peak_payment": str(peak)}
