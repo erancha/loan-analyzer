@@ -114,11 +114,12 @@ export POSTGRES_DB="loan"
 # export AGENT_TURN_WINDOW_HOURS="24"
 
 # ── Model ────────────────────────────────────────────────────────────────────────
-# How long an OpenAI reasoning model thinks (minimal, low, medium or high) on the model calls that
-# act on tool results rather than read the person's message, every call after a turn's first;
-# blank keeps the provider's default. A turn's first call, which reads what the person wrote, keeps
-# the default.
-export LLM_FOLLOW_UP_EFFORT="minimal"
+# How long an OpenAI reasoning model thinks (none, minimal, low, medium or high; a model accepts
+# some of them, and LLM_MODEL's refuses a call that names another) on the model calls that act on
+# tool results rather than read the person's message, every call after a turn's first; blank
+# keeps the provider's default. A turn's first call, which reads what the person wrote, keeps the
+# default.
+export LLM_FOLLOW_UP_EFFORT="none"
 
 # ── Sign-in cookie ───────────────────────────────────────────────────────────────
 # True where people reach the agent only over HTTPS that ends before it, so the sign-in cookie is

@@ -43,6 +43,7 @@ from loan_agent.adapters.memory_bus import InMemoryEventBus
 from loan_agent.application.agent_graph import (
     RECOMMEND,
     SAME_CALLS_LIMIT,
+    SYSTEM_PROMPT,
     TURN_STEP_LIMIT,
     build_agent_graph,
 )
@@ -135,6 +136,7 @@ def runner(
     graph = build_agent_graph(
         model,
         follow_up_model=model,
+        instructions=SystemMessage(SYSTEM_PROMPT),
         engine_tools=[] if engine_tools is None else engine_tools,
         tool_deps=world.deps,
         checkpointer=checkpointer,
@@ -146,6 +148,7 @@ def runner(
             build_agent_graph(
                 retry_model,
                 follow_up_model=retry_model,
+                instructions=SystemMessage(SYSTEM_PROMPT),
                 engine_tools=[] if engine_tools is None else engine_tools,
                 tool_deps=world.deps,
                 checkpointer=checkpointer,

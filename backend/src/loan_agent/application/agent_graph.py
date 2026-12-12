@@ -22,8 +22,9 @@ the check's status, on their screen; each check's conversation is one checkpoint
   another check's with its messages
 - record_exchange: append messages answered outside the model to a check's conversation
 - people_said: the texts of the person's own messages, whose English words a reply may repeat
-- SYSTEM_PROMPT: the Hebrew instructions sent ahead of the messages on every model call, followed
-  by the turn_state block of the check's stored loan, ceiling, finances, options and awaiting
+- SYSTEM_PROMPT: the Hebrew instructions, which build_agent_graph takes as the message its
+  caller made of them and sends ahead of the messages on every model call, followed by the
+  turn_state block of the check's stored loan, ceiling, finances, options and awaiting
   offers
 - The check tools' argument schemas, with money as decimal strings like the engine's own schema
 
@@ -995,6 +996,7 @@ def build_agent_graph(
     model: BaseChatModel,
     *,
     follow_up_model: BaseChatModel,
+    instructions: SystemMessage,
     engine_tools: Sequence[BaseTool],
     tool_deps: ToolDeps,
     checkpointer: BaseCheckpointSaver[Any],
@@ -1017,7 +1019,7 @@ def build_agent_graph(
         messages = [*state["messages"], *recorded]
         block = await turn_state(configurable[_USER_ID], configurable[_CHECK_ID], tool_deps)
         conversation = [
-            SystemMessage(SYSTEM_PROMPT),
+            instructions,
             SystemMessage(block),
             *_without_earlier_recommendations(messages),
         ]

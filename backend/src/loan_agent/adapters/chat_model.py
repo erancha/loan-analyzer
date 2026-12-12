@@ -1,11 +1,19 @@
-"""Builds the agent's chat model from a provider:model spec and an API key."""
+"""Builds the agent's chat model from a provider:model spec and an API key, and the message that
+carries its fixed instructions, each in the form the provider caches.
+
+Core building blocks:
+- build_chat_model: the chat model of one kind of call
+- instructions_message: the fixed instructions as the message that opens every request
+"""
 
 from typing import Any
 
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import SystemMessage
 
 from loan_agent.adapters.model_call_recorder import ModelCallRecorder
+from loan_agent.adapters.model_costs import PRICE_PER_MILLION, model_id
 from loan_agent.ports.model_calls import ModelCallStore
 
 
@@ -16,16 +24,17 @@ def build_chat_model(
     calls: ModelCallStore,
     reasoning_effort: str | None = None,
 ) -> BaseChatModel:
-    """spec: provider and model, e.g. anthropic:claude-haiku-5-5 or openai:gpt-5-mini, one whose
+    """spec: provider and model, e.g. anthropic:claude-haiku-5-5 or openai:gpt-6.1-terra, one whose
     prices model_costs.py lists; kind: what its calls are for, the group docker-helper.sh --costs
     sums them under; calls: where each answered call is recorded; reasoning_effort: how long an
-    OpenAI reasoning model thinks before it answers (minimal, low, medium or high), the
+    OpenAI reasoning model thinks before it answers (none, minimal, low, medium or high), the
     provider's default when None.
 
     Anthropic requests carry a top-level cache_control, which marks the request's last block, so
     the tools, the system prompt and the conversation so far are cached together: all of them
-    repeat on every model call of a turn and every turn of a check. OpenAI caches long prefixes
-    without being asked.
+    repeat on every model call of a turn and every turn of a check. OpenAI caches a request up
+    to its latest message without being asked; instructions_message adds the entry that outlives
+    a change in the middle of the request.
     """
     options: dict[str, Any] = {
         "api_key": api_key,
@@ -40,3 +49,20 @@ def build_chat_model(
     elif reasoning_effort is not None:
         options["reasoning_effort"] = reasoning_effort
     return init_chat_model(spec, **options)
+
+
+def instructions_message(spec: str, text: str) -> SystemMessage:
+    """The fixed instructions as the system message that opens every request to spec's model.
+
+    An OpenAI model that charges for cache writes keeps one cache entry per request, ending at the
+    request's latest message, and reuses an entry only for a request that begins with all of it.
+    The message after the instructions changes whenever the check does, so no later request
+    begins with such an entry. The prompt_cache_breakpoint field on the instructions makes the
+    request keep a second entry, which ends with them, so a later request begins with that entry
+    whatever follows the instructions.
+    """
+    if not spec.startswith("openai:") or PRICE_PER_MILLION[model_id(spec)][3] == 0:
+        return SystemMessage(text)
+    return SystemMessage(
+        [{"type": "text", "text": text, "prompt_cache_breakpoint": {"mode": "explicit"}}]
+    )

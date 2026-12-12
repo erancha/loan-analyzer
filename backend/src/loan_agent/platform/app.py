@@ -37,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.types import Scope
 
-from loan_agent.adapters.chat_model import build_chat_model
+from loan_agent.adapters.chat_model import build_chat_model, instructions_message
 from loan_agent.adapters.engine_mcp import McpLoanEngine
 from loan_agent.adapters.google_tokens import GoogleTokenVerifier, JwksKeys, StaticKey
 from loan_agent.adapters.memory_bus import InMemoryEventBus
@@ -49,7 +49,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresOptionRepository,
     PostgresRecommendationRepository,
 )
-from loan_agent.application.agent_graph import build_agent_graph
+from loan_agent.application.agent_graph import SYSTEM_PROMPT, build_agent_graph
 from loan_agent.application.check_tools import ToolDeps
 from loan_agent.application.event_sink import CheckEventSink
 from loan_agent.platform.api import auth, checks, events
@@ -212,6 +212,7 @@ def create_app(
             graph = build_agent_graph(
                 opened.model,
                 follow_up_model=opened.follow_up_model,
+                instructions=instructions_message(settings.llm_model, SYSTEM_PROMPT),
                 engine_tools=opened.engine_tools,
                 tool_deps=tool_deps,
                 checkpointer=opened.checkpointer,
@@ -223,6 +224,7 @@ def create_app(
                     build_agent_graph(
                         opened.retry_model.chat,
                         follow_up_model=opened.retry_model.chat,
+                        instructions=instructions_message(opened.retry_model.name, SYSTEM_PROMPT),
                         engine_tools=opened.engine_tools,
                         tool_deps=tool_deps,
                         checkpointer=opened.checkpointer,

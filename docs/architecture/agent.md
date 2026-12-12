@@ -133,8 +133,11 @@ the model's arguments, so the model can act only on the check it is talking abou
 
 Every model call of a turn, and every turn of a check, repeats the tools, the system prompt and
 the conversation so far. Anthropic requests mark them for the provider's prompt cache
-(`adapters/chat_model.py`), so each call pays for the new messages only; OpenAI caches long
-prefixes unasked.
+(`adapters/chat_model.py`), so each call pays for the new messages only. OpenAI caches a request
+up to its latest message unasked, and reuses that entry only for a request that begins with all
+of it. The block of the check's state, which follows the instructions, changes whenever a tool
+changes the check, so the instructions carry a mark that gives them a cache entry of their own
+(`instructions_message`), and a call after such a change still reads them from the cache.
 
 ## Tools
 
@@ -324,7 +327,7 @@ never stored.
 
 Only a turn's first call reads what the person wrote; every later call acts on tool results
 already in the conversation. Those calls run on a model instance of their own, built with
-`LLM_FOLLOW_UP_EFFORT` (`minimal` in `stack-params.sh`): an OpenAI reasoning model thinks that long
+`LLM_FOLLOW_UP_EFFORT` (`none` in `stack-params.sh`): an OpenAI reasoning model thinks that long
 before it answers, while a turn's first call keeps the provider's default. A recommendation code
 made is no model call, so a turn that opens with one still reads the person on its first call.
 

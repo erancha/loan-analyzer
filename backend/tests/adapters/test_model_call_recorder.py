@@ -92,6 +92,23 @@ async def test_an_openai_call_bills_its_cached_prefix_at_the_cached_price() -> N
     assert call.cost == (200 * Decimal("0.25") + 50 * 2 + 800 * Decimal("0.025")) / 1_000_000
 
 
+async def test_an_openai_call_bills_the_prefix_it_writes_to_the_cache_at_the_write_price() -> None:
+    """A GPT-6 model reports the tokens it wrote to the cache, and OpenAI bills them above the
+    input price."""
+    usage = UsageMetadata(
+        input_tokens=21240,
+        output_tokens=56,
+        total_tokens=21296,
+        input_token_details={"cache_read": 0, "cache_creation": 21237},
+    )
+    calls = Calls()
+    await answering("openai:gpt-6.1-terra", "turn", usage, calls).ainvoke("שלום", RUN)
+
+    [call] = calls.added
+    assert call.usage == Usage(3, 56, 0, 21237, 0)
+    assert call.cost == (3 * 1 + 56 * 5 + 21237 * Decimal("1.25")) / 1_000_000
+
+
 async def test_a_call_the_provider_fails_is_not_recorded() -> None:
     calls = Calls()
     model = GenericFakeChatModel(

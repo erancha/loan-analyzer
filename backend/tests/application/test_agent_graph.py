@@ -193,6 +193,7 @@ def run(
     return build_agent_graph(
         model,
         follow_up_model=model if follow_up_model is None else follow_up_model,
+        instructions=SystemMessage(SYSTEM_PROMPT),
         engine_tools=[fake_simulate_loan()] if engine_tools is None else engine_tools,
         tool_deps=world.deps,
         checkpointer=world.saver,

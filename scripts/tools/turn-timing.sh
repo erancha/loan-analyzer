@@ -40,9 +40,11 @@
 # turn-timing, whose checks it deletes after each run. It refuses to start while any check has a
 # turn running, since a starting agent ends every turn left running in the database.
 #
-# A run makes real model calls on LLM_API_KEY. With gpt-5-mini, a one-track run is 1 call, under
-# a cent; a two-tracks run about 5 calls, about a cent; a words-60 or words-36 run 2 calls, under
-# a cent; --ask adds 1 or 2 calls to a run.
+# A run makes real model calls on LLM_API_KEY: a one-track run 1 call, a two-tracks run about 5, a
+# words-60 or words-36 run 2, and --ask adds 1 or 2. With gpt-6.1-terra a call costs under half a
+# cent while the provider's cache holds the fixed instructions, and about 3 cents when it has to
+# write them: a turn's first call and a later call of a turn keep an entry each, which lives 30
+# minutes after its last use.
 #
 # Examples:
 #   ./scripts/tools/turn-timing.sh
