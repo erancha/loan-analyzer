@@ -101,7 +101,9 @@ function rateFlag(offer: AwaitingOffer, market: MarketRates): ReactNode {
  * identified shows that reading in place of the choices. Answering hands the chosen reading to
  * the page; a settled card shows the reading the offer was saved by, which may be one it never
  * offered, and a dropped card says the offer does not cover the loan, each in place of the
- * questions. On a phone the question shows folded to two lines, with a button that opens it and
+ * questions. The other tracks of the same offer, awaiting the same answer, show on the same
+ * card, and its answer settles them all. On a phone the question shows folded to two lines,
+ * with a button that opens it and
  * folds it back.
  */
 export function ReadingsCard({
@@ -143,7 +145,11 @@ export function ReadingsCard({
         {offer.payment_rate !== null && !offer.identified && (
           <p>{withValues(equivalentRateText(offer.payment_rate))}</p>
         )}
-        <p className="readings-settled">{withValues(settledReadingText(settled))}</p>
+        {[settled, ...entry.tracksSettled].map((reading) => (
+          <p key={reading.kind} className="readings-settled">
+            {withValues(settledReadingText(reading))}
+          </p>
+        ))}
       </div>
     )
   }
@@ -192,10 +198,15 @@ export function ReadingsCard({
   return (
     <div id={`awaiting-${offer.awaiting_id}`} className="bubble bubble-assistant readings-card">
       {offer.identified ? (
-        <p>
-          {withValues(awaitingIdentifiedText(offer))}
-          {flag}
-        </p>
+        <>
+          <p>
+            {withValues(awaitingIdentifiedText(offer))}
+            {flag}
+          </p>
+          {entry.tracks.map((track) => (
+            <p key={track.awaiting_id}>{withValues(awaitingIdentifiedText(track))}</p>
+          ))}
+        </>
       ) : (
         <>
           {offer.payment_rate === null ? (

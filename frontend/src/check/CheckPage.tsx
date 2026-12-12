@@ -275,19 +275,21 @@ export function CheckPage({
   }
 
   /** The lender's answer on the loan amount of an offer quoted for less: the offer is saved at
-   * the loan amount or dropped, then sent as its line; a refused answer propagates to the card. */
+   * the loan amount or dropped, with every other track of it, then sent as its line naming each
+   * track's reading; a refused answer propagates to the card. */
   async function answerOfferAmount(
     offer: AwaitingOffer,
     covers: boolean,
-    reading: Reading | null,
+    readings: Reading[] | null,
   ): Promise<void> {
     if (state.loan === null) throw new Error('an offer awaits its lender on a check with no loan')
     const loan = state.loan.amount
-    await answerAmount(checkId, offer.awaiting_id, covers, reading === null ? null : reading.kind)
+    const kind = readings === null ? null : readings[0].kind
+    await answerAmount(checkId, offer.awaiting_id, covers, kind)
     const line =
-      reading === null
+      readings === null
         ? amountDeclinedLine(offer.lender, loan)
-        : amountCoveredLine(offer.lender, loan, reading)
+        : amountCoveredLine(offer.lender, loan, readings)
     await deliver(() => sendMessage(checkId, line))
   }
 

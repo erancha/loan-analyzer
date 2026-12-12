@@ -128,6 +128,11 @@ export interface ReadingsEntry {
   settled: Reading | null
   /** The lender's no to the loan amount of an offer quoted for less; null unless it said no. */
   dropped: OfferDropped | null
+  /** The other tracks of the same lender's offer awaiting the same answer on the loan amount,
+   * which one answer settles with this one; empty for an offer of one track. */
+  tracks: AwaitingOffer[]
+  /** The readings those tracks were saved by, once the lender said yes. */
+  tracksSettled: Reading[]
   at?: string
 }
 
@@ -481,15 +486,40 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
     case 'offer.awaiting': {
       const offer = event.data
       const id = `r-${offer.awaiting_id}`
-      const shown = state.messages.some((entry) => entry.id === id)
+      const shown = state.messages.some(
+        (entry) => entry.id === id || holdsTrack(entry, offer.awaiting_id),
+      )
+      const card = shown ? null : trackCardOf(state.messages, offer)
       const messages: ChatEntry[] = shown
         ? state.messages.map((entry) =>
-            entry.id === id && entry.role === 'readings' ? { ...entry, offer } : entry,
+            entry.id === id && entry.role === 'readings'
+              ? { ...entry, offer }
+              : holdsTrack(entry, offer.awaiting_id) && entry.role === 'readings'
+                ? {
+                    ...entry,
+                    tracks: entry.tracks.map((track) =>
+                      track.awaiting_id === offer.awaiting_id ? offer : track,
+                    ),
+                  }
+                : entry,
           )
-        : [
-            ...state.messages,
-            { id, role: 'readings', offer, settled: null, dropped: null, at: event.at },
-          ]
+        : card !== null
+          ? state.messages.map((entry) =>
+              entry === card ? { ...card, tracks: [...card.tracks, offer] } : entry,
+            )
+          : [
+              ...state.messages,
+              {
+                id,
+                role: 'readings',
+                offer,
+                settled: null,
+                dropped: null,
+                tracks: [],
+                tracksSettled: [],
+                at: event.at,
+              },
+            ]
       return {
         ...state,
         messages,
@@ -529,18 +559,48 @@ function closeAwaiting(
   closed: Pick<ReadingsEntry, 'settled'> | Pick<ReadingsEntry, 'dropped'>,
 ): CheckState {
   const id = `r-${awaitingId}`
-  if (!state.messages.some((entry) => entry.id === id)) {
+  if (!state.messages.some((entry) => entry.id === id || holdsTrack(entry, awaitingId))) {
     throw new Error(`${type} for ${awaitingId}, which no offer.awaiting showed`)
   }
   const awaiting = new Map(state.awaiting)
   awaiting.delete(awaitingId)
   return {
     ...state,
-    messages: state.messages.map((entry) =>
-      entry.id === id && entry.role === 'readings' ? { ...entry, ...closed } : entry,
-    ),
+    messages: state.messages.map((entry) => {
+      if (entry.role !== 'readings') return entry
+      if (entry.id === id) return { ...entry, ...closed }
+      // A track's answer is its card's, which shows its own; a settled track adds its reading.
+      if (holdsTrack(entry, awaitingId) && 'settled' in closed && closed.settled !== null) {
+        return { ...entry, tracksSettled: [...entry.tracksSettled, closed.settled] }
+      }
+      return entry
+    }),
     awaiting,
   }
+}
+
+/** Whether the entry is a card that holds the awaiting offer as one of its other tracks. */
+function holdsTrack(entry: ChatEntry, awaitingId: string): boolean {
+  return entry.role === 'readings' && entry.tracks.some((t) => t.awaiting_id === awaitingId)
+}
+
+/**
+ * The open card the offer joins as another track: one of the same lender and quoted amount with
+ * its reading known, still awaiting, as the tracks of one offer put to the lender together are;
+ * the lender's answer settles them all. null when the offer starts a card of its own.
+ */
+function trackCardOf(messages: ChatEntry[], offer: AwaitingOffer): ReadingsEntry | null {
+  if (!offer.identified) return null
+  const card = messages.find(
+    (entry): entry is ReadingsEntry =>
+      entry.role === 'readings' &&
+      entry.settled === null &&
+      entry.dropped === null &&
+      entry.offer.identified &&
+      entry.offer.lender === offer.lender &&
+      entry.offer.amount === offer.amount,
+  )
+  return card ?? null
 }
 
 /** The offer was quoted for less than the check's loan, so it awaits the lender's answer on

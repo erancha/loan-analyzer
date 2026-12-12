@@ -341,7 +341,10 @@ the amount they were made for, so a new amount withdraws the recommendation of a
 removes every option of another amount. The examples go, and are saved anew for the new amount
 when the person asks for them again. A real offer of a smaller amount than the new one awaits
 its lender's answer on the new amount, with the reading it was saved by as its one reading. A real
-offer of a larger amount is saved again on the new amount at the same terms. An offer keeps one id
+offer of a larger amount is saved again on the new amount at the same terms. The tracks of one
+lender's offer await one answer: the lender answers for its whole offer, so a yes or a no on one
+of them settles every awaiting track of the same lender and quoted amount whose reading is known,
+and the page shows them on one card. An offer keeps one id
 through all of this, awaiting or saved, so the id the agent learned for it stays valid. A
 recommendation is made for a term too, so a new term withdraws it; an offer that leaves its term
 open is priced again at the new term, and an example of another term is not recommended.

@@ -494,6 +494,8 @@ test('an awaiting offer becomes a card entry and is counted as awaiting', () => 
     offer: awaitingAvis,
     settled: null,
     dropped: null,
+    tracks: [],
+    tracksSettled: [],
     at,
   })
   expect([...state.awaiting.values()]).toEqual([awaitingAvis])
@@ -534,6 +536,24 @@ test('a dropped offer marks its card and leaves the awaiting offers', () => {
     dropped: { lender: 'מקס', quoted_amount: '20000', loan_amount: '45000' },
   })
   expect(state.awaiting.size).toBe(0)
+})
+
+test("the tracks of one lender's offer share a card, which one answer settles", () => {
+  const fixed = { ...awaitingMaxShort, awaiting_id: 'a-max-2' }
+  const reading = awaitingMaxShort.readings[0]
+  const waiting = play([offerAwaiting(1, awaitingMaxShort), offerAwaiting(2, fixed)])
+  expect(waiting.messages).toHaveLength(1)
+  expect(waiting.messages[0]).toMatchObject({ id: 'r-a-max', tracks: [fixed] })
+  expect(waiting.awaiting.size).toBe(2)
+
+  const settled = play([
+    offerAwaiting(1, awaitingMaxShort),
+    offerAwaiting(2, fixed),
+    offerSettled(3, 'a-max', reading),
+    offerSettled(4, 'a-max-2', reading),
+  ])
+  expect(settled.messages[0]).toMatchObject({ settled: reading, tracksSettled: [reading] })
+  expect(settled.awaiting.size).toBe(0)
 })
 
 test('an offer dropped with no card is a broken stream', () => {

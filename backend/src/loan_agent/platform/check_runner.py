@@ -536,8 +536,9 @@ class CheckRunner:
         kind: ReadingKind | None,
     ) -> None:
         """Saves the offer at the check's loan amount when the lender covers it, and drops it
-        otherwise. Raises as confirm_reading does, and ToolError for an offer with no amount
-        question or a reading it lacks."""
+        otherwise, with the other tracks of its lender's offer awaiting the same answer. Raises as
+        confirm_reading does, and ToolError for an offer with no amount question or a reading it
+        lacks."""
         async with self._send_lock:
             await self._idle_open_check(user, check_id)
             tools = CheckTools(user.id, check_id, self._tool_deps)

@@ -1075,8 +1075,9 @@ async def test_answering_the_amount_question_saves_or_drops_before_any_message(
     check = await checks.create(PERSON)
     await world.checks.set_loan(check.id, LOAN)
     await world.checks.set_term(check.id, 60)
-    for awaiting_id in ("awaiting-1", "awaiting-2"):
-        await world.deps.awaiting.save(awaiting_offer(check.id, awaiting_id, "אוויס", None))
+    # Two lenders' offers, so each answer settles its own.
+    for awaiting_id, lender in (("awaiting-1", "אוויס"), ("awaiting-2", "מקס")):
+        await world.deps.awaiting.save(awaiting_offer(check.id, awaiting_id, lender, None))
     world.engine.simulations = [PRIME_SIMULATION]
 
     await checks.answer_amount(PERSON, check.id, "awaiting-1", True, "fixed_unlinked")

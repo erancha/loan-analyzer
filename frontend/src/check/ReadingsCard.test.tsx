@@ -25,7 +25,15 @@ function entry(
   settled: ReadingsEntry['settled'] = null,
   dropped: ReadingsEntry['dropped'] = null,
 ): ReadingsEntry {
-  return { id: `r-${offer.awaiting_id}`, role: 'readings', offer, settled, dropped }
+  return {
+    id: `r-${offer.awaiting_id}`,
+    role: 'readings',
+    offer,
+    settled,
+    dropped,
+    tracks: [],
+    tracksSettled: [],
+  }
 }
 
 interface Options {
@@ -304,6 +312,25 @@ test('כן, באותם תנאים on an identified offer answers with its one re
   await userEvent.click(screen.getByRole('button', { name: 'כן, באותם תנאים' }))
   expect(onAnswerAmount).toHaveBeenCalledWith(true, identifiedMax.reading)
   expect(onConfirm).not.toHaveBeenCalled()
+})
+
+test("an offer's other tracks show on its card, and its yes answers for them all", async () => {
+  const onAnswerAmount = vi.fn(() => Promise.resolve())
+  const fixed = { ...awaitingMaxShort, awaiting_id: 'a-max-2', monthly_payment: null }
+  render(
+    <ReadingsCard
+      entry={{ ...entry(awaitingMaxShort), tracks: [fixed] }}
+      market={USUAL_MARKET}
+      loanAmount="45000"
+      live
+      onConfirm={vi.fn()}
+      onAnswerAmount={onAnswerAmount}
+    />,
+  )
+  expect(maxCard()).toHaveTextContent('ההצעה היא הלוואה בריבית פריים + 6.45%.')
+  expect(screen.getAllByRole('button', { name: 'כן, באותם תנאים' })).toHaveLength(1)
+  await userEvent.click(screen.getByRole('button', { name: 'כן, באותם תנאים' }))
+  expect(onAnswerAmount).toHaveBeenCalledWith(true, identifiedMax.reading)
 })
 
 test('לא answers that the lender does not lend the loan amount', async () => {

@@ -937,7 +937,15 @@ test('a message and a question show when they were said; one without a time show
 test('a readings card stays answerable after later messages', () => {
   renderChat({
     messages: [
-      { id: 'r-a-1', role: 'readings', offer: awaitingAvis, settled: null, dropped: null },
+      {
+        id: 'r-a-1',
+        role: 'readings',
+        offer: awaitingAvis,
+        settled: null,
+        dropped: null,
+        tracks: [],
+        tracksSettled: [],
+      },
       ...exchange,
     ],
   })
@@ -981,6 +989,8 @@ describe('a card the checks list asks to focus', () => {
     offer: awaitingAvis,
     settled: null,
     dropped: null,
+    tracks: [],
+    tracksSettled: [],
   }
   const message = (id: string): ChatMessage => ({ id, role: 'user', text: id, complete: true })
   const props = {

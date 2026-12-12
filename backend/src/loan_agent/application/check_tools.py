@@ -39,8 +39,9 @@ recommendation code makes from them.
   the check's loan is never saved by its reading, but awaits the lender's answer on lending the
   loan amount on the same terms; confirm_reading saves the reading the person chose on the card,
   and answer_amount (answer_offer_amount for the model) saves the offer at the loan amount or
-  drops it; READING_ON_SCREEN and DROPPED_ON_SCREEN are the results that tell the model the
-  screen already showed the outcome
+  drops it, with the other tracks of its lender's offer awaiting the same answer;
+  READING_ON_SCREEN and DROPPED_ON_SCREEN are the results that tell the model the screen already
+  showed the outcome
 - ToolError: a refusal whose message tells the model what is wrong and what to do next
 - ENGLISH_WORD, english_words: what marks text the person would see as not Hebrew, and the
   English words of a reply that the person did not write themselves
@@ -1018,8 +1019,10 @@ class CheckTools:
     async def answer_amount(self, awaiting_id: str, covers: bool, kind: ReadingKind | None) -> str:
         """The lender's answer to an offer quoted for less than the check's loan: covers saves
         its reading, the chosen kind or the only one it holds, as an offer of the loan amount on
-        the same terms; otherwise the offer leaves the check. AwaitingOfferNotFoundError
-        propagates for an offer the check does not hold."""
+        the same terms; otherwise the offer leaves the check. The answer is the lender's for its
+        whole offer, so it settles the same way every other track of that offer still awaiting
+        it: an awaiting offer of the same lender and quoted amount with its one reading known.
+        AwaitingOfferNotFoundError propagates for an offer the check does not hold."""
         offer = await self._deps.awaiting.get(self._check_id, awaiting_id)
         loan = _require_loan(await self._check(), "the offer")
         if offer.amount >= loan.amount:
@@ -1028,18 +1031,27 @@ class CheckTools:
                 f"amount of {loan.amount} or more, so it has no amount question; a later detail "
                 "of it goes to read_offer with its awaiting_id"
             )
+        tracks = [
+            held
+            for held in await self._deps.awaiting.list(self._check_id)
+            if held.id != offer.id
+            and held.lender == offer.lender
+            and held.amount == offer.amount
+            and len(held.readings) == 1
+        ]
         if not covers:
-            await self._deps.awaiting.remove(self._check_id, awaiting_id)
-            await self._deps.sink.emit(
-                self._check_id,
-                OFFER_DROPPED,
-                {
-                    "awaiting_id": awaiting_id,
-                    "lender": offer.lender,
-                    "quoted_amount": str(offer.amount),
-                    "loan_amount": str(loan.amount),
-                },
-            )
+            for dropped in [offer, *tracks]:
+                await self._deps.awaiting.remove(self._check_id, dropped.id)
+                await self._deps.sink.emit(
+                    self._check_id,
+                    OFFER_DROPPED,
+                    {
+                        "awaiting_id": dropped.id,
+                        "lender": dropped.lender,
+                        "quoted_amount": str(dropped.amount),
+                        "loan_amount": str(loan.amount),
+                    },
+                )
             return DROPPED_ON_SCREEN
         if kind is None:
             if len(offer.readings) > 1:
@@ -1053,6 +1065,10 @@ class CheckTools:
             reading = _held_reading(offer, kind)
         saved = await self._save_reading(*_saved_as(reading, offer))
         await self._settle(offer.id, reading)
+        for track in tracks:
+            (only,) = track.readings
+            await self._save_reading(*_saved_as(only, track))
+            await self._settle(track.id, only)
         return summary({**saved, "next_step": _RECOMMENDED_NEXT})
 
     async def answer_offer_amount(

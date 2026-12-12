@@ -102,7 +102,13 @@ interface Props {
   /** Saves an awaiting offer by the reading the person confirmed on its card. */
   onConfirmReading: (awaitingId: string, reading: Reading) => Promise<void>
   /** The lender's answer to an offer quoted for less than the check's loan, given on its card. */
-  onAnswerAmount: (offer: AwaitingOffer, covers: boolean, reading: Reading | null) => Promise<void>
+  /** The lender's answer on the loan amount for an offer and its other tracks: the readings it
+   * lends the loan amount by, the offer's first; null when it does not lend it. */
+  onAnswerAmount: (
+    offer: AwaitingOffer,
+    covers: boolean,
+    readings: Reading[] | null,
+  ) => Promise<void>
   /** The check's loan amount, which an offer's card measures its quoted amount against. */
   loanAmount: string | null
   marketRates: MarketRates
@@ -532,7 +538,14 @@ export function Chat({
             loanAmount={loanAmount}
             live={answerable}
             onConfirm={(reading) => onConfirmReading(entry.offer.awaiting_id, reading)}
-            onAnswerAmount={(covers, reading) => onAnswerAmount(entry.offer, covers, reading)}
+            onAnswerAmount={(covers, reading) =>
+              onAnswerAmount(
+                entry.offer,
+                covers,
+                // Each other track holds the one reading it was saved with.
+                reading === null ? null : [reading, ...entry.tracks.flatMap((t) => t.readings)],
+              )
+            }
           />
         ) : entry.role === 'identified' ? (
           <IdentifiedBubble

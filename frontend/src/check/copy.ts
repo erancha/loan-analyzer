@@ -1216,10 +1216,10 @@ export const amountQuestion = (loan: string) =>
 export const COVERS_SAME_TERMS = 'כן, באותם תנאים'
 export const NOT_COVERED = 'לא'
 
-/** The person's message once the lender lends the check's loan on the same terms; the agent's
- * prompt reads its "אישור:" and "באותם תנאים". */
-export const amountCoveredLine = (lender: string, loan: string, reading: Reading) =>
-  amountCoveredLineOf(lender, formatShekels(loan), readingText(reading))
+/** The person's message once the lender lends the check's loan on the same terms, naming the
+ * reading of each track of its offer; the agent's prompt reads its "אישור:" and "באותם תנאים". */
+export const amountCoveredLine = (lender: string, loan: string, readings: Reading[]) =>
+  amountCoveredLineOf(lender, formatShekels(loan), readings.map(readingText).join('; '))
 /** The covered amount's line around its amount and reading, already written out. */
 export const amountCoveredLineOf = (lender: string, loan: string, reading: string) =>
   `אישור: ${loan} באותם תנאים אצל ${lender}, ${reading}`

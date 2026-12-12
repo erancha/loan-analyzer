@@ -402,8 +402,10 @@ its `offer.*` event:
   with "האם תוכלו להציע 45,000 ₪ באותם תנאים?". Its "כן, באותם תנאים" takes the place of אישור,
   above "לא", both beside "המשך להצעה נוספת עד לבירור השאלה". An offer its payment identified
   shows that identification, as the identified reply words it, in place of the rate, the words'
-  advice and the radio buttons, and its question asks only the amount. The check's loan amount the
-  card measures against is the check's current one.
+  advice and the radio buttons, and its question asks only the amount. The other tracks of the
+  same lender's offer, awaiting the same answer, join its card as lines of their own, and its
+  answer settles them all; the line it sends names each track's reading. The check's loan amount
+  the card measures against is the check's current one.
 
 אישור without a chosen reading asks for one. With one, the page saves it
 (`PUT /api/checks/<id>/awaiting-offers/<awaiting_id>`) and then sends "אישור: <reading>" as the

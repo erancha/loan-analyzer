@@ -104,7 +104,7 @@ test("a reading and the lender's answer on the amount read as what the person le
   const reading = avisReading('fixed_unlinked')
   const terms = readingText(reading)
   expect(said(confirmedReadingLine(reading))).toBe(`כן, זו ההצעה: ${terms}.`)
-  expect(said(amountCoveredLine('בנק הפועלים', '45000', reading))).toBe(
+  expect(said(amountCoveredLine('בנק הפועלים', '45000', [reading]))).toBe(
     `בנק הפועלים מציעים גם 45,000 ₪ באותם תנאים: ${terms}.`,
   )
   expect(said(amountDeclinedLine('בנק הפועלים', '45000'))).toBe('בנק הפועלים לא מציעים 45,000 ₪.')

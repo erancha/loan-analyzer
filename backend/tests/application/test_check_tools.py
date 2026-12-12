@@ -1620,6 +1620,50 @@ async def test_an_offer_put_to_its_lender_is_saved_only_by_the_lenders_yes(world
     assert await world.awaiting.list(CHECK) == []
 
 
+FIXED_LINKED_TRACK = {**PRIME_TRACK, "rate_kind": "fixed", "annual_rate": "4.9", "cpi_linked": True}
+del FIXED_LINKED_TRACK["prime_spread"]
+
+
+async def two_tracks_put_to_their_lender(world: World) -> list[str]:
+    """Harel's offer of 80,000 in two tracks, prime and fixed linked, put to Harel at 90,000;
+    the ids of its two awaiting tracks."""
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(48)
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
+    await world.tools.save_offer([PRIME_TRACK, FIXED_LINKED_TRACK], "הראל")
+    world.engine.readings = readings_of(
+        reading("prime_margin", "1.5", "1900.00", "6.25", "80000", 48),
+        reading("fixed_linked", "4.9", "1900.00", "4.9", "80000", 48),
+    )
+    await world.tools.set_loan(None, "90000")
+    return [offer.id for offer in await world.awaiting.list(CHECK)]
+
+
+async def test_the_lenders_yes_saves_every_track_of_its_offer(world: World) -> None:
+    first, second = await two_tracks_put_to_their_lender(world)
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
+
+    await world.tools.answer_offer_amount(first, True, None)
+
+    saved = await world.options.list(CHECK)
+    assert sorted(option.id for option in saved) == sorted([first, second])
+    assert {option.principal for option in saved} == {Decimal(90000)}
+    assert await world.awaiting.list(CHECK) == []
+    settled = [event["awaiting_id"] for event in world.events_of(OFFER_SETTLED)]
+    assert sorted(settled) == sorted([first, second])
+
+
+async def test_the_lenders_no_drops_every_track_of_its_offer(world: World) -> None:
+    first, second = await two_tracks_put_to_their_lender(world)
+
+    await world.tools.answer_offer_amount(first, False, None)
+
+    assert await world.options.list(CHECK) == []
+    assert await world.awaiting.list(CHECK) == []
+    dropped = [event["awaiting_id"] for event in world.events_of("offer.dropped")]
+    assert sorted(dropped) == sorted([first, second])
+
+
 async def test_an_open_term_offer_keeps_its_longest_term_through_the_lenders_yes(
     world: World,
 ) -> None:
