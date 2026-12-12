@@ -68,7 +68,7 @@ loan and goes to the offers:
    `save_offer`, one that lacks a detail opens the form filled in with what was said, and one
    that quotes a monthly payment or leaves its type open goes to `read_offer` (below). The
    form's "אין לי עדיין הצעה" button is stored with no reply and points to the "דוגמאות" and
-   "הצעה מגוף מלווה" chips.
+   "קיבלתי הצעה" chips.
 4. A recommendation over the saved offers. The three example tracks (fixed and prime on the
    published average rate, and a pension fund's fixed track linked to the CPI) and a
    recommendation on them are made only when the person asks for them

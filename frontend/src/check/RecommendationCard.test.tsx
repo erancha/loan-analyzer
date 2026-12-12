@@ -99,7 +99,7 @@ test('a recommendation on examples names every source of real offers and what to
   render(<RecommendationCard model={modelOf(optionPrime36, optionFixed36, recommendationPrime)} />)
   const next = screen.getByRole('heading', { name: 'מה הלאה' }).closest('section')
   expect(next).toHaveTextContent(OFFER_SOURCES)
-  expect(next).toHaveTextContent('"הצעה מגוף מלווה"')
+  expect(next).toHaveTextContent('"קיבלתי הצעה"')
   expect(next).toHaveTextContent('בכל הצעה כדאי לבקש')
 })
 

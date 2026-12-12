@@ -306,12 +306,15 @@ export function Chat({
   const offerChip = useRef<HTMLButtonElement>(null)
   // The chat box grows with its text, from its two rows up to the stylesheet's cap of five. Its
   // height resets first, so a shorter text shrinks it back; the borders are its offset height
-  // beyond its client height. Before paint, so the box never shows at the wrong size.
+  // beyond its client height. Before paint, so the box never shows at the wrong size. A narrow
+  // screen hides the chat while another pane shows, and a hidden box measures 0, so the box
+  // then keeps its own two rows instead of a height measured from nothing.
   useLayoutEffect(() => {
     const box = input.current
     if (box === null) return
     box.style.height = 'auto'
     box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
+    if (box.scrollHeight === 0) return
   }, [draft])
   const log = useRef<HTMLDivElement>(null)
   const following = useRef(true)

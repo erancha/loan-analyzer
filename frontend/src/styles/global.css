@@ -312,12 +312,12 @@ fieldset.field.changed {
   white-space: normal;
 }
 
-/* The opening card is as wide as the chat allows, up to a readable form's width, so its buttons
-   have room on a phone. */
+/* The opening card is a reply's width, up to a readable form's, so its buttons have room on a
+   phone while it stays on the analyzer's side of the conversation. */
 .opening-card {
   box-sizing: border-box;
-  width: 100%;
-  max-width: min(100%, 26rem);
+  width: 80%;
+  max-width: 26rem;
 }
 
 /* One panel per thing the person decides: the goal, and the amount with the way to enter it. */
@@ -433,12 +433,11 @@ fieldset.field.changed {
   margin-top: 8px;
 }
 
-/* The term card takes the conversation's whole width, not a reply's 80%, so the note beside its
-   confirm button has room. */
-.term-card {
+/* While it takes an answer, the term card is a reply's full width, so its form has room and the
+   card stays on the analyzer's side; answered, it is as wide as its title, as a reply is. */
+.term-card:has(.term-form) {
   box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
+  width: 80%;
 }
 
 /* On the term card's confirm row, where the person looks before confirming: a short note that
@@ -1251,6 +1250,24 @@ button.primary.looks-disabled,
     padding-inline: 10px;
   }
 
+  /* On a phone every bubble, card, table and chart takes up to 85% of the conversation's width:
+     as much room as the screen allows, with a margin that still shows whose side it is on. */
+  .bubble,
+  .scenario,
+  .market-chart {
+    max-width: 85%;
+  }
+
+  .opening-card,
+  .term-card:has(.term-form) {
+    width: 85%;
+  }
+
+  /* The term card's title is smaller on a phone, so it stays on one line at that width. */
+  .term-card .question-label {
+    font-size: 0.875rem;
+  }
+
   /* A reading and the half-line on its payment share one line of a phone's card. */
   .reading {
     font-size: calc(1em - 2px);
@@ -1679,11 +1696,13 @@ button.primary.looks-disabled,
   gap: 4px;
 }
 
-/* The row's icons stack in one column beside the check, so the check keeps the row's width. */
+/* The row's icons stack in one column beside the check, so the check keeps the row's width.
+   They spread over the row's height with half a gap at each end, so the icons of the whole list
+   stand at near-even steps and no two of neighbouring checks touch. */
 .check-actions {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-around;
   gap: 4px;
 }
 
@@ -1742,12 +1761,6 @@ button.primary.looks-disabled,
 
 .check-primary .icon {
   stroke-width: 2.25;
-}
-
-/* Archive drops to the check's bottom edge, away from duplicate, so the two are not mistaken
-   for a pair. */
-.check-archive {
-  margin-top: auto;
 }
 
 .check-archive .icon,

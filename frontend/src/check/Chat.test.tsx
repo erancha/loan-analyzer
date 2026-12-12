@@ -200,7 +200,7 @@ test('a status says what the check holds and the next step, with the way to the 
 
   const status = screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עדיין בלי הצעה אמיתית.').closest('.bubble')
   expect(status).not.toHaveTextContent('ההמלצה כרגע:')
-  expect(status).toHaveTextContent('כשתהיה הצעה מגוף מלווה, אפשר לתאר אותה בתיבה למטה או ללחוץ על "הצעה מגוף מלווה".')
+  expect(status).toHaveTextContent('כשתהיה הצעה מגוף מלווה, אפשר לתאר אותה בתיבה למטה או ללחוץ על "קיבלתי הצעה".')
   expect(screen.queryByRole('button', { name: TO_CARD_PANE })).toBeNull()
 
   rerender(<Chat {...props} messages={entries} cardShown onShowCardPane={onShowCardPane} />)
@@ -625,7 +625,7 @@ test('the chat box takes the height its text needs, borders included', async () 
 
 test('the samples chip shows with a loan and a term and no offer, and fills the input', async () => {
   const { onSend } = renderChat({ offersOpen: true, samplesOffered: true })
-  expect(chipLabels()).toEqual(['הצעה מגוף מלווה', 'פריים ומדדים', 'דוגמאות'])
+  expect(chipLabels()).toEqual(['קיבלתי הצעה', 'פריים ומדדים', 'דוגמאות'])
   await userEvent.click(screen.getByRole('button', { name: 'דוגמאות' }))
 
   expect(onSend).not.toHaveBeenCalled()
@@ -688,8 +688,8 @@ test('while the offer form waits and can be declined, the offer chip stays press
     samplesOffered: true,
     ceilingOffered: true,
   })
-  expect(chipLabels()).toEqual(['הצעה מגוף מלווה', 'פריים ומדדים'])
-  const chip = screen.getByRole('button', { name: 'הצעה מגוף מלווה' })
+  expect(chipLabels()).toEqual(['קיבלתי הצעה', 'פריים ומדדים'])
+  const chip = screen.getByRole('button', { name: 'קיבלתי הצעה' })
   expect(chip).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('button', { name: 'פריים ומדדים' })).not.toHaveAttribute('aria-pressed')
   await userEvent.click(chip)
@@ -718,7 +718,7 @@ test('forms the offer chip opened and the person declined show as one line that 
 
 test('no samples chip once an offer is saved or awaits', () => {
   renderChat({ offersOpen: true, samplesOffered: false })
-  expect(chipLabels()).toEqual(['הצעה מגוף מלווה', 'פריים ומדדים'])
+  expect(chipLabels()).toEqual(['קיבלתי הצעה', 'פריים ומדדים'])
 })
 
 test('with no ceiling yet, a monthly payment chip sits beside the market chip and fills the input', async () => {
@@ -741,7 +741,7 @@ test('with every step chip and the monthly payment chip, the market chip gives w
   expect(chipLabels()).toEqual([
     'קיצור תקופה',
     'הארכת תקופה',
-    'הצעה מגוף מלווה',
+    'קיבלתי הצעה',
     'סימולציה',
     'החזר חודשי',
   ])
@@ -756,7 +756,7 @@ test('with the monthly payment chip and one step chip fewer, the market chip sta
   })
   expect(chipLabels()).toEqual([
     'הארכת תקופה',
-    'הצעה מגוף מלווה',
+    'קיבלתי הצעה',
     'סימולציה',
     'החזר חודשי',
     'פריים ומדדים',
@@ -765,7 +765,7 @@ test('with the monthly payment chip and one step chip fewer, the market chip sta
 
 test('the simulation chip shows between the offer and market chips, and fills the input', async () => {
   const { onSend } = renderChat({ offersOpen: true, scenarioSample: SCENARIO_SAMPLES.offers })
-  expect(chipLabels()).toEqual(['הצעה מגוף מלווה', 'סימולציה', 'פריים ומדדים'])
+  expect(chipLabels()).toEqual(['קיבלתי הצעה', 'סימולציה', 'פריים ומדדים'])
   await userEvent.click(screen.getByRole('button', { name: 'סימולציה' }))
 
   expect(onSend).not.toHaveBeenCalled()
@@ -787,7 +787,7 @@ test('the simulation chip of a check that holds examples alone asks about the ex
 
 test('the terms chips show as offered and send their sentence at once', async () => {
   const { onSend } = renderChat({ offersOpen: true, termChips: { shorter: true, longer: true } })
-  expect(chipLabels()).toEqual(['קיצור תקופה', 'הארכת תקופה', 'הצעה מגוף מלווה', 'פריים ומדדים'])
+  expect(chipLabels()).toEqual(['קיצור תקופה', 'הארכת תקופה', 'קיבלתי הצעה', 'פריים ומדדים'])
   await userEvent.click(screen.getByRole('button', { name: 'קיצור תקופה' }))
 
   expect(onSend).toHaveBeenCalledExactlyOnceWith(SHORTER_TERMS_CHIP.text)
@@ -795,12 +795,12 @@ test('the terms chips show as offered and send their sentence at once', async ()
 
 test('only the terms chips the recommendation allows show', () => {
   renderChat({ offersOpen: true, termChips: { shorter: true, longer: false } })
-  expect(chipLabels()).toEqual(['קיצור תקופה', 'הצעה מגוף מלווה', 'פריים ומדדים'])
+  expect(chipLabels()).toEqual(['קיצור תקופה', 'קיבלתי הצעה', 'פריים ומדדים'])
 })
 
 test('the offer chip sends its sentence at once, which opens the empty offer form', async () => {
   const { onSend } = renderChat({ offersOpen: true })
-  const chip = screen.getByRole('button', { name: 'הצעה מגוף מלווה' })
+  const chip = screen.getByRole('button', { name: 'קיבלתי הצעה' })
   expect(chip).not.toHaveAttribute('aria-pressed')
   await userEvent.click(chip)
 
@@ -811,7 +811,7 @@ test('the offer chip sends its sentence at once, which opens the empty offer for
 test('a chip that sends at once clears a sentence another chip left in the chat box', async () => {
   const { onSend } = renderChat({ offersOpen: true, samplesOffered: true })
   await userEvent.click(screen.getByRole('button', { name: 'דוגמאות' }))
-  await userEvent.click(screen.getByRole('button', { name: 'הצעה מגוף מלווה' }))
+  await userEvent.click(screen.getByRole('button', { name: 'קיבלתי הצעה' }))
 
   expect(onSend).toHaveBeenCalledExactlyOnceWith('קיבלתי הצעה להלוואה מגוף מלווה')
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''))
@@ -820,7 +820,7 @@ test('a chip that sends at once clears a sentence another chip left in the chat 
 test('a refused chip send keeps the chat box as it was', async () => {
   renderChat({ offersOpen: true, samplesOffered: true, onSend: vi.fn(() => Promise.resolve(false)) })
   await userEvent.click(screen.getByRole('button', { name: 'דוגמאות' }))
-  await userEvent.click(screen.getByRole('button', { name: 'הצעה מגוף מלווה' }))
+  await userEvent.click(screen.getByRole('button', { name: 'קיבלתי הצעה' }))
 
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('דוגמאות')
 })

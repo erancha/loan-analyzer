@@ -217,11 +217,11 @@ Above the chat box sits one line of at most five chips, in the order of the list
 "דוגמאות" last, after every chip about the person's own loan. "פריים ומדדים" gives way when the
 others fill the line, since the person can still ask for market data in the chat. "דוגמאות",
 "סימולציה", "החזר חודשי" and "פריים ומדדים" fill the chat box with their sentence for the person to
-send as it is or change first; the terms chips send theirs at once; "הצעה מגוף מלווה" opens the
+send as it is or change first; the terms chips send theirs at once; "קיבלתי הצעה" opens the
 empty offer form at once, while an offer in the person's own words goes through the chat box. A chip
 that sends at once clears the chat box once its sentence is accepted, since it starts a step of its
 own. While the offer form waits for an answer, no chip puts a different request in the chat box
-beside the form: "פריים ומדדים" stays, and so does "הצעה מגוף מלווה" while the form shows its
+beside the form: "פריים ומדדים" stays, and so does "קיבלתי הצעה" while the form shows its
 "אין לי עדיין הצעה" button, where the chip shows pressed (filled, `aria-pressed`) and a tap on it
 makes that button's choice:
 
@@ -229,7 +229,7 @@ makes that button's choice:
   example or an offer that leaves its term open (`termComparisons` in `check/events.ts`): the
   first while a term above 6 months remains, the second below the longest term the option's
   lender allows. The sentence goes to the model, which answers with the terms card.
-- "הצעה מגוף מלווה", once the check has a loan and a term: a tap sends "קיבלתי הצעה להלוואה מגוף
+- "קיבלתי הצעה", once the check has a loan and a term: a tap sends "קיבלתי הצעה להלוואה מגוף
   מלווה" to `POST /api/checks/<id>/offer-sample`, answered with the empty offer form and no model
   call. The same sentence typed by hand goes the same way; any other wording goes to the model.
 - "סימולציה", once the check holds an option, example or offer: its sentence asks the model for
@@ -328,8 +328,8 @@ conversation. In the line, the lender's name follows its own label ("הגוף ה
 agent refuses "גוף מלווה" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה"
 button answers the form with that line, which `POST /api/checks/<id>/unanswered` stores with no
 reply. The line closes the form, the chips return, and an arc sweeps the edges of the "דוגמאות" and
-"הצעה מגוף מלווה" chips for 4 seconds, so the person decides which way to go. The button shows only
-while "דוגמאות" is offered, and while it shows, a tap on the "הצעה מגוף מלווה" chip does the same.
+"קיבלתי הצעה" chips for 4 seconds, so the person decides which way to go. The button shows only
+while "דוגמאות" is offered, and while it shows, a tap on the "קיבלתי הצעה" chip does the same.
 Where "דוגמאות" is not offered, a "ביטול" button stands in its place: it answers the form with that
 line, stored the same way, so a person who opened the form by mistake can close it.
 

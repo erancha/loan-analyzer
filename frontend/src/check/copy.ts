@@ -235,7 +235,7 @@ export const MARKET_SAMPLE = {
  * model call; an offer in the person's own words goes through the chat box instead. While that
  * form waits with its no-offer button, the chip stays and a tap makes the no-offer choice. */
 export const OFFER_SAMPLE = {
-  label: 'הצעה מגוף מלווה',
+  label: 'קיבלתי הצעה',
   text: 'קיבלתי הצעה להלוואה מגוף מלווה',
   sendsAtOnce: true,
 }

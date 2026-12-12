@@ -1010,7 +1010,7 @@ test("the offer form's no-offer choice closes the form and sweeps both ways forw
   emit(userMessage(6, NO_OFFER_YET))
 
   expect(screen.getByRole('button', { name: 'דוגמאות' })).toHaveClass('border-sweep')
-  expect(screen.getByRole('button', { name: 'הצעה מגוף מלווה' })).toHaveClass('border-sweep')
+  expect(screen.getByRole('button', { name: 'קיבלתי הצעה' })).toHaveClass('border-sweep')
 })
 
 test("the offer form's offer goes on the message route as fields with its line", async () => {
