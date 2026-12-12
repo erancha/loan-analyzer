@@ -79,6 +79,14 @@ export function subtractAmounts(a: string, b: string): string {
   return unscaled(scaled(a, places) - scaled(b, places), places)
 }
 
+/** An amount rounded up to whole shekels: 1804.53 -> 1805, 1805 -> 1805. */
+export function wholeShekelsUp(amount: string): string {
+  assertDecimal(amount)
+  const [whole, fraction = ''] = amount.split('.')
+  const kept = BigInt(whole)
+  return (/[1-9]/.test(fraction) ? kept + 1n : kept).toString()
+}
+
 /** A percent rounded half up to the given decimals, trailing zeros dropped: 10.58 -> 10.6. */
 export function roundedPercent(value: string, decimals: number): string {
   assertDecimal(value)

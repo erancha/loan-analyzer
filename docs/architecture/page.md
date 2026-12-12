@@ -277,8 +277,11 @@ months, leads with the term and its first payment ("84 חודשים · החזר 
 "אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
 term was worked out from, and a line under the title adds what the title does not say: none for
 the first calculation, that the term is the shortest that fits the person's ceiling, that even
-84 months does not, the term a suggested shorter one replaces with its payment today, how far
-that passes the ceiling when it is a near miss, and what it saves in total, or that the term is the one the person typed. When the person
+84 months does not, the term a suggested shorter one replaces with its payment today and what it
+saves in total, or that the term is the one the person typed. On a near miss, the line adds how
+far the payment passes the ceiling and that confirming raises the ceiling to it; the card's
+maximum payment box starts at that payment, and confirming sends the term with it as the new
+ceiling. When the person
 named no ceiling and 84 months cannot meet the assumed payment, the title and line name no
 assumed amount, since the person never chose one: the line says 84 months is the longest term
 and gives the payment it starts at. A card stored before the basis was sent shows the title
@@ -314,8 +317,9 @@ first and the next terms shorter or longer under it, each row with its payment t
 highest the worst past window would have raised it to, marked in amber when that passes the
 ceiling, with a line under the table saying what the mark means. While the card is live, the
 first row is labelled "התקופה הנוכחית" and each other row has a "לבחור" button, which confirms
-that term exactly as the term card's אישור does; a marked term stays a choice. A closed card
-keeps its table without the buttons.
+that term exactly as the term card's אישור does; a marked term stays a choice. A row whose
+payment today is marked confirms its term with that payment, rounded up, as the new ceiling, as
+the note under the table says. A closed card keeps its table without the buttons.
 
 A term outside 6 to 84 months is refused in the bubble. The card's own term typed in the chat ("60"
 or "60 חודשים") while the card is open confirms it the same way; another number typed there goes to

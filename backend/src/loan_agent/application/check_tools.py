@@ -56,7 +56,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Literal, cast, get_args
 
 from loan_agent.application.finances_saving import save_finances
@@ -1627,7 +1627,8 @@ class CheckTools:
         figures = (await self._deps.engine.simulate({"tracks": [shorter]})).figures
         if figures.peak_payment > _near_miss_limit(ceiling):
             return None
-        peak = figures.peak_payment.quantize(Decimal(1))
+        # Rounded up, so a near miss the person accepts as their ceiling fits it.
+        peak = figures.peak_payment.quantize(Decimal(1), ROUND_CEILING)
         return _ShorterTerm(
             term_months=term,
             from_term_months=from_term,

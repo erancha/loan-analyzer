@@ -599,6 +599,41 @@ it('the check\'s own ceiling, left as it is, confirms the card\'s term', async (
   expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 60 חודשים', term: 60, ceiling: null })
 })
 
+it('a near-miss card opens on its payment and confirms its term at that ceiling', async () => {
+  const user = userEvent.setup()
+  const onAnswer = vi.fn().mockResolvedValue(true)
+  const basis = {
+    kind: 'shorter',
+    amount: '1800',
+    from_term_months: 30,
+    worst_payment: '1805',
+    above: '5',
+    saving: '820',
+  } as const
+  render(
+    <QuestionBubble
+      marketRates={MARKET_RATES}
+      entry={entryFor({ kind: 'term', term_months: 24, first_payment: '1804.53', basis })}
+      live
+      finances={null}
+      ceiling="1800"
+      ceilingFormula={null}
+      onAnswer={onAnswer}
+      onSkip={vi.fn()}
+      onNoOffer={null}
+      onDescribeOffer={vi.fn()}
+      onClone={vi.fn()}
+    />,
+  )
+  expect(ceilingBox()).toHaveValue('1,805')
+  await confirm(user)
+  expect(onAnswer).toHaveBeenCalledWith({
+    line: 'אישור: 24 חודשים, החזר חודשי מרבי: 1,805 ₪',
+    term: 24,
+    ceiling: '1805',
+  })
+})
+
 it('choosing the term shows its box at the card\'s term in place of the payment', async () => {
   const user = userEvent.setup()
   const onAnswer = renderTerm()
@@ -770,6 +805,33 @@ it('choosing a term confirms it as the term card does', async () => {
     line: 'אישור: 60 חודשים',
     term: 60,
     ceiling: null,
+  })
+})
+
+it('choosing a near miss today confirms it with its payment as the ceiling', async () => {
+  const onAnswer = vi.fn().mockResolvedValue(true)
+  const nearMiss = { ...termsQuestion, payment_ceiling: '1900' } as const
+  render(
+    <QuestionBubble
+      marketRates={MARKET_RATES}
+      entry={entryFor(nearMiss)}
+      live
+      finances={null}
+      ceiling="1900"
+      ceilingFormula={null}
+      onAnswer={onAnswer}
+      onSkip={vi.fn()}
+      onNoOffer={null}
+      onDescribeOffer={vi.fn()}
+      onClone={vi.fn()}
+    />,
+  )
+  expect(screen.getByText(wholeText(/תעדכן את התקרה להחזר שלה/))).toHaveClass('card-note')
+  await userEvent.setup().click(screen.getAllByRole('button', { name: 'לבחור' })[1])
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith({
+    line: 'אישור: 60 חודשים, החזר חודשי מרבי: 1,922 ₪',
+    term: 60,
+    ceiling: '1922',
   })
 })
 

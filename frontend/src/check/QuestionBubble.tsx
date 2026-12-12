@@ -8,7 +8,13 @@ import type {
   TermBasis,
   TermRow,
 } from '../api/types.ts'
-import { exceeds, formatAmount, formatShekels, normaliseMoneyInput } from '../money.ts'
+import {
+  exceeds,
+  formatAmount,
+  formatShekels,
+  normaliseMoneyInput,
+  wholeShekelsUp,
+} from '../money.ts'
 import {
   ANSWER,
   CHOOSE_TERM,
@@ -17,6 +23,7 @@ import {
   TERMS_HEADINGS,
   termsCeilingNote,
   termsTodayNote,
+  nearMiss,
   amountText,
   answerLine,
   CALCULATE_BY,
@@ -248,9 +255,12 @@ function TermBubble({
   basis: TermBasis | undefined
   market: { rate: string; month: string } | undefined
 }) {
+  // A near miss the card offers becomes the ceiling its confirmation saves, as its line says.
+  const accepted = basis?.kind === 'shorter' && nearMiss(basis) ? basis.worst_payment : null
+  const startingCeiling = accepted ?? ceiling
   const [byCeiling, setByCeiling] = useState(true)
   const [termDraft, setTermDraft] = useState(String(termMonths))
-  const [ceilingText, setCeilingText] = useState(() => ceilingDraft(ceiling))
+  const [ceilingText, setCeilingText] = useState(() => ceilingDraft(startingCeiling))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -261,12 +271,13 @@ function TermBubble({
       if (months === null || months < TERM_MIN_MONTHS || months > TERM_MAX_MONTHS) {
         return TERM_OUT_OF_RANGE
       }
-      return termConfirmation(months, null)
+      return termConfirmation(months, months === termMonths ? accepted : null)
     }
     const typed = normaliseMoneyInput(ceilingText)
-    const held = ceiling === null ? null : normaliseMoneyInput(ceilingDraft(ceiling))
+    const held =
+      startingCeiling === null ? null : normaliseMoneyInput(ceilingDraft(startingCeiling))
     if (typed === null) throw new Error('the confirm button waits for a maximum payment')
-    if (typed === held) return termConfirmation(termMonths, null)
+    if (typed === held) return termConfirmation(termMonths, accepted)
     return { line: answerLine(CEILING_LABEL, amountText(typed)), ceiling: typed }
   }
 
@@ -380,7 +391,9 @@ type TermsQuestion = Extract<Question, { kind: 'terms' }>
  * row each with the payment today and the highest the worst period in history would have raised
  * it to, each marked when it passes the ceiling. Such a term stays a choice: the mark informs the
  * person, who decides. While live, each other term has a button that confirms it, saved by the
- * page like a confirmed term card; the person may also go on in the chat.
+ * page like a confirmed term card; a term whose payment today is a near miss above the ceiling
+ * is confirmed with that payment, rounded up, as the new ceiling, as the near-miss term card is.
+ * The person may also go on in the chat.
  */
 function TermsBubble({ entry, live, onAnswer, question }: Props & { question: TermsQuestion }) {
   const [error, setError] = useState<string | null>(null)
@@ -396,11 +409,12 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
     return ceiling !== null && row.worst_payment !== null && exceeds(row.worst_payment, ceiling)
   }
 
-  async function choose(months: number) {
+  async function choose(row: TermRow) {
+    const accepted = aboveToday(row) ? wholeShekelsUp(row.peak_payment) : null
     setError(null)
     setBusy(true)
     try {
-      await onAnswer(termConfirmation(months, null))
+      await onAnswer(termConfirmation(row.term_months, accepted))
     } catch (caught) {
       setError(rejectionText(caught))
     } finally {
@@ -448,7 +462,7 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
                       type="button"
                       className="primary"
                       disabled={busy}
-                      onClick={() => void choose(row.term_months)}
+                      onClick={() => void choose(row)}
                     >
                       {CHOOSE_TERM}
                     </button>

@@ -16,6 +16,7 @@ import {
   subtractAmounts,
   groupTypedAmount,
   normaliseMoneyInput,
+  wholeShekelsUp,
 } from './money.ts'
 
 describe('formatShekels', () => {
@@ -139,4 +140,13 @@ test('timesOf gives how many times the base a value is, to one decimal', () => {
 test('isAtLeastTimes compares a value with a whole multiple of the base', () => {
   expect(isAtLeastTimes('15.8', 2n, '7.9')).toBe(true)
   expect(isAtLeastTimes('15.79', 2n, '7.9')).toBe(false)
+})
+
+describe('wholeShekelsUp', () => {
+  test('rounds any fraction up and keeps a whole amount', () => {
+    expect(wholeShekelsUp('1804.53')).toBe('1805')
+    expect(wholeShekelsUp('1804.01')).toBe('1805')
+    expect(wholeShekelsUp('1805')).toBe('1805')
+    expect(wholeShekelsUp('1805.00')).toBe('1805')
+  })
 })

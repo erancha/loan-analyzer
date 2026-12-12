@@ -1161,7 +1161,7 @@ async def test_a_shorter_term_a_near_miss_above_the_ceiling_is_offered_with_the_
     await world.tools.set_loan(None, "24000")
     await world.tools.set_ceiling("3000")
     await world.tools.set_term(48)
-    near = peak_at(figures_of("2990", "26400"), "3020")
+    near = peak_at(figures_of("2990", "26400"), "3019.40")
     world.engine.simulations = [figures_of("751", "27035"), near]
     world.engine.offer_terms = OfferTerm(term_months=48, comfortable=True)
     await world.tools.save_offer(

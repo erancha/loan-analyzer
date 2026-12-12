@@ -483,7 +483,7 @@ export function termLine(termMonths: number, firstPayment: string, basis?: TermB
 }
 
 /** Whether a suggested shorter term passes the ceiling by a near miss. */
-function nearMiss(
+export function nearMiss(
   basis: Extract<TermBasis, { kind: 'shorter' }>,
 ): basis is typeof basis & { above: string } {
   return basis.above !== undefined && basis.above !== null
@@ -502,9 +502,12 @@ export function termBasisLine(basis: TermBasis, firstPayment: string): string | 
   if (basis.kind === 'shorter') {
     return (
       `במקום ${termText(basis.from_term_months)}. ההחזר יהיה` +
-      ` כ-${formatShekels(basis.worst_payment)} בחודש לפי החישוב היום,` +
-      (nearMiss(basis) ? ` ${formatShekels(basis.above)} מעל ההחזר החודשי המרבי שלך,` : '') +
-      ` והסכום הכולל להחזר יקטן ב-${formatShekels(basis.saving)}.`
+      ` כ-${formatShekels(basis.worst_payment)} בחודש לפי החישוב היום, והסכום הכולל` +
+      ` להחזר יקטן ב-${formatShekels(basis.saving)}.` +
+      (nearMiss(basis)
+        ? ` זה ${formatShekels(basis.above)} מעל ההחזר החודשי המרבי שלך, והאישור יעדכן אותו` +
+          ` ל-${formatShekels(basis.worst_payment)}.`
+        : '')
     )
   }
   if (basis.kind === 'first_payment_target') {
@@ -557,11 +560,12 @@ export const STEADY_PAYMENT = 'קבוע'
 export const CURRENT_TERM = 'התקופה הנוכחית'
 export const CHOOSE_TERM = 'לבחור'
 
-/** Under the terms card's table: what a marked worst-period payment means. */
+/** Under the terms card's table: what a marked payment today means, and that choosing its row
+ * raises the ceiling to that payment. */
 export function termsTodayNote(ceiling: string): string {
   return (
     'מסומן בעמודת ההחזר היום: בחישוב של היום ההחזר עובר מעט את התקרה שלך,' +
-    ` ${formatShekels(ceiling)}.`
+    ` ${formatShekels(ceiling)}. הבחירה בשורה כזאת תעדכן את התקרה להחזר שלה.`
   )
 }
 

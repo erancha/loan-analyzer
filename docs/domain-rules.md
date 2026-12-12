@@ -253,9 +253,13 @@ payment at today's rates passes the ceiling by more than 1% of it. A term within
 stays, its payment today marked, since a ceiling the person names is a round figure: 1,805 ₪
 against a ceiling of 1,800 ₪ is theirs to judge. The same near miss lets a recommendation suggest
 the nearest shorter term when none fits (see
-[the recommendation](architecture/agent.md#the-recommendation)). An offer whose lender fixed its term has
-no other term to price. A chosen row is saved like a confirmed term card, the open offers are
-priced at it, and the recommendation is made again.
+[the recommendation](architecture/agent.md#the-recommendation)). That term's card says that
+confirming it raises the ceiling to its payment, rounded up to the shekel, and its confirmation
+saves both, so the recommendation made again fits the ceiling the person accepted. An offer whose
+lender fixed its term has no other term to price. A chosen row is saved like a confirmed term
+card, the open offers are priced at it, and the recommendation is made again. A row whose payment
+today is a near miss saves that payment, rounded up to the shekel, as the ceiling too, and the
+note under the table says so.
 
 ### Remedies above the ceiling
 
