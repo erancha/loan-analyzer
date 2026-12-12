@@ -221,7 +221,8 @@ export type QuestionField =
  * calculation fits an assumed amount or the check's ceiling, with fits false when even the
  * longest term does not; or a shorter term the recommendation suggests, at which its preferred
  * option still fits the ceiling (amount), with the term it shortens, the payment there
- * (worst_payment, the key stored cards carry for it) and what it saves in total; or the term the
+ * (worst_payment, the key stored cards carry for it), any small excess over the ceiling and what
+ * it saves in total; or the term the
  * person typed.
  */
 export type TermBasis =
@@ -231,6 +232,8 @@ export type TermBasis =
       amount: string
       from_term_months: number
       worst_payment: string
+      /** How far that payment passes the ceiling, a near miss; null or absent when it fits. */
+      above?: string | null
       saving: string
     }
   | { kind: 'typed' }

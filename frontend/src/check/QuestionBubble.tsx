@@ -16,6 +16,7 @@ import {
   STEADY_PAYMENT,
   TERMS_HEADINGS,
   termsCeilingNote,
+  termsTodayNote,
   amountText,
   answerLine,
   CALCULATE_BY,
@@ -377,7 +378,7 @@ type TermsQuestion = Extract<Question, { kind: 'terms' }>
 /**
  * The terms card: the recommended option at its own term and at the terms shorter or longer, one
  * row each with the payment today and the highest the worst period in history would have raised
- * it to, marked when that passes the ceiling. Such a term stays a choice: the mark informs the
+ * it to, each marked when it passes the ceiling. Such a term stays a choice: the mark informs the
  * person, who decides. While live, each other term has a button that confirms it, saved by the
  * page like a confirmed term card; the person may also go on in the chat.
  */
@@ -385,6 +386,11 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const ceiling = question.payment_ceiling
+
+  // A shorter term passes the ceiling today only by the near miss the comparison lets in.
+  function aboveToday(row: TermRow): boolean {
+    return ceiling !== null && exceeds(row.peak_payment, ceiling)
+  }
 
   function aboveInTheWorstPeriod(row: TermRow): boolean {
     return ceiling !== null && row.worst_payment !== null && exceeds(row.worst_payment, ceiling)
@@ -419,7 +425,11 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
           {question.rows.map((row, index) => (
             <tr key={row.term_months} className={index === 0 ? 'terms-current' : undefined}>
               <th scope="row">{row.term_months}</th>
-              <td>{formatShekels(row.first_payment)}</td>
+              <td>
+                <span className={aboveToday(row) ? 'chip chip-amber' : undefined}>
+                  {formatShekels(row.first_payment)}
+                </span>
+              </td>
               <td>
                 {row.worst_payment === null ? (
                   STEADY_PAYMENT
@@ -449,6 +459,9 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
           ))}
         </tbody>
       </table>
+      {ceiling !== null && question.rows.some(aboveToday) && (
+        <p className="card-note">{withValues(termsTodayNote(ceiling))}</p>
+      )}
       {ceiling !== null && question.rows.some(aboveInTheWorstPeriod) && (
         <p className="card-note">{withValues(termsCeilingNote(ceiling))}</p>
       )}

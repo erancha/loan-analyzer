@@ -1149,8 +1149,53 @@ async def test_the_card_of_the_suggested_shorter_term_states_what_it_saves(world
         "amount": "3000",
         "from_term_months": 48,
         "worst_payment": "1888",
+        "above": None,
         "saving": "635",
     }
+
+
+async def test_a_shorter_term_a_near_miss_above_the_ceiling_is_offered_with_the_excess(
+    world: World,
+) -> None:
+    """No shorter term fits a ceiling of 3,000, but 42 months passes it by 20, under 1% of it."""
+    await world.tools.set_loan(None, "24000")
+    await world.tools.set_ceiling("3000")
+    await world.tools.set_term(48)
+    near = peak_at(figures_of("2990", "26400"), "3020")
+    world.engine.simulations = [figures_of("751", "27035"), near]
+    world.engine.offer_terms = OfferTerm(term_months=48, comfortable=True)
+    await world.tools.save_offer(
+        [{**PRIME_TRACK, "principal": "24000"}], "Fund", max_term_months=84
+    )
+
+    result = await world.tools.recommend()
+
+    (next_step,) = [line for line in result.splitlines() if line.startswith("next_step")]
+    assert "at 42 months the preferred option passes the ceiling by only 20" in next_step
+    world.sink.events.clear()
+    world.engine.simulations = [near]
+    await world.tools.ask_term(42)
+    (asked,) = world.events_of(QUESTION_ASKED)
+    assert isinstance(asked, dict)
+    assert asked["question"]["basis"]["above"] == "20"
+
+
+async def test_a_shorter_term_beyond_a_near_miss_is_not_offered(world: World) -> None:
+    await world.tools.set_loan(None, "24000")
+    await world.tools.set_ceiling("3000")
+    await world.tools.set_term(48)
+    world.engine.simulations = [
+        figures_of("751", "27035"),
+        peak_at(figures_of("2990", "26400"), "3031"),
+    ]
+    world.engine.offer_terms = OfferTerm(term_months=48, comfortable=True)
+    await world.tools.save_offer(
+        [{**PRIME_TRACK, "principal": "24000"}], "Fund", max_term_months=84
+    )
+
+    result = await world.tools.recommend()
+
+    assert "next_step" not in result
 
 
 async def test_another_term_typed_after_a_suggestion_is_a_typed_one(world: World) -> None:
@@ -2552,11 +2597,14 @@ AT_60 = payments("1921.68", "2100.93", "115300.61")
 
 async def car_offer_recommended(world: World, **offer: object) -> None:
     """The car loan at 72 months, its offer saved and recommended; the shorter-term search finds
-    nothing shorter, so the recommendation's result asks for no term card."""
+    nothing shorter, and 66 months passes the ceiling by more than a near miss, so the
+    recommendation's result asks for no term card."""
     await world.tools.set_loan("רכב", "100000")
     await world.tools.set_ceiling("2000")
     await world.tools.set_term(72)
     world.engine.simulations = [AT_72]
+    if offer.get("max_term_months") is not None:
+        world.engine.simulations.append(payments("2100", "2300", "114000"))
     world.engine.offer_terms = OfferTerm(term_months=72, comfortable=True)
     await world.tools.save_offer([CAR_TRACK], "Bank", **offer)
     await world.tools.recommend()
@@ -2611,6 +2659,17 @@ async def test_a_shorter_term_whose_payment_today_passes_the_ceiling_is_left_out
     (asked,) = world.events_of(QUESTION_ASKED)
     assert isinstance(asked, dict)
     assert [row["term_months"] for row in asked["question"]["rows"]] == [72, 66]
+
+
+async def test_a_shorter_term_a_near_miss_above_the_ceiling_is_compared(world: World) -> None:
+    await car_offer_recommended(world, max_term_months=84)
+    world.engine.simulations = [payments("2015", "2200", "114000"), AT_60]
+
+    await world.tools.compare_terms("shorter")
+
+    (asked,) = world.events_of(QUESTION_ASKED)
+    assert isinstance(asked, dict)
+    assert [row["term_months"] for row in asked["question"]["rows"]] == [72, 66, 60]
 
 
 async def test_no_shorter_term_within_the_ceiling_is_refused_with_the_reason(world: World) -> None:
@@ -2682,7 +2741,7 @@ async def test_an_offer_above_the_ceiling_only_in_the_worst_period_fits_it(
     await world.tools.set_loan("רכב", "100000")
     await world.tools.set_ceiling("2000")
     await world.tools.set_term(60)
-    world.engine.simulations = [AT_60]
+    world.engine.simulations = [AT_60, payments("2100", "2300", "114000")]
     world.engine.offer_terms = OfferTerm(term_months=60, comfortable=True)
     await world.tools.save_offer([{**CAR_TRACK, "term_months": 60}], "Bank", max_term_months=84)
 

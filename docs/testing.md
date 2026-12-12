@@ -103,7 +103,7 @@ window fits it; and a balloon is judged on its recurring payment. An
 explanation quoting a shekel amount no tool result gave is refused, naming the amounts it may
 quote, while the tools' amounts rounded to the shekel pass. The terms comparison prices the
 recommended offer at the next two shorter or longer terms in whole 6-month steps, leaves out a
-shorter term whose payment today is above the ceiling, stops at the longest term the lender
+shorter term whose payment today passes the ceiling by more than 1% of it, keeps a near miss, stops at the longest term the lender
 allows, and is refused, with the reason, for an offer of a fixed term, a check with no
 recommendation, no term in that direction, or no shorter term within the ceiling, which names the
 nearest shorter term. A saved offer
@@ -294,9 +294,10 @@ term card opens on the maximum payment at the check's ceiling with no term box a
 payment, confirms its term when the check's ceiling is left as it is, shows the term box at the
 card's term once the term is chosen, confirms a typed term and refuses one outside 6 to 84 months.
 Its title leads with the payment, is titled "חישוב ראשוני" only on the basis of the assumed
-payment, and "אפשר לקצר" with what it saves on a suggested shorter term; a card stored without a
+payment, and "אפשר לקצר" with what it saves on a suggested shorter term, and its excess when a near
+miss; a card stored without a
 basis shows its term line alone. The terms card lists
-each term with its payment today and in the worst window, marks a worst payment above the ceiling
+each term with its payment today and in the worst window, marks a payment above the ceiling
 while keeping its term a choice, confirms a chosen term as the term card does, and keeps its table
 without buttons once answered. It also proves that a refused save or a non-number keeps the question
 open with its reason, and that a closed bubble shows only the question.

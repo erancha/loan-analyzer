@@ -249,7 +249,11 @@ each with its payment today and its worst-case payment, marked when that passes 
 marked term stays a choice: the mark informs, and the person decides. Every row is priced on the
 recommended option itself, so its figures match the recommendation's. The rows stop at 6 months,
 at the longest term the option's lender allows, and, going shorter, before the first term whose
-payment at today's rates is already above the ceiling. An offer whose lender fixed its term has
+payment at today's rates passes the ceiling by more than 1% of it. A term within that near miss
+stays, its payment today marked, since a ceiling the person names is a round figure: 1,805 ₪
+against a ceiling of 1,800 ₪ is theirs to judge. The same near miss lets a recommendation suggest
+the nearest shorter term when none fits (see
+[the recommendation](architecture/agent.md#the-recommendation)). An offer whose lender fixed its term has
 no other term to price. A chosen row is saved like a confirmed term card, the open offers are
 priced at it, and the recommendation is made again.
 

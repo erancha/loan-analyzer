@@ -277,8 +277,8 @@ months, leads with the term and its first payment ("84 חודשים · החזר 
 "אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
 term was worked out from, and a line under the title adds what the title does not say: none for
 the first calculation, that the term is the shortest that fits the person's ceiling, that even
-84 months does not, the term a suggested shorter one replaces with its payment today and what it
-saves in total, or that the term is the one the person typed. When the person
+84 months does not, the term a suggested shorter one replaces with its payment today, how far
+that passes the ceiling when it is a near miss, and what it saves in total, or that the term is the one the person typed. When the person
 named no ceiling and 84 months cannot meet the assumed payment, the title and line name no
 assumed amount, since the person never chose one: the line says 84 months is the longest term
 and gives the payment it starts at. A card stored before the basis was sent shows the title

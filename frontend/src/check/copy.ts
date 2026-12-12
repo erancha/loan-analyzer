@@ -473,11 +473,20 @@ const SHORTER_TERM = 'אפשר לקצר: '
 export function termLine(termMonths: number, firstPayment: string, basis?: TermBasis): string {
   const term = termText(termMonths)
   const line =
-    basis !== undefined && basis.kind !== 'typed' && (basis.kind === 'shorter' || basis.fits)
+    basis !== undefined &&
+    basis.kind !== 'typed' &&
+    (basis.kind === 'shorter' ? !nearMiss(basis) : basis.fits)
       ? `החזר עד ${formatShekels(basis.amount)} · ${term}`
       : `${term} · החזר מ-${formatShekels(firstPayment)}`
   if (basis?.kind === 'first_payment_target') return `${INITIAL_CALCULATION}${line}`
   return basis?.kind === 'shorter' ? `${SHORTER_TERM}${line}` : line
+}
+
+/** Whether a suggested shorter term passes the ceiling by a near miss. */
+function nearMiss(
+  basis: Extract<TermBasis, { kind: 'shorter' }>,
+): basis is typeof basis & { above: string } {
+  return basis.above !== undefined && basis.above !== null
 }
 
 const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהכלי מחשב,`
@@ -493,8 +502,9 @@ export function termBasisLine(basis: TermBasis, firstPayment: string): string | 
   if (basis.kind === 'shorter') {
     return (
       `במקום ${termText(basis.from_term_months)}. ההחזר יהיה` +
-      ` כ-${formatShekels(basis.worst_payment)} בחודש לפי החישוב היום, והסכום הכולל` +
-      ` להחזר יקטן ב-${formatShekels(basis.saving)}.`
+      ` כ-${formatShekels(basis.worst_payment)} בחודש לפי החישוב היום,` +
+      (nearMiss(basis) ? ` ${formatShekels(basis.above)} מעל ההחזר החודשי המרבי שלך,` : '') +
+      ` והסכום הכולל להחזר יקטן ב-${formatShekels(basis.saving)}.`
     )
   }
   if (basis.kind === 'first_payment_target') {
@@ -548,6 +558,13 @@ export const CURRENT_TERM = 'התקופה הנוכחית'
 export const CHOOSE_TERM = 'לבחור'
 
 /** Under the terms card's table: what a marked worst-period payment means. */
+export function termsTodayNote(ceiling: string): string {
+  return (
+    'מסומן בעמודת ההחזר היום: בחישוב של היום ההחזר עובר מעט את התקרה שלך,' +
+    ` ${formatShekels(ceiling)}.`
+  )
+}
+
 export function termsCeilingNote(ceiling: string): string {
   return `מסומן: ההחזר היה עובר את התקרה שלך, ${formatShekels(ceiling)}, בתקופה הגרועה בעבר.` +
     ' אפשר לבחור גם מספר חודשים כזה.'

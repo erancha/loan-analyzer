@@ -20,7 +20,8 @@ recommendation code makes from them.
   the page shows where the check stands and returning STATUS_ON_SCREEN, after which the turn
   ends; show_scenario, emitting every option of the check's term priced on the scenario the
   person named beside its total in today's calculation, as one table; suggested_shorter_term,
-  the shorter term at which the recommended option still fits the ceiling;
+  the shorter term at which the recommended option still fits the ceiling, or passes it by a
+  near miss;
   confirm_term_for_ceiling, showing and saving the term the check's ceiling decides
 - recommendation_due and recommend: whether the person's card no longer describes the check, and
   code's recommendation that brings it up to date, with no model call: the person's choice while
@@ -128,6 +129,11 @@ MAX_TERM = 84
 TERM_STEP = 6
 
 TermDirection = Literal["shorter", "longer"]
+
+# The share of the ceiling by which a shorter term's highest payment today may pass it and still
+# be offered, with the excess stated: a ceiling the person names is a round figure, so a payment a
+# few shekels above it is theirs to accept or decline.
+CEILING_NEAR_MISS = Decimal("0.01")
 
 # How many terms a comparison shows beside the current one.
 _COMPARED_TERMS = 2
@@ -271,13 +277,15 @@ class _Quote:
 @dataclass(frozen=True)
 class _ShorterTerm:
     """A term shorter than the preferred option's own (from_term_months) at which the option
-    still fits the ceiling: its first payment there, its highest monthly payment in today's
-    calculation and the total it saves, the last two in whole shekels."""
+    fits the ceiling or passes it by a near miss: its first payment, its highest monthly payment
+    in today's calculation, by how much that passes the ceiling (None when it fits) and the total
+    it saves, all but the first payment in whole shekels."""
 
     term_months: int
     from_term_months: int
     first_payment: Decimal
     peak_payment: Decimal
+    above: Decimal | None
     saving: Decimal
 
 
@@ -535,9 +543,9 @@ class CheckTools:
         """Shows the person a card that prices the recommendation's preferred option at its own
         term and at the next terms TERM_STEP months apart in the direction they asked for, each
         with its payment today and in the worst period history holds, so they see what a change
-        costs before choosing one there. A shorter term whose payment today is already above the
-        ceiling is left out, since nobody can choose it; a longer one stops at the longest term
-        the option's lender allows."""
+        costs before choosing one there. A shorter term whose payment today passes the ceiling by
+        more than a near miss is left out; a longer one stops at the longest term the option's
+        lender allows."""
         check = await self._check()
         _require_loan(check, "compare_terms")
         if check.term_months is None:
@@ -573,7 +581,11 @@ class CheckTools:
                     f"The engine refused to price the option at {term} months: {error}"
                 ) from None
             # A shorter term only raises the payment, so the terms after this one are above too.
-            if direction == "shorter" and ceiling is not None and figures.peak_payment > ceiling:
+            if (
+                direction == "shorter"
+                and ceiling is not None
+                and figures.peak_payment > _near_miss_limit(ceiling)
+            ):
                 break
             rows.append(_term_row(term, figures))
         if len(rows) == 1:
@@ -596,7 +608,8 @@ class CheckTools:
     ) -> tuple[ProposedTerm, dict[str, object]]:
         """The card of an explicit term with its basis: the shorter term the check's
         recommendation suggests when the term is that one, priced on the recommended option so
-        the card states what it saves; otherwise a typed term, priced on the lender examples."""
+        the card states what it saves and any excess over the ceiling; otherwise a typed term,
+        priced on the lender examples."""
         shorter = await self._suggested_shorter_term(check)
         if shorter is not None and shorter.term_months == term_months:
             basis: dict[str, object] = {
@@ -605,6 +618,7 @@ class CheckTools:
                 "from_term_months": shorter.from_term_months,
                 # The key stored term cards already carry for this payment.
                 "worst_payment": str(shorter.peak_payment),
+                "above": _json_value(shorter.above),
                 "saving": str(shorter.saving),
             }
             return ProposedTerm(term_months, shorter.first_payment), basis
@@ -612,9 +626,8 @@ class CheckTools:
         return ProposedTerm(term_months, first_payment), {"kind": "typed"}
 
     async def suggested_shorter_term(self) -> int | None:
-        """The shortest term at which the check's recommended option still fits its ceiling, when
-        that is shorter than the option's term; None otherwise, and without a ceiling or a
-        recommendation."""
+        """The shorter term _shorter_term finds for the check's recommended option; None without
+        one, a ceiling or a recommendation."""
         shorter = await self._suggested_shorter_term(await self._check())
         return None if shorter is None else shorter.term_months
 
@@ -1597,21 +1610,30 @@ class CheckTools:
     async def _shorter_term(self, preferred: Option, ceiling: Decimal) -> _ShorterTerm | None:
         """When the preferred option fits the ceiling and its term may move (an example, or an
         offer that leaves its term open), the shortest term at which its track still fits, by
-        the engine's offer search, with the interest it saves; None when no shorter term fits."""
+        the engine's offer search, with the total it saves. When no shorter term fits, the
+        nearest one TERM_STEP months below, if its highest payment today passes the ceiling by
+        no more than CEILING_NEAR_MISS of it; None otherwise."""
         if preferred.source == "offer" and preferred.max_term_months is None:
             return None
         (track,) = cast(list[Mapping[str, object]], preferred.loan["tracks"])
         from_term = cast(int, track["term_months"])
         found = await self._deps.engine.offer_term(track, ceiling)
-        if not found.comfortable or found.term_months >= from_term:
+        if not found.comfortable:
             return None
-        shorter = {**track, "term_months": found.term_months}
+        term = found.term_months if found.term_months < from_term else _nearest_shorter(from_term)
+        if term < MIN_TERM:
+            return None
+        shorter = {**track, "term_months": term}
         figures = (await self._deps.engine.simulate({"tracks": [shorter]})).figures
+        if figures.peak_payment > _near_miss_limit(ceiling):
+            return None
+        peak = figures.peak_payment.quantize(Decimal(1))
         return _ShorterTerm(
-            term_months=found.term_months,
+            term_months=term,
             from_term_months=from_term,
             first_payment=figures.first_payment,
-            peak_payment=figures.peak_payment.quantize(Decimal(1)),
+            peak_payment=peak,
+            above=peak - ceiling if peak > ceiling else None,
             saving=(preferred.summary.total_paid - figures.total_paid).quantize(Decimal(1)),
         )
 
@@ -1827,12 +1849,23 @@ def _compared_terms(current: int, direction: TermDirection, longest: int) -> lis
     current term between two multiples, such as 70, moves first to the next multiple in that
     direction (66 shorter, 72 longer)."""
     if direction == "shorter":
-        first = (current - 1) // TERM_STEP * TERM_STEP
+        first = _nearest_shorter(current)
         terms = [first - TERM_STEP * step for step in range(_COMPARED_TERMS)]
         return [term for term in terms if term >= MIN_TERM]
     first = (current // TERM_STEP + 1) * TERM_STEP
     terms = [first + TERM_STEP * step for step in range(_COMPARED_TERMS)]
     return [term for term in terms if term <= longest]
+
+
+def _nearest_shorter(current: int) -> int:
+    """The nearest whole multiple of TERM_STEP below the current term; below MIN_TERM when the
+    current term is already the shortest."""
+    return (current - 1) // TERM_STEP * TERM_STEP
+
+
+def _near_miss_limit(ceiling: Decimal) -> Decimal:
+    """The highest payment today a shorter term may have and still be offered."""
+    return ceiling * (1 + CEILING_NEAR_MISS)
 
 
 def _term_row(term_months: int, figures: OptionFigures) -> dict[str, object]:
@@ -1861,7 +1894,8 @@ def _no_other_term(direction: TermDirection, current: int, longest: int) -> str:
 
 
 def _all_above_ceiling(ceiling: Decimal | None, nearest: int) -> str:
-    """The refusal of a shorter-term comparison whose every compared term is above the ceiling.
+    """The refusal of a shorter-term comparison whose every compared term passes the ceiling by
+    more than a near miss.
     It names the nearest of them, the longest: the terms between it and the current one are not
     priced, so the refusal says nothing about them."""
     assert ceiling is not None, "only the ceiling leaves out a shorter term the engine prices"
@@ -1997,10 +2031,16 @@ def _inline(values: Mapping[str, object]) -> str:
 
 
 def _shorter_term_step(shorter: _ShorterTerm) -> str:
-    """The instruction a recommendation's result gives the model for a shorter term that fits."""
+    """The instruction a recommendation's result gives the model for a shorter term that fits
+    the ceiling or passes it by a near miss."""
+    fit = (
+        f"the preferred option also fits the ceiling at {shorter.term_months} months"
+        if shorter.above is None
+        else f"at {shorter.term_months} months the preferred option passes the ceiling by only "
+        f"{shorter.above}"
+    )
     return (
-        f"the preferred option also fits the ceiling at {shorter.term_months} months, with a "
-        f"highest monthly payment of {shorter.peak_payment} and "
+        f"{fit}, with a highest monthly payment of {shorter.peak_payment} and "
         f"{shorter.saving} less in total than at {shorter.from_term_months} months. After your "
         f"reply the screen shows a term card for {shorter.term_months} months that states these "
         "figures, so the person confirms the shorter term there or keeps theirs: call no "

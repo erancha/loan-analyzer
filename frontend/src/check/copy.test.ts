@@ -126,6 +126,24 @@ test('a suggested shorter term is titled as one and states what it saves', () =>
   )
 })
 
+test('a suggested shorter term a near miss above the ceiling states the excess', () => {
+  const basis = {
+    kind: 'shorter',
+    amount: '1800',
+    from_term_months: 30,
+    worst_payment: '1805',
+    above: '5',
+    saving: '820',
+  } as const
+  expect(
+    questionLabel({ kind: 'term', term_months: 24, first_payment: '1804.53', basis }),
+  ).toBe('אפשר לקצר: 24 חודשים · החזר מ-1,805 ₪')
+  expect(termBasisLine(basis, '1804.53')).toBe(
+    'במקום 30 חודשים. ההחזר יהיה כ-1,805 ₪ בחודש לפי החישוב היום, 5 ₪ מעל ההחזר החודשי' +
+      ' המרבי שלך, והסכום הכולל להחזר יקטן ב-820 ₪.',
+  )
+})
+
 test('a term the person typed is said to be theirs', () => {
   expect(termBasisLine({ kind: 'typed' }, '812.4')).toContain('שבחרת')
 })
