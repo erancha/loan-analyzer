@@ -492,9 +492,9 @@ export function termBasisLine(basis: TermBasis, firstPayment: string): string | 
   if (basis.kind === 'typed') return 'זה החישוב למספר החודשים שבחרת.'
   if (basis.kind === 'shorter') {
     return (
-      `במקום ${termText(basis.from_term_months)}, ההחזר הוא` +
-      ` כ-${formatShekels(basis.worst_payment)} בחודש היום, והסכום הכולל להחזר` +
-      ` קטן ב-${formatShekels(basis.saving)}.`
+      `במקום ${termText(basis.from_term_months)}. ההחזר יהיה` +
+      ` כ-${formatShekels(basis.worst_payment)} בחודש לפי החישוב היום, והסכום הכולל` +
+      ` להחזר יקטן ב-${formatShekels(basis.saving)}.`
     )
   }
   if (basis.kind === 'first_payment_target') {

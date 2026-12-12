@@ -121,8 +121,8 @@ test('a suggested shorter term is titled as one and states what it saves', () =>
     questionLabel({ kind: 'term', term_months: 66, first_payment: '1872.99', basis }),
   ).toBe('אפשר לקצר: החזר עד 2,000 ₪ · 66 חודשים')
   expect(termBasisLine(basis, '1872.99')).toBe(
-    'במקום 72 חודשים, ההחזר הוא כ-1,936 ₪ בחודש היום, והסכום הכולל להחזר' +
-      ' קטן ב-1,595 ₪.',
+    'במקום 72 חודשים. ההחזר יהיה כ-1,936 ₪ בחודש לפי החישוב היום, והסכום הכולל' +
+      ' להחזר יקטן ב-1,595 ₪.',
   )
 })
 
