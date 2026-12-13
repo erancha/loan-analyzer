@@ -1950,7 +1950,9 @@ def _held_reading(offer: AwaitingOffer, kind: ReadingKind) -> Reading:
 
 
 # The words for "a lender" in the person's own sentences, which a model can take for a name.
-_GENERIC_LENDERS = frozenset({"גוף מלווה", "הגוף המלווה", "מלווה", "המלווה"})
+_GENERIC_LENDERS = frozenset(
+    {"גורם מממן", "הגורם המממן", "גוף מלווה", "הגוף המלווה", "מלווה", "המלווה"}
+)
 
 
 def _replaced_offers(held: Sequence[Option], replaces: Sequence[str]) -> list[Option]:
@@ -1975,7 +1977,7 @@ def _require_named_lender(lender: str | None) -> None:
     if lender is not None and lender.strip() in _GENERIC_LENDERS:
         raise ToolError(
             f"{lender!r} means 'a lender', not its name; use the name the person gave (in the "
-            "offer form's line it follows 'הגוף המלווה:'), or ask the person for it"
+            "offer form's line it follows 'הגורם המממן:'), or ask the person for it"
         )
 
 

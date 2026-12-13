@@ -260,7 +260,7 @@ export const MARKET_SAMPLE = {
  * form waits with its no-offer button, the chip stays and a tap makes the no-offer choice. */
 export const OFFER_SAMPLE = {
   label: 'קיבלתי הצעה',
-  text: 'קיבלתי הצעה להלוואה מגוף מלווה',
+  text: 'קיבלתי הצעה להלוואה מגורם מממן',
   sendsAtOnce: true,
 }
 
@@ -291,7 +291,7 @@ export const NEXT_STEP =
   `להביא הצעות אמיתיות מ${OFFER_SOURCES}, ולהזין אותן כאן בשיחה עם "${OFFER_SAMPLE.label}".`
 export const OFFER_DETAILS =
   'בכל הצעה כדאי לבקש: ריבית (או פריים ומרווח), הצמדה, מספר חודשים, שיטת החזר, עמלות, בלון, שם' +
-  ' הגוף ותאריך.'
+  ' הגורם המממן ותאריך.'
 
 export const EMPTY_CARD = 'ההמלצה תופיע כאן אחרי שנכיר את ההלוואה.'
 
@@ -687,8 +687,8 @@ export const RETURN_STATUS_TITLE = 'איפה עצרנו:'
 function statusOffers(realOffers: number, awaitingOffers: number): string {
   const awaiting =
     awaitingOffers === 1
-      ? 'הצעה אחת שמחכה לתשובת הגוף המלווה'
-      : `${awaitingOffers} הצעות שמחכות לתשובת הגוף המלווה`
+      ? 'הצעה אחת שמחכה לתשובת הגורם המממן'
+      : `${awaitingOffers} הצעות שמחכות לתשובת הגורם המממן`
   if (realOffers === 0) {
     return awaitingOffers === 0 ? 'עדיין בלי הצעה אמיתית' : `עם ${awaiting}`
   }
@@ -702,10 +702,13 @@ function statusOffers(realOffers: number, awaitingOffers: number): string {
 function statusNextStep(status: CheckStatus): string {
   if (status.term_months === null) return 'הצעד הבא: לקבוע לכמה חודשים ההלוואה.'
   if (status.awaiting_offers > 0) {
-    return 'הצעד הבא: לענות בכרטיס של ההצעה שמחכה לתשובת הגוף המלווה, כאן בשיחה.'
+    return 'הצעד הבא: לענות בכרטיס של ההצעה שמחכה לתשובת הגורם המממן, כאן בשיחה.'
   }
   const another = status.real_offers === 0 ? '' : ' נוספת'
-  return `כשתהיה הצעה${another} מגוף מלווה, אפשר לתאר אותה בתיבה למטה או ללחוץ על "${OFFER_SAMPLE.label}".`
+  return (
+    `כשתהיה הצעה${another} מגורם מממן, אפשר לתאר אותה בתיבה למטה או ללחוץ על` +
+    ` "${OFFER_SAMPLE.label}".`
+  )
 }
 
 /**
@@ -746,7 +749,7 @@ export const OFFER_IN_WORDS_LINK = "לתאר במילים בצ'אט למטה"
  * payment. */
 export const OFFER_IN_WORDS_SAMPLE =
   'קיבלתי הצעה מ-___: הלוואה של ___ ₪ ל-___ חודשים, בהחזר חודשי של ___ ₪.'
-export const OFFER_LENDER_LABEL = 'מי הגוף המלווה?'
+export const OFFER_LENDER_LABEL = 'מי הגורם המממן?'
 export const OFFER_MONTHS_LABEL = 'לכמה חודשים לכל היותר?'
 /** What an empty box of the offer form shows, so the person sees what goes in it. */
 export const OFFER_EXAMPLE = { lender: 'למשל: קרן ההשתלמות', underPrime: '0.5', months: '60' }
@@ -782,7 +785,7 @@ export const OFFER_MAX_RATE: Record<OfferKind, number> = {
   fixed: 30,
 }
 
-export const OFFER_LENDER_MISSING = 'חסר שם הגוף המלווה'
+export const OFFER_LENDER_MISSING = 'חסר שם הגורם המממן'
 export const offerRateInvalid = (kind: OfferKind) => `צריך אחוז בין 0 ל-${OFFER_MAX_RATE[kind]}`
 export const OFFER_FIX_ABOVE = 'צריך לתקן את המסומן למעלה'
 export const OFFER_TRACK_REPEATED = 'המסלול הזה כבר מופיע למעלה'
@@ -799,7 +802,7 @@ export interface OfferTrack {
  * The line the chat shows for the offer form's offer, sent beside the offer's fields, which the
  * server saves: a complete offer in the words a typed offer uses, so the conversation the model
  * reads later says what was offered. The lender's name follows its own label, so no reader takes
- * "גוף מלווה" for it. Every track says whether it is linked and names its kind by the form's own
+ * "גורם מממן" for it. Every track says whether it is linked and names its kind by the form's own
  * label: a margin under prime written with a minus sign would read as a dash.
  */
 export function offerLine(lender: string, tracks: OfferTrack[], months: number): string {
@@ -814,7 +817,7 @@ export function offerLine(lender: string, tracks: OfferTrack[], months: number):
 /** The offer form's line around its tracks, already written out. */
 export function offerLineOf(lender: string, tracks: string, months: string): string {
   return (
-    `קיבלתי הצעה. הגוף המלווה: ${lender}. ${tracks}.` +
+    `קיבלתי הצעה. הגורם המממן: ${lender}. ${tracks}.` +
     ` לתקופה של עד ${months} ${OFFER_MONTHS_UNIT}, בתשלומים חודשיים שווים.`
   )
 }
@@ -963,8 +966,8 @@ export function updateLine(label: string, amount: string): string {
 export const OPENING_TITLE = 'פרטי ההלוואה'
 /** Under the opening card's title: what this card settles, and what the check does after it. */
 export const OPENING_EXPLANATION =
-  'קודם נגדיר מה רוצים לממן ובאיזה סכום. בשלבים הבאים נשווה הצעות אמיתיות מהבנקים, או נלמד' +
-  ' מהצעות לדוגמא.'
+  'קודם נגדיר מה רוצים לממן ובאיזה סכום. בשלבים הבאים נשווה הצעות אמיתיות מגורמים מממנים, או' +
+  ' נלמד מהצעות לדוגמא.'
 export const OPENING_PURPOSE_LABEL = 'מטרה'
 export const OPENING_MODE_LABEL = 'איך נחשב את הסכום?'
 export const OPENING_MODE = { loan: 'סכום ההלוואה', price: 'מחיר והון עצמי' } as const
@@ -1173,7 +1176,7 @@ export function wordsSuggestText(
   }
   if (typeWords.includes('fixed')) {
     return (
-      'בגלל המילה "קבוע", סביר שההלוואה אינה צמודה למדד ושההחזר לא ישתנה. מלווים משתמשים' +
+      'בגלל המילה "קבוע", סביר שההלוואה אינה צמודה למדד ושההחזר לא ישתנה. גורמים מממנים משתמשים' +
       ' במילה הזו גם כשרק הריבית קבועה וההחזר עדיין עולה עם המדד, ולכן כדאי לוודא זאת מול' +
       ` ${lender}.`
     )
@@ -1291,7 +1294,7 @@ export function droppedText(dropped: OfferDropped): string {
   return `ההצעה של ${dropped.lender} לא מכסה את ההלוואה של ${loan}, ולכן היא לא נכנסת להשוואה.`
 }
 
-export const AWAITING_ONLY = 'ההמלצה תופיע אחרי קבלת התשובה מהגוף המלווה.'
+export const AWAITING_ONLY = 'ההמלצה תופיע אחרי קבלת התשובה מהגורם המממן.'
 export const awaitingNote = (lender: string) =>
   `${lender}: ממתינה לבירור סוג ההלוואה, לא נכללת בהשוואה`
 const GAP_SUBJECT = { amount: 'סכום ההלוואה', term: 'תקופת ההלוואה', both: 'סכום ההלוואה ותקופתה' }

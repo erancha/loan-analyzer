@@ -1081,7 +1081,7 @@ def test_the_prompt_limits_offers_to_what_a_tool_does() -> None:
     flat = " ".join(SYSTEM_PROMPT.split())
     assert "אין כלי שעושה את זה: אל תציע" in flat
     assert "רק על מה שכלי עשה בתור הזה" in flat
-    for missing in ("פנייה לגוף מלווה", "קובץ", "לוח תשלומים חודשי", "כתובת מייל"):
+    for missing in ("פנייה לגורם מממן", "קובץ", "לוח תשלומים חודשי", "כתובת מייל"):
         assert missing in flat, missing
 
 
@@ -1373,7 +1373,7 @@ async def test_the_lender_refusing_the_amount_in_words_drops_the_short_offer(
     model = ScriptedChatModel(
         replies=[
             calls(("answer_offer_amount", {"awaiting_id": "awaiting-1", "covers": False})),
-            AIMessage("אפשר להביא הצעה מגוף אחר"),
+            AIMessage("אפשר להביא הצעה מגורם מממן אחר"),
         ]
     )
 
@@ -1474,7 +1474,7 @@ async def test_harels_offer_from_the_form_is_saved_directly(world: World) -> Non
         ]
     )
     form_line = (
-        "קיבלתי הצעה מגוף מלווה, הראל פנסיה: (1) פריים פלוס 0.5%, לא צמוד למדד (2) ריבית קבועה "
+        "קיבלתי הצעה מגורם מממן, הראל פנסיה: (1) פריים פלוס 0.5%, לא צמוד למדד (2) ריבית קבועה "
         "3.5%, צמוד למדד. לתקופה של עד 84 חודשים, בתשלומים חודשיים שווים."
     )
 

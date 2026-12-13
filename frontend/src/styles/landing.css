@@ -242,6 +242,11 @@
   line-height: 1.5;
 }
 
+/* The detail on where offers come from flashes for three seconds each time the details open. */
+.landing .landing-details .landing-flash {
+  animation-iteration-count: 3;
+}
+
 .landing .landing-details li + li {
   margin-block-start: 6px;
 }

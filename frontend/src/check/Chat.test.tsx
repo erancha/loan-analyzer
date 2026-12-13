@@ -263,7 +263,7 @@ test('a status says what the check holds and the next step, with the way to the 
 
   const status = screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עדיין בלי הצעה אמיתית.').closest('.bubble')
   expect(status).not.toHaveTextContent('ההמלצה כרגע:')
-  expect(status).toHaveTextContent('כשתהיה הצעה מגוף מלווה, אפשר לתאר אותה בתיבה למטה או ללחוץ על "קיבלתי הצעה".')
+  expect(status).toHaveTextContent('כשתהיה הצעה מגורם מממן, אפשר לתאר אותה בתיבה למטה או ללחוץ על "קיבלתי הצעה".')
   expect(screen.queryByRole('button', { name: TO_CARD_PANE })).toBeNull()
 
   rerender(<Chat {...props} messages={entries} cardShown onShowCardPane={onShowCardPane} />)
@@ -288,14 +288,14 @@ test('a status counts an offer waiting on its lender as an offer the check holds
 
   expect(
     screen.getByText(
-      'הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עם הצעה אחת שמחכה לתשובת הגוף המלווה.',
+      'הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עם הצעה אחת שמחכה לתשובת הגורם המממן.',
     ),
   ).toBeInTheDocument()
 
   const both = { ...status, real_offers: 1, awaiting_offers: 2 }
   rerender(<Chat {...props} messages={[{ id: 's-1', role: 'status', status: both }]} />)
   expect(
-    screen.getByText(/עם הצעה אמיתית אחת ועוד 2 הצעות שמחכות לתשובת הגוף המלווה\./),
+    screen.getByText(/עם הצעה אמיתית אחת ועוד 2 הצעות שמחכות לתשובת הגורם המממן\./),
   ).toBeInTheDocument()
 })
 
@@ -763,7 +763,7 @@ test('while the offer form waits and can be declined, the offer chip stays press
 
 test('forms the offer chip opened and the person declined show as one line that opens to them', async () => {
   const round = (n: number): ChatEntry[] => [
-    { id: `u-${n}`, role: 'user', text: 'קיבלתי הצעה להלוואה מגוף מלווה', complete: true },
+    { id: `u-${n}`, role: 'user', text: 'קיבלתי הצעה להלוואה מגורם מממן', complete: true },
     { ...offerForm, id: `q-${n}`, answered: true },
     { id: `d-${n}`, role: 'user', text: 'אין לי עדיין הצעה', complete: true },
   ]
@@ -776,7 +776,7 @@ test('forms the offer chip opened and the person declined show as one line that 
 
   expect(screen.getAllByText('אין לי עדיין הצעה')).toHaveLength(2)
   expect(screen.getAllByText('אין לי עדיין הצעה')[0]).toBeVisible()
-  expect(screen.getAllByText('קיבלתי הצעה להלוואה מגוף מלווה')[1]).toBeVisible()
+  expect(screen.getAllByText('קיבלתי הצעה להלוואה מגורם מממן')[1]).toBeVisible()
 })
 
 test('no samples chip once an offer is saved or awaits', () => {
@@ -867,7 +867,7 @@ test('the offer chip sends its sentence at once, which opens the empty offer for
   expect(chip).not.toHaveAttribute('aria-pressed')
   await userEvent.click(chip)
 
-  expect(onSend).toHaveBeenCalledExactlyOnceWith('קיבלתי הצעה להלוואה מגוף מלווה')
+  expect(onSend).toHaveBeenCalledExactlyOnceWith('קיבלתי הצעה להלוואה מגורם מממן')
   expect(screen.getByRole('textbox')).toHaveValue('')
 })
 
@@ -876,7 +876,7 @@ test('a chip that sends at once clears a sentence another chip left in the chat 
   await userEvent.click(screen.getByRole('button', { name: 'דוגמאות' }))
   await userEvent.click(screen.getByRole('button', { name: 'קיבלתי הצעה' }))
 
-  expect(onSend).toHaveBeenCalledExactlyOnceWith('קיבלתי הצעה להלוואה מגוף מלווה')
+  expect(onSend).toHaveBeenCalledExactlyOnceWith('קיבלתי הצעה להלוואה מגורם מממן')
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''))
 })
 

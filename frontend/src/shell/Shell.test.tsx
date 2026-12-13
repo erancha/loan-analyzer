@@ -797,7 +797,7 @@ test('collapsing the archived group over the open check opens the newest live on
 const AVIS = { id: 'a-1', lender: 'סוכנות אוויס רכבים', monthly_payment: '969' }
 const DIRECT = { id: 'a-2', lender: 'מימון ישיר', monthly_payment: null }
 const AVIS_LINK = 'סוכנות אוויס רכבים · 969 ₪ בחודש'
-const ONE_TIP = 'הצעה אחת ממתינה לבירור מול הגוף המלווה'
+const ONE_TIP = 'הצעה אחת ממתינה לבירור מול הגורם המממן'
 const AWAITING_BUBBLE = /ממתינ.* לבירור/
 
 test('a check with one awaiting offer shows a bubble with 1 and the singular tooltip', async () => {
@@ -814,7 +814,7 @@ test('three awaiting offers show 3 and the plural tooltip', async () => {
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   const bubble = await screen.findByRole('button', {
-    name: '3 הצעות ממתינות לבירור מול הגוף המלווה',
+    name: '3 הצעות ממתינות לבירור מול הגורם המממן',
   })
   expect(bubble).toHaveTextContent('3')
 })
@@ -833,14 +833,14 @@ test('the bubble opens and closes a list of links under its check', async () => 
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   const bubble = await screen.findByRole('button', {
-    name: '2 הצעות ממתינות לבירור מול הגוף המלווה',
+    name: '2 הצעות ממתינות לבירור מול הגורם המממן',
   })
   expect(bubble).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByText('ממתינות לבירור מול הגוף המלווה')).not.toBeInTheDocument()
+  expect(screen.queryByText('ממתינות לבירור מול הגורם המממן')).not.toBeInTheDocument()
 
   await user.click(bubble)
   expect(bubble).toHaveAttribute('aria-expanded', 'true')
-  expect(screen.getByText('ממתינות לבירור מול הגוף המלווה')).toBeInTheDocument()
+  expect(screen.getByText('ממתינות לבירור מול הגורם המממן')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: AVIS_LINK })).toBeVisible()
   expect(screen.getByRole('button', { name: 'מימון ישיר' })).toBeVisible()
 

@@ -2689,11 +2689,11 @@ async def test_the_word_for_a_lender_is_refused_as_its_name(world: World) -> Non
     await world.tools.set_loan("רכב", "45000")
 
     with pytest.raises(ToolError, match="not its name"):
-        await world.tools.read_offer("גוף מלווה", "20000", 24, "6.45", "934", ["prime"], None)
+        await world.tools.read_offer("גורם מממן", "20000", 24, "6.45", "934", ["prime"], None)
     with pytest.raises(ToolError, match="not its name"):
-        await world.tools.save_offer([PRIME_TRACK], "הגוף המלווה")
+        await world.tools.save_offer([PRIME_TRACK], "הגורם המממן")
     with pytest.raises(ToolError, match="not its name"):
-        await world.tools.ask_offer("גוף מלווה", [], None)
+        await world.tools.ask_offer("גורם מממן", [], None)
 
     assert await world.options.list(CHECK) == []
     assert await world.awaiting.list(CHECK) == []

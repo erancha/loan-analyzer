@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { withBold } from './check/emphasis.tsx'
 import {
   APP_TAGLINE,
@@ -11,6 +12,7 @@ import {
   INVITE_MARK,
   LANDING_DETAILS,
   LANDING_LEAD,
+  LANDING_SOURCES_DETAIL,
   LANDING_STEPS,
   LESS,
   MORE,
@@ -23,6 +25,29 @@ import { whatsAppInviteUrl } from './invite.ts'
 // The recorded check replayed in the real page, built beside it from demo.html.
 const DEMO_PATH = '/demo.html'
 const SOURCE_URL = 'https://github.com/erancha/loan-analyzer'
+const SOURCES_DETAIL_ID = 'offer-sources'
+
+/** A step's text, with its link words opening the details at the sources detail. */
+function StepText({ text, link, onLink }: { text: string; link?: string; onLink: () => void }) {
+  if (link === undefined) return withBold(text)
+  const parts = text.split(link)
+  if (parts.length !== 2) throw new Error(`step link "${link}" must occur once in "${text}"`)
+  return (
+    <>
+      {parts[0]}
+      <a
+        href={`#${SOURCES_DETAIL_ID}`}
+        onClick={(event) => {
+          event.preventDefault()
+          onLink()
+        }}
+      >
+        {link}
+      </a>
+      {parts[1]}
+    </>
+  )
+}
 
 /** An emoji before a link's words, kept out of the link's accessible name and its underline. */
 function LinkMark({ mark }: { mark: string }) {
@@ -42,6 +67,13 @@ function LinkMark({ mark }: { mark: string }) {
  */
 export function Landing({ pitch = false, children }: { pitch?: boolean; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false)
+  // A step's link opens the details and scrolls to the sources detail. The render is flushed
+  // first, since the detail is in the page only while the details are open.
+  const showSources = () => {
+    flushSync(() => setExpanded(true))
+    const sources = document.getElementById(SOURCES_DETAIL_ID)!
+    sources.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
   // Opening the sign-in explanation folds the details back, so one subject is open at a time.
   const foldOnExplain = (event: { target: EventTarget }) => {
     const toggle = (event.target as Element).closest('.sign-in-why')
@@ -68,7 +100,12 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
               {LANDING_STEPS.map((step) => (
                 <li key={step.title}>
                   <span>
-                    <strong>{step.title}</strong>: {withBold(step.text)}
+                    <strong>{step.title}</strong>:{' '}
+                    <StepText
+                      text={step.text}
+                      link={step.link}
+                      onLink={showSources}
+                    />
                   </span>
                 </li>
               ))}
@@ -76,7 +113,15 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
             {expanded && (
               <ul className="landing-details">
                 {LANDING_DETAILS.map((detail) => (
-                  <li key={detail}>{withBold(detail)}</li>
+                  <li key={detail}>
+                    {detail === LANDING_SOURCES_DETAIL ? (
+                      <span id={SOURCES_DETAIL_ID} className="landing-flash">
+                        {withBold(detail)}
+                      </span>
+                    ) : (
+                      withBold(detail)
+                    )}
+                  </li>
                 ))}
               </ul>
             )}

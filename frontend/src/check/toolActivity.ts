@@ -11,7 +11,7 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   save_examples: 'מחשב מסלולי דוגמא',
   save_offer: 'מחשב את ההצעה',
   read_offer: 'מזהה את סוג ההצעה',
-  answer_offer_amount: 'שומר את תשובת הגוף המלווה',
+  answer_offer_amount: 'שומר את תשובת הגורם המממן',
   choose_option: 'מעדכן את ההמלצה לבחירה שלך',
   compare_terms: 'משווה בין תקופות',
   ask: 'מנסח שאלה',

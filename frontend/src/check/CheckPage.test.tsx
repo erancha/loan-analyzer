@@ -364,9 +364,9 @@ test('the offer chip sentence goes to its own route, typed with more words to th
   renderPage()
   emit(loanSet)
   const input = screen.getByRole('textbox')
-  await userEvent.type(input, 'קיבלתי הצעה להלוואה מגוף מלווה{Enter}')
+  await userEvent.type(input, 'קיבלתי הצעה להלוואה מגורם מממן{Enter}')
   await waitFor(() => expect(input).toHaveValue(''))
-  await userEvent.type(input, 'קיבלתי הצעה להלוואה מגוף מלווה, מהבנק{Enter}')
+  await userEvent.type(input, 'קיבלתי הצעה להלוואה מגורם מממן, מהבנק{Enter}')
   await waitFor(() => expect(input).toHaveValue(''))
 
   expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([OFFER, MESSAGES])
@@ -376,7 +376,7 @@ test('the offer chip sentence on a check with no loan goes to the model, which a
   const fetchStub = stubApi()
   renderPage()
   const input = screen.getByRole('textbox')
-  await userEvent.type(input, 'קיבלתי הצעה להלוואה מגוף מלווה{Enter}')
+  await userEvent.type(input, 'קיבלתי הצעה להלוואה מגורם מממן{Enter}')
   await waitFor(() => expect(input).toHaveValue(''))
 
   expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([MESSAGES])

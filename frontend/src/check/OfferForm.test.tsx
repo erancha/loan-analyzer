@@ -31,7 +31,7 @@ type OfferQuestion = Extract<Question, { kind: 'offer' }>
 const EMPTY: OfferQuestion = { kind: 'offer', lender: null, tracks: [], max_term_months: null }
 
 const PENSION_FUND_LINE =
-  'קיבלתי הצעה. הגוף המלווה: קרן הפנסיה. (1) פריים פלוס 0.5%, לא צמוד למדד (2) ריבית קבועה 3.5%,' +
+  'קיבלתי הצעה. הגורם המממן: קרן הפנסיה. (1) פריים פלוס 0.5%, לא צמוד למדד (2) ריבית קבועה 3.5%,' +
   ' צמוד למדד. לתקופה של עד 84 חודשים, בתשלומים חודשיים שווים.'
 
 function form(

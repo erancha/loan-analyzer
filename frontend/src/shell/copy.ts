@@ -43,9 +43,9 @@ export const cloneLabel = (title: string) => `שכפול הבדיקה: ${title}`
  * the lender's answer. */
 export const awaitingLabel = (count: number) =>
   count === 1
-    ? 'הצעה אחת ממתינה לבירור מול הגוף המלווה'
-    : `${count} הצעות ממתינות לבירור מול הגוף המלווה`
-export const AWAITING_LIST_TITLE = 'ממתינות לבירור מול הגוף המלווה'
+    ? 'הצעה אחת ממתינה לבירור מול הגורם המממן'
+    : `${count} הצעות ממתינות לבירור מול הגורם המממן`
+export const AWAITING_LIST_TITLE = 'ממתינות לבירור מול הגורם המממן'
 /** One awaiting offer's link: its lender, then the monthly payment when the person gave one. */
 export const awaitingLink = (lender: string, monthlyPayment: string | null) =>
   monthlyPayment === null

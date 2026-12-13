@@ -1120,7 +1120,7 @@ async def test_the_market_sample_is_answered_from_the_data_with_no_model_call(wo
     assert model.received == []
 
 
-OFFER_SAMPLE = "קיבלתי הצעה להלוואה מגוף מלווה"
+OFFER_SAMPLE = "קיבלתי הצעה להלוואה מגורם מממן"
 
 
 async def test_offer_sample_shows_the_form_without_a_model_call(world: World) -> None:
@@ -1154,7 +1154,7 @@ async def test_the_next_turn_reads_that_the_offer_form_was_shown(world: World) -
     await checks.send_offer_sample(PERSON, check.id, OFFER_SAMPLE)
     await checks.drain()
 
-    await checks.send(PERSON, check.id, "קיבלתי הצעה מגוף מלווה, הבנק: (1) פריים + 1%")
+    await checks.send(PERSON, check.id, "קיבלתי הצעה מגורם מממן, הבנק: (1) פריים + 1%")
     await checks.drain()
 
     said = [message for message in model.received[0] if not isinstance(message, SystemMessage)]
@@ -1672,7 +1672,7 @@ async def test_an_opening_on_a_check_that_has_a_loan_is_refused(world: World) ->
     assert await stored(world, check.id) == []
 
 
-OFFER_LINE = "קיבלתי הצעה. הגוף המלווה: בנק. (1) פריים פלוס 1.5%, לא צמוד למדד."
+OFFER_LINE = "קיבלתי הצעה. הגורם המממן: בנק. (1) פריים פלוס 1.5%, לא צמוד למדד."
 FORM_TRACK = {"rate_kind": "prime", "rate": "1.5", "cpi_linked": False}
 
 

@@ -8,24 +8,34 @@ export const APP_TAGLINE = 'מבוסס בינה מלאכותית'
 export const CHECKING_SESSION = 'בודקים מי מחובר…'
 /** Where real offers can come from; the one place the page and its card name them. The system
  * prompt carries the same list, and a backend test holds the two equal. */
-export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסיה, חברות אשראי, או גופים אחרים'
+export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסיה, חברות אשראי, או גורמים אחרים'
 /** The signed-out pitch's opening lines; **marked** words show in bold. The first names the
  * question the analyzer answers, which a loan calculator's payment table does not; the second
  * says it is a conversation that needs no financial knowledge. */
 export const LANDING_LEAD = [
   '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** הכלי משווה ביניהן וממליץ.',
-  '**הכול בשיחה, במילים שלכם, בלי ידע מוקדם:** הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר' +
+  "**הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:** הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
     ' בדרך.',
 ]
+/** The detail that names where real offers come from, and that example loans need none; the
+ * lender words of the offers step open the details at it, so the step itself stays one line of
+ * what to do. It flashes whenever the details open. */
+export const LANDING_SOURCES_DETAIL =
+  `הצעות להלוואות אפשר לבקש **מגורמים מממנים**, לדוגמא ${OFFER_SOURCES}. אפשר גם להתאמן עם` +
+  ' הלוואות דוגמא.'
+/** A step of the signed-out pitch; its link, when set, is words of its text that open the details
+ * at the sources detail. */
+type LandingStep = { title: string; text: string; link?: string }
 /** The signed-out pitch as numbered steps, since visitors skim prose but follow steps. It leads
  * with the loan, then the offers the person already holds, and ends on what each offer really
  * is; the person's finances come up only if they choose to bring them. The step that names
  * lenders also says the analyzer is not one, so no visitor expects a loan from it. */
-export const LANDING_STEPS = [
+export const LANDING_STEPS: LandingStep[] = [
   { title: 'מתארים את ההלוואה המבוקשת', text: 'מטרה, סכום והחזר חודשי מרבי.' },
   {
     title: 'מזינים את ההצעות שקיבלתם',
-    text: 'בטופס או במילים שלכם. הכלי לא נותן הלוואות ולא פונה לאף גוף מלווה.',
+    text: 'במילים שלכם או בטופס. הכלי לא נותן הלוואות ולא פונה לאף גורם מממן.',
+    link: 'גורם מממן',
   },
   {
     title: 'רואים את המחיר האמיתי של כל הצעה',
@@ -35,15 +45,11 @@ export const LANDING_STEPS = [
 
 /** What the "more" toggle adds under the pitch; **marked** words show in bold. */
 export const LANDING_DETAILS = [
-  'החישוב נשען על **נתונים אמיתיים** שמתעדכנים כל יום: **הריבית הממוצעת על הלוואות שמפרסם' +
+  'החישובים נשענים על **נתונים אמיתיים** שמתעדכנים כל יום: **הריבית הממוצעת על הלוואות שמפרסם' +
     ' בנק ישראל**, **ריבית הפריים** הנגזרת מריבית בנק ישראל, והמדד.',
-  'הכלי מיועד להלוואה **לקנייה**, כמו רכב.',
-  `הצעות אמיתיות אפשר לבקש מ${OFFER_SOURCES}.`,
-  'כל מסלול מתומחר גם לפי **התקופה הקשה ביותר** בעשר השנים האחרונות: כמה ההחזר היה עולה אם' +
-    ' הריבית או המדד היו זזים כמו אז.',
-  'אפשר גם לכתוב **את ההחזר החודשי הגבוה ביותר שנוח לך**, או לבקש עזרה לחשב אותו לפי הכנסה' +
-    ' והוצאות. זה לא חובה.',
-  'כל המספרים מחושבים לפי נוסחאות קבועות, לא מנוחשים.',
+  LANDING_SOURCES_DETAIL,
+  'כדי לדעת כמה ההחזר החודשי עלול לעלות במסלול משתנה או צמוד, כל מסלול נבדק גם לפי **התקופה' +
+    ' הקשה ביותר** בעשר השנים האחרונות: כמה ההחזר היה עולה אם הריבית או המדד היו זזים כמו אז.',
 ]
 
 /** The line under the title that names the running build, so a report can name it too. */
@@ -89,7 +95,7 @@ export const INVITE_MESSAGE = [
     ' להלוואה.',
   '💬 כותבים לו בצ\'אט, במילים פשוטות, מה הציעו לכם. הוא משווה בין ההצעות, בודק אותן מול הריבית' +
     ' הממוצעת בבנקים לפי נתוני בנק ישראל, וממליץ.',
-  'לא צריך להבין בריביות, והוא לא מוכר כלום ולא פונה לאף בנק.',
+  'לא צריך להבין בריביות, והוא לא מוכר כלום ולא פונה לאף גורם מממן.',
   `🎁 זה בחינם, ויש שם גם ▶️ הדגמה של ${DEMO_SECONDS} שניות, בלי להירשם:`,
 ]
 export const SOURCE_LINK = 'קוד המקור ב-GitHub'

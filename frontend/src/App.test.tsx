@@ -252,15 +252,32 @@ test('signed out leads with the question and the chat, then says it lends nothin
   expect(question.parentElement).toHaveTextContent(
     'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? הכלי משווה ביניהן וממליץ.',
   )
-  const chat = screen.getByText('הכול בשיחה, במילים שלכם, בלי ידע מוקדם:')
+  const chat = screen.getByText("הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:")
   expect(chat.tagName).toBe('STRONG')
   expect(chat.parentElement).toHaveTextContent(
-    'הכול בשיחה, במילים שלכם, בלי ידע מוקדם: הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר' +
+    "הכל בצ'אט, במילים שלכם, בלי ידע מוקדם: הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
       ' בדרך.',
   )
   expect(question.compareDocumentPosition(chat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   const offersStep = screen.getAllByRole('listitem')[1]
-  expect(offersStep).toHaveTextContent(/הכלי לא נותן הלוואות ולא פונה לאף גוף מלווה\.$/)
+  expect(offersStep).toHaveTextContent(/הכלי לא נותן הלוואות ולא פונה לאף גורם מממן\.$/)
+})
+
+test('the lender words of the offers step open the details at where offers come from', async () => {
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+  stubApi(signedOut)
+  render(<App />)
+  await screen.findByRole('button', { name: SIGN_IN })
+
+  await userEvent.click(screen.getByRole('link', { name: 'גורם מממן' }))
+  const lenders = screen.getByText('מגורמים מממנים')
+  expect(lenders.tagName).toBe('STRONG')
+  const sources = lenders.parentElement as HTMLElement
+  expect(sources).toHaveTextContent(/^הצעות להלוואות אפשר לבקש מגורמים מממנים, לדוגמא בנקים/)
+  expect(sources).toHaveAttribute('id', 'offer-sources')
+  expect(sources).toHaveClass('landing-flash')
+  expect(scrolled.mock.contexts).toEqual([sources])
+  expect(screen.getByRole('button', { name: 'פחות' })).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('signed out links to the demo, the WhatsApp invite and the source', async () => {
@@ -304,10 +321,10 @@ test('the more toggle adds the details under the pitch', async () => {
   stubApi(signedOut)
   render(<App />)
   const more = await screen.findByRole('button', { name: 'יותר' })
-  expect(screen.queryByText(/זה לא חובה/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/בעשר השנים האחרונות/)).not.toBeInTheDocument()
 
   await userEvent.click(more)
-  expect(screen.getByText(/זה לא חובה/)).toBeInTheDocument()
+  expect(screen.getByText(/בעשר השנים האחרונות/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'פחות' })).toHaveAttribute('aria-expanded', 'true')
 })
 

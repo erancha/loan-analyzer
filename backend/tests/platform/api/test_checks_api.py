@@ -390,7 +390,7 @@ def test_an_opening_with_a_blank_purpose_or_no_amount_is_422(client: TestClient)
 
 
 FORM_OFFER = {
-    "line": "קיבלתי הצעה. הגוף המלווה: בנק. (1) פריים פלוס 1.5%, לא צמוד למדד.",
+    "line": "קיבלתי הצעה. הגורם המממן: בנק. (1) פריים פלוס 1.5%, לא צמוד למדד.",
     "lender": "בנק",
     "tracks": [{"rate_kind": "prime", "rate": "1.5", "cpi_linked": False}],
     "max_term_months": 84,

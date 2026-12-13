@@ -234,7 +234,7 @@ test('the lender question asks only what tells the offered readings apart', () =
 
 test('"קבוע" and "צמוד" each explain what they suggest; no word suggests nothing', () => {
   expect(wordsSuggestText('fixed_unlinked', ['fixed'], 'אוויס')).toBe(
-    'בגלל המילה "קבוע", סביר שההלוואה אינה צמודה למדד ושההחזר לא ישתנה. מלווים משתמשים במילה' +
+    'בגלל המילה "קבוע", סביר שההלוואה אינה צמודה למדד ושההחזר לא ישתנה. גורמים מממנים משתמשים במילה' +
       ' הזו גם כשרק הריבית קבועה וההחזר עדיין עולה עם המדד, ולכן כדאי לוודא זאת מול אוויס.',
   )
   expect(wordsSuggestText('fixed_linked', ['linked'], 'אוויס')).toBe(

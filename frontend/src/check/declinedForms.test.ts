@@ -70,7 +70,7 @@ test('the form that answered a confirmed term stays, declined or not', () => {
 
 test('a form the chip opened stays while it waits, and once it took an offer', () => {
   const waiting = [user('u-2', OFFER_SAMPLE.text), form('q-2', false)]
-  const answered = [...waiting, user('u-3', 'הגוף המלווה: מקס, פריים + 1%')]
+  const answered = [...waiting, user('u-3', 'הגורם המממן: מקס, פריים + 1%')]
 
   expect(foldDeclinedForms(waiting)).toEqual(waiting.map((entry, index) => ({ entry, index })))
   expect(foldDeclinedForms(answered)).toEqual(answered.map((entry, index) => ({ entry, index })))
