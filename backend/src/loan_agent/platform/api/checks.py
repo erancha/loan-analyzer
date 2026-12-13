@@ -195,8 +195,9 @@ async def confirm_reading(
 async def answer_amount(
     check_id: str, awaiting_id: str, body: AmountAnswer, user: CurrentUser, runner: Runner
 ) -> None:
-    """The lender's answer to an offer quoted for less than the check's loan, given on its card:
-    the offer saved at the loan amount, or dropped, before the line that tells the model."""
+    """The lender's answer to an offer whose quote does not cover the check's loan amount and
+    term, given on its card: the offer saved at them, or dropped, before the line that tells the
+    model."""
     await runner.answer_amount(user, check_id, awaiting_id, body.covers, body.reading)
 
 

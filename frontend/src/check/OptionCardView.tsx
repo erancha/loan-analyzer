@@ -55,7 +55,6 @@ export function OptionCardView({ option }: { option: OptionCard }) {
       <p className="option-lender">
         <OptionLender lender={option.lender} isExample={option.isExample} onOpen={null} />
       </p>
-      {option.termNote !== null && <p className="option-note">{withValues(option.termNote)}</p>}
       <p className="option-payment">{withValues(monthlyPayment(option.paymentToday))}</p>
       {option.price !== null && <p className="option-price">{withValues(option.price.interest)}</p>}
       {option.price !== null && option.price.rate !== null && (

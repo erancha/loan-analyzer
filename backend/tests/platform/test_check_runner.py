@@ -67,6 +67,7 @@ from loan_agent.domain.models import (
 )
 from loan_agent.platform.check_runner import (
     FAILURE_MESSAGE,
+    LONGER_TERMS_OFFERED,
     OFFER_FORM_SHOWN,
     OPENING_CARD_ANSWERED,
     SHORTER_TERM_OFFERED,
@@ -76,7 +77,7 @@ from loan_agent.platform.check_runner import (
     RetryRoute,
 )
 from loan_agent.platform.checkpointer import checkpoint_serde
-from loan_agent.ports.engine import EngineError, ScenarioFigures
+from loan_agent.ports.engine import EngineError, OfferTerm, ScenarioFigures
 
 PERSON = User("1001", "dana@example.com", "Dana")
 OTHER_PERSON = User("2002", "omer@example.com", "Omer")
@@ -797,7 +798,8 @@ async def test_aclose_cancels_running_turns(world: World) -> None:
 
 
 async def recommended_check(world: World, checks: CheckRunner) -> Check:
-    """A check with a loan, a term, a derived ceiling, finances and one saved option."""
+    """A check with a loan, a term, a derived ceiling, finances and one saved option: an offer
+    that leaves its term open, so a new term prices it again."""
     check = await checks.create(PERSON)
     await world.checks.set_loan(check.id, LOAN)
     await world.checks.set_term(check.id, 48)
@@ -809,9 +811,9 @@ async def recommended_check(world: World, checks: CheckRunner) -> Check:
             check.id,
             {"tracks": [PRIME_TRACK]},
             "offer",
+            "מקס",
             None,
-            None,
-            None,
+            84,
             PRIME_SIMULATION.figures,
             NOW,
         )
@@ -1369,6 +1371,32 @@ async def test_a_recommendation_with_room_under_the_ceiling_ends_with_the_shorte
     assert said[-1].content == SHORTER_TERM_OFFERED.format(term_months=24)
 
 
+async def test_a_recommended_offer_above_the_ceiling_ends_with_its_longer_terms_card_once(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[AIMessage(REPLY), AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await open_offer_under_the_ceiling(world, checks)
+    # The ceiling drops below the offer's payment of 1,887.99, and the offer fits it from 54
+    # months, one of the two terms the card prices beyond the check's 48.
+    await CheckTools(PERSON.id, check.id, world.deps).set_ceiling("1500")
+    world.engine.offer_terms = OfferTerm(term_months=54, comfortable=True)
+
+    await checks.send(PERSON, check.id, "מה כדאי?")
+    await checks.drain()
+    await checks.send(PERSON, check.id, "ומה עוד?")
+    await checks.drain()
+
+    asked = [
+        data["question"] for type, data in await stored(world, check.id) if type == "question.asked"
+    ]
+    (card,) = [question for question in asked if question.get("kind") == "terms"]
+    assert (card["direction"], card["lender"]) == ("longer", "בנק")
+    assert [row["term_months"] for row in card["rows"]] == [48, 54, 60]
+    said = [m for m in model.received[-1] if isinstance(m, AIMessage)]
+    assert LONGER_TERMS_OFFERED in [m.content for m in said]
+
+
 async def test_a_term_a_card_already_offered_is_not_offered_again(world: World) -> None:
     model = ScriptedChatModel(replies=[AIMessage(REPLY), AIMessage(REPLY)])
     checks = runner(world, model)
@@ -1493,7 +1521,7 @@ async def test_a_ceiling_on_the_term_card_of_a_check_with_options_runs_a_model_t
     checks = runner(world, model)
     check = await recommended_check(world, checks)
     world.engine.comfortable_terms = 72
-    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION, PRIME_SIMULATION]
 
     await checks.send_term_ceiling(PERSON, check.id, "החזר חודשי מרבי: 2,000 ₪", Decimal(2000))
     await checks.drain()

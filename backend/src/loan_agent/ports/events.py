@@ -38,8 +38,8 @@ EXAMPLES_REMOVED = "examples.removed"
 # replaces, with a recommendation that names it.
 OPTIONS_REMOVED = "options.removed"
 RECOMMENDATION_PRESENTED = "recommendation.presented"
-# An offer that awaits its lender's answer, on its type or, when quoted for less than the check's
-# loan, on lending the loan amount; emitted again when a later message changes it.
+# An offer that awaits its lender's answer, on its type or, when its quote does not cover the
+# check's loan amount and term, on lending them; emitted again when a later message changes it.
 OFFER_AWAITING = "offer.awaiting"
 OFFER_IDENTIFIED = "offer.identified"
 OFFER_UNRECOGNIZED = "offer.unrecognized"
@@ -47,8 +47,8 @@ OFFER_UNRECOGNIZED = "offer.unrecognized"
 # confirmed on its card, the one its lender agreed to lend at the loan amount, or the one a later
 # detail identified, which its card may not hold.
 OFFER_SETTLED = "offer.settled"
-# An awaiting offer quoted for less than the check's loan left the check: its lender does not
-# lend the loan amount on the same terms.
+# An awaiting offer whose quote does not cover the check left it: its lender does not lend the
+# loan amount for the check's term on the same terms.
 OFFER_DROPPED = "offer.dropped"
 QUESTION_ASKED = "question.asked"
 CHART_SHOWN = "chart.shown"

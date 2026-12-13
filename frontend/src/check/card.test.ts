@@ -36,7 +36,6 @@ const PRIME_CARD = {
   label: 'מועדפת',
   track: `מסלול פריים − 0.5%, ${SPITZER_BY_RATE}, 36 חודשים`,
   lender: 'לפי ריבית ממוצעת בבנקים',
-  termNote: null,
   isExample: true,
   paymentToday: '904 ₪',
   chip: {
@@ -56,7 +55,6 @@ const FIXED_CARD = {
   label: 'חלופה',
   track: 'ריבית קבועה 6.9%, שפיצר (תשלום חודשי קבוע), 36 חודשים',
   lender: 'לפי ריבית ממוצעת בבנקים',
-  termNote: null,
   isExample: true,
   paymentToday: '907 ₪',
   chip: { tone: 'green', text: 'התשלום לא ישתנה' },
@@ -95,7 +93,7 @@ test('options before a recommendation: listed under others with no decision', ()
 test('the reference recommendation', () => {
   const card = buildCard(stateOf(optionPrime36, optionFixed36, recommendationPrime))
   expect(card.decision).toBe(
-    'הלוואה של 29,000 ₪ ל-36 חודשים (עד 11/2029), כ-904 ₪ בחודש.',
+    'הלוואה של 29,000 ₪ ל-36 חודשים (עד 11/2029).',
   )
   expect(card.recommended).toEqual([PRIME_CARD, FIXED_CARD])
   expect(card.others).toBeNull()
@@ -121,7 +119,6 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
       label: null,
       track: 'ריבית קבועה 6.9%, שפיצר (תשלום חודשי קבוע), 36 חודשים',
       lender: 'הצעה מבנק הפועלים · 02.11.2026',
-      termNote: null,
       isExample: false,
       paymentToday: '890 ₪',
       chip: { tone: 'green', text: 'התשלום לא ישתנה' },
@@ -227,7 +224,7 @@ test('after a new recommendation, unnamed options go under "אפשרויות נ�
   )
 })
 
-test('samples made for another term drop out once the term changes; offers stay', () => {
+test('options made for another term drop out once the term changes, offers included', () => {
   const card = buildCard(
     stateOf(optionPrime36, optionFixed36, optionOfferFixed, {
       type: 'term.set',
@@ -235,18 +232,18 @@ test('samples made for another term drop out once the term changes; offers stay'
       seq: 10,
     }),
   )
-  expect(card.others?.options.map((o) => o.id)).toEqual(['offer-hapoalim'])
+  expect(card.others).toBeNull()
 })
 
-test('an open offer priced at a maximum shorter than the term says so', () => {
-  const capped: CheckEvent = {
-    ...optionOfferFixed,
-    data: { ...optionOfferFixed.data, max_term_months: 36 },
-  }
+test("the header names the check's term, not the preferred option's", () => {
   const card = buildCard(
-    stateOf(capped, { type: 'term.set', data: { term_months: 72 }, seq: 10 }),
+    stateOf(optionPrime36, optionFixed36, recommendationPrime, {
+      type: 'term.set',
+      data: { term_months: 54 },
+      seq: 10,
+    }),
   )
-  expect(card.others?.options.map((o) => o.termNote)).toEqual(['הגוף המלווה מאפשר עד 36 חודשים'])
+  expect(card.decision).toBe('הלוואה של 29,000 ₪ ל-54 חודשים (עד 05/2031).')
 })
 
 test('samples for the confirmed term stay among the other options', () => {
@@ -409,17 +406,15 @@ test('a recommendation above the ceiling shows both payments', () => {
   expect(card.checkNote).toBe('מעל התקרה שלך: 904 ₪ מול 900 ₪')
 })
 
-test('a recommendation above the ceiling only in the worst period says it fits today', () => {
+test('a recommendation above the ceiling only in the worst period has no note', () => {
   const between: CheckEvent = {
     ...ceilingSet,
     seq: 7,
     data: { ...ceilingSet.data, payment_ceiling: '930' },
   }
   const card = buildCard(stateOf(optionPrime36, optionFixed36, recommendationPrime, between))
-  expect(card.check).toBe('history')
-  expect(card.checkNote).toBe(
-    'בתוך התקרה שלך היום; בתקופה הגרועה בעבר ההחזר היה מגיע ל-955 ₪ מול 930 ₪',
-  )
+  expect(card.check).toBe('fits')
+  expect(card.checkNote).toBeNull()
 })
 
 test('awaiting offers are listed by lender and are not among the options', () => {
@@ -431,4 +426,15 @@ test('awaiting offers are listed by lender and are not among the options', () =>
 test('an offer quoted for less than the loan is listed as awaiting the loan amount', () => {
   const card = buildCard(stateOf(loanSet, offerAwaiting(20, awaitingMaxShort)))
   expect(card.awaiting).toEqual(['מקס: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה'])
+})
+
+test('an offer quoted for another term is listed as awaiting the term', () => {
+  const offer = { ...awaitingMaxShort, amount: loanSet.data.amount }
+  const term: CheckEvent = { type: 'term.set', data: { term_months: 54 }, seq: 4 }
+  expect(buildCard(stateOf(loanSet, term, offerAwaiting(20, offer))).awaiting).toEqual([
+    'מקס: ממתינה לתשובה על תקופת ההלוואה, לא נכללת בהשוואה',
+  ])
+  expect(buildCard(stateOf(loanSet, term, offerAwaiting(20, awaitingMaxShort))).awaiting).toEqual([
+    'מקס: ממתינה לתשובה על סכום ההלוואה ותקופתה, לא נכללת בהשוואה',
+  ])
 })

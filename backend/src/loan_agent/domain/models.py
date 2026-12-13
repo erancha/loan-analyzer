@@ -296,12 +296,34 @@ class Option:
         return self.summary.total_paid - self.principal
 
     def for_term(self, term_months: int | None) -> bool:
-        """Whether the option is one for the check's term: an offer always is, since the term's
-        save prices an open offer at it; an example is when every track runs for the term."""
-        if term_months is None or self.source == "offer":
+        """Whether the option is one for the check's term: every track runs for it, or the check
+        has no term yet. Options of different terms are never compared, since a term alone moves
+        the payment and the total."""
+        if term_months is None:
             return True
         tracks = cast(list[Mapping[str, object]], self.loan["tracks"])
         return all(track["term_months"] == term_months for track in tracks)
+
+
+def quote_covers(
+    amount: Decimal,
+    term_months: int,
+    max_term_months: int | None,
+    loan_amount: Decimal,
+    check_term_months: int | None,
+) -> bool:
+    """Whether what a lender quoted covers the check's loan as it stands: at least the loan
+    amount, for the check's term. A fixed term covers only itself and an open one every term up
+    to its maximum; a check with no term yet takes any. An offer that does not cover the check
+    waits for its lender's answer, since only the lender can say it lends the loan amount for
+    the check's term on the same terms."""
+    if amount < loan_amount:
+        return False
+    if check_term_months is None:
+        return True
+    if max_term_months is None:
+        return term_months == check_term_months
+    return max_term_months >= check_term_months
 
 
 def compares_options(
@@ -390,9 +412,10 @@ class Reading:
 @dataclass(frozen=True)
 class AwaitingOffer:
     """A lender's offer that waits on its lender's answer, kept with its readings: one whose words
-    leave its type open, until the person tells which reading the lender meant, or one quoted for
-    less than the check's loan, until the lender says whether it lends the loan amount on the
-    same terms. The offer states a rate, quotes a payment, or both."""
+    leave its type open, until the person tells which reading the lender meant, or one whose
+    quote does not cover the check (less than its loan, or another term than its own), until the
+    lender says whether it lends the loan amount for the check's term on the same terms. The
+    offer states a rate, quotes a payment, or both."""
 
     id: str
     check_id: str
@@ -417,3 +440,8 @@ class AwaitingOffer:
 
     def __post_init__(self) -> None:
         _require_utc("created_at", self.created_at)
+
+    def covers(self, loan_amount: Decimal, check_term_months: int | None) -> bool:
+        return quote_covers(
+            self.amount, self.term_months, self.max_term_months, loan_amount, check_term_months
+        )

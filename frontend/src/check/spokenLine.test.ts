@@ -2,13 +2,13 @@ import { expect, test } from 'vitest'
 import type { Question } from '../api/types.ts'
 import { avisReading } from '../test/fixtures.ts'
 import {
-  amountCoveredLine,
-  amountDeclinedLine,
   amountText,
   answerLine,
   CEILING_LABEL,
   cloneLine,
   confirmedReadingLine,
+  coveredLine,
+  declinedLine,
   confirmedTermLine,
   CONTINUE_TO_ANOTHER_OFFER,
   EXPENSES_LABEL,
@@ -104,10 +104,16 @@ test("a reading and the lender's answer on the amount read as what the person le
   const reading = avisReading('fixed_unlinked')
   const terms = readingText(reading)
   expect(said(confirmedReadingLine(reading))).toBe(`כן, זו ההצעה: ${terms}.`)
-  expect(said(amountCoveredLine('בנק הפועלים', '45000', [reading]))).toBe(
+  expect(said(coveredLine('בנק הפועלים', '45,000 ₪', [reading]))).toBe(
     `בנק הפועלים מציעים גם 45,000 ₪ באותם תנאים: ${terms}.`,
   )
-  expect(said(amountDeclinedLine('בנק הפועלים', '45000'))).toBe('בנק הפועלים לא מציעים 45,000 ₪.')
+  expect(said(declinedLine('בנק הפועלים', '45,000 ₪'))).toBe('בנק הפועלים לא מציעים 45,000 ₪.')
+  for (const asked of ['54 חודשים', '45,000 ₪ ל-54 חודשים']) {
+    expect(said(coveredLine('מקס', asked, [reading]))).toBe(
+      `מקס מציעים גם ${asked} באותם תנאים: ${terms}.`,
+    )
+    expect(said(declinedLine('מקס', asked))).toBe(`מקס לא מציעים ${asked}.`)
+  }
 })
 
 test('a clone and a scenario read as the request they carry', () => {

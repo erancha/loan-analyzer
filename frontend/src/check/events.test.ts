@@ -42,7 +42,7 @@ import {
   initialState,
   isArchived,
   liveQuestion,
-  quotedBelowLoan,
+  lenderGap,
   recommendationReplyId,
   ceilingAlert,
   reduce,
@@ -563,9 +563,20 @@ test('an offer dropped with no card is a broken stream', () => {
 })
 
 test('an offer quoted for less than the loan awaits the amount', () => {
-  expect(quotedBelowLoan(awaitingMaxShort, '45000')).toBe(true)
-  expect(quotedBelowLoan(awaitingMaxShort, '20000')).toBe(false)
-  expect(quotedBelowLoan(awaitingMaxShort, '15000')).toBe(false)
+  expect(lenderGap(awaitingMaxShort, '45000', null).amount).toBe(true)
+  expect(lenderGap(awaitingMaxShort, '20000', null).amount).toBe(false)
+  expect(lenderGap(awaitingMaxShort, '15000', null).amount).toBe(false)
+})
+
+test('an offer quoted for a term that does not reach the check awaits the term', () => {
+  // awaitingMaxShort was quoted over 24 months.
+  expect(lenderGap(awaitingMaxShort, '20000', null).term).toBe(false)
+  expect(lenderGap(awaitingMaxShort, '20000', 24).term).toBe(false)
+  expect(lenderGap(awaitingMaxShort, '20000', 54).term).toBe(true)
+  expect(lenderGap(awaitingMaxShort, '20000', 12).term).toBe(true)
+  const open = { ...awaitingMaxShort, max_term_months: 60 }
+  expect(lenderGap(open, '20000', 54).term).toBe(false)
+  expect(lenderGap(open, '20000', 72).term).toBe(true)
 })
 
 test('identified and unrecognized offers are entries of their own', () => {

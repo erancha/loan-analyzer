@@ -5,10 +5,11 @@ model reads what the page saved even when no tool was called to fetch it.
   ceiling derived from the finances is the lower of, the check's finances with what is still
   missing, the finances of the person's latest other check, how many real offers and examples
   the check holds, the saved options with their price, the offers awaiting their lender (one
-  quoted for less than the loan says so), whether the recommendation was checked against a
-  ceiling and whether it holds one option alone, the scenarios already shown on the current
-  options with the option each found cheapest, and what a steady payment's certainty costs
-  against each option of its term whose payment moves, as one short English block
+  whose quote does not cover the check's loan amount and term says so), whether the
+  recommendation was checked against a ceiling and whether it holds one option alone, the
+  scenarios already shown on the current options with the option each found cheapest, and what
+  a steady payment's certainty costs against each option of its term whose payment moves, as
+  one short English block
 """
 
 from collections.abc import Mapping
@@ -28,7 +29,6 @@ from loan_agent.application.check_tools import (
 from loan_agent.domain.models import (
     AwaitingOffer,
     Check,
-    LoanRequest,
     Option,
     Recommendation,
     compares_options,
@@ -53,7 +53,7 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
             "option_counts": _option_counts(options),
             "offers": "; ".join(map(_option_clause, options)) or None,
             "awaiting_offers": "; ".join(
-                _awaiting_clause(offer, check.loan) for offer in await deps.awaiting.list(check_id)
+                _awaiting_clause(offer, check) for offer in await deps.awaiting.list(check_id)
             )
             or None,
             "recommendation": _recommendation_state(recommendation, options, check),
@@ -175,16 +175,22 @@ def _option_counts(options: list[Option]) -> str:
     return f"real offers {offers}, examples {len(options) - offers}"
 
 
-def _awaiting_clause(offer: AwaitingOffer, loan: LoanRequest | None) -> str:
+def _awaiting_clause(offer: AwaitingOffer, check: Check) -> str:
+    loan, term_months = check.loan, check.term_months
     kinds = "/".join(reading.kind for reading in offer.readings)
     clause = (
         f"{offer.id}: lender {offer.lender}, monthly_payment {_or_none(offer.monthly_payment)}, "
         f"readings {kinds}, likely {_or_none(offer.likely)}"
     )
-    if loan is not None and offer.amount < loan.amount:
+    if loan is not None and not offer.covers(loan.amount, term_months):
+        term = (
+            f"{offer.term_months} months"
+            if offer.max_term_months is None
+            else f"up to {offer.max_term_months} months"
+        )
         clause += (
-            f", quoted for {offer.amount}, less than the loan: awaits the lender's answer on "
-            "lending the loan amount on the same terms"
+            f", quoted for {offer.amount} over {term}, which does not cover the check: awaits "
+            "the lender's answer on lending the loan amount for the check's term on the same terms"
         )
     return clause
 

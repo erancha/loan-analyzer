@@ -393,6 +393,9 @@ export interface AwaitingOffer {
   lender: string
   amount: string
   term_months: number
+  /** The longest term of an open-term quote; null for a fixed term. Optional because stored
+   * events of offers that awaited on the loan amount alone do not hold it. */
+  max_term_months?: number | null
   monthly_payment: string | null
   /** The fixed rate that gives `monthly_payment`; null when no payment was given. */
   payment_rate: string | null
@@ -401,8 +404,8 @@ export interface AwaitingOffer {
   likely: ReadingKind | null
   /** It holds one reading, which its quoted payment identified, or which it was saved with
    * before the check's loan grew past the amount quoted (then it quotes no payment); only an
-   * offer quoted for less than the check's loan awaits with an identified reading, for the
-   * lender's answer on the amount. */
+   * offer whose quote does not cover the check's loan amount or term awaits with an identified
+   * reading, for the lender's answer on lending them. */
   identified: boolean
   prime: string
   rate_as_of: string
@@ -432,13 +435,16 @@ export interface OfferSettled {
   reading: Reading
 }
 
-/** An awaiting offer quoted for less than the check's loan left the check: its lender does not
- * lend the loan amount on the same terms. */
+/** An awaiting offer whose quote does not cover the check left it: its lender does not lend the
+ * loan amount for the check's term on the same terms. */
 export interface OfferDropped {
   awaiting_id: string
   lender: string
   quoted_amount: string
   loan_amount: string
+  /** The check's term; null on a check with no term. Optional because stored events of
+   * questions on the loan amount alone do not hold it. */
+  term_months?: number | null
 }
 
 export type TurnStatus = 'running' | 'idle'

@@ -4,8 +4,9 @@
 # real model, and check that each run reaches the same recommendations. The logic is in
 # turn_timing.py beside this script.
 #
-#   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36]
+#   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers]
 #                                  [--ask TEXT] [--replies] [--runs N] [--pause S]
+#                                  [--keep-as ACCOUNT_ID]
 #
 # Options:
 #   --scenario S  one-track (default): a 40,000 ₪ car loan over 48 months and an offer from the
@@ -15,7 +16,15 @@
 #                 30,000 ₪ car loan with a ceiling of 1,000 ₪ typed on the term card, then one
 #                 offer described in words, 700 ₪ a month over 60 months, whose fixed, unlinked
 #                 reading is confirmed on its card; words-36: the same with an offer of 950 ₪ a
-#                 month over 36 months, the term the check confirms
+#                 month over 36 months, the term the check confirms; five-offers: a 45,000 ₪
+#                 car loan with a ceiling of 1,000 ₪ typed on the term card, which settles the
+#                 term at 54 months, then five offers. Two come from the offer form: Leumi at
+#                 prime + 6% for up to 60 months, whose payment passes the ceiling, and Harel
+#                 with two tracks for up to 84. Three are typed in words: Leumi again over 5
+#                 years, Avis over 5 years by its payment alone, and Max for 20,000 ₪ over 2
+#                 years, first typed as a wish to borrow and then corrected. Each of the three
+#                 waits on its lender, since none covers the check's loan for its term; Max and
+#                 Avis then answer yes on their cards, and Leumi no
 #   --ask TEXT    after the scenario's last turn, the person types TEXT in the chat, such as a
 #                 question about the recommendation; the run prints the tools the model called in
 #                 that turn and its answer, and flags each shekel amount in the answer that no
@@ -25,31 +34,37 @@
 #   --runs N      how many times to run the scenario, each on a new check (default 3)
 #   --pause S     seconds to wait between runs (default 0), to see whether the pace of requests
 #                 slows the provider
+#   --keep-as ID  sign in as the account with that ID and keep each run's check, so the person
+#                 of that account opens the local page and reads the run as it was shown
 #   -h, --help    show this help
 #
 # Each run prints every turn's time, each model call's seconds and reasoning tokens, and any
 # request the provider refused, such as a 429 over a rate limit, which its client retries inside
-# the call and the call's seconds include. It also checks the facts: one option is saved per track
-# of the offer, the card is made for the check's ceiling, and each recommendation prefers the
-# cheapest option in total among those that fit the ceiling. A summary gives each turn's median and
-# slowest time across the runs.
+# the call's seconds include. It also checks the facts: every saved option runs for the check's
+# term, one option is saved per track of each offer the check holds, the card is made for the
+# check's ceiling, and each recommendation prefers the cheapest option in total among those that
+# fit the ceiling. In five-offers, the Leumi offer that passes the ceiling must end its turn with
+# the card of longer terms, and an offer that never waited on its lender is reported in place of
+# its answer. A summary gives each turn's median and slowest time across the runs.
 #
 # The script starts an agent of its own on this machine, at 127.0.0.1:8111, on the Compose stack's
 # database and engine, so the stack must be up (./scripts/deploy.sh). That agent verifies sign-ins
 # with a key the script makes for the run instead of Google's, and signs in as the account
-# turn-timing, whose checks it deletes after each run. It refuses to start while any check has a
-# turn running, since a starting agent ends every turn left running in the database.
+# turn-timing, whose checks it deletes after each run, or as the account --keep-as names. It
+# refuses to start while any check has a turn running, since a starting agent ends every turn
+# left running in the database.
 #
 # A run makes real model calls on LLM_API_KEY: a one-track run 1 call, a two-tracks run about 5, a
-# words-60 or words-36 run 2, and --ask adds 1 or 2. With gpt-6.1-terra a call costs under half a
-# cent while the provider's cache holds the fixed instructions, and about 3 cents when it has to
-# write them: a turn's first call and a later call of a turn keep an entry each, which lives 30
-# minutes after its last use.
+# words-60 or words-36 run 2, a five-offers run about 12, and --ask adds 1 or 2. With
+# gpt-6.1-terra a call costs under half a cent while the provider's cache holds the fixed
+# instructions, and about 3 cents when it has to write them: a turn's first call and a later call
+# of a turn keep an entry each, which lives 30 minutes after its last use.
 #
 # Examples:
 #   ./scripts/tools/turn-timing.sh
 #   ./scripts/tools/turn-timing.sh --scenario two-tracks --runs 5
 #   ./scripts/tools/turn-timing.sh --scenario two-tracks --ask "למה דווקא זה?" --runs 5
+#   ./scripts/tools/turn-timing.sh --scenario five-offers --runs 1 --replies
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../common.sh
@@ -60,6 +75,7 @@ SCENARIO=one-track
 PAUSE=0
 ASK=()
 REPLIES=()
+KEEP_AS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --runs)
@@ -73,13 +89,19 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --scenario)
-      [[ "${2:-}" =~ ^(one-track|two-tracks|words-60|words-36)$ ]] || { print_help >&2; exit 2; }
+      [[ "${2:-}" =~ ^(one-track|two-tracks|words-60|words-36|five-offers)$ ]] ||
+        { print_help >&2; exit 2; }
       SCENARIO="$2"
       shift 2
       ;;
     --replies)
       REPLIES=(--replies)
       shift
+      ;;
+    --keep-as)
+      [[ -n "${2:-}" ]] || { print_help >&2; exit 2; }
+      KEEP_AS=(--keep-as "$2")
+      shift 2
       ;;
     --ask)
       [[ -n "${2:-}" ]] || { print_help >&2; exit 2; }
@@ -107,4 +129,5 @@ fi
 ensure_backend_venv
 cd "$ROOT"
 exec "$BACKEND_VENV/bin/python" -I "$SCRIPT_DIR/tools/turn_timing.py" \
-  --scenario "$SCENARIO" --runs "$RUNS" --pause "$PAUSE" "${ASK[@]}" "${REPLIES[@]}"
+  --scenario "$SCENARIO" --runs "$RUNS" --pause "$PAUSE" "${ASK[@]}" "${REPLIES[@]}" \
+  "${KEEP_AS[@]}"

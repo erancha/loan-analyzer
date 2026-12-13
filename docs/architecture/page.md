@@ -399,34 +399,36 @@ its `offer.*` event:
   "פי 3.7 מהממוצע בבנקים, כ-7.9%". A linked rate is set against the same average here, since the
   linkage only adds to it. The average is the `market_rates` of `GET /api/account-data`, the
   engine's latest each time the checks list loads.
-- **The amount question**, on the readings card of an offer quoted for less than the check's
-  loan: a line "ההצעה על 20,000 ₪, הבדיקה על 45,000 ₪.", and the question to the lender opens
-  with "האם תוכלו להציע 45,000 ₪ באותם תנאים?". Its "כן, באותם תנאים" takes the place of אישור,
-  above "לא", both beside "המשך להצעה נוספת עד לבירור השאלה". An offer its payment identified
-  shows that identification, as the identified reply words it, in place of the rate, the words'
-  advice and the radio buttons, and its question asks only the amount. The other tracks of the
-  same lender's offer, awaiting the same answer, join its card as lines of their own, and its
-  answer settles them all; the line it sends names each track's reading. The check's loan amount
-  the card measures against is the check's current one.
+- **The question on the amount and the term**, on the readings card of an offer whose quote does not
+  cover the check: less than its loan, a fixed term other than its term, or a longest term below it
+  (`lenderGap` in `check/events.ts`). A line names what differs, "ההצעה על 20,000 ₪, הבדיקה על
+  45,000 ₪.", "ההצעה ל-60 חודשים, הבדיקה ל-54 חודשים." or both at once, and the question to the
+  lender opens with "האם תוכלו להציע 45,000 ₪ באותם תנאים?", "... 54 חודשים ..." or "... 45,000 ₪
+  ל-54 חודשים ...". Its "כן, באותם תנאים" takes the place of אישור, above "לא", both beside "המשך
+  להצעה נוספת עד לבירור השאלה". An offer its payment identified shows that identification, as the
+  identified reply words it, in place of the rate, the words' advice and the radio buttons, and its
+  question asks only for what the quote lacks. The other tracks of the same lender's offer, awaiting
+  the same answer, join its card as lines of their own, and its answer settles them all; the line it
+  sends names each track's reading. The loan amount and term the card measures against are the
+  check's current ones.
 
-אישור without a chosen reading asks for one. With one, the page saves it
-(`PUT /api/checks/<id>/awaiting-offers/<awaiting_id>`) and then sends "אישור: <reading>" as the
-person's message, so the model recommends on a saved offer; a refused save shows its reason on
-the card and sends nothing, and the card stays locked from a confirmation that went through until
-its `offer.settled` arrives. On the amount question, "כן, באותם תנאים" sends the chosen reading,
-or the identified one, with `covers` true to
-`PUT /api/checks/<id>/awaiting-offers/<awaiting_id>/amount` and then the line "אישור: 45,000 ₪
-באותם תנאים אצל מקס, <reading>"; "לא" sends `covers` false and then "לא: אין הצעה של מקס על
-45,000 ₪". Both lines go to the model, as a confirmation does. המשך להצעה נוספת עד לבירור השאלה asks
-for the offer form for another offer and leaves the card open. A card stays answerable after later
-messages, unlike a question, until its offer is settled; a turn running or an archived check
-only locks it, and its question can still be copied.
-A later `offer.awaiting` of the same offer replaces the card where it stands, and its choice
-starts over from the new likely reading. A settled card shows the reading its `offer.settled`
-carries in place of its choices and of the advice to check the type with the lender; that reading
-may be one the card never offered, when a later detail identified the offer. A card whose
-`offer.dropped` arrived says "ההצעה של מקס לא מכסה את ההלוואה של 45,000 ₪, ולכן היא לא נכנסת
-להשוואה." in place of its questions.
+אישור without a chosen reading asks for one. With one, the page saves it (`PUT
+/api/checks/<id>/awaiting-offers/<awaiting_id>`) and then sends "אישור: <reading>" as the person's
+message, so the model recommends on a saved offer; a refused save shows its reason on the card and
+sends nothing, and the card stays locked from a confirmation that went through until its
+`offer.settled` arrives. On the amount question, "כן, באותם תנאים" sends the chosen reading, or the
+identified one, with `covers` true to `PUT /api/checks/<id>/awaiting-offers/<awaiting_id>/amount`
+and then the line "אישור: 45,000 ₪ באותם תנאים אצל מקס, <reading>"; "לא" sends `covers` false and
+then "לא: אין הצעה של מקס על 45,000 ₪". Each line names what was asked: the amount, the term ("54
+חודשים") or both ("45,000 ₪ ל-54 חודשים"). Both lines go to the model, as a confirmation does. המשך
+להצעה נוספת עד לבירור השאלה asks for the offer form for another offer and leaves the card open. A
+card stays answerable after later messages, unlike a question, until its offer is settled; a turn
+running or an archived check only locks it, and its question can still be copied. A later
+`offer.awaiting` of the same offer replaces the card where it stands, and its choice starts over
+from the new likely reading. A settled card shows the reading its `offer.settled` carries in place
+of its choices and of the advice to check the type with the lender; that reading may be one the card
+never offered, when a later detail identified the offer. A card whose `offer.dropped` arrived says
+"ההצעה של מקס לא מכסה את ההלוואה של 45,000 ₪, ולכן היא לא נכנסת להשוואה." in place of its questions.
 
 ## The card
 
@@ -473,7 +475,8 @@ when every one of them was saved after the latest recommendation and "אפשרו
 is older. Before any recommendation every option sits in that group under "האפשרויות שנבדקו", and
 the card has no decision sentence. The group leaves out a sample made for a term other than the
 check's confirmed one: after the term changes, in the check or in its clone, the old samples
-measure nothing the person is deciding. A real offer stays, since it carries its lender's term.
+measure nothing the person is deciding. So does a real offer saved for another term, since
+payments over different terms do not compare. The decision sentence names the check's term.
 
 **The fold.** "למה המספרים האלה" is open when the card first renders and the person may close it.
 It holds a table of total cost today and the range across history for each listed option, and

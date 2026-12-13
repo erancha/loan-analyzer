@@ -21,8 +21,9 @@ import { CardResizer, useCardWidth } from './CardResizer.tsx'
 import { Chat } from './Chat.tsx'
 import type { AwaitingFocus } from './Chat.tsx'
 import {
-  amountCoveredLine,
-  amountDeclinedLine,
+  askedText,
+  coveredLine,
+  declinedLine,
   cardPhrases,
   ceilingFormula,
   confirmedReadingLine,
@@ -50,7 +51,7 @@ import {
   termComparisons,
   withoutSupersededStatuses,
 } from './events.ts'
-import type { CheckState } from './events.ts'
+import { lenderGap, type CheckState } from './events.ts'
 import type {
   AwaitingOffer,
   CheckSummary,
@@ -283,13 +284,14 @@ export function CheckPage({
     readings: Reading[] | null,
   ): Promise<void> {
     if (state.loan === null) throw new Error('an offer awaits its lender on a check with no loan')
-    const loan = state.loan.amount
+    const gap = lenderGap(offer, state.loan.amount, state.termMonths)
+    const asked = askedText(gap, state.loan.amount, state.termMonths)
     const kind = readings === null ? null : readings[0].kind
     await answerAmount(checkId, offer.awaiting_id, covers, kind)
     const line =
       readings === null
-        ? amountDeclinedLine(offer.lender, loan)
-        : amountCoveredLine(offer.lender, loan, readings)
+        ? declinedLine(offer.lender, asked)
+        : coveredLine(offer.lender, asked, readings)
     await deliver(() => sendMessage(checkId, line))
   }
 
@@ -343,6 +345,7 @@ export function CheckPage({
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}
             loanAmount={state.loan === null ? null : state.loan.amount}
+            termMonths={state.termMonths}
             marketRates={marketRates}
             cardReplyId={recommendationReplyId(state)}
             cardPhrases={state.recommendation === null ? [] : cardPhrases(state.recommendation)}

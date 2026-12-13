@@ -111,6 +111,8 @@ interface Props {
   ) => Promise<void>
   /** The check's loan amount, which an offer's card measures its quoted amount against. */
   loanAmount: string | null
+  /** The check's confirmed term, which an offer's card measures its quoted term against. */
+  termMonths: number | null
   marketRates: MarketRates
   /** The reply that presented the check's recommendation, which leads into the card; null when
    * there is none. */
@@ -250,6 +252,7 @@ export function Chat({
   onConfirmReading,
   onAnswerAmount,
   loanAmount,
+  termMonths,
   marketRates,
   opening,
   offersOpen,
@@ -536,6 +539,7 @@ export function Chat({
             entry={entry}
             market={marketRates}
             loanAmount={loanAmount}
+            termMonths={termMonths}
             live={answerable}
             onConfirm={(reading) => onConfirmReading(entry.offer.awaiting_id, reading)}
             onAnswerAmount={(covers, reading) =>

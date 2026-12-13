@@ -35,7 +35,7 @@ import type {
   TurnStep,
 } from '../api/types.ts'
 import { exceeds } from '../money.ts'
-import { aboveCeilingText, TERM_MAX_MONTHS, TERM_MIN_MONTHS } from './copy.ts'
+import { aboveCeilingText, TERM_MAX_MONTHS, TERM_MIN_MONTHS, type LenderGap } from './copy.ts'
 
 export interface ChatMessage {
   id: string
@@ -585,9 +585,9 @@ function holdsTrack(entry: ChatEntry, awaitingId: string): boolean {
 }
 
 /**
- * The open card the offer joins as another track: one of the same lender and quoted amount with
- * its reading known, still awaiting, as the tracks of one offer put to the lender together are;
- * the lender's answer settles them all. null when the offer starts a card of its own.
+ * The open card the offer joins as another track: one of the same lender, quoted amount and term
+ * with its reading known, still awaiting, as the tracks of one offer put to the lender together
+ * are; the lender's answer settles them all. null when the offer starts a card of its own.
  */
 function trackCardOf(messages: ChatEntry[], offer: AwaitingOffer): ReadingsEntry | null {
   if (!offer.identified) return null
@@ -598,15 +598,29 @@ function trackCardOf(messages: ChatEntry[], offer: AwaitingOffer): ReadingsEntry
       entry.dropped === null &&
       entry.offer.identified &&
       entry.offer.lender === offer.lender &&
-      entry.offer.amount === offer.amount,
+      entry.offer.amount === offer.amount &&
+      entry.offer.term_months === offer.term_months &&
+      entry.offer.max_term_months === offer.max_term_months,
   )
   return card ?? null
 }
 
-/** The offer was quoted for less than the check's loan, so it awaits the lender's answer on
- * lending the loan amount on the same terms. */
-export function quotedBelowLoan(offer: AwaitingOffer, loanAmount: string): boolean {
-  return exceeds(loanAmount, offer.amount)
+/**
+ * What of the check the offer's quote does not cover, so it awaits its lender's answer on lending
+ * it on the same terms: an amount below the loan; a fixed term other than the check's, or a
+ * longest term below it. A check with no term takes any.
+ */
+export function lenderGap(
+  offer: AwaitingOffer,
+  loanAmount: string,
+  termMonths: number | null,
+): LenderGap {
+  const max = offer.max_term_months
+  return {
+    amount: exceeds(loanAmount, offer.amount),
+    term:
+      termMonths !== null && (max == null ? offer.term_months !== termMonths : max < termMonths),
+  }
 }
 
 /** An archived check takes no more messages. */

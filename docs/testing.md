@@ -86,7 +86,12 @@ of the saved offer it names, while a refused correction keeps it and a correctio
 offer of the check is refused. For a new loan amount they prove that
 the recommendation and the options of the old amount go, that a larger amount puts each real offer
 to its lender under the same id, saved only by the lender's yes, and that a smaller amount saves
-each offer again at it; for a new term, that the recommendation goes; and each case in which a
+each offer again at it; for a new term, that the recommendation goes, that the offers whose
+lender allows it are priced again and the others await their lenders; that an offer quoted for
+another term awaits its lender and is saved at the check's term by a yes, that a fixed-term
+offer of another term is sent to `read_offer`, and that an open offer whose longest term is
+below the check's awaits; that a recommended offer above the ceiling which fits on the terms
+card is left to that card; and each case in which a
 recommendation is due. The ceiling and finances tools prove a
 stated ceiling, a derived one that replaces it, a bad figure or an engine refusal that saves
 nothing, and the note that code recommends again after a ceiling change. The recommendation's
@@ -247,9 +252,9 @@ shorter one at the longest term the lender allows.
 **Card.** `card.test.ts` maps stored results to what the card shows: the decision sentence, the
 green and amber chips for each kind of track (prime, linked, balloon), the offer and example sources
 (the bank average, and a pension fund's terms for the linked example), the three group titles, the
-four check states (unchecked, fits with the ceiling and its source, within it today but above it
-in the worst window, above with both payments), the examples for another term left out of the
-group while offers stay, the other options cheapest first, the awaiting offers listed by lender
+three check states (unchecked, fits with the ceiling and its source, above with both payments),
+the decision sentence naming the check's term, the options of another term left out of the
+group, offers included, the other options cheapest first, the awaiting offers listed by lender
 and kept out of the options, a real offer's price (its interest
 cost, its rate above, similar to or below the market average, a linked rate on top of the CPI, and
 an offer stored without a price showing its interest cost alone), no label and no comparison for one
@@ -344,14 +349,14 @@ with the question typed; the question's fold, which still opens, like the copy b
 runs; that the card offers its answer alone, leaving what comes next to the chat; a settled card
 showing the confirmed reading and no buttons; that an offer emitted again, or with its readings
 narrowed, starts its choice from its new likely reading; the questions and answers on the loan
-amount for an offer quoted for less; and a rate above the bank average flagged once, in the colour
-of its level, with how many times the average it is from twice. `copy.test.ts` proves the wording:
-the identified reply with the prime, its date, the total and the payment, and the line for an offer
-quoted on another amount; each reading by its kind; the question for the lender; what "קבוע" and
-"צמוד" suggest; and the equivalent rate. `Chat.test.tsx` proves that a readings card stays
-answerable after later messages, the identified reply and the unrecognized one, and
-`CheckPage.test.tsx` that a confirmed reading is saved before its line, a refused one sends no line,
-and continuing asks for the offer form.
+amount for an offer quoted for less, on the term for one quoted for another, and on both; and a rate
+above the bank average flagged once, in the colour of its level, with how many times the average it
+is from twice. `copy.test.ts` proves the wording: the identified reply with the prime, its date, the
+total and the payment, and the line for an offer quoted on another amount; each reading by its kind;
+the question for the lender; what "קבוע" and "צמוד" suggest; and the equivalent rate.
+`Chat.test.tsx` proves that a readings card stays answerable after later messages, the identified
+reply and the unrecognized one, and `CheckPage.test.tsx` that a confirmed reading is saved before
+its line, a refused one sends no line, and continuing asks for the offer form.
 
 **Offer form.** `OfferForm.test.tsx` proves the message the form words from a lender, its tracks
 and the longest period; that an empty box, a percentage above 30, a lender of spaces or a period

@@ -225,8 +225,8 @@ reported them has no rate line; its interest cost is still shown.
 
 ### Proposed term
 
-The term card is a first calculation from a stated assumption, which the person tunes on the
-card; a real offer later carries its own term. The agent chooses the term the same way for every
+The term card is a first calculation from a stated assumption, which the person tunes on the card; a
+real offer is later compared at the check's term. The agent chooses the term the same way for every
 purpose, from the engine's searches in 6-month steps up to 84 months:
 
 - The card takes the shortest term at which both typical tracks fit the check's ceiling, stated
@@ -264,16 +264,17 @@ note under the table says so.
 ### Remedies above the ceiling
 
 When the recommended options do not fit the ceiling and no saved option for the term does, the
-recommendation stands above the ceiling. An option that fits, whose worst historical window
-alone passes the ceiling, is within it: the card says so ("בתוך התקרה שלך היום") with the
-worst payment, and no remedy is offered. When the person's own change to the loan amount or
-term of a recommendation put it above the ceiling, the turn also ends with the ceiling question,
-its box filled with the new highest payment rounded up to the shekel, once per change. A
-check with real offers is measured by its offers alone:
-the remedy is the shortest term, within what each lender allows, at which an offer that leaves its
-term open fits (`shortest_comfortable_offer_term`), else asking the lenders for a longer term or
-borrowing less. A check with examples only gets two searches that give the person something
-concrete:
+recommendation stands above the ceiling. An option that fits, whose worst historical window alone
+passes the ceiling, is within it: its own chip on the card shows the worst payment, and no remedy is
+offered. When the person's own change to the loan amount or term of a recommendation put it above
+the ceiling, the turn also ends with the ceiling question, its box filled with the new highest
+payment rounded up to the shekel, once per change. A check with real offers is measured by its
+offers alone: the remedy is the shortest term, within what each lender allows, at which an offer
+that leaves its term open fits (`shortest_comfortable_offer_term`), else asking the lenders for a
+longer term or borrowing less. When the recommended offer itself fits at one of the two longer terms
+the terms card prices, the turn ends with that card (see [comparing terms](#comparing-terms)), put
+up by code, so the person always has a next step on the screen; the agent's reply then offers no
+term. A check with examples only gets two searches that give the person something concrete:
 
 - The shortest term up to 84 months at which at least one typical track fits
   (`shortest_comfortable_term` with `any_track`).
@@ -325,16 +326,22 @@ first payment is within 1% of the quoted payment, the edge included.
 
 - **Exactly one fits**: the offer is identified and saved as a real offer, whatever its type words
   said, since the payment is the lender's own arithmetic. It is saved on the check's loan amount at
-  the quoted term, as every offer is priced on the check's amount.
+  the check's term, when its quote covers both (below).
 - **Several fit**: the person sees those readings on a card and the offer awaits its lender.
 - **None fits**: the type is not recognized and nothing is saved.
 
-The analyzer compares single loans of the check's amount and never combines lenders or tracks, so
-an offer quoted for less than the check's loan is never saved by its reading, identified or not:
-it awaits its lender's answer on lending the loan amount on the same terms. A yes saves its
-reading, the identified one or the one chosen on the card, on the check's loan amount at the
-quoted term; a no removes the offer, which stays out of the comparison. An offer quoted for the
-loan amount or more is saved on the check's amount as above.
+The analyzer compares single loans of the check's amount over the check's term, and never
+combines lenders or tracks: payments over different terms do not compare, since a longer term
+always pays less a month and more in total. A quote covers the check when its amount is the
+loan amount or more and its term reaches the check's: a fixed term covers only itself, and an
+open one ("up to 60 months") every term up to its longest. An offer whose quote does not cover
+the check is never saved by its reading, identified or not: it awaits its lender's answer on
+lending the loan amount for the check's term on the same terms, and the card asks for whichever
+of the two the quote lacks. A yes saves its reading, the identified one or the one chosen on the
+card, on the check's loan amount at the check's term, as an offer whose lender allows terms up
+to the longer of the two; a no removes the offer, which stays out of the comparison. An offer
+that covers the check is saved on the check's amount and term as above. A check with no term
+yet takes an offer at its own.
 
 The same holds when the check's loan amount changes. A recommendation and every option belong to
 the amount they were made for, so a new amount withdraws the recommendation of another amount and
@@ -346,8 +353,10 @@ lender's offer await one answer: the lender answers for its whole offer, so a ye
 of them settles every awaiting track of the same lender and quoted amount whose reading is known,
 and the page shows them on one card. An offer keeps one id
 through all of this, awaiting or saved, so the id the agent learned for it stays valid. A
-recommendation is made for a term too, so a new term withdraws it; an offer that leaves its term
-open is priced again at the new term, and an example of another term is not recommended.
+recommendation is made for a term too, so a new term withdraws it. An offer whose lender allows
+the new term is priced again at it; any other offer (a fixed term, a longest term below the new
+one) leaves the options and awaits its lender's answer on the new term, as an offer of a smaller
+amount does; and an example of another term is not recommended.
 
 An offer with only a number or only a payment goes to the card with every reading: a number alone
 has no payment to fit against, and readings priced from a payment all match it. A payment that no
@@ -364,9 +373,10 @@ With prime at 4.75% (a Bank of Israel rate of 3.25% plus the 1.5 margin):
   words said קבוע.
 - **Max**, 20,000 ₪ over 24 months, "6.45 פריים, 934 ₪": prime + 6.45% starts at 934.01 ₪, and
   6.45% in total, the same as fixed 6.45%, at 890.47 ₪. The offer is prime + 6.45%, 11.2% today.
-  On a check of 20,000 ₪ it is saved at 24 months. On a check of 45,000 ₪ it waits for Max's
-  answer on lending 45,000 ₪ on the same terms; saved on 45,000 ₪ it would start near 2,100 ₪, a
-  payment Max never quoted.
+  On a check of 20,000 ₪ over 24 months it is saved. On a check of 45,000 ₪ over 54 months it
+  waits for Max's answer on lending 45,000 ₪ for 54 months on the same terms; saved on 45,000 ₪
+  at 24 months it would start near 2,100 ₪, a payment Max never quoted, beside offers that run
+  for 54.
 - **Avis**, 45,000 ₪ over 60 months, "969 ₪, קבוע", no rate: the payment amounts to a fixed
   10.58%, so the card shows fixed 10.58% not linked, prime + 5.83%, and about 10.58% linked, with
   the unlinked fixed reading likely because of קבוע.

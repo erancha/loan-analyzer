@@ -194,9 +194,10 @@ def test_list_says_whether_the_recommendation_names_only_examples(
     ("second", "compares"),
     [
         (None, False),
-        ({"source": "offer"}, True),
-        # The check's term is 60 months: an example of another term is off the card.
+        # The check's term is 60 months: an option of another term is off the card.
+        ({"source": "offer"}, False),
         ({"source": "example"}, False),
+        ({"source": "offer", "loan": {"tracks": [{**PRIME_TRACK, "term_months": 60}]}}, True),
         ({"source": "example", "loan": {"tracks": [{**PRIME_TRACK, "term_months": 60}]}}, True),
     ],
 )
@@ -781,10 +782,18 @@ def test_put_term_saves_the_confirmed_term(world: World, client: TestClient) -> 
 
     assert response.status_code == 204
     assert world.checks.rows["c-rec"].term_months == 72
-    term_set, removed = world.events.rows["c-rec"][-2:]
-    assert (term_set.type, removed.type) == ("term.set", "options.removed")
-    assert removed.data == {"option_ids": [], "recommendation_removed": True}
+    # The check's one offer has a fixed term of 48 months, so it waits for its lender's answer
+    # on the new term.
+    term_set, removed, awaiting = world.events.rows["c-rec"][-3:]
+    assert (term_set.type, removed.type, awaiting.type) == (
+        "term.set",
+        "options.removed",
+        "offer.awaiting",
+    )
+    assert removed.data == {"option_ids": ["o1"], "recommendation_removed": True}
     assert "c-rec" not in world.recommendations.rows
+    assert world.options.rows["c-rec"] == []
+    assert [offer.id for offer in world.awaiting.rows["c-rec"]] == ["o1"]
 
 
 def test_put_term_with_a_ceiling_saves_both(world: World, client: TestClient) -> None:
@@ -875,6 +884,9 @@ def test_put_amount_drops_a_short_offer_the_lender_does_not_cover(
         "lender": "אוויס",
         "quoted_amount": "45000",
         "loan_amount": "120000",
+        "quoted_term_months": 60,
+        "max_term_months": None,
+        "term_months": 60,
     }
     assert world.awaiting.rows["c-rec"] == []
 

@@ -327,10 +327,11 @@ class ReadOfferArgs(_Args):
 
 class AnswerOfferAmountArgs(_Args):
     awaiting_id: str = Field(
-        description="The id from awaiting_offers of the offer quoted for less than the loan"
+        description="The id from awaiting_offers of the offer whose quote does not cover the check"
     )
     covers: bool = Field(
-        description="True when the lender lends the check's loan amount on the same terms"
+        description="True when the lender lends the check's loan amount for the check's term "
+        "on the same terms"
     )
     reading: ReadingKind | None = Field(
         default=None,
@@ -705,8 +706,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             coroutine=answer_offer_amount,
             name="answer_offer_amount",
             description="Call this when the person tells the lender's answer about an awaiting "
-            "offer quoted for less than the check's loan: whether the lender lends the loan "
-            "amount on the same terms. With covers the offer is saved at the loan amount; "
+            "offer whose quote does not cover the check (less than its loan, or a term that is "
+            "not the check's): whether the lender lends the loan amount for the check's term on "
+            "the same terms. With covers the offer is saved at them; "
             "without it the offer leaves the check and the screen says it does not enter the "
             "comparison.",
             args_schema=AnswerOfferAmountArgs,

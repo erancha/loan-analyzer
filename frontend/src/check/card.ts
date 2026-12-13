@@ -25,7 +25,6 @@ import {
   CEILING_NOT_SET,
   CEILING_SOURCE,
   CHIP_UNCHANGING,
-  offerMaxNote,
   CPI_LINKED,
   HISTORY_LINE,
   LABEL_ALTERNATIVE,
@@ -42,17 +41,16 @@ import {
   balloonLine,
   chipText,
   dataDatesLine,
+  gapAwaitingNote,
   decisionText,
-  historyAboveCeilingText,
   historyBasis,
   interestLine,
   offerLender,
   rateAgainstMarketLine,
   rateOverIndexLine,
-  shortAwaitingNote,
   termText,
 } from './copy.ts'
-import { quotedBelowLoan, type CheckState } from './events.ts'
+import { lenderGap, type CheckState } from './events.ts'
 import { rateLevel, type RateLevel } from './rateLevel.ts'
 
 export interface OptionCard {
@@ -62,7 +60,6 @@ export interface OptionCard {
   /** A real offer's lender with its offer date; an example's generic lender. */
   lender: string
   /** A real offer whose lender allows less than the check's term, priced at its maximum. */
-  termNote: string | null
   isExample: boolean
   paymentToday: string
   /** bigJump: the worst period's payment is more than BIG_JUMP_PERCENT above today's, so the
@@ -86,11 +83,11 @@ export interface CardModel {
   decision: string | null
   /**
    * Whether the recommendation was checked against the payment ceiling: 'fits' when it was made
-   * with one, 'above' when the preferred option's worst case passes the ceiling the check holds
-   * now, 'history' when it passes it only in the worst period history holds while the payment
-   * at today's rates fits, 'unchecked' otherwise.
+   * with one, 'above' when the preferred option's highest payment today passes the ceiling the
+   * check holds now, 'unchecked' otherwise. The worst period history holds is the options' own
+   * subject: each option's chip shows it.
    */
-  check: 'unchecked' | 'fits' | 'history' | 'above'
+  check: 'unchecked' | 'fits' | 'above'
   /** The line under the decision for every check but 'fits'. */
   checkNote: string | null
   /** The check's ceiling with where it came from, or that none is set yet. */
@@ -180,19 +177,13 @@ function lenderOf(option: Named): string {
   return offerLender(option.lender, date)
 }
 
-function optionCard(
-  option: OptionSaved,
-  label: OptionCard['label'],
-  termMonths: number | null,
-): OptionCard {
+function optionCard(option: OptionSaved, label: OptionCard['label']): OptionCard {
   const track = option.loan.tracks[0]
-  const max = option.max_term_months
   return {
     id: option.option_id,
     label,
     track: trackText(track),
     lender: lenderOf(option),
-    termNote: max !== null && termMonths !== null && max < termMonths ? offerMaxNote(max) : null,
     isExample: option.source === 'example',
     paymentToday: formatShekels(option.figures.first_payment),
     chip: chipOf(option, track),
@@ -257,25 +248,14 @@ function othersTitle(state: CheckState, ids: string[]): string {
     : OTHERS_TITLE.further
 }
 
-/** The preferred option's worst recurring payment; its peak when no history raises it. */
-function worstPayment(option: OptionSaved): string {
-  const { worst_peak_payment: worst, peak_payment: peak } = option.figures
-  return worst === null ? peak : worst
-}
-
 function checkOf(
   state: CheckState,
   recommendation: RecommendationPresented,
   preferred: OptionSaved,
 ): Pick<CardModel, 'check' | 'checkNote'> {
-  const worst = worstPayment(preferred)
-  if (state.ceiling !== null && exceeds(worst, state.ceiling.amount)) {
-    const ceiling = state.ceiling.amount
-    const peak = preferred.figures.peak_payment
-    if (!exceeds(peak, ceiling)) {
-      return { check: 'history', checkNote: historyAboveCeilingText(worst, ceiling) }
-    }
-    return { check: 'above', checkNote: aboveCeilingText(peak, ceiling) }
+  const peak = preferred.figures.peak_payment
+  if (state.ceiling !== null && exceeds(peak, state.ceiling.amount)) {
+    return { check: 'above', checkNote: aboveCeilingText(peak, state.ceiling.amount) }
   }
   if (recommendation.payment_ceiling !== null) return { check: 'fits', checkNote: null }
   return { check: 'unchecked', checkNote: UNCHECKED_NOTE }
@@ -315,12 +295,11 @@ function namedOptions(
 
 /** The options the card shows besides the named ones, cheapest first. */
 function otherOptionsOf(state: CheckState, namedIds: string[]): OptionSaved[] {
-  // An example made for another term, before the term changed here or in the check this one was
-  // cloned from, illustrates nothing the person is now deciding, so it drops out; an offer keeps
-  // its lender's term.
+  // Payments over different terms do not compare, so an option made for another term, before the
+  // term changed here or in the check this one was cloned from, drops out.
   return cheapestFirst(
     [...state.options.values()].filter(
-      (o) => !namedIds.includes(o.option_id) && (o.source === 'offer' || forTheTerm(o, state)),
+      (o) => !namedIds.includes(o.option_id) && forTheTerm(o, state),
     ),
   )
 }
@@ -351,19 +330,19 @@ export function buildCard(state: CheckState): CardModel {
             state,
             otherOptions.map((o) => o.option_id),
           ),
-          options: otherOptions.map((o) => optionCard(o, null, state.termMonths)),
+          options: otherOptions.map((o) => optionCard(o, null)),
         }
   // A label ranks the options against each other, so a single option on the card has none.
   const ranked = comparesOptions(state)
   const recommendedCards = named.map(({ option, label }) =>
-    optionCard(option, ranked ? label : null, state.termMonths),
+    optionCard(option, ranked ? label : null),
   )
 
-  const awaiting = [...state.awaiting.values()].map((offer) =>
-    state.loan !== null && quotedBelowLoan(offer, state.loan.amount)
-      ? shortAwaitingNote(offer.lender)
-      : awaitingNote(offer.lender),
-  )
+  const awaiting = [...state.awaiting.values()].map((offer) => {
+    if (state.loan === null) return awaitingNote(offer.lender)
+    const gap = lenderGap(offer, state.loan.amount, state.termMonths)
+    return gap.amount || gap.term ? gapAwaitingNote(offer.lender, gap) : awaitingNote(offer.lender)
+  })
   const ceiling =
     state.ceiling === null
       ? { label: CEILING_LABEL, amount: CEILING_NOT_SET, source: null }
@@ -387,13 +366,12 @@ export function buildCard(state: CheckState): CardModel {
   }
 
   const preferred = named[0].option
+  // The header states what is looked for, so its term is the check's; a check with no term yet
+  // compares its options at the one they were made for.
+  const term =
+    state.termMonths === null ? preferred.loan.tracks[0].term_months : state.termMonths
   return {
-    decision: decisionText(
-      formatShekels(recommendation.loan_amount),
-      preferred.loan.tracks[0].term_months,
-      formatShekels(preferred.figures.first_payment),
-      new Date(),
-    ),
+    decision: decisionText(formatShekels(recommendation.loan_amount), term, new Date()),
     ...checkOf(state, recommendation, preferred),
     ceiling,
     recommended: recommendedCards,

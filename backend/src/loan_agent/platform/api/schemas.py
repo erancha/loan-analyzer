@@ -256,8 +256,9 @@ class ReadingConfirmation(BaseModel):
 
 
 class AmountAnswer(BaseModel):
-    """The lender's answer to an offer quoted for less than the check's loan: whether it lends the
-    loan amount on the same terms, with the reading chosen on a card of several."""
+    """The lender's answer to an offer whose quote does not cover the check: whether it lends the
+    loan amount for the check's term on the same terms, with the reading chosen on a card of
+    several."""
 
     covers: bool
     reading: ReadingKind | None = None

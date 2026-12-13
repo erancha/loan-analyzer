@@ -858,7 +858,9 @@ async def test_an_offer_shorter_than_the_term_is_priced_at_its_maximum(world: Wo
         await world.tools.save_offer([PRIME_TRACK], "Fund", None, 60)
 
 
-async def test_a_new_term_prices_the_open_offers_again_and_leaves_fixed_ones(world: World) -> None:
+async def test_a_new_term_prices_the_open_offers_again_and_holds_fixed_ones_for_their_lender(
+    world: World,
+) -> None:
     await world.tools.set_loan(None, "80000")
     await world.tools.set_term(48)
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION, PRIME_SIMULATION]
@@ -870,13 +872,23 @@ async def test_a_new_term_prices_the_open_offers_again_and_leaves_fixed_ones(wor
     result = await world.tools.set_term(60)
 
     assert "offers_repriced: option-1" in result
-    assert world.engine.calls == [
-        ("simulate", {"tracks": [{**PRIME_TRACK, "term_months": 60}]}),
-    ]
-    open_offer, fixed_offer = await world.options.list(CHECK)
+    assert "offers_awaiting: option-2" in result
+    assert [name for name, _ in world.engine.calls] == ["simulate", "offer_readings"]
+    assert world.engine.calls[0] == (
+        "simulate",
+        {"tracks": [{**PRIME_TRACK, "term_months": 60}]},
+    )
+    (open_offer,) = await world.options.list(CHECK)
     assert open_offer.loan == {"tracks": [{**PRIME_TRACK, "term_months": 60}]}
-    assert fixed_offer.loan == {"tracks": [PRIME_TRACK]}
-    assert [event.type for event in world.sink.events] == ["term.set", "option.saved"]
+    (fixed_offer,) = await world.awaiting.list(CHECK)
+    assert (fixed_offer.id, fixed_offer.lender) == ("option-2", "Fixed")
+    assert (fixed_offer.term_months, fixed_offer.max_term_months) == (48, None)
+    assert [event.type for event in world.sink.events] == [
+        "term.set",
+        "options.removed",
+        "offer.awaiting",
+        "option.saved",
+    ]
 
 
 async def test_an_offer_the_engine_cannot_price_at_the_new_term_saves_nothing(
@@ -1380,11 +1392,41 @@ async def test_an_offer_above_the_ceiling_names_a_longer_term_its_lender_allows(
     world: World,
 ) -> None:
     summary = await offer_above_the_ceiling(
-        world, OfferTerm(term_months=60, comfortable=True), max_term_months=84
+        world, OfferTerm(term_months=72, comfortable=True), max_term_months=84
     )
 
-    assert "At 60 months option option-1 fits the ceiling" in summary
+    assert "At 72 months option option-1 fits the ceiling" in summary
     assert "comfortable_term" not in [name for name, _ in world.engine.calls]
+
+
+async def test_an_offer_above_the_ceiling_that_fits_on_the_terms_card_is_left_to_the_card(
+    world: World,
+) -> None:
+    # The card prices the offer at 54 and 60 months, and the offer fits from 54.
+    summary = await offer_above_the_ceiling(
+        world, OfferTerm(term_months=54, comfortable=True), max_term_months=84
+    )
+
+    assert "after your reply the screen shows a card" in summary
+    assert "At 54 months" not in summary
+    assert await world.tools.longer_terms_due() == ("Bank", 48)
+
+
+@pytest.mark.parametrize(
+    ("offered", "offer"),
+    [
+        # Fits only at a term beyond the two the card prices, so the model offers it.
+        (OfferTerm(term_months=72, comfortable=True), {"max_term_months": 84}),
+        (OfferTerm(term_months=84, comfortable=False), {"max_term_months": 84}),
+        (OfferTerm(term_months=48, comfortable=True), {}),
+    ],
+)
+async def test_no_terms_card_is_due_for_an_offer_that_does_not_fit_on_it(
+    world: World, offered: OfferTerm, offer: dict[str, object]
+) -> None:
+    await offer_above_the_ceiling(world, offered, **offer)
+
+    assert await world.tools.longer_terms_due() is None
 
 
 @pytest.mark.parametrize(
@@ -2339,7 +2381,10 @@ async def test_the_lender_lending_the_loan_amount_saves_the_offer_at_it(world: W
 
     (option,) = await world.options.list(CHECK)
     (track,) = option.loan["tracks"]  # type: ignore[attr-defined]
-    assert (track["principal"], track["term_months"]) == ("45000", 24)
+    # The check is for 60 months and Max quoted 24: its yes is for the check's term, and the
+    # offer is saved as one whose lender allows both.
+    assert (track["principal"], track["term_months"]) == ("45000", 60)
+    assert option.max_term_months == 60
     assert (track["rate_kind"], track["prime_spread"]) == ("prime", "6.45")
     assert (option.source, option.lender) == ("offer", "מקס")
     assert await world.awaiting.list(CHECK) == []
@@ -2367,9 +2412,58 @@ async def test_the_lender_not_lending_the_loan_amount_drops_the_offer(world: Wor
             "lender": "מקס",
             "quoted_amount": "20000",
             "loan_amount": "45000",
+            "quoted_term_months": 24,
+            "max_term_months": None,
+            "term_months": 60,
         }
     ]
     assert "do not repeat" in result
+
+
+async def test_an_offer_quoted_for_another_term_awaits_the_lenders_answer_on_the_term(
+    world: World,
+) -> None:
+    await car_loan(world)
+    world.engine.readings = MAX_READINGS
+
+    # The check is for 60 months; Max quotes the whole loan amount, over 24.
+    result = await world.tools.read_offer("מקס", "45000", 24, "6.45", "934", ["prime"], None)
+
+    assert result == READING_ON_SCREEN
+    assert await world.options.list(CHECK) == []
+    (offer,) = await world.awaiting.list(CHECK)
+    assert (offer.amount, offer.term_months) == (Decimal(45000), 24)
+    world.engine.simulations = [PRIME_SIMULATION]
+    await world.tools.answer_offer_amount(offer.id, True, None)
+    (option,) = await world.options.list(CHECK)
+    (track,) = option.loan["tracks"]  # type: ignore[attr-defined]
+    assert (track["term_months"], option.max_term_months) == (60, 60)
+
+
+async def test_a_fixed_term_offer_of_another_term_is_sent_to_read_offer(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(60)
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    with pytest.raises(ToolError, match="read_offer"):
+        await world.tools.save_offer([PRIME_TRACK], "Bank")
+
+    assert await world.options.list(CHECK) == []
+
+
+async def test_an_open_offer_whose_longest_term_is_below_the_checks_awaits_its_lender(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(60)
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    result = await world.tools.save_offer([PRIME_TRACK], "Bank", max_term_months=48)
+
+    assert result == READING_ON_SCREEN
+    assert await world.options.list(CHECK) == []
+    (offer,) = await world.awaiting.list(CHECK)
+    assert (offer.lender, offer.term_months, offer.max_term_months) == ("Bank", 48, 48)
 
 
 async def test_lending_the_loan_amount_on_a_card_of_readings_takes_the_chosen_one(
@@ -2394,10 +2488,12 @@ async def test_lending_the_loan_amount_on_a_card_of_readings_takes_the_chosen_on
     assert settled["kind"] == "fixed_linked"  # type: ignore[index]
 
 
-async def test_the_amount_question_is_only_for_an_offer_quoted_for_less(world: World) -> None:
+async def test_the_lender_question_is_only_for_an_offer_that_does_not_cover_the_check(
+    world: World,
+) -> None:
     awaiting_id = await avis_awaiting(world)
 
-    with pytest.raises(ToolError, match="no amount question"):
+    with pytest.raises(ToolError, match="no question for its lender"):
         await world.tools.answer_amount(awaiting_id, False, None)
     with pytest.raises(AwaitingOfferNotFoundError):
         await world.tools.answer_amount("nope", False, None)
@@ -2407,10 +2503,10 @@ async def test_the_amount_question_is_only_for_an_offer_quoted_for_less(world: W
     assert len(await world.awaiting.list(CHECK)) == 1
 
 
-async def test_a_reading_confirmed_without_the_amount_answer_is_refused(world: World) -> None:
+async def test_a_reading_confirmed_without_the_lender_answer_is_refused(world: World) -> None:
     awaiting_id = await max_short(world)
 
-    with pytest.raises(ToolError, match="answer its amount question"):
+    with pytest.raises(ToolError, match="answer its lender's question"):
         await world.tools.confirm_reading(awaiting_id, "prime_margin")
 
     assert await world.options.list(CHECK) == []
@@ -2427,6 +2523,7 @@ async def test_aviss_offer_awaits_with_three_readings(world: World) -> None:
         "lender": "אוויס",
         "amount": "45000",
         "term_months": 60,
+        "max_term_months": None,
         "monthly_payment": "969",
         "payment_rate": "10.58",
         "type_words": [],

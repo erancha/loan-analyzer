@@ -34,9 +34,9 @@ Core building blocks:
   typed beside it, before the line that tells the model, refused while the check runs a turn
 - CheckRunner.confirm_reading: saves the reading the person confirms on an awaiting offer's card
   as their offer, before the line that tells the model, refused while the check runs a turn
-- CheckRunner.answer_amount: the lender's answer to an offer quoted for less than the check's
-  loan, given on its card: saves the offer at the loan amount or drops it, before the line that
-  tells the model, refused while the check runs a turn
+- CheckRunner.answer_amount: the lender's answer to an offer whose quote does not cover the
+  check's loan amount and term, given on its card: saves the offer at them or drops it, before
+  the line that tells the model, refused while the check runs a turn
 - CheckRunner.fail_interrupted: at startup, ends the turns a stopped process left running
 - CheckRunner.drain and aclose: wait for or cancel the turns in flight
 
@@ -171,6 +171,12 @@ SHORTER_TERM_OFFERED = (
     "recommended option still fits the payment ceiling, with its highest payment today and what it "
     "saves; the person's answer to that card arrives as the next message."
 )
+# What the model's conversation records of the runner's terms card for an offer above the ceiling.
+LONGER_TERMS_OFFERED = (
+    "The screen showed a card that prices the recommended offer, whose payment passes the "
+    "payment ceiling, at the longer terms its lender allows; the person's choice there arrives "
+    "as the next message."
+)
 # What the model's conversation records of the runner's scenario form, by the movement it offers.
 SCENARIO_OFFERED = (
     "The screen offered the person a form to simulate {movement} rising each year, with a skip; "
@@ -232,6 +238,23 @@ def _term_card_terms(events: Sequence[StoredEvent]) -> set[int]:
         if event.type == QUESTION_ASKED
     ]
     return {cast(int, q["term_months"]) for q in questions if q.get("kind") == "term"}
+
+
+def _longer_terms_cards(events: Sequence[StoredEvent]) -> set[tuple[str | None, int]]:
+    """The lender and first term of each terms card the check showed in the longer direction."""
+    questions = [
+        cast(Mapping[str, object], event.data["question"])
+        for event in events
+        if event.type == QUESTION_ASKED
+    ]
+    return {
+        (
+            cast("str | None", q["lender"]),
+            cast(int, cast(Sequence[Mapping[str, object]], q["rows"])[0]["term_months"]),
+        )
+        for q in questions
+        if q.get("kind") == "terms" and q["direction"] == "longer"
+    }
 
 
 class CheckRunner:
@@ -653,6 +676,7 @@ class CheckRunner:
             await self._offer_shorter_term_when_due(user_id, check_id, config)
             await self._offer_scenario_when_due(check_id, config)
             await self._ask_ceiling_when_due(user_id, check_id)
+            await self._offer_longer_terms_when_due(user_id, check_id, config)
         except Exception:
             log.exception("turn failed", check_id=check_id)
             await self._report_failure(check_id)
@@ -694,6 +718,28 @@ class CheckRunner:
         await record_exchange(
             self._graph, config, [AIMessage(SHORTER_TERM_OFFERED.format(term_months=term_months))]
         )
+
+    async def _offer_longer_terms_when_due(
+        self, user_id: str, check_id: str, config: RunnableConfig
+    ) -> None:
+        """After a turn that recommended an offer above the ceiling whose lender allows a longer
+        term, shows the terms card that prices it at the longer terms, so the reply never leaves
+        the person above their ceiling with no next step. Skipped when the turn already ends
+        with a question the person answers first, the new ceiling asked after their own change
+        to the loan included, or when a card already priced this lender's offer from this
+        term."""
+        events = await self._events.list(check_id, 0)
+        start = max(i for i, event in enumerate(events) if event.type == MESSAGE_USER)
+        if RECOMMENDATION_PRESENTED not in {event.type for event in events[start:]}:
+            return
+        if events[-1].type in _ANSWERED_ON_SCREEN:
+            return
+        tools = CheckTools(user_id, check_id, self._tool_deps)
+        due = await tools.longer_terms_due()
+        if due is None or due in _longer_terms_cards(events):
+            return
+        await tools.compare_terms("longer")
+        await record_exchange(self._graph, config, [AIMessage(LONGER_TERMS_OFFERED)])
 
     async def _offer_scenario_when_due(self, check_id: str, config: RunnableConfig) -> None:
         """After a turn that showed a scenario table, offers the form of the movement no table on

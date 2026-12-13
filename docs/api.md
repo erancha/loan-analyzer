@@ -52,7 +52,8 @@ and in `Retry-After` ([Turns and the turn cap](architecture/agent.md#turns-and-t
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}` — the reading the person confirms
   on an awaiting offer's card, saved as their offer (204).
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}/amount` — the lender's answer to an
-  offer quoted for less than the check's loan: `covers`, with the chosen `reading` (204).
+  offer whose quote does not cover the check's loan amount and term: `covers`, with the chosen
+  `reading` (204).
 
 ### Messages and cards
 

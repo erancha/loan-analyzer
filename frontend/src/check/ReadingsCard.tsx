@@ -1,16 +1,17 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
 import type { AwaitingOffer, MarketRates, Reading, ReadingKind } from '../api/types.ts'
 import {
-  amountGapText,
-  amountQuestion,
   ANSWER,
   COPY_QUESTION,
   COVERS_SAME_TERMS,
   droppedText,
   equivalentRateText,
   FOLD_QUESTION,
+  gapText,
   heldOfferText,
   identificationText,
+  askedText,
+  lenderGapQuestion,
   lenderQuestion,
   LENDER_QUESTION_LEAD,
   MOST_LIKELY,
@@ -28,7 +29,7 @@ import {
 } from './copy.ts'
 import { exceeds } from '../money.ts'
 import { withValues } from './emphasis.tsx'
-import { quotedBelowLoan, type ReadingsEntry } from './events.ts'
+import { lenderGap, type ReadingsEntry } from './events.ts'
 import { highest, RATE_CLASS, rateLevel, type RateLevel } from './rateLevel.ts'
 import { rejectionText } from './rejection.ts'
 import { Icon } from '../shell/Icon.tsx'
@@ -38,11 +39,13 @@ interface Props {
   market: MarketRates
   /** The check's loan amount; null only before the check has a loan, when no card waits. */
   loanAmount: string | null
+  /** The check's confirmed term; null before one is set. */
+  termMonths: number | null
   /** False while a turn runs or the check is archived. */
   live: boolean
   onConfirm: (reading: Reading) => Promise<void>
-  /** The lender's answer to an offer quoted for less than the loan, with the reading it lends
-   * the loan amount by; null when it does not lend it. */
+  /** The lender's answer to an offer whose quote does not cover the check, with the reading it
+   * covers it by; null when it does not. */
   onAnswerAmount: (covers: boolean, reading: Reading | null) => Promise<void>
 }
 
@@ -110,6 +113,7 @@ export function ReadingsCard({
   entry,
   market,
   loanAmount,
+  termMonths,
   live,
   onConfirm,
   onAnswerAmount,
@@ -155,12 +159,16 @@ export function ReadingsCard({
   }
 
   if (loanAmount === null) throw new Error(`awaiting offer ${offer.awaiting_id} on a check with no loan`)
-  const short = quotedBelowLoan(offer, loanAmount)
-  // An identified offer's type is known, so only its amount is put to the lender; once the
-  // check's loan is lowered to the quoted amount, the card asks nothing.
+  const gap = lenderGap(offer, loanAmount, termMonths)
+  const short = gap.amount || gap.term
+  // An identified offer's type is known, so only what its quote does not cover is put to the
+  // lender; once the check's loan and term change to ones the quote covers, the card asks nothing.
   const typeQuestion = offer.identified ? null : lenderQuestion(offer.monthly_payment, offer.readings)
-  // The amount leads: a lender who does not lend the loan makes the type's answer moot.
-  const question = [short ? amountQuestion(loanAmount) : null, typeQuestion]
+  // The gap leads: a lender who does not cover the check makes the type's answer moot.
+  const question = [
+    short ? lenderGapQuestion(askedText(gap, loanAmount, termMonths)) : null,
+    typeQuestion,
+  ]
     .filter((part) => part !== null)
     .join(' ')
   const suggests = wordsSuggestText(offer.likely, offer.type_words, offer.lender)
@@ -223,7 +231,7 @@ export function ReadingsCard({
           {suggests !== null && <p>{suggests}</p>}
         </>
       )}
-      {short && <p>{withValues(amountGapText(offer.amount, loanAmount))}</p>}
+      {short && <p>{withValues(gapText(gap, offer, loanAmount, termMonths))}</p>}
       <form onSubmit={confirm}>
         {question !== '' && (
           <div className="readings-ask">

@@ -21,6 +21,7 @@ from loan_agent.domain.models import (
     OptionSource,
     Reading,
     Recommendation,
+    quote_covers,
 )
 
 
@@ -210,10 +211,11 @@ def test_an_offer_costs_its_total_minus_the_principal() -> None:
         (None, "example", 48, True),
         (60, "example", 48, False),
         (60, "example", 60, True),
-        (60, "offer", 48, True),
+        (60, "offer", 48, False),
+        (60, "offer", 60, True),
     ],
 )
-def test_an_option_is_for_the_term_when_an_offer_or_an_example_of_it(
+def test_an_option_is_for_the_term_when_every_track_runs_for_it(
     term: int | None, source: OptionSource, track_term: int, for_term: bool
 ) -> None:
     option = Option(
@@ -276,3 +278,23 @@ def test_an_awaiting_offer_with_a_naive_created_at_is_refused() -> None:
             rate_as_of=date(2026, 10, 20),
             created_at=datetime(2026, 10, 1, 8, 0),
         )
+
+
+@pytest.mark.parametrize(
+    ("amount", "term", "longest", "check_term", "covers"),
+    [
+        (45000, 60, None, 60, True),
+        (45000, 60, None, None, True),
+        (45000, 60, None, 54, False),
+        (45000, 24, None, 54, False),
+        (20000, 54, None, 54, False),
+        (50000, 54, None, 54, True),
+        (45000, 54, 60, 54, True),
+        (45000, 60, 60, 60, True),
+        (45000, 48, 48, 54, False),
+    ],
+)
+def test_a_quote_covers_the_check_at_its_amount_and_term(
+    amount: int, term: int, longest: int | None, check_term: int | None, covers: bool
+) -> None:
+    assert quote_covers(Decimal(amount), term, longest, Decimal(45000), check_term) is covers

@@ -292,7 +292,7 @@ export const recommendationPrime: EventOf<'recommendation.presented'> = {
 /** The card's decision sentence for `recommendationPrime`; its last month follows the date the
  * test runs on. */
 export const REFERENCE_DECISION =
-  /^הלוואה של 29,000 ₪ ל-36 חודשים \(עד \d{2}\/\d{4}\), כ-904 ₪ בחודש\.$/
+  /^הלוואה של 29,000 ₪ ל-36 חודשים \(עד \d{2}\/\d{4}\)\.$/
 
 export function examplesRemoved(
   seq: number,

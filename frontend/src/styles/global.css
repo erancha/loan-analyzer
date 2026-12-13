@@ -1072,8 +1072,7 @@ button.primary.looks-disabled,
   margin: 4px 0;
 }
 
-.option-lender,
-.option-note {
+.option-lender {
   color: var(--mute);
   font-size: 0.85rem;
 }

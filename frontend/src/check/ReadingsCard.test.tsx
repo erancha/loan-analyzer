@@ -41,6 +41,7 @@ interface Options {
   settled?: ReadingsEntry['settled']
   dropped?: ReadingsEntry['dropped']
   loanAmount?: string
+  termMonths?: number | null
   live?: boolean
   onConfirm?: (reading: Reading) => Promise<void>
   onAnswerAmount?: (covers: boolean, reading: Reading | null) => Promise<void>
@@ -61,6 +62,7 @@ function renderCard({
   settled = null,
   dropped = null,
   loanAmount = '45000',
+  termMonths = null,
   live = true,
   onConfirm = vi.fn(() => Promise.resolve()),
   onAnswerAmount = vi.fn(() => Promise.resolve()),
@@ -70,6 +72,7 @@ function renderCard({
       entry={entry(offer, settled, dropped)}
       market={market}
       loanAmount={loanAmount}
+      termMonths={termMonths}
       live={live}
       onConfirm={onConfirm}
       onAnswerAmount={onAnswerAmount}
@@ -214,6 +217,7 @@ function renderReplaced(first: AwaitingOffer, onConfirm = vi.fn(() => Promise.re
   const props = {
     market: USUAL_MARKET,
     loanAmount: '45000',
+    termMonths: null,
     live: true,
     onConfirm,
     onAnswerAmount: vi.fn(),
@@ -322,6 +326,7 @@ test("an offer's other tracks show on its card, and its yes answers for them all
       entry={{ ...entry(awaitingMaxShort), tracks: [fixed] }}
       market={USUAL_MARKET}
       loanAmount="45000"
+      termMonths={null}
       live
       onConfirm={vi.fn()}
       onAnswerAmount={onAnswerAmount}
@@ -331,6 +336,21 @@ test("an offer's other tracks show on its card, and its yes answers for them all
   expect(screen.getAllByRole('button', { name: 'כן, באותם תנאים' })).toHaveLength(1)
   await userEvent.click(screen.getByRole('button', { name: 'כן, באותם תנאים' }))
   expect(onAnswerAmount).toHaveBeenCalledWith(true, identifiedMax.reading)
+})
+
+test('an offer quoted for another term asks the lender for the term of the check', () => {
+  renderCard({ offer: { ...awaitingMaxShort, amount: '45000' }, termMonths: 54 })
+  expect(maxCard()).toHaveTextContent('ההצעה ל-24 חודשים, הבדיקה ל-54 חודשים.')
+  expect(maxCard()).toHaveTextContent('האם תוכלו להציע 54 חודשים באותם תנאים?')
+  expect(screen.getByRole('button', { name: 'כן, באותם תנאים' })).toBeEnabled()
+})
+
+test('an offer short of both the amount and the term asks for both at once', () => {
+  renderCard({ offer: { ...awaitingMaxShort, max_term_months: 48 }, termMonths: 54 })
+  expect(maxCard()).toHaveTextContent(
+    'ההצעה על 20,000 ₪ עד 48 חודשים, הבדיקה על 45,000 ₪ ל-54 חודשים.',
+  )
+  expect(maxCard()).toHaveTextContent('האם תוכלו להציע 45,000 ₪ ל-54 חודשים באותם תנאים?')
 })
 
 test('לא answers that the lender does not lend the loan amount', async () => {

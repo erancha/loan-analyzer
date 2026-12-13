@@ -49,6 +49,7 @@ const noQuestion = {
   onConfirmReading: vi.fn(() => Promise.resolve()),
   onAnswerAmount: vi.fn(() => Promise.resolve()),
   loanAmount: '45000',
+  termMonths: null,
   marketRates: MARKET_RATES,
   opening: null,
   offersOpen: false,

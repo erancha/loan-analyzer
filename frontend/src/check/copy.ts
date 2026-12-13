@@ -158,14 +158,9 @@ export function withLastMonth(text: string, today: Date): string {
   )
 }
 
-export function decisionText(
-  loanAmount: string,
-  termMonths: number,
-  monthlyPayment: string,
-  today: Date,
-): string {
+export function decisionText(loanAmount: string, termMonths: number, today: Date): string {
   const term = `${termText(termMonths)} (עד ${lastMonthText(termMonths, today)})`
-  return `הלוואה של ${loanAmount} ל-${term}, כ-${monthlyPayment} בחודש.`
+  return `הלוואה של ${loanAmount} ל-${term}.`
 }
 
 /** Under the decision of a recommendation made without a payment ceiling. */
@@ -175,13 +170,6 @@ export const UNCHECKED_NOTE = 'ההמלצה לפי ההלוואות עצמן; ע
  * the ceiling. */
 export function aboveCeilingText(peak: string, ceiling: string): string {
   return `מעל התקרה שלך: ${formatShekels(peak)} מול ${formatShekels(ceiling)}`
-}
-
-/** Under the decision of a recommendation within the ceiling today, above it only in the worst
- * period history holds. */
-export function historyAboveCeilingText(worst: string, ceiling: string): string {
-  return `בתוך התקרה שלך היום; בתקופה הגרועה בעבר ההחזר היה מגיע ל-${formatShekels(worst)}` +
-    ` מול ${formatShekels(ceiling)}`
 }
 
 /** A check's title in the checks list: its purpose, or the general label, and its amount. */
@@ -365,8 +353,6 @@ export const TERM_BOX_PLACEHOLDER = `${TERM_MIN_MONTHS}–${TERM_MAX_MONTHS}`
 export const CALCULATE_BY = 'לפי מה לחשב?'
 /** The fewest digits of a maximum payment the term card accepts: 100 ₪ and up. */
 export const CEILING_MIN_DIGITS = 3
-/** An offer priced at its lender's maximum, shorter than the check's term. */
-export const offerMaxNote = (months: number) => `הגוף המלווה מאפשר עד ${termText(months)}`
 /**
  * The line a confirmed term sends, naming a ceiling typed beside it; the prompt reads its
  * "אישור:" as a term and ceiling already saved.
@@ -1204,40 +1190,76 @@ export const confirmedReadingLineOf = (reading: string) => `אישור: ${readin
 /** A readings card's line once its awaiting offer became a saved offer by this reading. */
 export const settledReadingText = (reading: Reading) => `אושר: ${readingText(reading)}.`
 
-/** Why an offer quoted for less than the check's loan waits on its lender. */
-export const amountGapText = (quoted: string, loan: string) =>
-  `ההצעה על ${formatShekels(quoted)}, הבדיקה על ${formatShekels(loan)}.`
+/** What of the check an awaiting offer's quote does not cover, so its lender is asked to lend it
+ * on the same terms: the loan amount, the term, or both. */
+export interface LenderGap {
+  amount: boolean
+  term: boolean
+}
 
-/** The question to put to a lender who quoted less than the check's loan. */
-export const amountQuestion = (loan: string) =>
-  `האם תוכלו להציע ${formatShekels(loan)} באותם תנאים?`
+/** The part of the check the lender is asked to lend: "45,000 ₪", "54 חודשים" or
+ * "45,000 ₪ ל-54 חודשים"; the check has a term whenever a quote's term does not reach it. */
+export function askedText(gap: LenderGap, loan: string, termMonths: number | null): string {
+  if (!gap.term) return formatShekels(loan)
+  if (termMonths === null) throw new Error('a term gap on a check with no term')
+  const term = termText(termMonths)
+  return gap.amount ? `${formatShekels(loan)} ל-${term}` : term
+}
+
+/** Why an offer whose quote does not cover the check waits on its lender, naming only what
+ * differs; an open-term quote states its longest term. */
+export function gapText(
+  gap: LenderGap,
+  quoted: { amount: string; term_months: number; max_term_months?: number | null },
+  loan: string,
+  termMonths: number | null,
+): string {
+  const max = quoted.max_term_months
+  const quotedTerm = max == null ? `ל-${termText(quoted.term_months)}` : `עד ${termText(max)}`
+  const side = (amount: string, term: string | null) =>
+    [gap.amount ? `על ${formatShekels(amount)}` : null, gap.term ? term : null]
+      .filter((part) => part !== null)
+      .join(' ')
+  const checkTerm = termMonths === null ? null : `ל-${termText(termMonths)}`
+  return `ההצעה ${side(quoted.amount, quotedTerm)}, הבדיקה ${side(loan, checkTerm)}.`
+}
+
+/** The question to put to a lender whose quote does not cover the check. */
+export const lenderGapQuestion = (asked: string) => `האם תוכלו להציע ${asked} באותם תנאים?`
 
 export const COVERS_SAME_TERMS = 'כן, באותם תנאים'
 export const NOT_COVERED = 'לא'
 
-/** The person's message once the lender lends the check's loan on the same terms, naming the
- * reading of each track of its offer; the agent's prompt reads its "אישור:" and "באותם תנאים". */
-export const amountCoveredLine = (lender: string, loan: string, readings: Reading[]) =>
-  amountCoveredLineOf(lender, formatShekels(loan), readings.map(readingText).join('; '))
-/** The covered amount's line around its amount and reading, already written out. */
-export const amountCoveredLineOf = (lender: string, loan: string, reading: string) =>
-  `אישור: ${loan} באותם תנאים אצל ${lender}, ${reading}`
+/** The person's message once the lender covers the check on the same terms, naming the reading
+ * of each track of its offer; the agent's prompt reads its "אישור:" and "באותם תנאים". */
+export const coveredLine = (lender: string, asked: string, readings: Reading[]) =>
+  coveredLineOf(lender, asked, readings.map(readingText).join('; '))
+/** The covered check's line around what was asked and the reading, already written out. */
+export const coveredLineOf = (lender: string, asked: string, reading: string) =>
+  `אישור: ${asked} באותם תנאים אצל ${lender}, ${reading}`
 
-/** The person's message once the lender does not lend the check's loan; the agent's prompt
- * reads its "לא: אין הצעה של". */
-export const amountDeclinedLine = (lender: string, loan: string) =>
-  `לא: אין הצעה של ${lender} על ${formatShekels(loan)}`
+/** The person's message once the lender does not cover the check; the agent's prompt reads its
+ * "לא: אין הצעה של". */
+export const declinedLine = (lender: string, asked: string) =>
+  `לא: אין הצעה של ${lender} על ${asked}`
 
-/** A readings card's line once its lender does not lend the check's loan. */
-export const droppedText = (dropped: OfferDropped) =>
-  `ההצעה של ${dropped.lender} לא מכסה את ההלוואה של ${formatShekels(dropped.loan_amount)},` +
-  ' ולכן היא לא נכנסת להשוואה.'
+/** A readings card's line once its lender does not cover the check; an event that holds no
+ * term names the loan amount alone. */
+export function droppedText(dropped: OfferDropped): string {
+  const term = dropped.term_months
+  const loan =
+    formatShekels(dropped.loan_amount) + (term == null ? '' : ` ל-${termText(term)}`)
+  return `ההצעה של ${dropped.lender} לא מכסה את ההלוואה של ${loan}, ולכן היא לא נכנסת להשוואה.`
+}
 
 export const AWAITING_ONLY = 'ההמלצה תופיע אחרי קבלת התשובה מהגוף המלווה.'
 export const awaitingNote = (lender: string) =>
   `${lender}: ממתינה לבירור סוג ההלוואה, לא נכללת בהשוואה`
-export const shortAwaitingNote = (lender: string) =>
-  `${lender}: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה`
+const GAP_SUBJECT = { amount: 'סכום ההלוואה', term: 'תקופת ההלוואה', both: 'סכום ההלוואה ותקופתה' }
+export const gapAwaitingNote = (lender: string, gap: LenderGap) =>
+  `${lender}: ממתינה לתשובה על ${
+    GAP_SUBJECT[gap.amount && gap.term ? 'both' : gap.amount ? 'amount' : 'term']
+  }, לא נכללת בהשוואה`
 
 /** How many tracks an offer of two or more names, as the spoken offer says it. */
 const TRACK_COUNT: Record<number, string> = { 2: 'בשני', 3: 'בשלושה', 4: 'בארבעה' }
@@ -1281,9 +1303,9 @@ export const SPOKEN = {
   paymentPlanning: 'אשמח לעזרה בתכנון ההחזר החודשי.',
   readingConfirmed: (reading: string) => `כן, זו ההצעה: ${reading}.`,
   anotherOffer: 'בינתיים אזין הצעה נוספת, עד שתגיע תשובה.',
-  covered: (lender: string, amount: string, reading: string) =>
-    `${lender} מציעים גם ${amount} באותם תנאים: ${reading}.`,
-  declined: (lender: string, amount: string) => `${lender} לא מציעים ${amount}.`,
+  covered: (lender: string, asked: string, reading: string) =>
+    `${lender} מציעים גם ${asked} באותם תנאים: ${reading}.`,
+  declined: (lender: string, asked: string) => `${lender} לא מציעים ${asked}.`,
   clone: (request: string) => `נבדוק בנפרד: ${request}`,
   stay: 'נעדכן את הבדיקה הזאת.',
   scenario: (subject: string, rise: string) => `מה יקרה אם ${subject} יעלה ${rise}% בשנה?`,

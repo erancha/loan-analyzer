@@ -157,20 +157,20 @@ async def test_turn_state_lists_the_saved_offers_and_the_awaiting_ones(deps: Too
     ) in lines
 
 
-async def test_turn_state_says_an_awaiting_offer_quoted_for_less_awaits_the_amount(
+async def test_turn_state_says_an_awaiting_offer_that_does_not_cover_the_check_awaits_its_lender(
     deps: ToolDeps,
 ) -> None:
     await deps.checks.set_loan(CHECK, LoanRequest("רכב", Decimal(45000)))
-    await deps.awaiting.save(
-        awaiting_offer(CHECK, "awaiting-1", "מקס", Decimal(934), Decimal(20000))
-    )
+    offer = awaiting_offer(CHECK, "awaiting-1", "מקס", Decimal(934), Decimal(20000))
+    await deps.awaiting.save(offer)
 
     lines = (await turn_state(PERSON, CHECK, deps)).splitlines()
 
     assert (
         "awaiting_offers: awaiting-1: lender מקס, monthly_payment 934, readings fixed_unlinked, "
-        "likely none, quoted for 20000, less than the loan: awaits the lender's answer on "
-        "lending the loan amount on the same terms"
+        f"likely none, quoted for 20000 over {offer.term_months} months, which does not cover "
+        "the check: awaits the lender's answer on lending the loan amount for the check's term "
+        "on the same terms"
     ) in lines
 
 
@@ -178,7 +178,7 @@ async def test_turn_state_reports_an_unchecked_recommendation_and_no_ceiling(
     deps: ToolDeps,
 ) -> None:
     await deps.checks.set_loan(CHECK, LoanRequest("רכב", Decimal(60000)))
-    await deps.checks.set_term(CHECK, 60)
+    await deps.checks.set_term(CHECK, 48)
     await deps.recommendations.save(
         Recommendation(CHECK, "option-1", None, "הזולה ביותר", Decimal(60000), None, NOW)
     )
@@ -188,7 +188,7 @@ async def test_turn_state_reports_an_unchecked_recommendation_and_no_ceiling(
 
     assert {
         "loan: purpose: רכב, amount: 60000",
-        "term_months: 60",
+        "term_months: 48",
         "payment_ceiling: none",
         "ceiling_source: none",
         "recommendation: unchecked",

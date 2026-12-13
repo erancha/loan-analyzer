@@ -10,14 +10,14 @@
  */
 import type { Question, QuestionField, ScenarioMovement } from '../api/types.ts'
 import {
-  amountCoveredLineOf,
-  amountDeclinedLine,
   amountText,
   answerLine,
   CEILING_LABEL,
   cloneLine,
   confirmedReadingLineOf,
   confirmedTermLine,
+  coveredLineOf,
+  declinedLine,
   CONTINUE_TO_ANOTHER_OFFER,
   fieldLabel,
   offerLineOf,
@@ -46,6 +46,8 @@ const RISE = '9.87'
 const ANY = '.+?'
 const SHEKEL_FIGURE = '[\\d,]+ ₪'
 const DIGITS = '\\d+'
+// What a lender was asked to lend: the loan amount, the term, or the amount for the term.
+const ASKED = `${SHEKEL_FIGURE}(?: ל-${DIGITS} חודשים)?|${DIGITS} חודשים`
 const PERCENT = '[\\d.]+'
 
 function escape(text: string): string {
@@ -114,23 +116,23 @@ const FORMS: Form[] = [
     say: ({ months }) => SPOKEN.term(termText(Number(months))),
   },
   {
-    shape: shapeOf(amountCoveredLineOf(LENDER, SHEKELS, TEXT), {
-      amount: [SHEKELS, SHEKEL_FIGURE],
+    shape: shapeOf(coveredLineOf(LENDER, SHEKELS, TEXT), {
+      asked: [SHEKELS, ASKED],
       lender: [LENDER, ANY],
       reading: [TEXT, '.+'],
     }),
-    say: ({ lender, amount, reading }) => SPOKEN.covered(lender, amount, reading),
+    say: ({ lender, asked, reading }) => SPOKEN.covered(lender, asked, reading),
   },
   {
     shape: shapeOf(confirmedReadingLineOf(TEXT), { reading: [TEXT, '.+'] }),
     say: ({ reading }) => SPOKEN.readingConfirmed(reading),
   },
   {
-    shape: shapeOf(amountDeclinedLine(LENDER, AMOUNT), {
+    shape: shapeOf(declinedLine(LENDER, SHEKELS), {
       lender: [LENDER, ANY],
-      amount: [SHEKELS, SHEKEL_FIGURE],
+      asked: [SHEKELS, ASKED],
     }),
-    say: ({ lender, amount }) => SPOKEN.declined(lender, amount),
+    say: ({ lender, asked }) => SPOKEN.declined(lender, asked),
   },
   {
     shape: shapeOf(skipLine(TEXT), { label: [TEXT, '.+'] }),
