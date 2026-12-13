@@ -1127,7 +1127,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT c.user_id AS \"person\", c.opened AS \"opened\", c.has_loan AS \"loan\", c.has_term AS \"term\", c.has_offer AS \"real offer\", c.has_recommendation AS \"recommendation\", count(r.started) AS \"round trips\", count(r.started) FILTER (WHERE r.uses_ai) AS \"AI round trips\", max(r.response_seconds) AS \"slowest response (s)\" FROM metrics.checks c LEFT JOIN metrics.round_trips r USING (check_id) WHERE c.day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo()) GROUP BY c.check_id, c.user_id, c.opened, c.has_loan, c.has_term, c.has_offer, c.has_recommendation ORDER BY c.opened DESC",
+          "rawSql": "WITH trips AS MATERIALIZED (SELECT check_id, count(started) AS round_trips, count(started) FILTER (WHERE uses_ai) AS ai_round_trips, max(response_seconds) AS slowest FROM metrics.round_trips GROUP BY check_id) SELECT c.user_id AS \"person\", c.opened AS \"opened\", c.has_loan AS \"loan\", c.has_term AS \"term\", c.has_offer AS \"real offer\", c.has_recommendation AS \"recommendation\", coalesce(t.round_trips, 0) AS \"round trips\", coalesce(t.ai_round_trips, 0) AS \"AI round trips\", t.slowest AS \"slowest response (s)\" FROM metrics.checks c LEFT JOIN trips t USING (check_id) WHERE c.day BETWEEN metrics_public.day_of($__timeFrom()) AND metrics_public.day_of($__timeTo()) ORDER BY c.opened DESC",
           "refId": "A"
         }
       ],
