@@ -20,7 +20,6 @@ import {
   ARCHIVE_WHILE_ANSWERING,
   DELETE_WHILE_ANSWERING,
   NEW_CHECK,
-  NO_CHECKS,
   archiveFailed,
   cloneFailed,
   createFailed,
@@ -112,6 +111,21 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
 
   const selected =
     checks === null ? null : (checks.find((check) => check.id === wantedId) ?? checks[0] ?? null)
+
+  // A person with no check starts in a new one, whose opening card says what a check does; the
+  // page has nothing else to show them. A failed creation leaves the button to try again.
+  const noChecks = checks?.length === 0
+  useEffect(() => {
+    if (!noChecks) return
+    void createCheck().then(
+      ({ id }) => {
+        setWantedId(id)
+        setPane('chat')
+        return refresh()
+      },
+      (error: unknown) => setCreateError(createFailed(errorText(error))),
+    )
+  }, [noChecks, refresh])
   const selectedId = selected?.id ?? null
 
   useEffect(() => {
@@ -319,6 +333,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             onOpenCheck={(id) => void openCheck(id)}
             focusAwaiting={focusAwaiting}
             showFinances={showFinances}
+            firstCheck={checks?.length === 1}
             onTermCardLive={setTermCardLive}
             onCardReady={setCardReady}
             onShowCard={() => setPane('card')}
@@ -328,10 +343,9 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
           />
         </main>
       )}
-      {checks !== null && selected === null && (
+      {noChecks && createError !== null && (
         <main className="landing empty-checks">
           <div className="landing-card">
-            <p className="landing-pitch">{NO_CHECKS}</p>
             <button type="button" className="primary" onClick={() => void create()}>
               {NEW_CHECK}
             </button>

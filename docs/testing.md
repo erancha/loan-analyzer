@@ -354,12 +354,13 @@ that table and sends nothing, and that the totals take no click while a turn run
 archived. `money.test.ts` covers the agorot format.
 
 **Opening card.** `OpeningCard.test.tsx` proves the title, the three goals, the amount switch and
-its one box; that a goal and an amount are sent once, the amount as a decimal string; that a price
-and own capital show the loan they leave and send it; that a missing goal or amount, an amount
-outside 10,000 to 10,000,000 ₪, or own capital at or above the price is marked and sends nothing;
-that a refused loan shows the card's own line and keeps the card; that a sent card stays
-disabled; and that an amount is grouped by thousands as it is typed and sent as plain digits,
-with the caret kept after a digit typed in its middle.
+its one box; that only the account's first check explains the card under its title; that a goal and
+an amount are sent once, the amount as a decimal string; that a price and own capital show the loan
+they leave and send it; that a missing goal or amount, an amount outside 10,000 to 10,000,000 ₪, or
+own capital at or above the price is marked and sends nothing; that a refused loan shows the card's
+own line and keeps the card; that a sent card stays disabled; and that an amount is grouped by
+thousands as it is typed and sent as plain digits, with the caret kept after a digit typed in its
+middle.
 
 **Readings card and offer replies.** `ReadingsCard.test.tsx` proves the card's parts and its likely
 reading chosen; that with no likely reading none is chosen and אישור asks for one; that אישור
@@ -387,51 +388,48 @@ that the form has no skip and its link above the boxes starts an offer in words;
 עדיין הצעה" points to the examples and sends nothing, and, with no examples chip to point to, a
 cancel button sends its line instead; and that an answered form shows no button.
 
-**Shell and sign-in.** `Shell.test.tsx` proves the header and sign-out, the empty state and creating
-a check, the list's titles, terms and markers (the ready chip only for a recommendation that
-compares options, "הצעה נבדקה" for one offer alone, the example chip for examples), the archived
-checks folded in their own group (unfolded on load when every check is archived), cloning from the
-list, the archive icon of a live check, the absence of both the duplicate and archive icons on a
-check not yet started, its delete icon that removes it with no confirmation, that the new-check
-button opens such a check rather than creating another, that archiving the open check opens the
-newest live one or a new check, the restore icon of an archived one, the side tab named "בדיקות",
-selection by hash and the fallback to the newest check, the tab bar, the swipe between panes
-with the moves it leaves to scrolling, and that a late list answer
-does not overwrite a newer one. For
-awaiting offers it proves the bubble's count with its singular and plural tooltip, no bubble without
-one or on an archived check, the list of links the bubble opens and closes, and that a link opens
-its check on the conversation and names the card to focus, on every tap. Its delete tests, on
-archived checks, the only ones with a delete icon, prove the confirmation and its cancel, that the
-newest check left opens, that the last one leaves the empty state, and the refusal during a reply.
-`check/spokenLine.test.ts` proves that each form's line, written by its own composer, shows as its
-agreed sentence, that an answer to the agent's own question shows as the answer alone, and that
-typed text shows as typed; `check/Chat.test.tsx` proves the chat draws the person's bubbles that
-way.
+**Shell and sign-in.** `Shell.test.tsx` proves the header and sign-out, that a person with no check
+gets one created and opened, and that a failed creation offers its button again, the list's titles,
+terms and markers (the ready chip only for a recommendation that compares options, "הצעה נבדקה" for
+one offer alone, the example chip for examples), the archived checks folded in their own group
+(unfolded on load when every check is archived), cloning from the list, the archive icon of a live
+check, the absence of both the duplicate and archive icons on a check not yet started, its delete
+icon that removes it with no confirmation, that the new-check button opens such a check rather than
+creating another, that archiving the open check opens the newest live one or a new check, the
+restore icon of an archived one, the side tab named "בדיקות", selection by hash and the fallback to
+the newest check, the tab bar, the swipe between panes with the moves it leaves to scrolling, and
+that a late list answer does not overwrite a newer one. For awaiting offers it proves the bubble's
+count with its singular and plural tooltip, no bubble without one or on an archived check, the list
+of links the bubble opens and closes, and that a link opens its check on the conversation and names
+the card to focus, on every tap. Its delete tests, on archived checks, the only ones with a delete
+icon, prove the confirmation and its cancel, that the newest check left opens, that deleting the
+last one opens a new check, and the refusal during a reply. `check/spokenLine.test.ts` proves that
+each form's line, written by its own composer, shows as its agreed sentence, that an answer to the
+agent's own question shows as the answer alone, and that typed text shows as typed;
+`check/Chat.test.tsx` proves the chat draws the person's bubbles that way.
 `auth/SignInButton.test.tsx` proves that the sign-in explanation stays closed until asked for, opens
 with its points and its new-tab link to Google, closes from its toggle or its ✕, which returns focus
 to the toggle, frames the sign-in area only while open, and keeps a refused sign-in right under the
-button.
-`App.test.tsx` proves the Hebrew right-to-left document, the sign-in screen, entering the app and
-the fall back to sign-in on a 401. `money.test.ts` and `client.test.ts` cover the amount formatting
-and arithmetic on decimal strings, the API client's errors, and that each call of the offers flow
-reaches its route with its body. `demo/backend.test.tsx` proves that the demo replays its recording
-into the page, lists the check with the loan and term the replay has set so far, whether its
-recommendation compares options, lists a recorded clone's source once the replay passes the clone
-and streams its whole history, lists the offers still awaiting their lender, answers the opening,
-term confirmation, skip and reading routes, refuses a source that ends at an event the recording
-lacks, refuses a read the page is not known to make, reports every action of the visitor as
-unavailable, leaves an action it has no answer for unsettled, reports the replay's end, and
-that its total is its length at 1× and half that at 2×, and that an event the conversation does not
-show waits only the short pause. `demo/clock.test.ts` proves that a wait
-ends after its demo time at either speed, that a speed change mid-wait applies to the time left,
-and that a pause holds waits and demo time until resumed; `demo/DemoControls.test.tsx` proves the
-bar sits under the header, pauses and resumes, sets and marks the speed, and shows the time until
-the end, when pause is disabled; that a tap on the conversation or the space bar pauses and
-resumes with a sign, while a tap on a control, outside the conversation or after the end, and a
-space typed in a box, change nothing.
-`demo/DemoBanner.test.tsx` proves the notice and its link, that the link closes the demo's tab only
-when the tab it was opened from still shows the analyzer, and that the new-check button is held
-until the replay ends; `demo/holdButtons.test.tsx` covers the hold itself, and
+button. `App.test.tsx` proves the Hebrew right-to-left document, the sign-in screen, entering the
+app and the fall back to sign-in on a 401. `money.test.ts` and `client.test.ts` cover the amount
+formatting and arithmetic on decimal strings, the API client's errors, and that each call of the
+offers flow reaches its route with its body. `demo/backend.test.tsx` proves that the demo replays
+its recording into the page, lists the check with the loan and term the replay has set so far,
+whether its recommendation compares options, lists a recorded clone's source once the replay passes
+the clone and streams its whole history, lists the offers still awaiting their lender, answers the
+opening, term confirmation, skip and reading routes, refuses a source that ends at an event the
+recording lacks, refuses a read the page is not known to make, reports every action of the visitor
+as unavailable, leaves an action it has no answer for unsettled, reports the replay's end, and that
+its total is its length at 1× and half that at 2×, and that an event the conversation does not show
+waits only the short pause. `demo/clock.test.ts` proves that a wait ends after its demo time at
+either speed, that a speed change mid-wait applies to the time left, and that a pause holds waits
+and demo time until resumed; `demo/DemoControls.test.tsx` proves the bar sits under the header,
+pauses and resumes, sets and marks the speed, and shows the time until the end, when pause is
+disabled; that a tap on the conversation or the space bar pauses and resumes with a sign, while a
+tap on a control, outside the conversation or after the end, and a space typed in a box, change
+nothing. `demo/DemoBanner.test.tsx` proves the notice and its link, that the link closes the demo's
+tab only when the tab it was opened from still shows the analyzer, and that the new-check button is
+held until the replay ends; `demo/holdButtons.test.tsx` covers the hold itself, and
 `demo/length.test.ts` holds the seconds the landing page's demo link promises to the recording's
 replay length at the demo's starting speed.
 

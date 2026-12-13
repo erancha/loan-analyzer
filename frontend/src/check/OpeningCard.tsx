@@ -7,6 +7,7 @@ import {
   OPENING_AMOUNT_INVALID,
   OPENING_CAPITAL_COVERS,
   OPENING_CAPITAL_LABEL,
+  OPENING_EXPLANATION,
   OPENING_MODE,
   OPENING_MODE_LABEL,
   OPENING_PRICE_LABEL,
@@ -42,6 +43,8 @@ interface Props {
    * model, so the card logs it and shows its own line.
    */
   onSubmit: (purpose: string, amount: string) => Promise<boolean>
+  /** The account's first check, whose card says what it settles and what the check does next. */
+  explained: boolean
 }
 
 /**
@@ -52,7 +55,7 @@ interface Props {
  * marked as it is typed, and an amount out of range once the person leaves its boxes. A valid
  * card is sent once, with the amount as a decimal string.
  */
-export function OpeningCard({ onSubmit }: Props) {
+export function OpeningCard({ onSubmit, explained }: Props) {
   const id = useId()
   const [purpose, setPurpose] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode>('loan')
@@ -100,6 +103,7 @@ export function OpeningCard({ onSubmit }: Props) {
       onSubmit={(event) => void submit(event)}
     >
       <p className="question-label">{OPENING_TITLE}</p>
+      {explained && <p className="opening-explanation">{OPENING_EXPLANATION}</p>}
 
       <div className="opening-panel">
         <fieldset className="opening-row">

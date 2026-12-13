@@ -961,6 +961,10 @@ export function updateLine(label: string, amount: string): string {
 }
 
 export const OPENING_TITLE = 'פרטי ההלוואה'
+/** Under the opening card's title: what this card settles, and what the check does after it. */
+export const OPENING_EXPLANATION =
+  'קודם נגדיר מה רוצים לממן ובאיזה סכום. בשלבים הבאים נשווה הצעות אמיתיות מהבנקים, או נלמד' +
+  ' מהצעות לדוגמא.'
 export const OPENING_PURPOSE_LABEL = 'מטרה'
 export const OPENING_MODE_LABEL = 'איך נחשב את הסכום?'
 export const OPENING_MODE = { loan: 'סכום ההלוואה', price: 'מחיר והון עצמי' } as const

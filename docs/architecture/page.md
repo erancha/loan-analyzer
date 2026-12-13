@@ -33,7 +33,10 @@ the GitHub source.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
-that names no check of theirs opens the newest one and is rewritten to match.
+that names no check of theirs opens the newest one and is rewritten to match. A person with no
+check, on a first visit or after deleting the last one, gets a new check created and opened, whose
+opening card says what a check does; if the creation fails, the page shows the error and a
+"+ בדיקה חדשה" button to try again.
 
 The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/demo/`). Before the app
 renders, it replaces `fetch` and `EventSource` with a backend that replays one check's stored events
@@ -211,22 +214,24 @@ show but take no edit.
 ## The opening card and the chips
 
 A check the person has not started, with nothing in its conversation, shows only the opening card
-(`check/OpeningCard.tsx`), titled "פרטי ההלוואה": no chat box and no chips. It has two panels,
-one per thing the person decides. The first asks for the goal, one tap among רכב, שיפוץ and כללי.
-The second, with המשך under it, shows once a goal is chosen and stays. It asks for the amount,
-through a switch between "סכום ההלוואה" (one box) and "מחיר והון עצמי" (two boxes, with the loan
-they leave shown under them), with the boxes under the switch they belong to. Each choice is a
-button as wide as its share of the row, filled when chosen; its radio input stays in the page,
-out of sight, for the keyboard and screen readers. An amount box
-groups its digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the
-caret after the digit it followed. The card is as wide as the chat allows, up to 26rem. המשך is
-enabled only while the amount is valid: own capital that covers the price is marked as it is
-typed, and an amount outside 10,000 to 10,000,000 ₪ once the person leaves its boxes. A valid card
-goes once to `POST /api/checks/<id>/opening` with
-the goal, the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves
-the loan and answers with the term card. A refused loan shows the card's own Hebrew line and keeps
-the card; any other failure shows the page's notice. Once the check has events, the conversation
-and its chat box take the card's place.
+(`check/OpeningCard.tsx`), titled "פרטי ההלוואה": no chat box and no chips. In the account's only
+check, a grey line under the title says that the card settles what the loan is for and how much it
+is, and that the next steps compare real offers or learn from sample ones; a person who has another
+check has read it. The card has two panels, one per thing the person
+decides. The first asks for the goal, one tap among רכב, שיפוץ and כללי. The second, with המשך under
+it, shows once a goal is chosen and stays. It asks for the amount, through a switch between "סכום
+ההלוואה" (one box) and "מחיר והון עצמי" (two boxes, with the loan they leave shown under them), with
+the boxes under the switch they belong to. Each choice is a button as wide as its share of the row,
+filled when chosen; its radio input stays in the page, out of sight, for the keyboard and screen
+readers. An amount box groups its digits by thousands as the person types
+(`check/GroupedAmountInput.tsx`), keeping the caret after the digit it followed. The card is as wide
+as the chat allows, up to 26rem. המשך is enabled only while the amount is valid: own capital that
+covers the price is marked as it is typed, and an amount outside 10,000 to 10,000,000 ₪ once the
+person leaves its boxes. A valid card goes once to `POST /api/checks/<id>/opening` with the goal,
+the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and
+answers with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any
+other failure shows the page's notice. Once the check has events, the conversation and its chat box
+take the card's place.
 
 The chat box is two rows tall when empty and grows with its text up to five, so a chip's
 sentence shows whole on a phone; a longer text scrolls inside it.

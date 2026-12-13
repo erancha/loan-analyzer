@@ -130,6 +130,8 @@ interface Props {
   focusAwaiting: AwaitingFocus | null
   /** The person asked for the finances line with the checks list's finances link. */
   showFinances: boolean
+  /** The account holds no other check, so its opening card explains itself. */
+  firstCheck: boolean
   /** Told whenever the term card starts or stops taking an answer. */
   onTermCardLive: (live: boolean) => void
   /** Told whether the check holds an option or an offer awaiting its lender: until it does, the
@@ -165,6 +167,7 @@ export function CheckPage({
   onOpenCheck,
   focusAwaiting,
   showFinances,
+  firstCheck,
   onTermCardLive,
   onCardReady,
   onShowCard,
@@ -394,7 +397,9 @@ export function CheckPage({
               onShowCard()
               revealOption(optionId)
             }}
-            opening={fresh ? <OpeningCard onSubmit={submitOpening} /> : null}
+            opening={
+              fresh ? <OpeningCard onSubmit={submitOpening} explained={firstCheck} /> : null
+            }
             offersOpen={offersOpen}
             samplesOffered={offersOpen && !holdsOption(state)}
             scenarioSample={scenarioKind === null ? null : SCENARIO_SAMPLES[scenarioKind]}

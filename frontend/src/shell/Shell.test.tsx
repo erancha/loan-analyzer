@@ -128,7 +128,7 @@ test('the account menu names the person and signs out', async () => {
 })
 
 test('the account menu closes on Escape and on a press outside it', async () => {
-  stubApi([[]])
+  stubApi([[], [summary('new', '2026-02-01T00:00:00Z')]])
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
@@ -138,11 +138,11 @@ test('the account menu closes on Escape and on a press outside it', async () => 
   await user.click(screen.getByRole('button', { name: 'תפריט חשבון' }))
   await user.click(screen.getByRole('heading', { level: 1 }))
   expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-  await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')
+  await waitFor(() => expect(window.location.hash).toBe('#check=new'))
 })
 
 test('the account menu falls back to the email, then the id', async () => {
-  stubApi([[]])
+  stubApi([[], [summary('new', '2026-02-01T00:00:00Z')]])
   const user = userEvent.setup()
   const { rerender } = render(
     <Shell user={{ ...dana, name: null }} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />,
@@ -152,20 +152,15 @@ test('the account menu falls back to the email, then the id', async () => {
   const nameless = { ...dana, id: '7', email: null, name: null }
   rerender(<Shell user={nameless} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   expect(screen.getByText('7')).toBeInTheDocument()
-  await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')
+  await waitFor(() => expect(window.location.hash).toBe('#check=new'))
 })
 
-test('no checks: the empty state; the button creates and opens a check', async () => {
+test('no checks: a new check is created and opened', async () => {
   const fetchStub = stubApi([[], [summary('new', '2026-02-01T00:00:00Z')]])
-  const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
-
-  expect(await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: '+ בדיקה חדשה' }))
 
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/new/events']))
   expect(window.location.hash).toBe('#check=new')
-  expect(screen.queryByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).not.toBeInTheDocument()
   const posts = fetchStub.mock.calls.filter(([p, i]) => p === '/api/checks' && i?.method === 'POST')
   expect(posts).toHaveLength(1)
 })
@@ -418,12 +413,16 @@ test('a failing list shows an alert', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('לא הצלחנו לטעון את הבדיקות: db down')
 })
 
-test('a failing create is reported and opens nothing', async () => {
-  stubApi([[]], () => jsonResponse(500, { detail: 'no room' }))
+test('a failing create is reported; its button tries again', async () => {
+  const fetchStub = stubApi([[]], () => jsonResponse(500, { detail: 'no room' }))
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
-  await user.click(await screen.findByRole('button', { name: '+ בדיקה חדשה' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('לא הצלחנו לפתוח בדיקה חדשה: no room')
+  await user.click(screen.getByRole('button', { name: '+ בדיקה חדשה' }))
+
+  const posts = () =>
+    fetchStub.mock.calls.filter(([p, i]) => p === '/api/checks' && i?.method === 'POST')
+  await waitFor(() => expect(posts()).toHaveLength(2))
   expect(openedStreams()).toEqual([])
 })
 
@@ -441,18 +440,20 @@ test('a refresh answered late does not overwrite a newer list', async () => {
   await waitFor(() => expect(listAnswers).toHaveLength(1))
   const listed = (checks: CheckSummary[]) =>
     jsonResponse(200, { checks, market_rates: MARKET_RATES })
-  listAnswers[0](listed([]))
+  const a = summary('a', '2026-01-01T00:00:00Z')
+  listAnswers[0](listed([a]))
   const create = await screen.findByRole('button', { name: '+ בדיקה חדשה' })
   await user.click(create)
   await waitFor(() => expect(listAnswers).toHaveLength(2))
   await user.click(create)
   await waitFor(() => expect(listAnswers).toHaveLength(3))
 
-  listAnswers[2](listed([summary('n', '2026-02-01T00:00:00Z')]))
-  await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/n/events']))
-  listAnswers[1](listed([]))
-  await waitFor(() => expect(screen.getByRole('navigation')).toBeInTheDocument())
-  expect(screen.queryByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).not.toBeInTheDocument()
+  listAnswers[2](listed([summary('n', '2026-02-01T00:00:00Z'), a]))
+  await waitFor(() => expect(window.location.hash).toBe('#check=n'))
+  listAnswers[1](listed([a]))
+  await waitFor(() => expect(screen.getAllByRole('navigation')).not.toHaveLength(0))
+  expect(window.location.hash).toBe('#check=n')
+  expect(openedStreams().at(-1)).toBe('/api/checks/n/events')
 })
 
 test('deleting asks first; a cancel keeps the check and sends nothing', async () => {
@@ -492,8 +493,8 @@ test('a deleted open check gives way to the newest one left', async () => {
   expect(openedStreams().at(-1)).toContain('/api/checks/older/events')
 })
 
-test('deleting the last check leaves the empty state and a clean URL', async () => {
-  stubApi([[summary('a', '2026-01-01T00:00:00Z', ARCHIVED)], []])
+test('deleting the last check opens a new one', async () => {
+  stubApi([[summary('a', '2026-01-01T00:00:00Z', ARCHIVED)], [], [summary('new', '2026-02-01T00:00:00Z')]])
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   await openArchive(user)
@@ -501,8 +502,8 @@ test('deleting the last check leaves the empty state and a clean URL', async () 
   await user.click(await screen.findByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' }))
   await user.click(screen.getByRole('button', { name: 'מחיקה' }))
 
-  expect(await screen.findByText('עוד לא בדקנו אף הלוואה - החזר חודשי, מספר חודשים, ואיזו הצעה הכי משתלמת. מתחילים?')).toBeInTheDocument()
-  expect(window.location.hash).toBe('')
+  await waitFor(() => expect(window.location.hash).toBe('#check=new'))
+  expect(openedStreams().at(-1)).toBe('/api/checks/new/events')
 })
 
 test('a delete during a reply is refused with its reason and keeps the check', async () => {

@@ -153,6 +153,7 @@ function renderPage(
       onOpenCheck={vi.fn()}
       focusAwaiting={focusAwaiting}
       showFinances={showFinances}
+      firstCheck={false}
       onTermCardLive={onTermCardLive}
       onCardReady={vi.fn()}
       onShowCard={onShowCard}
@@ -962,7 +963,7 @@ async function fillOpening() {
   await userEvent.click(screen.getByRole('button', { name: 'המשך' }))
 }
 
-test('a new check shows only the opening card: no input, no chips, no welcome line', () => {
+test('a new check shows only the opening card: no input, no chips', () => {
   stubApi()
   renderPage(undefined, undefined, NOT_STARTED)
   expect(screen.getByText('פרטי ההלוואה')).toBeInTheDocument()

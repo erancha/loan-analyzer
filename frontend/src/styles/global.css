@@ -319,6 +319,11 @@ fieldset.field.changed {
   max-width: 26rem;
 }
 
+.opening-card .opening-explanation {
+  margin: 0;
+  color: var(--mute);
+}
+
 /* One panel per thing the person decides: the goal, and the amount with the way to enter it. */
 .opening-panel {
   margin: 8px 0;

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
@@ -12,19 +12,28 @@ import {
   OPENING_PRICE_LABEL,
   OPENING_PURPOSE_LABEL,
   OPENING_TITLE,
+  OPENING_EXPLANATION,
   openingLoanLine,
   PURPOSE_CHOICES,
 } from './copy.ts'
 import { OpeningCard } from './OpeningCard.tsx'
 
-function card(onSubmit = vi.fn().mockResolvedValue(true)) {
-  render(<OpeningCard onSubmit={onSubmit} />)
+function card(onSubmit = vi.fn().mockResolvedValue(true), explained = false) {
+  render(<OpeningCard onSubmit={onSubmit} explained={explained} />)
   return onSubmit
 }
 
 const goal = (name: string) => screen.getByRole('radio', { name })
 const loanBox = () => screen.getByRole('textbox', { name: OPENING_MODE.loan })
 const proceed = () => screen.getByRole('button', { name: CONTINUE })
+
+test('only the first check card explains what it settles and what comes next', () => {
+  card(undefined, true)
+  expect(screen.getByText(OPENING_EXPLANATION)).toBeInTheDocument()
+  cleanup()
+  card()
+  expect(screen.queryByText(OPENING_EXPLANATION)).not.toBeInTheDocument()
+})
 
 test('the card opens on its goals; a goal shows the amount panel for good', async () => {
   card()
