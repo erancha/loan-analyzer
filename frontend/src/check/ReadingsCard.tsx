@@ -119,6 +119,8 @@ export function ReadingsCard({
   onAnswerAmount,
 }: Props) {
   const { offer, settled, dropped } = entry
+  // The checks list's link scrolls to this id, so only the offer's newest card carries it.
+  const anchor = entry.retired ? undefined : `awaiting-${offer.awaiting_id}`
   const [chosen, setChosen] = useState<ReadingKind | null>(offer.likely)
   const [error, setError] = useState<string | null>(null)
   const [questionOpen, setQuestionOpen] = useState(false)
@@ -138,14 +140,14 @@ export function ReadingsCard({
 
   if (dropped !== null) {
     return (
-      <div id={`awaiting-${offer.awaiting_id}`} className="bubble bubble-assistant readings-card">
+      <div id={anchor} className="bubble bubble-assistant readings-card">
         <p className="readings-settled">{withValues(droppedText(dropped))}</p>
       </div>
     )
   }
   if (settled !== null) {
     return (
-      <div id={`awaiting-${offer.awaiting_id}`} className="bubble bubble-assistant readings-card">
+      <div id={anchor} className="bubble bubble-assistant readings-card">
         {offer.payment_rate !== null && !offer.identified && (
           <p>{withValues(equivalentRateText(offer.payment_rate))}</p>
         )}
@@ -204,7 +206,7 @@ export function ReadingsCard({
   }
 
   return (
-    <div id={`awaiting-${offer.awaiting_id}`} className="bubble bubble-assistant readings-card">
+    <div id={anchor} className="bubble bubble-assistant readings-card">
       {offer.identified ? (
         <>
           <p>

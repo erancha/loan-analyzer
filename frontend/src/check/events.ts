@@ -175,6 +175,10 @@ export interface ReadingsEntry {
   tracks: AwaitingOffer[]
   /** The readings those tracks were saved by, once the lender said yes. */
   tracksSettled: Reading[]
+  /** An answered card of an offer that waits again, as one moved out of a check's new term
+   * does: kept as history under an id of its own, while the offer's newer card takes its emits
+   * and answers. */
+  retired: boolean
   at?: string
 }
 
@@ -537,12 +541,19 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
     case 'offer.awaiting': {
       const offer = event.data
       const id = `r-${offer.awaiting_id}`
-      const shown = state.messages.some(
-        (entry) => entry.id === id || holdsTrack(entry, offer.awaiting_id),
-      )
-      const card = shown ? null : trackCardOf(state.messages, offer)
+      const holds = (entry: ChatEntry) => entry.id === id || holdsTrack(entry, offer.awaiting_id)
+      // An offer answered before waits again: its answered cards stay where they are, as history.
+      const earlier: ChatEntry[] = state.awaiting.has(offer.awaiting_id)
+        ? state.messages
+        : state.messages.map((entry) =>
+            holds(entry) && entry.role === 'readings'
+              ? { ...entry, id: `${entry.id}-${event.seq}`, retired: true }
+              : entry,
+          )
+      const shown = earlier.some(holds)
+      const card = shown ? null : trackCardOf(earlier, offer)
       const messages: ChatEntry[] = shown
-        ? state.messages.map((entry) =>
+        ? earlier.map((entry) =>
             entry.id === id && entry.role === 'readings'
               ? { ...entry, offer }
               : holdsTrack(entry, offer.awaiting_id) && entry.role === 'readings'
@@ -555,11 +566,11 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
                 : entry,
           )
         : card !== null
-          ? state.messages.map((entry) =>
+          ? earlier.map((entry) =>
               entry === card ? { ...card, tracks: [...card.tracks, offer] } : entry,
             )
           : [
-              ...state.messages,
+              ...earlier,
               {
                 id,
                 role: 'readings',
@@ -568,6 +579,7 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
                 dropped: null,
                 tracks: [],
                 tracksSettled: [],
+                retired: false,
                 at: event.at,
               },
             ]
@@ -632,7 +644,11 @@ function closeAwaiting(
 
 /** Whether the entry is a card that holds the awaiting offer as one of its other tracks. */
 function holdsTrack(entry: ChatEntry, awaitingId: string): boolean {
-  return entry.role === 'readings' && entry.tracks.some((t) => t.awaiting_id === awaitingId)
+  return (
+    entry.role === 'readings' &&
+    !entry.retired &&
+    entry.tracks.some((t) => t.awaiting_id === awaitingId)
+  )
 }
 
 /**

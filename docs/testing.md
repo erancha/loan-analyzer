@@ -246,18 +246,18 @@ tests, `tsc -b` over the app and the config, then the Vite build the Docker imag
 **Reducer.** `events.test.ts` replays recorded events into the state: a replay builds the
 conversation in order, a reply fragment is replaced by its complete message and ignored after it, a
 repeated sequence number changes nothing, a second save of one option keeps its place, options saved
-after a recommendation are tracked until the next recommendation, removed examples leave the
-options with the recommendation when it named one, and a turn end is counted only when a running
-turn goes idle. Its liveness tests prove that a question becomes an entry that is
-live once the turn is idle, that no question is live while a turn runs, and that status and
-finances events leave it open while a person's message closes it. The loan, term, ceiling and
-finances events set the check's figures, and an archive and a restore add and drop the closing
-note. An awaiting offer becomes a card entry, a second emit of it replaces the card where it
-stands, a settled offer marks its card and leaves the awaiting offers, identified and unrecognized
-offers are entries of their own, a later message leaves a card unanswered, and a check counts as
-holding an offer with a saved or an awaiting one, not with examples alone. The terms chips wait
-for a recommendation, show both for an example, none for an offer of a fixed term, and only the
-shorter one at the longest term the lender allows.
+after a recommendation are tracked until the next recommendation, removed examples leave the options
+with the recommendation when it named one, and a turn end is counted only when a running turn goes
+idle. Its liveness tests prove that a question becomes an entry that is live once the turn is idle,
+that no question is live while a turn runs, and that status and finances events leave it open while
+a person's message closes it. The loan, term, ceiling and finances events set the check's figures,
+and an archive and a restore add and drop the closing note. An awaiting offer becomes a card entry,
+a second emit of it replaces the card where it stands, an answered offer that waits again gets a new
+card while the answered one stays, a settled offer marks its card and leaves the awaiting offers,
+identified and unrecognized offers are entries of their own, a later message leaves a card
+unanswered, and a check counts as holding an offer with a saved or an awaiting one, not with
+examples alone. The terms chips wait for a recommendation, show both for an example, none for an
+offer of a fixed term, and only the shorter one at the longest term the lender allows.
 
 **Card.** `card.test.ts` maps stored results to what the card shows: the decision sentence, the
 green and amber chips for each kind of track (prime, linked, balloon), the offer and example sources

@@ -441,7 +441,10 @@ then "לא: אין הצעה של מקס על 45,000 ₪". Each line names what w
 card stays answerable after later messages, unlike a question, until its offer is settled; a turn
 running or an archived check only locks it, and its question can still be copied. A later
 `offer.awaiting` of the same offer replaces the card where it stands, and its choice starts over
-from the new likely reading. A settled card shows the reading its `offer.settled` carries in place
+from the new likely reading. An offer that waits again after its card was answered, as one a
+shortened term moves out of the comparison does, gets a new card at the conversation's end, which
+the checks list's link scrolls to; the answered card stays where it stands, as history. A settled
+card shows the reading its `offer.settled` carries in place
 of its choices and of the advice to check the type with the lender; that reading may be one the card
 never offered, when a later detail identified the offer. A card whose `offer.dropped` arrived says
 "ההצעה של מקס לא מכסה את ההלוואה של 45,000 ₪, ולכן היא לא נכנסת להשוואה." in place of its questions.

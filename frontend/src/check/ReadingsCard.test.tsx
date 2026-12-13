@@ -33,6 +33,7 @@ function entry(
     dropped,
     tracks: [],
     tracksSettled: [],
+    retired: false,
   }
 }
 

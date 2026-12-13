@@ -508,6 +508,7 @@ test('an awaiting offer becomes a card entry and is counted as awaiting', () => 
     dropped: null,
     tracks: [],
     tracksSettled: [],
+    retired: false,
     at,
   })
   expect([...state.awaiting.values()]).toEqual([awaitingAvis])
@@ -523,6 +524,29 @@ test('the same offer emitted again replaces its card where it stands', () => {
   expect(state.messages.map((entry) => entry.id)).toEqual(['r-a-1', 'u-2'])
   expect(state.messages[0]).toMatchObject({ role: 'readings', offer: { likely: 'fixed_unlinked' } })
   expect([...state.awaiting.values()]).toEqual([likely])
+})
+
+test('an answered offer that waits again gets a new card; the answered one stays as history', () => {
+  const reading = avisReading('fixed_unlinked')
+  const state = play([
+    offerAwaiting(1, awaitingAvis),
+    offerSettled(2, 'a-1', reading),
+    userMessage(3, 'אישור: 54 חודשים'),
+    offerAwaiting(4, awaitingAvis),
+  ])
+  expect(state.messages.map((entry) => entry.id)).toEqual(['r-a-1-4', 'u-3', 'r-a-1'])
+  expect(state.messages[0]).toMatchObject({ settled: reading, retired: true })
+  expect(state.messages[2]).toMatchObject({ settled: null, retired: false })
+  expect([...state.awaiting.values()]).toEqual([awaitingAvis])
+
+  const answered = play([
+    offerAwaiting(1, awaitingAvis),
+    offerSettled(2, 'a-1', reading),
+    offerAwaiting(4, awaitingAvis),
+    offerSettled(5, 'a-1', avisReading('prime_margin')),
+  ])
+  expect(answered.messages[0]).toMatchObject({ settled: reading })
+  expect(answered.messages[1]).toMatchObject({ settled: avisReading('prime_margin') })
 })
 
 test('a settled offer marks its card and leaves the awaiting offers', () => {

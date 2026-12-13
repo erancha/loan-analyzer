@@ -947,6 +947,7 @@ test('a readings card stays answerable after later messages', () => {
         dropped: null,
         tracks: [],
         tracksSettled: [],
+        retired: false,
       },
       ...exchange,
     ],
@@ -993,6 +994,7 @@ describe('a card the checks list asks to focus', () => {
     dropped: null,
     tracks: [],
     tracksSettled: [],
+    retired: false,
   }
   const message = (id: string): ChatMessage => ({ id, role: 'user', text: id, complete: true })
   const props = {
