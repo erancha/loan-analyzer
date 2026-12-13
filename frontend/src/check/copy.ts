@@ -385,7 +385,7 @@ export const TERM_MAX_MONTHS = 84
 export const TERM_BOX_LABEL = 'מספר חודשים'
 export const TERM_BOX_PLACEHOLDER = `${TERM_MIN_MONTHS}–${TERM_MAX_MONTHS}`
 /** The term card's choice of what to work the term out from, a maximum payment or a term. */
-export const CALCULATE_BY = 'לפי מה לחשב?'
+export const CALCULATE_BY = 'לפי מה לחשב בפועל?'
 /** The fewest digits of a maximum payment the term card accepts: 100 ₪ and up. */
 export const CEILING_MIN_DIGITS = 3
 /**
@@ -489,7 +489,7 @@ export const CLONE_CHOICE = 'לשכפל ולבדוק בנפרד'
 export const cloneLine = (request: string) => `${CLONE_CHOICE}: ${request}`
 export const STAY_CHOICE = 'לעדכן את הבדיקה הזאת'
 
-const INITIAL_CALCULATION = 'חישוב ראשוני: '
+const INITIAL_CALCULATION = 'הנחת עבודה ראשונית: '
 const SHORTER_TERM = 'אפשר לקצר: '
 
 /**

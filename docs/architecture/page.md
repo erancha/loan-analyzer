@@ -293,7 +293,7 @@ The term card is a question of its own kind, a calculation the person tunes. Its
 the payment a term was worked out from, the figure most people come with, then the term ("החזר עד
 1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at 84
 months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). It is titled
-"חישוב ראשוני" when the term was worked out from the analyzer's own assumed first payment, and
+"הנחת עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and
 "אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
 term was worked out from, and a line under the title adds what the title does not say: none for
 the first calculation, that the term is the shortest that fits the person's ceiling, that even
@@ -310,15 +310,15 @@ figures are a calculation, not an offer: "לא הצעה: חישוב לפי הר�
 ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's market
 data.
 
-The form asks "לפי מה לחשב?" with two choices, the opening card's choice buttons, and shows only
-the field of the chosen one, so the person never gives two figures that disagree. The maximum
-payment is chosen when the card opens, its box starting at the check's ceiling or empty, and
-אישור waits for an amount of at least three digits. A ceiling derived from the finances shows its
+The form asks "לפי מה לחשב בפועל?" with two choices, the opening card's choice buttons, and shows
+only the field of the chosen one, so the person never gives two figures that disagree. The maximum
+payment is chosen when the card opens, its box starting at the check's ceiling or empty, and אישור
+waits for an amount of at least three digits. A ceiling derived from the finances shows its
 calculation beside the box while the box holds it: the lower of the engine's two caps, as
 `finances.updated` carries them, such as "(50% מההפרש בין הכנסה של 10,000 ₪ להוצאות של 6,500 ₪)".
-Choosing "מספר חודשים" shows the term box instead, starting at the card's term. A person who
-cannot name a payment asks in the chat, and the agent starts the help with the ceiling from their
-words. On אישור:
+Choosing "מספר חודשים" shows the term box instead, starting at the card's term. A person who cannot
+name a payment asks in the chat, and the agent starts the help with the ceiling from their words. On
+אישור:
 
 - A new maximum payment goes with its line to `POST /api/checks/<id>/term-ceiling`, and decides
   the term with no second confirmation. The agent saves it as the stated ceiling, shows the card

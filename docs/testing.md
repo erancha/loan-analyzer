@@ -309,7 +309,7 @@ term card opens on the maximum payment at the check's ceiling with no term box a
 "תכנון ההחזר", waits for three digits before its button turns on, asks for a card from a new
 payment, confirms its term when the check's ceiling is left as it is, shows the term box at the
 card's term once the term is chosen, confirms a typed term and refuses one outside 6 to 84 months.
-Its title leads with the payment, is titled "חישוב ראשוני" only on the basis of the assumed
+Its title leads with the payment, is titled "הנחת עבודה ראשונית" only on the basis of the assumed
 payment, and "אפשר לקצר" with what it saves on a suggested shorter term, and its excess when a near
 miss, whose card opens on that payment and confirms its term with it as the new ceiling; a card
 stored without a

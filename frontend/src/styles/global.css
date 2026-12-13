@@ -21,6 +21,8 @@
   --bot-bubble: #e6efeb;
   --side: #e9edf2;
   --fine-print: calc(0.85rem - 2px);
+  /* The widest a card with a form gets: room for its buttons, still a readable line. */
+  --form-card-width: 26rem;
   color-scheme: light dark;
 }
 
@@ -316,7 +318,7 @@ fieldset.field.changed {
 .opening-card {
   box-sizing: border-box;
   width: 80%;
-  max-width: 26rem;
+  max-width: var(--form-card-width);
 }
 
 .opening-card .opening-explanation {
@@ -440,11 +442,13 @@ fieldset.field.changed {
   margin-top: 8px;
 }
 
-/* While it takes an answer, the term card is a reply's full width, so its form has room and the
-   card stays on the analyzer's side; answered, it is as wide as its title, as a reply is. */
+/* While it takes an answer, the term card is a reply's full width up to the opening card's, so
+   its form has room and the card stays on the analyzer's side; answered, it is as wide as its
+   title, as a reply is. */
 .term-card:has(.term-form) {
   box-sizing: border-box;
   width: 80%;
+  max-width: var(--form-card-width);
 }
 
 /* On the term card's confirm row, where the person looks before confirming: a short note that

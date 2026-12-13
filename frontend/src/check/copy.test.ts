@@ -64,7 +64,7 @@ test('a question is labelled from the field copy, the term card or the model', (
       first_payment: '812.4',
       basis: { kind: 'first_payment_target', amount: '1000', fits: true },
     }),
-  ).toBe('חישוב ראשוני: החזר עד 1,000 ₪ · 60 חודשים')
+  ).toBe('הנחת עבודה ראשונית: החזר עד 1,000 ₪ · 60 חודשים')
 })
 
 test('a term worked out from a payment leads with the payment, which its title gives', () => {
@@ -107,7 +107,7 @@ test('with no payment from the person, the longest term states the lowest paymen
       first_payment: '1553.64',
       basis: { kind: 'first_payment_target', amount: '1000', fits: false },
     }),
-  ).toBe('חישוב ראשוני: 84 חודשים · החזר מ-1,554 ₪')
+  ).toBe('הנחת עבודה ראשונית: 84 חודשים · החזר מ-1,554 ₪')
 })
 
 test('a suggested shorter term is titled as one and states what it saves', () => {

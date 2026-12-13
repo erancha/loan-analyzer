@@ -506,7 +506,7 @@ it('the term card shows how a derived ceiling was reached beside its box', async
 
 const termBasis = { kind: 'first_payment_target', amount: '1000', fits: true } as const
 const TERM_LINE = '60 חודשים · החזר מ-812 ₪'
-const TERM_TITLE = 'חישוב ראשוני: החזר עד 1,000 ₪ · 60 חודשים'
+const TERM_TITLE = 'הנחת עבודה ראשונית: החזר עד 1,000 ₪ · 60 חודשים'
 const termQuestion: Question = {
   kind: 'term',
   term_months: 60,
