@@ -609,8 +609,11 @@ class RecordingSink:
         self.live.append(RecordedEvent(check_id, type, data))
 
     async def latest(self, check_id: str, type: str) -> Mapping[str, object] | None:
-        of_type = [e for e in self.events if e.check_id == check_id and e.type == type]
-        return of_type[-1].data if of_type else None
+        of_type = await self.all_of(check_id, type)
+        return of_type[-1] if of_type else None
+
+    async def all_of(self, check_id: str, type: str) -> list[Mapping[str, object]]:
+        return [e.data for e in self.events if e.check_id == check_id and e.type == type]
 
     async def since(self, check_id: str, type: str, after: str) -> list[Mapping[str, object]]:
         events = [e for e in self.events if e.check_id == check_id]

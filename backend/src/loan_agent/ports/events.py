@@ -57,6 +57,9 @@ CHART_SHOWN = "chart.shown"
 STATUS_SHOWN = "status.shown"
 SCENARIO_SHOWN = "scenario.shown"
 SCENARIO_RECALLED = "scenario.recalled"
+# The month-by-month repayment schedule of one option, from the simulation its total was saved
+# with, as rows the page shows; a snapshot, so a later reprice or removal of the option leaves it.
+SCHEDULE_SHOWN = "schedule.shown"
 CHECK_ARCHIVED = "check.archived"
 CHECK_RESTORED = "check.restored"
 CHECK_CLONED = "check.cloned"
@@ -74,6 +77,10 @@ class EventSink(Protocol):
 
     async def latest(self, check_id: str, type: str) -> Mapping[str, object] | None:
         """The data of the check's latest stored event of this type; None when it has none."""
+        ...
+
+    async def all_of(self, check_id: str, type: str) -> list[Mapping[str, object]]:
+        """The data of the check's stored events of this type, oldest first."""
         ...
 
     async def since(self, check_id: str, type: str, after: str) -> list[Mapping[str, object]]:

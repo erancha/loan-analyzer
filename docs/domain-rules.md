@@ -53,6 +53,26 @@ indexed one for a linked track. `max_payment` is the largest recurring payment, 
 counted without `balloon_due`, since the balloon is a planned one-off sum rather than a monthly
 burden. For other tracks `balloon_due` is absent and `max_payment` is the largest payment.
 
+### The schedule a person reads
+
+The page's repayment schedule of an option re-divides each engine row, which the agent does in
+`application/schedule_table.py`:
+
+- A month's principal is how far the balance fell: the previous balance (the loan amount for the
+  first month) minus this month's balance. The principals therefore sum to the loan exactly.
+- A month's interest is the engine's interest plus its principal, minus that principal. For a
+  linked track this moves the month's indexation, `balance + engine principal - previous
+  balance`, into the interest column, headed "ריבית והצמדה". For an unlinked track it moves at
+  most the agora the engine's separate rounding of interest and principal left between them.
+- A month's principal is negative when a linked balance grew more from the CPI than the payment
+  repaid.
+- The payment and balance are the engine's, each rounded to the agora.
+
+The totals row holds the option's stored figures rather than sums of rows: the payments total is
+`total_paid`, the principal total the loan amount, and the interest total `total_paid - principal -
+one-time fee - monthly fee × months`. Because each row is rounded separately, the rows' payments
+can differ from `total_paid` by agorot.
+
 ## Historical replay
 
 `simulate(track, history)` prices a track on a base path and replays it against every historical

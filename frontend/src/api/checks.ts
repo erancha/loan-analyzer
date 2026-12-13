@@ -1,7 +1,8 @@
 /**
  * The agent API's routes for checks, one function per route: the account's data, a check's
- * lifecycle (create, clone, archive, restore, delete), the sends of the person's messages, and
- * the saves of a term, finances and an awaiting offer's answer.
+ * lifecycle (create, clone, archive, restore, delete), the sends of the person's messages and
+ * of a request for an option's repayment schedule, and the saves of a term, finances and an
+ * awaiting offer's answer.
  */
 import { apiDelete, apiGet, apiPost, apiPut } from './client.ts'
 import type { AccountData, CheckView, Finances, FormOffer, ReadingKind } from './types.ts'
@@ -73,6 +74,12 @@ export function saveTerm(
 /** Sends the offer chip's sentence, which the server answers with the offer form and no model. */
 export function sendOfferSample(id: string, text: string): Promise<void> {
   return apiPost(`/api/checks/${id}/offer-sample`, { text })
+}
+
+/** Asks for an option's repayment schedule with the person's line; the server answers with the
+ * schedule table and no model. */
+export function sendSchedule(id: string, text: string, optionId: string): Promise<void> {
+  return apiPost(`/api/checks/${id}/schedule`, { text, option_id: optionId })
 }
 
 /** Sends the market-data sample, which the server answers from the market data with no model. */

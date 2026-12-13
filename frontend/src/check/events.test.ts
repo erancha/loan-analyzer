@@ -8,6 +8,8 @@ import {
   scenarioCpi5,
   scenarioRecalled,
   scenarioShown,
+  scheduleOf,
+  scheduleShown,
   delta,
   ceilingSet,
   examplesRemoved,
@@ -38,6 +40,7 @@ import {
 } from '../test/fixtures.ts'
 import type { CheckEvent } from '../api/types.ts'
 import {
+  currentSchedule,
   holdsOption,
   initialState,
   isArchived,
@@ -394,6 +397,15 @@ test('a scenario table becomes an entry where it was shown', () => {
   expect(state.messages.at(-1)).toEqual({ id: 's-2', role: 'scenario', scenario: scenarioCpi5 })
 })
 
+test('a schedule becomes an entry after the line that asked for it, once per stored event', () => {
+  const asked = userMessage(1, 'אפשר לראות את לוח הסילוקין?')
+  const state = play([asked, scheduleShown(2), asked, scheduleShown(2)])
+  expect(state.messages).toEqual([
+    { id: 'u-1', role: 'user', text: 'אפשר לראות את לוח הסילוקין?', complete: true },
+    { id: 'l-2', role: 'schedule', schedule: scheduleOf() },
+  ])
+})
+
 test('a scenario asked for again becomes a link to its latest table', () => {
   const state = play([scenarioShown(2), scenarioShown(4), scenarioRecalled(6)])
   expect(state.messages.at(-1)).toEqual({ id: 'sl-6', role: 'scenario-link', tableId: 's-4' })
@@ -632,4 +644,31 @@ test('an offer at the longest term its lender allows offers only the shorter chi
     shorter: true,
     longer: false,
   })
+})
+
+test("an option's schedule table stays current until the option is priced again", () => {
+  const shown = [withSeq(optionPrime36, 1), scheduleShown(2)]
+  expect(currentSchedule(play(shown), 'prime-36')).toBe('l-2')
+  expect(currentSchedule(play(shown), 'fixed-36')).toBeNull()
+
+  const repriced = withSeq(
+    { ...optionPrime36, data: { ...optionPrime36.data, figures: optionFixed36.data.figures } },
+    3,
+  )
+  expect(currentSchedule(play([...shown, repriced]), 'prime-36')).toBeNull()
+})
+
+test('a schedule table whose fields come in another order is still current', () => {
+  const reversed = <T extends object>(value: T): T =>
+    Object.fromEntries(Object.entries(value).reverse()) as T
+  const table = scheduleShown(2)
+  const reordered = {
+    ...table,
+    data: {
+      ...table.data,
+      figures: reversed(table.data.figures),
+      loan: reversed(table.data.loan),
+    },
+  }
+  expect(currentSchedule(play([withSeq(optionPrime36, 1), reordered]), 'prime-36')).toBe('l-2')
 })

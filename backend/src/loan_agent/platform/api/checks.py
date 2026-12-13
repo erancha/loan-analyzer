@@ -6,16 +6,17 @@ Core building blocks:
   checks, and the market rates every check's offers are set against
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
   /archive and /restore, POST /api/checks/{id}/messages, /market-sample, /offer-sample,
-  /term-ceiling, /opening, /term-confirmation and /unanswered, PUT /api/checks/{id}/finances and
-  /term,
-  PUT /api/checks/{id}/awaiting-offers/{awaiting_id} and its /amount
+  /schedule, /term-ceiling, /opening, /term-confirmation and /unanswered, PUT
+  /api/checks/{id}/finances and /term, PUT /api/checks/{id}/awaiting-offers/{awaiting_id} and
+  its /amount
 - register_error_handlers: another person's check answers 404 like an unknown one, as does an
   awaiting offer the check does not hold; a message, a clone, an archive, a delete, a finances
   save, a term save, a reading or an amount answer while a turn runs answers 409, as do a
   message, a finances save, a term save, a reading or an amount answer to an archived check, a
   second archive, and a restore of a check that is open; figures, a term, a reading, an amount
-  answer, an opening's loan or a form's offer that cannot be saved answer 422 with the reason; a
-  message over the cap answers 429 with Retry-After
+  answer, an opening's loan, a form's offer that cannot be saved or the schedule of an option the
+  check does not hold answer 422 with the reason; a message over the cap answers 429 with
+  Retry-After
 """
 
 import math
@@ -49,6 +50,7 @@ from loan_agent.platform.api.schemas import (
     Message,
     Opening,
     ReadingConfirmation,
+    Schedule,
     TermCeiling,
     TermConfirmation,
 )
@@ -238,6 +240,13 @@ async def send_market_sample(
     """The page's market-data sample, answered from the market data with no model call; the
     answer arrives on the event stream as a reply does, and the errors are a message's."""
     await runner.send_market_sample(user, check_id, body.text)
+
+
+@router.post("/{check_id}/schedule", status_code=status.HTTP_202_ACCEPTED)
+async def send_schedule(check_id: str, body: Schedule, user: CurrentUser, runner: Runner) -> None:
+    """The person's click on an option's total, answered with its repayment schedule and no
+    model call; the table arrives on the event stream, and the errors are a message's."""
+    await runner.send_schedule(user, check_id, body.text, body.option_id)
 
 
 @router.post("/{check_id}/opening", status_code=status.HTTP_202_ACCEPTED)

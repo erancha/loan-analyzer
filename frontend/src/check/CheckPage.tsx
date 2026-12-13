@@ -11,11 +11,12 @@ import {
   sendUnanswered,
   sendOfferSample,
   sendOpening,
+  sendSchedule,
   sendTermCeiling,
   sendTermConfirmation,
 } from '../api/checks.ts'
 import { ApiException } from '../api/client.ts'
-import { buildCard } from './card.ts'
+import { buildCard, type OptionCard } from './card.ts'
 import { CardBoundary } from './CardBoundary.tsx'
 import { CardResizer, useCardWidth } from './CardResizer.tsx'
 import { Chat } from './Chat.tsx'
@@ -31,6 +32,7 @@ import {
   openingLine,
   questionLabel,
   SCENARIO_SAMPLES,
+  scheduleRequest,
   sendFailed,
   skipLine,
 } from './copy.ts'
@@ -40,6 +42,7 @@ import { termConfirmation, typedTerm } from './QuestionBubble.tsx'
 import { isRefusal } from './rejection.ts'
 import type { Answer } from './QuestionBubble.tsx'
 import { RecommendationCard, revealFigures, revealOption } from './RecommendationCard.tsx'
+import { revealSchedule } from './ScheduleTable.tsx'
 import {
   holdsOption,
   isArchived,
@@ -51,7 +54,7 @@ import {
   termComparisons,
   withoutSupersededStatuses,
 } from './events.ts'
-import { lenderGap, type CheckState } from './events.ts'
+import { currentSchedule, lenderGap, type CheckState } from './events.ts'
 import type {
   AwaitingOffer,
   CheckSummary,
@@ -73,8 +76,20 @@ function isStatus(error: unknown, status: number): boolean {
 }
 
 /** Builds the card while rendering, inside the boundary, so a throw from buildCard is contained. */
-function BuiltCard({ state }: { state: CheckState }) {
-  return <RecommendationCard model={buildCard(state)} />
+function BuiltCard({
+  state,
+  onShowSchedule,
+}: {
+  state: CheckState
+  onShowSchedule: (option: OptionCard) => void
+}) {
+  const takesRequests = state.turn !== 'running' && !isArchived(state)
+  return (
+    <RecommendationCard
+      model={buildCard(state)}
+      onShowSchedule={takesRequests ? onShowSchedule : null}
+    />
+  )
 }
 
 function ceilingAmountOf(state: CheckState): string | null {
@@ -123,6 +138,9 @@ interface Props {
   /** Shows the recommendation's pane, on a screen that shows one pane at a time; the reply that
    * presents a recommendation links to its table of figures. */
   onShowCard: () => void
+  /** Shows the conversation's pane, on a screen that shows one pane at a time: a schedule asked
+   * for from the card's table arrives there. */
+  onShowChat: () => void
   /** The person's standing against the message cap; null on a page with no cap. */
   messages: MessageStatus | null
   /** A send was accepted or refused over the cap, so the message status may have changed. */
@@ -150,6 +168,7 @@ export function CheckPage({
   onTermCardLive,
   onCardReady,
   onShowCard,
+  onShowChat,
   messages,
   onMessagesChanged,
 }: Props) {
@@ -207,6 +226,20 @@ export function CheckPage({
           ? sendUnanswered
           : sendMessage
     return deliver(() => request(checkId, text))
+  }
+
+  /** The person's click on an option's total. A table of its schedule the conversation already
+   * holds, still true of the option, is brought into view; otherwise the line asking for it goes
+   * to the server, which answers with a new table. Either way the conversation's pane shows. */
+  async function showSchedule(option: OptionCard): Promise<void> {
+    const shown = currentSchedule(state, option.id)
+    if (shown !== null) {
+      onShowChat()
+      revealSchedule(shown)
+      return
+    }
+    const text = scheduleRequest(option.track, option.lender, option.isExample)
+    if (await deliver(() => sendSchedule(checkId, text, option.id))) onShowChat()
   }
 
   /**
@@ -373,7 +406,7 @@ export function CheckPage({
       </section>
       <section className="pane-card">
         <CardBoundary>
-          <BuiltCard state={state} />
+          <BuiltCard state={state} onShowSchedule={(option) => void showSchedule(option)} />
         </CardBoundary>
       </section>
       <CardResizer width={cardWidth.width} resize={cardWidth.resize} />

@@ -26,6 +26,7 @@ import {
   userMessage,
   withSeq,
   scenarioShown,
+  scheduleShown,
   MARKET_RATES,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
@@ -40,6 +41,7 @@ import {
   offerLine,
   offerRateBox,
   TO_CARD,
+  TO_SCHEDULE,
   RETURN_STATUS_TITLE,
   TO_CARD_PANE,
 } from './copy.ts'
@@ -56,6 +58,7 @@ const MAX_AMOUNT = '/api/checks/c1/awaiting-offers/a-max/amount'
 const OPENING = '/api/checks/c1/opening'
 const TERM_CONFIRMATION = '/api/checks/c1/term-confirmation'
 const UNANSWERED = '/api/checks/c1/unanswered'
+const SCHEDULE = '/api/checks/c1/schedule'
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
@@ -77,6 +80,7 @@ function stubApi(
     if (path === OPENING && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === TERM_CONFIRMATION && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === UNANSWERED && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === SCHEDULE && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === TERM && init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
     if (path === AWAITING && init?.method === 'PUT') return Promise.resolve(onReading())
     if (path === MAX_AMOUNT && init?.method === 'PUT') return Promise.resolve(onReading())
@@ -136,6 +140,7 @@ function renderPage(
   messages: MessageStatus | null = { limit: 20, left: 20, next_free: null },
   onMessagesChanged = vi.fn(),
 ) {
+  const onShowChat = vi.fn()
   render(
     <CheckPage
       checkId="c1"
@@ -151,11 +156,12 @@ function renderPage(
       onTermCardLive={onTermCardLive}
       onCardReady={vi.fn()}
       onShowCard={onShowCard}
+      onShowChat={onShowChat}
       messages={messages}
       onMessagesChanged={onMessagesChanged}
     />,
   )
-  return { onChecksChanged, onClone, onTermCardLive, onShowCard, onMessagesChanged }
+  return { onChecksChanged, onClone, onTermCardLive, onShowCard, onShowChat, onMessagesChanged }
 }
 
 /** The page with this message status and every other argument at its default. */
@@ -454,6 +460,68 @@ test('another failure names it and keeps the text', async () => {
 
   expect(await screen.findByText('ההודעה לא נשלחה: boom')).toBeInTheDocument()
   expect(input).toHaveValue('שלום')
+})
+
+/** A check whose card compares the two examples, with the turn that presented them ended. */
+function emitComparedExamples(status: 'idle' | 'running' = 'idle') {
+  emit(
+    userMessage(1, 'אפשר לראות דוגמאות?'),
+    turnStatus(2, 'running'),
+    withSeq(optionPrime36, 3),
+    withSeq(optionFixed36, 4),
+    withSeq(recommendationPrime, 5),
+    turnStatus(6, status),
+  )
+}
+
+test("a click on an option's total asks for its schedule and shows the conversation", async () => {
+  const fetchStub = stubApi()
+  const { onShowChat } = renderPage()
+  emitComparedExamples()
+
+  await userEvent.click(screen.getAllByTitle(TO_SCHEDULE)[0])
+
+  const [[, init]] = fetchStub.mock.calls.filter(([path]) => path === SCHEDULE)
+  expect(JSON.parse(String(init?.body))).toEqual({
+    text: expect.stringMatching(/^אפשר לראות את לוח הסילוקין של מסלול פריים .*\(דוגמא\)\?$/),
+    option_id: 'prime-36',
+  })
+  await waitFor(() => expect(onShowChat).toHaveBeenCalledTimes(1))
+})
+
+test('a second click on a total whose table is still current shows that table, sending nothing', async () => {
+  const fetchStub = stubApi()
+  const scrolled = stubScrollIntoView()
+  const { onShowChat } = renderPage()
+  emitComparedExamples()
+  emit(userMessage(7, 'אפשר לראות את לוח הסילוקין?'), scheduleShown(8), turnStatus(9, 'idle'))
+
+  await userEvent.click(screen.getAllByTitle(TO_SCHEDULE)[0])
+
+  expect(fetchStub.mock.calls.filter(([path]) => path === SCHEDULE)).toEqual([])
+  expect(onShowChat).toHaveBeenCalledTimes(1)
+  const table = document.getElementById('schedule-l-8')
+  await waitFor(() => expect(scrolled.mock.contexts).toContain(table))
+  restoreScrollIntoView()
+})
+
+test('a schedule refused while a turn runs shows nothing and stays on the card', async () => {
+  stubApi(() => jsonResponse(409, { detail: 'a turn is running', check_id: 'c1' }))
+  const { onShowChat } = renderPage()
+  emitComparedExamples()
+
+  await userEvent.click(screen.getAllByTitle(TO_SCHEDULE)[0])
+
+  expect(screen.queryByText(/ההודעה לא נשלחה/)).not.toBeInTheDocument()
+  expect(onShowChat).not.toHaveBeenCalled()
+})
+
+test("an option's total takes no click while a turn runs", () => {
+  stubApi()
+  renderPage()
+  emitComparedExamples('running')
+
+  for (const total of screen.getAllByTitle(TO_SCHEDULE)) expect(total).toBeDisabled()
 })
 
 test('a 409 shows nothing', async () => {

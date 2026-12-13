@@ -3,6 +3,7 @@ import {
   ceilingFormula,
   questionText,
   scenarioLine,
+  scheduleRequest,
   scenarioTitle,
   answerLine,
   capNotice,
@@ -310,5 +311,14 @@ test('the message status says until when the count holds: today, the next day or
   )
   expect(messagesLeft(14, 20, new Date(2026, 10, 1, 9, 0), now)).toBe(
     'נותרו 14 מתוך 20 הודעות מבוססות AI עד 09:00 ב-01.11',
+  )
+})
+
+test('the schedule request names the option as its card does, and marks an example', () => {
+  expect(scheduleRequest('פריים − 0.5%', 'בנק הפועלים', false)).toBe(
+    'אפשר לראות את לוח הסילוקין של פריים − 0.5%, בנק הפועלים?',
+  )
+  expect(scheduleRequest('פריים − 0.5%', 'לפי ריבית ממוצעת בבנקים', true)).toBe(
+    'אפשר לראות את לוח הסילוקין של פריים − 0.5%, לפי ריבית ממוצעת בבנקים (דוגמא)?',
   )
 })

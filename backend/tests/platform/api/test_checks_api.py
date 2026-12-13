@@ -416,6 +416,29 @@ def test_an_offer_from_the_form_is_accepted_with_202_and_saved(
     assert "option.saved" in [event.type for event in world.events.rows[check_id]]
 
 
+def test_a_schedule_is_accepted_with_202_and_shown_for_an_option_the_check_holds(
+    world: World, client: TestClient
+) -> None:
+    world.replies(AIMessage("מוכן"))
+    world.engine.simulations = [PRIME_SIMULATION] * 6
+    check_id = client.post("/api/checks").json()["id"]
+    client.post(f"/api/checks/{check_id}/opening", json=OPENING)
+    world.drain(client)
+    client.put(f"/api/checks/{check_id}/term", json={"term_months": 48})
+    client.post(f"/api/checks/{check_id}/messages", json={"offer": FORM_OFFER})
+    world.drain(client)
+    (saved, *_) = [e.data for e in world.events.rows[check_id] if e.type == "option.saved"]
+    request = {"text": "לוח סילוקין", "option_id": saved["option_id"]}
+
+    response = client.post(f"/api/checks/{check_id}/schedule", json=request)
+    world.drain(client)
+
+    assert response.status_code == 202
+    assert world.events.rows[check_id][-2].type == "schedule.shown"
+    for body in ({**request, "option_id": "option-9"}, {"text": "לוח סילוקין"}):
+        assert client.post(f"/api/checks/{check_id}/schedule", json=body).status_code == 422
+
+
 def test_a_message_takes_text_or_an_offer_never_both_or_neither(client: TestClient) -> None:
     check_id = client.post("/api/checks").json()["id"]
     for body in ({"text": "שלום", "offer": FORM_OFFER}, {}):

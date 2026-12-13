@@ -1219,7 +1219,8 @@ button.primary.looks-disabled,
 /* A scenario's table may be wider than a bubble of text: it grows to its content up to the chat
    column's width, padding and border included, and scrolls sideways on a narrow screen rather
    than squeezing its five columns. */
-.scenario {
+.scenario,
+.schedule {
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
@@ -1256,11 +1257,64 @@ button.primary.looks-disabled,
   white-space: nowrap;
 }
 
+/* A schedule of years scrolls inside its own box, its heading and totals kept in view, so two
+   schedules one under the other both stay in reach; the figures keep one width per digit, so a
+   payment that stays level reads as level down the column. */
+.schedule-scroll {
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.schedule-table {
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every column aligns to the right, headings included: the figures all carry two decimals in
+   digits of one width, so their decimal points line up under the heading. */
+.schedule-table th,
+.schedule-table td {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.schedule-table thead th,
+.schedule-table tfoot tr:last-child :is(th, td) {
+  position: sticky;
+  background: var(--bot-bubble);
+  font-weight: 600;
+}
+
+.schedule-table thead th {
+  top: 0;
+}
+
+/* The totals row floats over the months scrolling beneath it: a heavy rule and a shadow above
+   it, since a collapsed border does not stick with its cell, keep it from reading as one more
+   month. */
+.schedule-table tfoot tr:last-child :is(th, td) {
+  bottom: 0;
+  box-shadow:
+    inset 0 2px 0 var(--mute),
+    0 -6px 8px -6px rgb(0 0 0 / 30%);
+}
+
+/* The totals heading counts the months; it wraps rather than widen the narrow month column. */
+.schedule-table tfoot th {
+  white-space: normal;
+}
+
+.schedule-note {
+  margin: 0;
+  font-size: var(--fine-print);
+}
+
 @media (max-width: 899px) {
   /* On a phone every bubble, card, table and chart takes up to 85% of the conversation's width:
      as much room as the screen allows, with a margin that still shows whose side it is on. */
   .bubble,
   .scenario,
+  .schedule,
   .market-chart {
     max-width: 85%;
   }
@@ -1602,9 +1656,14 @@ button.primary.looks-disabled,
   cursor: pointer;
 }
 
-.underline-link:hover,
+.underline-link:hover:not(:disabled),
 .underline-link[aria-expanded="true"] {
   color: var(--accent);
+}
+
+/* A link that takes no click while a turn runs stays as it reads, without the pointer. */
+.underline-link:disabled {
+  cursor: default;
 }
 
 .reply-link {

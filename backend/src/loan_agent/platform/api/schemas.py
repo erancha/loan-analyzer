@@ -236,6 +236,13 @@ class Opening(Message):
     amount: Decimal = Field(gt=0)
 
 
+class Schedule(Message):
+    """The option whose repayment schedule the person asked for by clicking its total, with the
+    line that asks for it."""
+
+    option_id: str = Field(min_length=1)
+
+
 class TermCeiling(Message):
     """A payment ceiling the person typed on the term card, with the line that tells it."""
 

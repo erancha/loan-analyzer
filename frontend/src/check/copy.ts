@@ -195,6 +195,41 @@ export const HISTORY_LINE = 'התרחישים חוזרים על שינויי ה�
 
 export const FOLD_TITLE = 'למה המספרים האלה'
 
+/** The person's line when they click an option's total: a request for its repayment schedule. */
+export function scheduleRequest(track: string, lender: string, isExample: boolean): string {
+  const example = isExample ? ` (${CHIP_EXAMPLE})` : ''
+  return `אפשר לראות את לוח הסילוקין של ${track}, ${lender}${example}?`
+}
+
+/** The title of an option's repayment schedule, which names its track. */
+export function scheduleTitle(track: string): string {
+  return `לוח סילוקין בתנאי היום: ${track}`
+}
+
+/** The title of an option's total in the comparison table, which shows its schedule. */
+export const TO_SCHEDULE = 'הצגת לוח הסילוקין בשיחה'
+
+export const SCHEDULE_HEADINGS = {
+  month: 'חודש',
+  payment: 'תשלום',
+  interest: 'ריבית',
+  interestLinked: 'ריבית והצמדה',
+  principal: 'קרן',
+  balance: 'יתרה',
+  oneTimeFee: 'עמלה חד-פעמית',
+} as const satisfies Record<string, string>
+
+/** The totals row's heading, which counts the months, so it never reads as one more month. */
+export function scheduleTotal(months: number): string {
+  return `סה״כ ל-${months} חודשים`
+}
+
+export function scheduleMonthlyFeeNote(fee: string): string {
+  return `כל תשלום כולל עמלה חודשית של ${fee} ₪`
+}
+
+export const SCHEDULE_UNITS_NOTE = 'הסכומים בשקלים; כל שורה מעוגלת לאגורה'
+
 export const TOTALS_HEADINGS = {
   option: 'אפשרות',
   today: 'סך התשלומים בתנאי היום',

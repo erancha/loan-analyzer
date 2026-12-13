@@ -470,6 +470,7 @@ export const CHECK_EVENT_TYPES = [
   'status.shown',
   'scenario.shown',
   'scenario.recalled',
+  'schedule.shown',
   'check.archived',
   'check.restored',
   'check.cloned',
@@ -527,6 +528,27 @@ export interface ScenarioShown {
   })[]
 }
 
+/** One month of an option's repayment schedule, money as decimal strings to the agora. The
+ * principal is how far the balance fell, so it is negative in a month a linked balance grew; the
+ * interest holds the rest of the payment but a monthly fee, the CPI's rise included. */
+export interface ScheduleRow {
+  month: number
+  payment: string
+  interest: string
+  principal: string
+  balance: string
+}
+
+/** An option's month-by-month repayment schedule on today's assumptions, from the simulation its
+ * total was saved with; the totals are the option's own figures, so the payments total equals
+ * the total the person clicked, which the rows, each rounded to the agora, may miss by agorot. */
+export type ScheduleShown = OptionData & {
+  rows: ScheduleRow[]
+  one_time_fee: string
+  monthly_fee: string
+  totals: { payment: string; interest: string; principal: string }
+}
+
 /** A scenario asked for again while its table, still in the conversation, holds the same rows:
  * the scenario and the values named, by which the page finds that table. */
 export type ScenarioRecalled = Pick<ScenarioShown, 'scenario' | 'named'>
@@ -552,6 +574,7 @@ export type CheckEvent =
   | Sequenced<'chart.shown', ChartShown>
   | Sequenced<'scenario.shown', ScenarioShown>
   | Sequenced<'scenario.recalled', ScenarioRecalled>
+  | Sequenced<'schedule.shown', ScheduleShown>
   | Sequenced<'check.archived', CheckArchived>
   | Sequenced<'check.cloned', CheckCloned>
   | Sequenced<'check.restored', Record<string, never>>

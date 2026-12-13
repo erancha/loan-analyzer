@@ -12,6 +12,8 @@ Core building blocks:
   offer form, with no model call
 - CheckRunner.send_market_sample: records the page's market-data sample and answers it from the
   engine's data with no model call, as a turn the conversation keeps
+- CheckRunner.send_schedule: records the line of a click on an option's total and answers it with
+  the option's repayment schedule as a table, with no model call
 - CheckRunner.send_opening: saves the opening card's goal and amount as the check's loan, records
   the card's line and shows the term card, with no model call
 - CheckRunner.send_offer: saves the offer the page's form sent as fields, records the form's line
@@ -127,6 +129,7 @@ from loan_agent.ports.events import (
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
     SCENARIO_SHOWN,
+    SCHEDULE_SHOWN,
     TERM_SET,
     TURN_FAILED,
     TURN_STATUS,
@@ -159,6 +162,13 @@ TERM_CONFIRMED_FOR_CEILING = (
 OFFER_FORM_SHOWN = (
     "The screen showed the offer form with nothing filled in. The person's answer arrives as "
     "the next message: a complete offer in words, at equal monthly payments."
+)
+# What the model's conversation records of an option's repayment schedule; the rows stay out of it.
+SCHEDULE_SHOWN_NOTE = (
+    "The screen showed the month-by-month repayment schedule of option {option_id} on today's "
+    "assumptions as a table: each month's payment, its interest (with the CPI's rise, for a "
+    "linked track), its principal and the balance, and totals equal to the option's total_paid. "
+    "The rows are not in this conversation: quote no month's figure."
 )
 # What the model's conversation records of the opening card.
 OPENING_CARD_ANSWERED = (
@@ -354,6 +364,25 @@ class CheckRunner:
         """The page sends the market-data sample here, the person's own wording of it included;
         it raises as send does, the cap aside."""
         await self._start(user, check_id, text, self._answer_market, reaches_model=False)
+
+    async def send_schedule(self, user: User, check_id: str, text: str, option_id: str) -> None:
+        """The line of a click on an option's total, answered with the option's schedule table
+        and no model call. It raises as send does, the cap aside, and ToolError for an option the
+        check does not hold; nothing is recorded then."""
+        tools = CheckTools(user.id, check_id, self._tool_deps)
+        table: dict[str, object] = {}
+
+        async def build() -> None:
+            table.update(await tools.schedule_table(option_id))
+
+        async def answer(user_id: str, check_id: str, text: str) -> None:
+            async def reply(tools: CheckTools) -> AIMessage:
+                await self._sink.emit(check_id, SCHEDULE_SHOWN, table)
+                return AIMessage(SCHEDULE_SHOWN_NOTE.format(option_id=option_id))
+
+            await self._answer_without_model(user_id, check_id, text, "schedule", reply)
+
+        await self._start(user, check_id, text, answer, reaches_model=False, before=build)
 
     async def send_offer_sample(self, user: User, check_id: str, text: str) -> None:
         """The page sends the offer chip's sentence here; the offer form answers it with no model

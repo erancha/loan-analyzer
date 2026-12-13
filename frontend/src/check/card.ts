@@ -18,6 +18,7 @@ import {
   formatShekels,
   formatYearRange,
   isZero,
+  MINUS,
   subtractAmounts,
 } from '../money.ts'
 import {
@@ -100,8 +101,6 @@ export interface CardModel {
   reasoning: string | null
   fold: { assumptions: string[] } | null
 }
-
-const MINUS = '−'
 
 /** A prime spread as " + 0.5%" or " − 0.5%"; empty when the spread is absent or zero. */
 function spreadText(spread: Track['prime_spread']): string {

@@ -167,6 +167,17 @@ the simulation is already in the conversation, with the link "לטבלת הסי�
 the latest table of that scenario and outlines it for a moment. A question of kind `scenario` is
 the form `check/ScenarioForm.tsx` draws:
 one box for the yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה".
+A `schedule.shown` event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an
+option's repayment schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the
+title (a real offer's chip opens its card, as in a scenario table), and a row per month: payment,
+interest, principal and balance. A linked track's interest column is headed "ריבית והצמדה", since
+it holds the CPI's rise too. The figures are to the agora, the one place the page shows agorot: in
+whole shekels the rows would visibly miss their total. Every column aligns right, so the decimal
+points line up under the headings. A one-time fee has its own row above the totals row, "סה״כ
+ל-48 חודשים", whose payments total is the total the person clicked; a monthly fee is a note under
+the table. The table scrolls inside a box of about 18rem with its heading and totals row in view,
+so a second option's schedule below it stays readable; a heavy rule and a shadow above the totals
+row show the months scrolling beneath it.
 The `offer.*` events add an entry for an offer or mark its card settled, as [offers described in
 words](#offers-described-in-words) describes. The question is live while it is the last entry and no
 turn runs. Only the person's next message closes it; a running turn hides its controls until the
@@ -480,7 +491,14 @@ payments over different terms do not compare. The decision sentence names the ch
 
 **The fold.** "למה המספרים האלה" is open when the card first renders and the person may close it.
 It holds a table of total cost today and the range across history for each listed option, and
-the assumptions.
+the assumptions. Each total today is an underlined link to that option's repayment schedule: a
+click sends "אפשר לראות את לוח הסילוקין של <track>, <lender>?" (with "(דוגמא)" for an example) to
+`POST /api/checks/{check_id}/schedule`, and the server answers with the schedule entry, with no
+model call and no counted message. On a narrow screen an accepted click shows the chat pane, where
+the table arrives. While the chat already holds that option's schedule for the option's current
+loan and figures (`currentSchedule` of `check/events.ts`), a click sends nothing: it shows the chat
+and scrolls to that table, so repeated clicks add no copies. The links take no click while a turn
+runs or on an archived check.
 
 **The cap.** A line under the chat box shows the person's message status, which arrives with the
 signed-in person from `GET /api/auth/me` (`useSession`): "נותרו 14 מתוך 20 הודעות מבוססות AI עד

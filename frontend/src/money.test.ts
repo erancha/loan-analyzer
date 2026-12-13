@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   decimalText,
+  formatAgorot,
   formatAmount,
   formatDate,
   formatMonth,
@@ -40,6 +41,15 @@ describe('formatShekels', () => {
   test.each(['-5', '', '1,000', 'abc', '1.'])('rejects %j', (input) =>
     expect(() => formatShekels(input)).toThrow(RangeError),
   )
+})
+
+test('formatAgorot shows two decimals, groups thousands and marks a negative', () => {
+  expect(formatAgorot('1887.99')).toBe('1,887.99')
+  expect(formatAgorot('80000')).toBe('80,000.00')
+  expect(formatAgorot('0.5')).toBe('0.50')
+  expect(formatAgorot('-12.3')).toBe('−12.30')
+  expect(() => formatAgorot('1.234')).toThrow(RangeError)
+  expect(() => formatAgorot('1,000')).toThrow(RangeError)
 })
 
 test('formatAmount groups whole shekels without the sign', () => {

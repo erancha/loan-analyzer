@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from decimal import Decimal
+from typing import cast
 
 import pytest
 
@@ -2916,3 +2917,43 @@ async def test_an_offer_above_the_ceiling_only_in_the_worst_period_fits_it(
     assert world.recommendations.rows[CHECK].preferred_option_id == "option-1"
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
     assert presented["reasoning"] == f"{_WHY_ONLY} {_WHY_ONLY_FITS}"
+
+
+async def test_schedule_table_names_the_option_and_lists_its_months_with_no_engine_call(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION]
+    await world.tools.save_offer([PRIME_TRACK], lender="Bank")
+    world.engine.calls.clear()
+
+    table = await world.tools.schedule_table("option-1")
+
+    assert (table["option_id"], table["lender"]) == ("option-1", "Bank")
+    assert table["figures"] == PRIME_SIMULATION.figures.to_json()
+    assert len(cast(list[object], table["rows"])) == 48
+    assert world.engine.calls == []
+
+
+async def test_schedule_table_reads_the_simulation_of_the_options_latest_save(
+    world: World,
+) -> None:
+    repriced = replace(
+        PRIME_SIMULATION,
+        figures=replace(PRIME_SIMULATION.figures, total_paid=Decimal("90623.32")),
+        structured={**PRIME_SIMULATION.structured, "total_paid": "90623.32"},
+    )
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(48)
+    world.engine.simulations = [PRIME_SIMULATION, repriced]
+    await world.tools.save_offer([PRIME_TRACK], "Open", None, 84)
+    await world.tools.set_term(60)
+
+    table = await world.tools.schedule_table("option-1")
+
+    assert cast(dict[str, str], table["totals"])["payment"] == "90623.32"
+
+
+async def test_schedule_table_refuses_an_option_the_check_does_not_hold(world: World) -> None:
+    with pytest.raises(ToolError, match="no option option-9"):
+        await world.tools.schedule_table("option-9")

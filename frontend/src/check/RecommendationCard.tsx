@@ -10,6 +10,7 @@ import {
   NEXT_STEP_TITLE,
   NO_RANGE,
   OFFER_DETAILS,
+  TO_SCHEDULE,
   TOTALS_HEADINGS,
 } from './copy.ts'
 import { withValues } from './emphasis.tsx'
@@ -30,9 +31,14 @@ function OthersGroup({ title, options }: NonNullable<CardModel['others']>) {
   )
 }
 
+/** Asks for an option's repayment schedule in the chat; null while the check takes no request,
+ * during a turn or once archived. */
+type ShowSchedule = ((option: OptionCard) => void) | null
+
 interface FoldProps {
   fold: NonNullable<CardModel['fold']>
   options: OptionCard[]
+  onShowSchedule: ShowSchedule
 }
 
 // The card's one table of every option's figures, which a reply's link brings into view.
@@ -74,8 +80,11 @@ export function revealOption(optionId: string) {
   }, 0)
 }
 
-/** The figures behind the recommendation; open when it first renders, closable by the person. */
-function Fold({ fold, options }: FoldProps) {
+/**
+ * The figures behind the recommendation; open when it first renders, closable by the person. Each
+ * option's total today is a link to its repayment schedule, which the chat shows.
+ */
+function Fold({ fold, options, onShowSchedule }: FoldProps) {
   return (
     <details id={FOLD_ID} className="fold" open>
       <summary>{FOLD_TITLE}</summary>
@@ -97,7 +106,17 @@ function Fold({ fold, options }: FoldProps) {
                   <OptionLender lender={option.lender} isExample={option.isExample} onOpen={null} />
                 </span>
               </th>
-              <td>{withValues(option.totalToday)}</td>
+              <td>
+                <button
+                  type="button"
+                  className="underline-link"
+                  title={TO_SCHEDULE}
+                  disabled={onShowSchedule === null}
+                  onClick={onShowSchedule === null ? undefined : () => onShowSchedule(option)}
+                >
+                  {withValues(option.totalToday)}
+                </button>
+              </td>
               {option.totalRange === null ? (
                 <td>{NO_RANGE}</td>
               ) : (
@@ -123,7 +142,13 @@ function Fold({ fold, options }: FoldProps) {
  * to bring real offers from. A check holding only awaiting offers shows a line saying the
  * recommendation follows the lender's answer.
  */
-export function RecommendationCard({ model }: { model: CardModel }) {
+export function RecommendationCard({
+  model,
+  onShowSchedule,
+}: {
+  model: CardModel
+  onShowSchedule: ShowSchedule
+}) {
   const { decision, check, checkNote, ceiling, recommended, others, awaiting, reasoning, fold } =
     model
   if (recommended.length === 0 && others === null) {
@@ -171,7 +196,7 @@ export function RecommendationCard({ model }: { model: CardModel }) {
           <p>{OFFER_DETAILS}</p>
         </section>
       )}
-      {fold !== null && <Fold fold={fold} options={shown} />}
+      {fold !== null && <Fold fold={fold} options={shown} onShowSchedule={onShowSchedule} />}
     </div>
   )
 }

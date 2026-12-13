@@ -127,6 +127,23 @@ export function formatAmount(amount: string): string {
   return rounded.replace(/\B(?=(\d{3})+$)/g, ',')
 }
 
+export const MINUS = '−'
+
+const SIGNED_AGOROT = /^(-?)(\d+)(?:\.(\d{1,2}))?$/
+
+/**
+ * An amount to the agora without the sign, with thousands separators and exactly two decimals,
+ * and "−" before a negative one: "-1234.5" gives "−1,234.50". Throws RangeError for anything but
+ * a decimal of at most two places.
+ */
+export function formatAgorot(amount: string): string {
+  const match = SIGNED_AGOROT.exec(amount)
+  if (match === null) throw new RangeError(`not an amount in agorot: ${JSON.stringify(amount)}`)
+  const [, sign, whole, fraction = ''] = match
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ',')
+  return `${sign === '-' ? MINUS : ''}${grouped}.${fraction.padEnd(2, '0')}`
+}
+
 /** Whole shekels with the shekel sign, e.g. "32546.86" gives "32,547 ₪". */
 export function formatShekels(amount: string, opts: { approx?: boolean } = {}): string {
   return `${opts.approx === true ? '~' : ''}${formatAmount(amount)} ₪`

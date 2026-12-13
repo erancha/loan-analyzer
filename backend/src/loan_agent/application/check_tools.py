@@ -20,7 +20,9 @@ recommendation code makes from them.
   show_chart, emitting a market series for the page; show_status, emitting the point at which
   the page shows where the check stands and returning STATUS_ON_SCREEN, after which the turn
   ends; show_scenario, emitting every option of the check's term priced on the scenario the
-  person named beside its total in today's calculation, as one table; suggested_shorter_term,
+  person named beside its total in today's calculation, as one table; schedule_table, an
+  option's month-by-month repayment schedule from the simulation its total was saved with, with no
+  engine call, which the runner shows for the page's click on that total; suggested_shorter_term,
   the shorter term at which the recommended option still fits the ceiling, or passes it by a
   near miss; longer_terms_due, the recommended offer whose payment passes the ceiling while it
   fits at a longer term its lender allows, which the runner answers with the terms card;
@@ -62,11 +64,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Literal, cast, get_args
+from typing import Any, Literal, cast, get_args
 
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import chart_data
 from loan_agent.application.offer_reading import decide
+from loan_agent.application.schedule_table import schedule_table
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, FinancesError, LoanError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
@@ -1556,6 +1559,22 @@ class CheckTools:
             "why, from the effect stated here alone, with both yearly figures when it gives two; "
             "give no other reason. The screen offers the next simulation itself."
         )
+
+    async def schedule_table(self, option_id: str) -> dict[str, object]:
+        """The option's naming fields and figures with its schedule table, from its latest
+        option.saved event: the rows its total was computed from, not priced again, since a prime
+        option's total would move with a later Bank of Israel rate."""
+        try:
+            option = await self._deps.options.get(self._check_id, option_id)
+        except KeyError:
+            raise ToolError(f"the check holds no option {option_id}") from None
+        (saved, *_) = [
+            event
+            for event in reversed(await self._deps.sink.all_of(self._check_id, OPTION_SAVED))
+            if event["option_id"] == option_id
+        ]
+        simulation = cast(Mapping[str, Any], saved["result"])
+        return {**_option_data(option), **schedule_table(option, simulation)}
 
     async def show_chart(self, series: str, months: int) -> str:
         if series not in _CHART_SERIES:

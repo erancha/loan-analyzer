@@ -54,6 +54,7 @@ import type { ChatRow, PlacedEntry } from './declinedForms.ts'
 import { drawAttention, highlight } from './highlight.ts'
 import { ScenarioTable } from './ScenarioTable.tsx'
 import { ScenarioLink } from './ScenarioLink.tsx'
+import { ScheduleTable } from './ScheduleTable.tsx'
 import { StatusBubble } from './StatusBubble.tsx'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
 import { QuestionBubble } from './QuestionBubble.tsx'
@@ -528,6 +529,8 @@ export function Chat({
             scenario={entry.scenario}
             onShowOption={onShowOption}
           />
+        ) : entry.role === 'schedule' ? (
+          <ScheduleTable entryId={entry.id} schedule={entry.schedule} onShowOption={onShowOption} />
         ) : entry.role === 'scenario-link' ? (
           <ScenarioLink tableId={entry.tableId} />
         ) : entry.role === 'archived' ? (

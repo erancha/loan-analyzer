@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import type { CheckEvent } from '../api/types.ts'
 import { OFFER_SOURCES } from '../copy.ts'
 import {
@@ -16,7 +16,7 @@ import {
 import { buildCard } from './card.ts'
 import { initialState, reduce } from './events.ts'
 import { RecommendationCard } from './RecommendationCard.tsx'
-import { AWAITING_ONLY, EMPTY_CARD, EXAMPLES_NOTE, awaitingNote } from './copy.ts'
+import { AWAITING_ONLY, EMPTY_CARD, EXAMPLES_NOTE, TO_SCHEDULE, awaitingNote } from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
 function modelOf(...events: CheckEvent[]) {
@@ -26,7 +26,7 @@ function modelOf(...events: CheckEvent[]) {
 const reference = modelOf(optionPrime36, optionFixed36, recommendationPrime, optionOfferFixed)
 
 test('the reference model shows the decision and both labelled options', () => {
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
   expect(screen.getByText(wholeText(REFERENCE_DECISION)).closest('.decision')).toHaveTextContent(
     'מה מחפשים',
   )
@@ -54,17 +54,22 @@ test('a recommendation above the ceiling says so in red; one that fits has no su
     data: { payment_ceiling: '900', ceiling_source: 'stated' },
     seq: 9,
   }
-  render(<RecommendationCard model={modelOf(optionPrime36, optionFixed36, above, ceiling)} />)
+  render(
+    <RecommendationCard
+      model={modelOf(optionPrime36, optionFixed36, above, ceiling)}
+      onShowSchedule={null}
+    />,
+  )
   expect(screen.getByText('מעל התקרה שלך: 904 ₪ מול 900 ₪')).toHaveClass('ceiling-alert')
 })
 
 test('a recommendation that fits its ceiling shows no red line', () => {
-  const { container } = render(<RecommendationCard model={reference} />)
+  const { container } = render(<RecommendationCard model={reference} onShowSchedule={null} />)
   expect(container.querySelector('.ceiling-alert')).toBeNull()
 })
 
 test('options outside the recommendation sit in their titled group', () => {
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
   const group = screen.getByRole('region', { name: 'הצעות חדשות, עוד לא נכללו בהמלצה' })
   expect(within(group).getByText('הצעה מבנק הפועלים · 02.11.2026')).toHaveClass(
     'chip',
@@ -73,7 +78,7 @@ test('options outside the recommendation sit in their titled group', () => {
 })
 
 test('a real offer shows its price under its payment, and an example does not', () => {
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
   const offer = screen.getByRole('region', { name: 'הצעות חדשות, עוד לא נכללו בהמלצה' })
   expect(within(offer).getByText(wholeText('ריבית: כ-3,040 ₪ על 29,000 ₪'))).toHaveClass(
     'option-price',
@@ -88,12 +93,12 @@ test('a real offer shows its price under its payment, and an example does not', 
 })
 
 test('the reasoning stands apart from the figures', () => {
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
   expect(screen.getByText(recommendationPrime.data.reasoning)).toHaveClass('reasoning')
 })
 
 test('the fold is open and lists totals; it can be closed', async () => {
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
   const fold = screen.getByText('למה המספרים האלה').closest('details')!
   expect(fold).toHaveAttribute('open')
   const rows = within(fold).getAllByRole('row').map((row) => row.textContent)
@@ -115,7 +120,12 @@ test('the fold is open and lists totals; it can be closed', async () => {
 })
 
 test('a recommendation on examples names every source of real offers and what to ask them', () => {
-  render(<RecommendationCard model={modelOf(optionPrime36, optionFixed36, recommendationPrime)} />)
+  render(
+    <RecommendationCard
+      model={modelOf(optionPrime36, optionFixed36, recommendationPrime)}
+      onShowSchedule={null}
+    />,
+  )
   const next = screen.getByRole('heading', { name: 'מה הלאה' }).closest('section')
   expect(next).toHaveTextContent(OFFER_SOURCES)
   expect(next).toHaveTextContent('"קיבלתי הצעה"')
@@ -123,21 +133,21 @@ test('a recommendation on examples names every source of real offers and what to
 })
 
 test('options before a recommendation show without a decision or fold', () => {
-  render(<RecommendationCard model={modelOf(optionPrime36)} />)
+  render(<RecommendationCard model={modelOf(optionPrime36)} onShowSchedule={null} />)
   expect(screen.getByRole('region', { name: 'האפשרויות שנבדקו' })).toBeInTheDocument()
   expect(screen.queryByText('למה המספרים האלה')).not.toBeInTheDocument()
   expect(screen.queryByText('מועדפת')).not.toBeInTheDocument()
 })
 
 test('no options: the empty line', () => {
-  render(<RecommendationCard model={modelOf()} />)
+  render(<RecommendationCard model={modelOf()} onShowSchedule={null} />)
   expect(
     screen.getByText('ההמלצה תופיע כאן אחרי שנכיר את ההלוואה.'),
   ).toBeInTheDocument()
 })
 
 test('a sample option carries a chip saying so and a real offer does not', () => {
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
 
   const offer = screen.getAllByText('הצעה מבנק הפועלים · 02.11.2026')[0].closest('article')!
   expect(within(offer).queryByText('דוגמא')).not.toBeInTheDocument()
@@ -149,7 +159,7 @@ test('a sample option carries a chip saying so and a real offer does not', () =>
 })
 
 test('a sample carries its chip in the totals table too, and a real offer does not', () => {
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
   const rowHeaders = within(screen.getByRole('table')).getAllByRole('rowheader')
 
   expect(rowHeaders.map((header) => within(header).queryByText('דוגמא') !== null)).toEqual([
@@ -161,21 +171,26 @@ test('a sample carries its chip in the totals table too, and a real offer does n
 })
 
 test('a line above the options says what a sample is, once, only when one is shown', () => {
-  const { unmount } = render(<RecommendationCard model={reference} />)
+  const { unmount } = render(<RecommendationCard model={reference} onShowSchedule={null} />)
   expect(screen.getAllByText(EXAMPLES_NOTE)).toHaveLength(1)
   unmount()
 
-  render(<RecommendationCard model={modelOf(optionOfferFixed)} />)
+  render(<RecommendationCard model={modelOf(optionOfferFixed)} onShowSchedule={null} />)
   expect(screen.queryByText(EXAMPLES_NOTE)).not.toBeInTheDocument()
 })
 
 test('the card names no cushion, down payment or safety margin', () => {
-  const { container } = render(<RecommendationCard model={reference} />)
+  const { container } = render(<RecommendationCard model={reference} onShowSchedule={null} />)
   expect(container.textContent).not.toMatch(/כרית|מקדמה|בטחון/)
 })
 
 test('the next-step title flashes while the recommendation rests on examples', () => {
-  render(<RecommendationCard model={modelOf(optionPrime36, optionFixed36, recommendationPrime)} />)
+  render(
+    <RecommendationCard
+      model={modelOf(optionPrime36, optionFixed36, recommendationPrime)}
+      onShowSchedule={null}
+    />,
+  )
   expect(screen.getByRole('heading', { name: 'מה הלאה' })).toHaveClass('attention-flash')
 })
 
@@ -188,17 +203,25 @@ test('no next step once the card shows a real offer', () => {
     8,
   )
   const { unmount } = render(
-    <RecommendationCard model={modelOf(optionOfferFixed, recommendationOffer)} />,
+    <RecommendationCard
+      model={modelOf(optionOfferFixed, recommendationOffer)}
+      onShowSchedule={null}
+    />,
   )
   expect(screen.queryByRole('heading', { name: 'מה הלאה' })).not.toBeInTheDocument()
   unmount()
 
-  render(<RecommendationCard model={reference} />)
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
   expect(screen.queryByRole('heading', { name: 'מה הלאה' })).not.toBeInTheDocument()
 })
 
 test('a check whose only offers await shows the awaiting line in place of a recommendation', () => {
-  render(<RecommendationCard model={modelOf(offerAwaiting(1, awaitingAvis))} />)
+  render(
+    <RecommendationCard
+      model={modelOf(offerAwaiting(1, awaitingAvis))}
+      onShowSchedule={null}
+    />,
+  )
   expect(screen.getByText(AWAITING_ONLY)).toBeInTheDocument()
   expect(screen.queryByText(EMPTY_CARD)).not.toBeInTheDocument()
 })
@@ -212,6 +235,7 @@ test('awaiting offers are noted under the options of a recommendation', () => {
         recommendationPrime,
         offerAwaiting(20, awaitingAvis),
       )}
+      onShowSchedule={null}
     />,
   )
   const note = screen.getByText(awaitingNote(awaitingAvis.lender))
@@ -228,6 +252,24 @@ test('awaiting offers are noted under the options of a recommendation', () => {
 })
 
 test('a check with nothing shows the empty card', () => {
-  render(<RecommendationCard model={modelOf()} />)
+  render(<RecommendationCard model={modelOf()} onShowSchedule={null} />)
   expect(screen.getByText(EMPTY_CARD)).toBeInTheDocument()
+})
+
+test("each option's total in the table is a link that asks for that option's schedule", async () => {
+  const onShowSchedule = vi.fn()
+  render(<RecommendationCard model={reference} onShowSchedule={onShowSchedule} />)
+  const totals = screen.getAllByTitle(TO_SCHEDULE)
+
+  await userEvent.click(totals[1])
+
+  expect(totals).toHaveLength(3)
+  for (const total of totals) expect(total).toHaveClass('underline-link')
+  expect(onShowSchedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'fixed-36' }))
+})
+
+test('the totals take no click while the check takes no request', () => {
+  render(<RecommendationCard model={reference} onShowSchedule={null} />)
+
+  for (const total of screen.getAllByTitle(TO_SCHEDULE)) expect(total).toBeDisabled()
 })

@@ -8,6 +8,7 @@ import type {
   AwaitingOffer,
   ChartShown,
   ScenarioShown,
+  ScheduleShown,
   CheckEvent,
   Finances,
   LoanRequest,
@@ -487,6 +488,34 @@ export function scenarioShown(
   scenario: ScenarioShown = scenarioCpi5,
 ): EventOf<'scenario.shown'> {
   return { type: 'scenario.shown', data: scenario, seq }
+}
+
+/** Three hand-made months of a schedule of the option, with neither fee unless changed; the last
+ * month's principal is negative, as a linked month whose balance grew shows one. */
+export function scheduleOf(
+  option: EventOf<'option.saved'> = optionPrime36,
+  changes: Partial<Pick<ScheduleShown, 'one_time_fee' | 'monthly_fee'>> = {},
+): ScheduleShown {
+  const { result: _result, ...named } = option.data
+  return {
+    ...named,
+    rows: [
+      { month: 1, payment: '904.08', interest: '187.71', principal: '716.37', balance: '28283.63' },
+      { month: 2, payment: '904.08', interest: '183.07', principal: '721.01', balance: '27562.62' },
+      { month: 3, payment: '904.08', interest: '0', principal: '-12.5', balance: '27575.12' },
+    ],
+    one_time_fee: '0',
+    monthly_fee: '0',
+    totals: { payment: '32546.86', interest: '3546.86', principal: '29000.00' },
+    ...changes,
+  }
+}
+
+export function scheduleShown(
+  seq: number,
+  schedule: ScheduleShown = scheduleOf(),
+): EventOf<'schedule.shown'> {
+  return { type: 'schedule.shown', data: schedule, seq }
 }
 
 /** The status of a check of loanSet's loan at termSet's term, with no real offer, that

@@ -60,6 +60,7 @@ const TURN_ROUTES = [
   'messages',
   'market-sample',
   'offer-sample',
+  'schedule',
   'opening',
   'term-confirmation',
   'term-ceiling',

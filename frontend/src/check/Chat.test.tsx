@@ -19,6 +19,7 @@ import {
   awaitingAvis,
   checkArchived,
   cpiChart,
+  scheduleOf,
   identifiedMax,
   scenarioCpi5,
   statusPrime,
@@ -1056,4 +1057,10 @@ describe('a card the checks list asks to focus', () => {
     expect(scrolled).toHaveBeenCalledTimes(2)
     expect(document.getElementById('awaiting-a-1')).toHaveClass('card-focus')
   })
+})
+
+test('a schedule entry shows its table in the conversation', () => {
+  renderChat({ messages: [{ id: 'l-2', role: 'schedule', schedule: scheduleOf() }] })
+
+  expect(screen.getByRole('region', { name: /^לוח סילוקין בתנאי היום/ })).toBeInTheDocument()
 })

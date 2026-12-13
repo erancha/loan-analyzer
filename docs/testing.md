@@ -164,6 +164,16 @@ card beside an identified offer goes back to the model; that its schema takes on
 words; and Harel's offer, saved directly from the form and, described in words without a term,
 opening the form filled in.
 
+**Repayment schedule.** `tests/application/test_schedule_table.py` builds an option's schedule table
+from a simulation: an unlinked track keeps the engine's rows but an agora of rounding, a linked
+track's indexation lands in the interest column, the principals sum to the loan, the totals are the
+option's own figures with fees kept out of the interest, and a simulation of another total is
+refused. `test_check_tools.py` proves that the table comes from the simulation of the option's
+latest save with no engine call, and that an option the check does not hold is refused.
+`test_check_runner.py` and `test_checks_api.py` prove the route: it answers 202 and emits the table
+with no model call, the next turn reads that the schedule was shown, an unknown option records
+nothing, and a send's guards hold.
+
 **Adapters** tests cover the engine client against a stub MCP server, its `offer_readings` call
 and parsing among them, Google token verification against tokens signed in the tests, and the
 Postgres repositories on a real database: a check's loan, term, ceiling and finances round trip, a
@@ -324,14 +334,24 @@ stays hidden until the check has figures, that an edited figure is saved and fol
 line, and that a running turn or an archived check offers no edit.
 
 The page's routing is proved there too. A new check shows only the opening card, with no input
-and no chips; the card sends the goal and the amount to its route once, a refused opening shows the
-card's own Hebrew line, another failure the page's notice, and the conversation and its input take
-the card's place once the check has events, or when it has stored messages and no loan. A
-confirmed term is saved and then sent to the term-confirmation route, never as a plain message;
-the ceiling question's skip and the offer form's cancel and no-offer buttons go to the route that
-stores a line with no reply, while the form's offer goes on the message route as fields with its
-line; a link of the checks list brings its card into view; and an awaiting offer added or
-settled that the list does not show refreshes the list once.
+and no chips; the card sends the goal and the amount to its
+route once, a refused opening shows the card's own Hebrew line, another failure the page's notice,
+and the conversation and its input take the card's place once the check has events, or when it has
+stored messages and no loan. A confirmed term is saved and then sent to the term-confirmation route,
+never as a plain message; the ceiling question's skip and the offer form's cancel and no-offer
+buttons go to the route that stores a line with no reply, while the form's offer goes on the message
+route as fields with its line; a link of the checks list brings its card into view; and an awaiting
+offer added or settled that the list does not show refreshes the list once.
+
+**Schedule table.** `ScheduleTable.test.tsx` proves a row per month to the agora and the totals the
+option holds, the linked track's interest heading, the one-time fee's row and the monthly fee's note
+only when there is one, the scrolling region a keyboard can reach, and a real offer's lender chip
+opening its card. `events.test.ts` proves that a schedule becomes an entry once per stored event,
+and that a table stays current until its option is priced again, whatever the order of its fields.
+`RecommendationCard.test.tsx` and `CheckPage.test.tsx` prove that each option's total asks for its
+schedule and shows the conversation, that a second click on a total whose table is current shows
+that table and sends nothing, and that the totals take no click while a turn runs or the check is
+archived. `money.test.ts` covers the agorot format.
 
 **Opening card.** `OpeningCard.test.tsx` proves the title, the three goals, the amount switch and
 its one box; that a goal and an amount are sent once, the amount as a decimal string; that a price

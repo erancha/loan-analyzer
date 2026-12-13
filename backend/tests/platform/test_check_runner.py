@@ -70,6 +70,7 @@ from loan_agent.platform.check_runner import (
     LONGER_TERMS_OFFERED,
     OFFER_FORM_SHOWN,
     OPENING_CARD_ANSWERED,
+    SCHEDULE_SHOWN_NOTE,
     SHORTER_TERM_OFFERED,
     TERM_CONFIRMED_FOR_CEILING,
     TOOL_CALL_OUTCOME_UNKNOWN,
@@ -1215,6 +1216,85 @@ async def test_an_engine_failure_fails_the_market_answer(world: World) -> None:
         ("turn.failed", {"message": FAILURE_MESSAGE}),
         ("turn.status", {"status": "idle"}),
     ]
+
+
+SCHEDULE_REQUEST = "אפשר לראות את לוח הסילוקין של בנק (פריים)?"
+
+
+async def check_with_offer(world: World, checks: CheckRunner) -> Check:
+    """A check of 80,000 at 48 months with one prime offer, option-1, and its events cleared."""
+    check = await checks.create(PERSON)
+    tools = CheckTools(PERSON.id, check.id, world.deps)
+    await tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION]
+    await tools.save_offer([PRIME_TRACK], "בנק")
+    world.engine.calls.clear()
+    return check
+
+
+async def test_a_schedule_is_shown_from_the_saved_simulation_with_no_model_or_engine_call(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    check = await check_with_offer(world, checks)
+    before = len(await stored(world, check.id))
+
+    await checks.send_schedule(PERSON, check.id, SCHEDULE_REQUEST, "option-1")
+    await checks.drain()
+
+    events = (await stored(world, check.id))[before:]
+    assert [type for type, _ in events] == [
+        "message.user",
+        "turn.status",
+        "schedule.shown",
+        "turn.status",
+    ]
+    shown = events[2][1]
+    assert (shown["option_id"], shown["lender"], len(shown["rows"])) == ("option-1", "בנק", 48)
+    assert shown["totals"]["payment"] == "90623.31"
+    assert model.received == []
+    assert world.engine.calls == []
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT
+
+
+async def test_the_next_turn_reads_that_the_schedule_was_shown(world: World) -> None:
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await check_with_offer(world, checks)
+    await checks.send_schedule(PERSON, check.id, SCHEDULE_REQUEST, "option-1")
+    await checks.drain()
+
+    await checks.send(PERSON, check.id, "למה התשלום קבוע?")
+    await checks.drain()
+
+    said = [message for message in model.received[0] if not isinstance(message, SystemMessage)]
+    assert (said[0].content, said[1].content) == (
+        SCHEDULE_REQUEST,
+        SCHEDULE_SHOWN_NOTE.format(option_id="option-1"),
+    )
+
+
+async def test_a_schedule_of_an_option_the_check_does_not_hold_records_nothing(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await check_with_offer(world, checks)
+    before = await stored(world, check.id)
+
+    with pytest.raises(ToolError):
+        await checks.send_schedule(PERSON, check.id, SCHEDULE_REQUEST, "option-9")
+
+    assert await stored(world, check.id) == before
+
+
+async def test_a_schedule_keeps_the_send_guards(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await check_with_offer(world, checks)
+    await world.checks.archive(check.id, NOW)
+
+    with pytest.raises(CheckArchivedError):
+        await checks.send_schedule(PERSON, check.id, SCHEDULE_REQUEST, "option-1")
 
 
 CEILING_QUESTION_DATA = {

@@ -11,6 +11,9 @@
  * loan type, or the loan amount of an offer quoted for less, waits on the lender, or the reply
  * for an offer identified or not recognized at all.
  *
+ * A `schedule.shown` becomes an entry holding an option's repayment schedule as the event
+ * stored it, so a later reprice or removal of the option leaves the table as it was shown.
+ *
  * A `status.shown` becomes a status entry that holds the check as the state held it at that
  * event, and the state records where the conversation last resumed after a quiet period, for
  * the status a returning person sees.
@@ -32,6 +35,7 @@ import type {
   RecommendationPresented,
   OptionData,
   ScenarioShown,
+  ScheduleShown,
   TurnStep,
 } from '../api/types.ts'
 import { exceeds } from '../money.ts'
@@ -93,6 +97,44 @@ export interface ScenarioEntry {
   id: string
   role: 'scenario'
   scenario: ScenarioShown
+}
+
+export interface ScheduleEntry {
+  id: string
+  role: 'schedule'
+  schedule: ScheduleShown
+}
+
+/**
+ * The entry of the latest schedule table of the option that still describes it: the option as
+ * the check holds it now has the loan and figures the table was built from. Null when the
+ * conversation holds none, or the option was priced again or removed since.
+ */
+export function currentSchedule(state: CheckState, optionId: string): string | null {
+  const option = state.options.get(optionId)
+  if (option === undefined) return null
+  const table = state.messages.findLast(
+    (entry): entry is ScheduleEntry =>
+      entry.role === 'schedule' && entry.schedule.option_id === optionId,
+  )
+  if (table === undefined) return null
+  const { loan, figures } = table.schedule
+  const same = sameData(loan, option.loan) && sameData(figures, option.figures)
+  return same ? table.id : null
+}
+
+/** Whether two values parsed from JSON hold the same data, whatever the order of their keys:
+ * events built by different code on the server list the same fields in different orders. */
+function sameData(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return a === b
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const aRecord = a as Record<string, unknown>
+  const bRecord = b as Record<string, unknown>
+  const keys = Object.keys(aRecord)
+  return (
+    keys.length === Object.keys(bRecord).length &&
+    keys.every((key) => key in bRecord && sameData(aRecord[key], bRecord[key]))
+  )
 }
 
 /** A scenario asked for again while its table still holds the same rows: the way to that table,
@@ -159,6 +201,7 @@ export type ChatEntry =
   | StatusEntry
   | ScenarioEntry
   | ScenarioLinkEntry
+  | ScheduleEntry
   | ArchiveEntry
   | CloneEntry
   | ReadingsEntry
@@ -429,6 +472,14 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
         messages: [
           ...state.messages,
           { id: `s-${event.seq}`, role: 'scenario', scenario: event.data },
+        ],
+      }
+    case 'schedule.shown':
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          { id: `l-${event.seq}`, role: 'schedule', schedule: event.data },
         ],
       }
     case 'scenario.recalled': {
