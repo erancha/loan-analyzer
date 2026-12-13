@@ -262,17 +262,19 @@ offer of a fixed term, and only the shorter one at the longest term the lender a
 **Card.** `card.test.ts` maps stored results to what the card shows: the decision sentence, the
 green and amber chips for each kind of track (prime, linked, balloon), the offer and example sources
 (the bank average, and a pension fund's terms for the linked example), the three group titles, the
-three check states (unchecked, fits with the ceiling and its source, above with both payments),
-the decision sentence naming the check's term, the options of another term left out of the
-group, offers included, the other options cheapest first, the awaiting offers listed by lender
-and kept out of the options, a real offer's price (its interest
-cost, its rate above, similar to or below the market average, a linked rate on top of the CPI, and
-an offer stored without a price showing its interest cost alone), no label and no comparison for one
-option alone, and the error for a recommended option that is not saved.
-`RecommendationCard.test.tsx` renders the model: the labelled options, a real offer's price lines
-and none on an example, the chip that marks an example and not a real offer, the open and closable
-fold, the empty states, the awaiting line in place of a recommendation for a check whose only offers
-await, and the awaiting offers noted under a recommendation's options.
+three check states (unchecked, fits with the ceiling and its source, above with both payments), an
+option marked when its payment today passes the ceiling and not for its worst period alone, the
+decision sentence naming the check's term, the options of another term left out of the group, offers
+included, the other options cheapest first, the awaiting offers listed by lender and kept out of the
+options, a real offer's price (its interest cost, its rate above, similar to or below the market
+average, a linked rate on top of the CPI, and an offer stored without a price showing its interest
+cost alone), no label and no comparison for one option alone, and the error for a recommended option
+that is not saved.
+`RecommendationCard.test.tsx` renders the model: the labelled options, a payment today above the
+ceiling in red with its tooltip and no other, a real offer's price lines and none on an example, the
+chip that marks an example and not a real offer, the open and closable fold, the empty states, the
+awaiting line in place of a recommendation for a check whose only offers await, and the awaiting
+offers noted under a recommendation's options.
 
 **Event stream hook.** `useCheckEvents.test.ts` runs the hook against a fake `EventSource`:
 frames reduce into state, a fragment carries no sequence number, a malformed frame is reported

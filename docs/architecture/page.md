@@ -462,6 +462,7 @@ from the model's text. `check/card.ts` maps the state to a model the card render
 | Ceiling line: the amount and its source | The check's ceiling, from `ceiling.set` or `finances.updated`; absent while the check has none |
 | Track line and source (published average, a pension fund's published terms, or a lender and date) | The option's loan and source; an example linked to the CPI is the pension fund's |
 | Filled chip "דוגמא", a dashed outline and one line above the options | The option is an example, so nobody can take it |
+| The payment today in red, its tooltip "מעל התקרה שלך: 1,055 ₪ מול 1,000 ₪" | The option's first payment passes the check's ceiling; its worst-case payment alone never marks it |
 | Green chip "התשלום לא ישתנה" | The option has no worst-case payment: the payment cannot move |
 | Amber chip: the worst-case payment and its period, the amount in bold when it is more than 10% above the payment today | The option's worst peak payment and the start and end of its worst window, and its first payment |
 | Balloon line | The option's balloon due |

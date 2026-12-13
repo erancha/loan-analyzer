@@ -63,6 +63,9 @@ export interface OptionCard {
   /** A real offer whose lender allows less than the check's term, priced at its maximum. */
   isExample: boolean
   paymentToday: string
+  /** When the payment today, the one the card shows, passes the check's ceiling: the line that
+   * says so with both amounts. */
+  aboveCeiling: string | null
   /** bigJump: the worst period's payment is more than BIG_JUMP_PERCENT above today's, so the
    * card shows its amount in bold. */
   chip:
@@ -176,15 +179,22 @@ function lenderOf(option: Named): string {
   return offerLender(option.lender, date)
 }
 
-function optionCard(option: OptionSaved, label: OptionCard['label']): OptionCard {
+function optionCard(
+  option: OptionSaved,
+  label: OptionCard['label'],
+  ceiling: string | null,
+): OptionCard {
   const track = option.loan.tracks[0]
+  const payment = option.figures.first_payment
   return {
     id: option.option_id,
     label,
     track: trackText(track),
     lender: lenderOf(option),
     isExample: option.source === 'example',
-    paymentToday: formatShekels(option.figures.first_payment),
+    paymentToday: formatShekels(payment),
+    aboveCeiling:
+      ceiling !== null && exceeds(payment, ceiling) ? aboveCeilingText(payment, ceiling) : null,
     chip: chipOf(option, track),
     balloon:
       option.figures.balloon_due === null
@@ -320,6 +330,7 @@ export function buildCard(state: CheckState): CardModel {
     named.map(({ option }) => option.option_id),
   )
   const shown = [...named.map(({ option }) => option), ...otherOptions]
+  const ceilingAmount = state.ceiling?.amount ?? null
 
   const others =
     otherOptions.length === 0
@@ -329,12 +340,12 @@ export function buildCard(state: CheckState): CardModel {
             state,
             otherOptions.map((o) => o.option_id),
           ),
-          options: otherOptions.map((o) => optionCard(o, null)),
+          options: otherOptions.map((o) => optionCard(o, null, ceilingAmount)),
         }
   // A label ranks the options against each other, so a single option on the card has none.
   const ranked = comparesOptions(state)
   const recommendedCards = named.map(({ option, label }) =>
-    optionCard(option, ranked ? label : null),
+    optionCard(option, ranked ? label : null, ceilingAmount),
   )
 
   const awaiting = [...state.awaiting.values()].map((offer) => {

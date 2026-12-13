@@ -63,6 +63,24 @@ test('a recommendation above the ceiling says so in red; one that fits has no su
   expect(screen.getByText('מעל התקרה שלך: 904 ₪ מול 900 ₪')).toHaveClass('ceiling-alert')
 })
 
+test('only a payment today above the ceiling is marked red', () => {
+  const ceiling: CheckEvent = {
+    type: 'ceiling.set',
+    data: { payment_ceiling: '905', ceiling_source: 'stated' },
+    seq: 9,
+  }
+  const { container } = render(
+    <RecommendationCard
+      model={modelOf(optionPrime36, optionFixed36, recommendationPrime, ceiling)}
+      onShowSchedule={null}
+    />,
+  )
+  const marked = [...container.querySelectorAll('.option-payment.above-ceiling')]
+  expect(marked.map((payment) => [payment.textContent, payment.getAttribute('title')])).toEqual([
+    ['907 ₪ בחודש', 'מעל התקרה שלך: 907 ₪ מול 905 ₪'],
+  ])
+})
+
 test('a recommendation that fits its ceiling shows no red line', () => {
   const { container } = render(<RecommendationCard model={reference} onShowSchedule={null} />)
   expect(container.querySelector('.ceiling-alert')).toBeNull()

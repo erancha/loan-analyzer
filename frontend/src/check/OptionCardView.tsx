@@ -38,8 +38,8 @@ export function OptionLender({ lender, isExample, onOpen }: LenderProps) {
 /**
  * One saved option: its label when recommended, a chip when it is only an example, the track,
  * its lender, today's payment, a real offer's price under it, and the chip about how that payment
- * can move.
- * Its figures take the colour of a value, as in the conversation.
+ * can move. Its figures take the colour of a value, as in the conversation; a payment today above
+ * the check's ceiling is red, and its tooltip says so with both amounts.
  */
 export function OptionCardView({ option }: { option: OptionCard }) {
   const className = [
@@ -55,7 +55,12 @@ export function OptionCardView({ option }: { option: OptionCard }) {
       <p className="option-lender">
         <OptionLender lender={option.lender} isExample={option.isExample} onOpen={null} />
       </p>
-      <p className="option-payment">{withValues(monthlyPayment(option.paymentToday))}</p>
+      <p
+        className={option.aboveCeiling === null ? 'option-payment' : 'option-payment above-ceiling'}
+        title={option.aboveCeiling ?? undefined}
+      >
+        {withValues(monthlyPayment(option.paymentToday))}
+      </p>
       {option.price !== null && <p className="option-price">{withValues(option.price.interest)}</p>}
       {option.price !== null && option.price.rate !== null && (
         <p className="option-price">

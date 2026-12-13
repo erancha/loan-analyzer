@@ -38,6 +38,7 @@ const PRIME_CARD = {
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
   paymentToday: '904 ₪',
+  aboveCeiling: null,
   chip: {
     tone: 'amber',
     text: 'עד ~955 ₪ אם הריבית תעלה כמו ב-2022–2025',
@@ -57,6 +58,7 @@ const FIXED_CARD = {
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
   paymentToday: '907 ₪',
+  aboveCeiling: null,
   chip: { tone: 'green', text: 'התשלום לא ישתנה' },
   balloon: null,
   totalToday: '32,667 ₪',
@@ -121,6 +123,7 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
       lender: 'הצעה מבנק הפועלים · 02.11.2026',
       isExample: false,
       paymentToday: '890 ₪',
+      aboveCeiling: null,
       chip: { tone: 'green', text: 'התשלום לא ישתנה' },
       balloon: null,
       totalToday: '32,040 ₪',
@@ -404,6 +407,19 @@ test('a recommendation above the ceiling shows both payments', () => {
   const card = buildCard(stateOf(optionPrime36, optionFixed36, recommendationPrime, lower))
   expect(card.check).toBe('above')
   expect(card.checkNote).toBe('מעל התקרה שלך: 904 ₪ מול 900 ₪')
+})
+
+test('an option whose payment today passes the ceiling is marked, whatever its worst period', () => {
+  const between: CheckEvent = {
+    ...ceilingSet,
+    seq: 7,
+    data: { ...ceilingSet.data, payment_ceiling: '905' },
+  }
+  const card = buildCard(stateOf(optionPrime36, optionFixed36, recommendationPrime, between))
+  expect(card.recommended.map((o) => [o.id, o.aboveCeiling])).toEqual([
+    ['prime-36', null],
+    ['fixed-36', 'מעל התקרה שלך: 907 ₪ מול 905 ₪'],
+  ])
 })
 
 test('a recommendation above the ceiling only in the worst period has no note', () => {

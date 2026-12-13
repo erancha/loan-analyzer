@@ -1091,6 +1091,11 @@ button.primary.looks-disabled,
   font-weight: 600;
 }
 
+/* A payment today above the check's ceiling; the worst-period chip below it stays amber. */
+.option-payment.above-ceiling .reply-value {
+  color: var(--red);
+}
+
 .option-price {
   font-size: 0.9rem;
 }
