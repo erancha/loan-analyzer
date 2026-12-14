@@ -13,6 +13,7 @@ afterEach(() => {
 
 const TOTAL_MS = 125_000
 const PLAYING = new Promise<void>(() => {})
+const noSeek = () => {}
 
 /** The app's header, which the bar sits under. */
 function renderHeader() {
@@ -31,10 +32,14 @@ test('the time reads as a video player shows it', () => {
 
 test('the bar sits right under the app header', async () => {
   const shell = renderHeader()
-  render(<DemoControls clock={createDemoClock()} totalMs={TOTAL_MS} replay={PLAYING} />)
+  render(
+    <DemoControls clock={createDemoClock()} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} />,
+  )
 
   const pause = await screen.findByRole('button', { name: 'השהיה' })
   expect(shell.children[1]).toContainElement(pause)
+  // The tooltip names the other ways to pause: a tap on the conversation and the space bar.
+  expect(pause).toHaveAttribute('title', 'אפשר גם בלחיצה על אזור ריק בשיחה, או במקש הרווח')
   expect(shell.children[2].tagName).toBe('MAIN')
 })
 
@@ -42,7 +47,7 @@ test('pause holds the clock and turns into resume, which runs it again', async (
   const user = userEvent.setup()
   renderHeader()
   const clock = createDemoClock()
-  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} />)
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} />)
 
   await user.click(await screen.findByRole('button', { name: 'השהיה' }))
   expect(clock.paused()).toBe(true)
@@ -55,12 +60,14 @@ test('the speed buttons set the rate and show which one is on', async () => {
   const user = userEvent.setup()
   renderHeader()
   const clock = createDemoClock()
-  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} />)
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} />)
 
   const double = await screen.findByRole('button', { name: '2×' })
   expect(screen.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'true')
   // A right-to-left page would otherwise draw the sign before the digit.
   expect(double).toHaveAttribute('dir', 'ltr')
+  expect(double).toHaveAttribute('title', 'מהירות כפולה')
+  expect(screen.getByRole('button', { name: '1×' })).toHaveAttribute('title', 'מהירות רגילה')
   await user.click(double)
   expect(clock.rate()).toBe(2)
   expect(double).toHaveAttribute('aria-pressed', 'true')
@@ -75,7 +82,7 @@ test('the time follows the clock, and the end disables pause and shows the total
   const replay = new Promise<void>((resolve) => {
     end = resolve
   })
-  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={replay} />)
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={replay} seek={noSeek} />)
   await act(async () => {
     void clock.wait(TOTAL_MS)
     await vi.advanceTimersByTimeAsync(42_000)
@@ -102,7 +109,7 @@ test('a tap on the conversation pauses and resumes, with a short sign of which',
   const user = userEvent.setup()
   renderChat()
   const clock = createDemoClock()
-  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} />)
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} />)
 
   await user.click(screen.getByText('בועה'))
   expect(clock.paused()).toBe(true)
@@ -116,7 +123,7 @@ test('a tap on a control, or outside the conversation, leaves the replay playing
   const user = userEvent.setup()
   renderChat()
   const clock = createDemoClock()
-  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} />)
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} />)
 
   await user.click(screen.getByRole('button', { name: 'כרטיס' }))
   await user.click(screen.getByRole('textbox', { name: 'הודעה' }))
@@ -128,7 +135,7 @@ test('the space bar pauses and resumes, except while typing in a box', async () 
   const user = userEvent.setup()
   renderChat()
   const clock = createDemoClock()
-  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} />)
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} />)
 
   await user.keyboard(' ')
   expect(clock.paused()).toBe(true)
@@ -142,9 +149,50 @@ test('once the replay ends, a tap on the conversation changes nothing', async ()
   const user = userEvent.setup()
   renderChat()
   const clock = createDemoClock()
-  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={Promise.resolve()} />)
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={Promise.resolve()} seek={noSeek} />)
   await screen.findByText(/2:05 \/ 2:05/)
 
   await user.click(screen.getByText('בועה'))
   expect(clock.paused()).toBe(false)
+})
+
+test('the jumps start the replay ten seconds back or ahead, and the restart at its beginning', async () => {
+  const user = userEvent.setup()
+  renderHeader()
+  const seek = vi.fn()
+  render(
+    <DemoControls
+      clock={createDemoClock(42_000)}
+      totalMs={TOTAL_MS}
+      replay={PLAYING}
+      seek={seek}
+    />,
+  )
+
+  await user.click(await screen.findByRole('button', { name: '10 שניות אחורה' }))
+  expect(seek).toHaveBeenLastCalledWith(expect.closeTo(32_000, -3))
+  await user.click(screen.getByRole('button', { name: 'מההתחלה' }))
+  expect(seek).toHaveBeenLastCalledWith(0)
+  await user.click(screen.getByRole('button', { name: '10 שניות קדימה' }))
+  expect(seek).toHaveBeenLastCalledWith(expect.closeTo(52_000, -3))
+})
+
+test('once the replay ends, the restart and the jump back are left', async () => {
+  const user = userEvent.setup()
+  renderHeader()
+  const seek = vi.fn()
+  render(
+    <DemoControls
+      clock={createDemoClock()}
+      totalMs={TOTAL_MS}
+      replay={Promise.resolve()}
+      seek={seek}
+    />,
+  )
+
+  await user.click(await screen.findByRole('button', { name: 'מההתחלה' }))
+  expect(seek).toHaveBeenLastCalledWith(0)
+  expect(screen.getByRole('button', { name: '10 שניות קדימה' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: '10 שניות אחורה' }))
+  expect(seek).toHaveBeenLastCalledWith(TOTAL_MS - 10_000)
 })

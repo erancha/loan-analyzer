@@ -1,7 +1,5 @@
 /** The Hebrew of the page outside a check: sign-in, session states and failed API calls. */
 
-import { START_RATE } from './demo/pace.ts'
-
 export const APP_TITLE = 'ניתוח הלוואות'
 /** The line under the title: what sets the analyzer apart from a loan calculator. */
 export const APP_TAGLINE = 'מבוסס בינה מלאכותית'
@@ -56,31 +54,33 @@ export const LANDING_DETAILS = [
 export const versionLine = (version: string, commitDate: string) =>
   `גירסה ${version}, ${commitDate}`
 
-/** How long the recorded check on demo.html replays at its starting speed, to the nearest ten
- * seconds; a test holds it to the recording. */
-export const DEMO_SECONDS = 40
-/** The landing page's link to the demo, with its length, so a visitor knows what a click costs.
- * The page draws the mark in superscript after the number, which holds only at the demo's
- * starting speed. */
-export const DEMO_LINK = { before: `הדגמה (${DEMO_SECONDS}`, mark: '*', after: ' שניות)' }
+/** How long the recorded check on demo.html replays at 1×, to the nearest ten seconds; a test
+ * holds it to the recording. */
+export const DEMO_SECONDS = 150
+/** How far the demo's playback bar jumps back or ahead. */
+export const DEMO_JUMP_SECONDS = 10
+/** The landing page's link to the demo, with its length, so a visitor knows what a click costs. */
+export const DEMO_LINK = `הדגמה (${DEMO_SECONDS} שניות)`
 /** The marks before the demo and invite links, the same as the invite message's own. */
 export const DEMO_MARK = '▶️'
 export const INVITE_MARK = '💬'
-/** The demo link's tooltip, which only a computer shows. Its first line recommends a computer,
- * where the chat and the card show side by side; its second says what the mark on the link's
- * length stands for: the demo's starting speed, and the speed its clock counts by. */
-export const DEMO_HINT =
-  'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב\n' +
-  `${DEMO_LINK.mark} ההדגמה מתחילה במהירות כפולה. במהירות רגילה היא נמשכת` +
-  ` כ-${DEMO_SECONDS * START_RATE} שניות, והשעון בהדגמה סופר לפיה.`
+/** The demo link's tooltip, which only a computer shows: it recommends a computer, where the chat
+ * and the card show side by side. */
+export const DEMO_HINT = 'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב'
 /** The banner over the replayed check on demo.html. */
 export const DEMO_BANNER = 'הדגמה מוקלטת'
-export const DEMO_RESTART = 'מההתחלה'
-/** The demo's playback bar: pause and resume, and the speed group's name; the speeds name
- * themselves (1×, 2×). */
+/** The demo's playback bar: pause and resume, the restart, the jumps back and ahead, and the
+ * speed group's name. The speeds name themselves (1×, 2×). */
 export const DEMO_PAUSE = 'השהיה'
 export const DEMO_RESUME = 'המשך'
+/** The pause button's tooltip: the two ways to pause and resume without reaching for the bar. */
+export const DEMO_PAUSE_HINT = 'אפשר גם בלחיצה על אזור ריק בשיחה, או במקש הרווח'
+export const DEMO_RESTART = 'מההתחלה'
+export const DEMO_BACK = `${DEMO_JUMP_SECONDS} שניות אחורה`
+export const DEMO_AHEAD = `${DEMO_JUMP_SECONDS} שניות קדימה`
 export const DEMO_SPEED = 'מהירות'
+/** Each speed's tooltip, by its rate. */
+export const DEMO_SPEED_HINTS = { 1: 'מהירות רגילה', 2: 'מהירות כפולה' } as const
 /** The notice on demo.html when the visitor's action needs a server: the sentence, then its link
  * into the analyzer, which ends it. */
 export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדגמה. כדי לנסות בעצמך,'

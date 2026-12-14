@@ -78,3 +78,11 @@ test('listeners hear every pause, resume and rate change', () => {
   expect(heard).toHaveBeenCalledTimes(3)
   expect(clock.rate()).toBe(1)
 })
+
+test('a clock started at a demo time counts on from it', async () => {
+  const clock = createDemoClock(30_000)
+  expect(clock.elapsed()).toBe(30_000)
+
+  expect(await settledAfter(clock.wait(1000), 1000)).toBe(true)
+  expect(clock.elapsed()).toBe(31_000)
+})

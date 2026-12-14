@@ -15,12 +15,12 @@ interface Pending {
  *
  * - wait resolves once the demo time it names has passed, however often the clock stops or
  *   changes speed meanwhile.
- * - elapsed is the demo time passed since the clock started.
+ * - elapsed is the demo time passed since the clock started, counted from startMs.
  * - subscribe tells a listener of every pause, resume and speed change.
  */
-export function createDemoClock() {
+export function createDemoClock(startMs = 0) {
   // Demo time at the last pause, resume or speed change, and the wall-clock time it was taken at.
-  let base = 0
+  let base = startMs
   let baseAt = Date.now()
   let running = true
   let speed: Rate = 1

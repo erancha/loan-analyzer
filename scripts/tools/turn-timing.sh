@@ -18,13 +18,13 @@
 #                 reading is confirmed on its card; words-36: the same with an offer of 950 ₪ a
 #                 month over 36 months, the term the check confirms; five-offers: a 45,000 ₪
 #                 car loan with a ceiling of 1,000 ₪ typed on the term card, which settles the
-#                 term at 54 months, then five offers. Two come from the offer form: Leumi at
-#                 prime + 6% for up to 60 months, whose payment passes the ceiling, and Harel
-#                 with two tracks for up to 84. Three are typed in words: Leumi again over 5
-#                 years, Avis over 5 years by its payment alone, and Max for 20,000 ₪ over 2
+#                 term at 54 months, then five offers. Two come from the offer form: Bank ABGD at
+#                 prime + 6% for up to 60 months, whose payment passes the ceiling, and Hadar
+#                 with two tracks for up to 84. Three are typed in words: Bank Lamens over 5
+#                 years, Ofek over 5 years by its payment alone, and Nativ for 20,000 ₪ over 2
 #                 years, first typed as a wish to borrow and then corrected. Each of the three
-#                 waits on its lender, since none covers the check's loan for its term; Max and
-#                 Avis then answer yes on their cards, and Leumi no
+#                 waits on its lender, since none covers the check's loan for its term; Nativ and
+#                 Ofek then answer yes on their cards, and Lamens no
 #   --ask TEXT    after the scenario's last turn, the person types TEXT in the chat, such as a
 #                 question about the recommendation; the run prints the tools the model called in
 #                 that turn and its answer, and flags each shekel amount in the answer that no
@@ -43,9 +43,9 @@
 # the call's seconds include. It also checks the facts: every saved option runs for the check's
 # term, one option is saved per track of each offer the check holds, the card is made for the
 # check's ceiling, and each recommendation prefers the cheapest option in total among those that
-# fit the ceiling. In five-offers, the Leumi offer that passes the ceiling must end its turn with
-# the card of longer terms, and an offer that never waited on its lender is reported in place of
-# its answer. A summary gives each turn's median and slowest time across the runs.
+# fit the ceiling. In five-offers, the Bank ABGD offer that passes the ceiling must end its turn
+# with the card of longer terms, and an offer that never waited on its lender is reported in place
+# of its answer. A summary gives each turn's median and slowest time across the runs.
 #
 # The script starts an agent of its own on this machine, at 127.0.0.1:8111, on the Compose stack's
 # database and engine, so the stack must be up (./scripts/deploy.sh). That agent verifies sign-ins

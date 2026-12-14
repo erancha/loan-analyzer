@@ -149,9 +149,7 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
             title={DEMO_HINT}
           >
             <LinkMark mark={DEMO_MARK} />
-            {DEMO_LINK.before}
-            <sup>{DEMO_LINK.mark}</sup>
-            {DEMO_LINK.after}
+            {DEMO_LINK}
           </a>
           <a href={whatsAppInviteUrl()} target="_blank" rel="noreferrer">
             <LinkMark mark={INVITE_MARK} />

@@ -130,7 +130,7 @@ def _form_offer(
             {
                 "offer": {
                     "line": offer_line,
-                    "lender": "הראל",
+                    "lender": "קרן פנסיה הדר",
                     "tracks": tracks,
                     "max_term_months": 84,
                 }
@@ -221,7 +221,7 @@ def _offer_step(
         for number, (kind, rate, linked) in enumerate(tracks, start=1)
     )
     line = (
-        f"קיבלתי הצעה מגוף מלווה, {lender}: {parts}. לתקופה של עד {longest} חודשים, "
+        f"קיבלתי הצעה. הגורם המממן: {lender}. {parts}. לתקופה של עד {longest} חודשים, "
         "בתשלומים חודשיים שווים."
     )
     offer = {
@@ -269,11 +269,12 @@ def _lender_answer(
 def _five_offers() -> Scenario:
     """A car loan of 45,000 with a ceiling of 1,000 typed on the term card, which settles the
     term at 54 months, then five offers as one person brought them. Two come from the offer
-    form: Leumi at prime + 6% for up to 60 months, whose payment at 54 months passes the
-    ceiling, and Harel with two tracks for up to 84. Three are typed: Leumi again over 5 years,
-    Avis over 5 years by its payment alone, and Max for 20,000 over 2 years, first typed as a
-    wish to borrow and then corrected. None of the three covers the check, so each waits on its
-    lender: Max and Avis then lend the check's loan for its term, and Leumi does not."""
+    form: Bank ABGD at prime + 6% for up to 60 months, whose payment at 54 months passes the
+    ceiling, and Hadar with two tracks for up to 84, on the form the offer chip opens. Three are
+    typed: Bank Lamens over 5 years, Ofek over 5 years by its payment alone, and Nativ for 20,000
+    over 2 years, first typed as a wish to borrow and then corrected. None of the three covers the
+    check, so each waits on its lender: Nativ and Ofek then lend the check's loan for its term, and
+    Lamens does not."""
     limit = Decimal(1000)
     held = {"ceiling": limit, "checks_recommendation": True}
     steps = [
@@ -286,67 +287,74 @@ def _five_offers() -> Scenario:
             takes_turn=True,
         ),
         _offer_step(
-            "Leumi, form",
-            "בנק לאומי",
+            "ABGD, form",
+            "בנק אבגד",
             [("prime", "6", False)],
             60,
             ceiling=limit,
             fits=False,
             options=1,
         ),
+        Step(
+            "offer chip",
+            "POST",
+            "/offer-sample",
+            {"text": "קיבלתי הצעה להלוואה מגורם מממן"},
+            takes_turn=True,
+        ),
         _offer_step(
-            "Harel, form",
-            "הראל פנסיה",
+            "Hadar, form",
+            "קרן פנסיה הדר",
             [("prime", "0.5", False), ("fixed", "3.5", True)],
             84,
             ceiling=limit,
             options=3,
         ),
         _typed(
-            "Leumi, typed",
-            "לאומי הציעו לי פריים פלוס 6\nהלוואה של 45\n5 שנים\n972 שח קבוע",
+            "Lamens, typed",
+            "מבנק למנס הציעו לי פריים פלוס 6\nהלוואה של 45\n5 שנים\n972 שח קבוע",
             options=3,
             **held,
         ),
         _typed(
-            "Avis, typed",
-            "סוכנות אוויס רכבים הציעה לי\nהלוואה של 45\n5 שנים\n969 שח",
+            "Ofek, typed",
+            "סוכנות רכב אופק הציעה לי\nהלוואה של 45\n5 שנים\n969 שח",
             options=3,
             **held,
         ),
         _typed(
-            "Max, as a wish",
+            "Nativ, as a wish",
             "אני רוצה הלוואה בסך 20\n6.45 פריים \nשנתיים\n934 בחודש כולל ריבית",
             options=3,
             **held,
         ),
         _typed(
-            "Max, corrected",
-            "טעות שלי\nאני כרגע נתתי לך מידע על הצעה להלוואה שקיבלתי ממקס",
+            "Nativ, corrected",
+            "טעות שלי\nאני כרגע נתתי לך מידע על הצעה להלוואה שקיבלתי מאשראי נתיב",
             options=3,
             **held,
         ),
         *_lender_answer(
-            "Max lends",
-            "מקס",
+            "Nativ lends",
+            "נתיב",
             {"covers": True},
-            "אישור: 45,000 ₪ ל-54 חודשים באותם תנאים אצל מקס, ריבית פריים + 6.45%",
+            "אישור: 45,000 ₪ ל-54 חודשים באותם תנאים אצל אשראי נתיב, ריבית פריים + 6.45%",
             options=4,
             **held,
         ),
         *_lender_answer(
-            "Avis lends",
-            "אוויס",
+            "Ofek lends",
+            "אופק",
             {"covers": True, "reading": "fixed_unlinked"},
-            "אישור: 54 חודשים באותם תנאים אצל אוויס רכבים, ריבית קבועה 10.58%, לא צמודה למדד",
+            "אישור: 54 חודשים באותם תנאים אצל סוכנות רכב אופק, ריבית קבועה 10.58%, לא צמודה למדד",
             options=5,
             **held,
         ),
         *_lender_answer(
-            "Leumi declines",
-            "לאומי",
+            "Lamens declines",
+            "למנס",
             {"covers": False},
-            "לא: אין הצעה של לאומי על 54 חודשים",
+            "לא: אין הצעה של בנק למנס על 54 חודשים",
             options=5,
             **held,
         ),
@@ -357,15 +365,15 @@ def _five_offers() -> Scenario:
 SCENARIOS = {
     "one-track": _form_offer(
         40000,
-        "קיבלתי הצעה. הגוף המלווה: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד. לתקופה של עד 84 "
-        "חודשים, בתשלומים חודשיים שווים.",
+        "קיבלתי הצעה. הגורם המממן: קרן פנסיה הדר. (1) פריים פלוס 1.5%, לא צמוד למדד. לתקופה של "
+        "עד 84 חודשים, בתשלומים חודשיים שווים.",
         [{"rate_kind": "prime", "rate": "1.5", "cpi_linked": False}],
         [],
     ),
     "two-tracks": _form_offer(
         39000,
-        "קיבלתי הצעה. הגוף המלווה: הראל. (1) פריים פלוס 1.4%, לא צמוד למדד (2) ריבית קבועה "
-        "3.4%, צמוד למדד. לתקופה של עד 84 חודשים, בתשלומים חודשיים שווים.",
+        "קיבלתי הצעה. הגורם המממן: קרן פנסיה הדר. (1) פריים פלוס 1.4%, לא צמוד למדד (2) ריבית "
+        "קבועה 3.4%, צמוד למדד. לתקופה של עד 84 חודשים, בתשלומים חודשיים שווים.",
         [
             {"rate_kind": "prime", "rate": "1.4", "cpi_linked": False},
             {"rate_kind": "fixed", "rate": "3.4", "cpi_linked": True},

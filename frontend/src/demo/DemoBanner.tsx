@@ -1,11 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  DEMO_BANNER,
-  DEMO_ENTER,
-  DEMO_NOTICE_CLOSE,
-  DEMO_RESTART,
-  DEMO_UNAVAILABLE,
-} from '../copy.ts'
+import { DEMO_BANNER, DEMO_ENTER, DEMO_NOTICE_CLOSE, DEMO_UNAVAILABLE } from '../copy.ts'
 import { NEW_CHECK } from '../shell/copy.ts'
 import { DEMO_UNAVAILABLE_EVENT } from './backend.ts'
 import { holdButtons } from './holdButtons.ts'
@@ -51,9 +45,7 @@ export function DemoBanner({ replay }: { replay: Promise<void> }) {
   }, [])
   return (
     <>
-      <p className="demo-banner">
-        {DEMO_BANNER} <a href="/demo.html">{DEMO_RESTART}</a>
-      </p>
+      <p className="demo-banner">{DEMO_BANNER}</p>
       {unavailable && (
         <p className="demo-notice" role="status">
           {DEMO_UNAVAILABLE}{' '}

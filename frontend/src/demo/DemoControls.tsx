@@ -1,9 +1,20 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { DEMO_PAUSE, DEMO_RESUME, DEMO_SPEED } from '../copy.ts'
+import {
+  DEMO_AHEAD,
+  DEMO_BACK,
+  DEMO_JUMP_SECONDS,
+  DEMO_PAUSE,
+  DEMO_PAUSE_HINT,
+  DEMO_RESTART,
+  DEMO_RESUME,
+  DEMO_SPEED,
+  DEMO_SPEED_HINTS,
+} from '../copy.ts'
 import type { DemoClock, Rate } from './clock.ts'
 
 const RATES: Rate[] = [1, 2]
+const JUMP_MS = DEMO_JUMP_SECONDS * 1000
 // How often the shown time catches up with the clock while it runs.
 const TICK_MS = 250
 // How long the sign of a tap's pause or resume stays over the conversation.
@@ -112,18 +123,23 @@ function useTapToPause(clock: DemoClock, ended: boolean): Sign | null {
 }
 
 /**
- * The demo's playback bar: pause and resume, the speed (1× or 2×), and the time played of the
- * whole replay; a tap on the conversation and the space bar pause and resume too. Once the replay
- * ends, there is nothing left to hold, so pause is disabled and taps change nothing.
+ * The demo's playback bar: pause and resume, a restart from the beginning at any point, jumps of
+ * DEMO_JUMP_SECONDS back and ahead, the speed (1× or 2×), and the time played of the whole
+ * replay. On a phone, pause and restart show their signs alone, so the bar keeps to one row. A tap
+ * on the conversation and the space bar pause and resume too. Once the replay ends, there is
+ * nothing left to hold: pause is disabled and taps change nothing. seek starts the replay again
+ * at a demo time within it.
  */
 export function DemoControls({
   clock,
   totalMs,
   replay,
+  seek,
 }: {
   clock: DemoClock
   totalMs: number
   replay: Promise<void>
+  seek: (ms: number) => void
 }) {
   const bar = useBarUnderHeader()
   const paused = useSyncExternalStore(clock.subscribe, clock.paused)
@@ -138,6 +154,7 @@ export function DemoControls({
     return () => clearInterval(tick)
   }, [clock])
   const sign = useTapToPause(clock, ended)
+  const played = () => (ended ? totalMs : clock.elapsed())
   return createPortal(
     <>
       {sign !== null &&
@@ -149,10 +166,36 @@ export function DemoControls({
         )}
       <button
         type="button"
+        aria-label={paused ? DEMO_RESUME : DEMO_PAUSE}
+        title={DEMO_PAUSE_HINT}
         disabled={ended}
         onClick={() => (paused ? clock.resume() : clock.pause())}
       >
-        <span aria-hidden="true">{paused ? '▶' : '⏸'}</span> {paused ? DEMO_RESUME : DEMO_PAUSE}
+        <span aria-hidden="true">{paused ? '▶' : '⏸'}</span>
+        <span className="demo-caption">{paused ? DEMO_RESUME : DEMO_PAUSE}</span>
+      </button>
+      <button type="button" aria-label={DEMO_RESTART} title={DEMO_RESTART} onClick={() => seek(0)}>
+        <span aria-hidden="true">↻</span>
+        <span className="demo-caption">{DEMO_RESTART}</span>
+      </button>
+      <button
+        type="button"
+        dir="ltr"
+        aria-label={DEMO_BACK}
+        title={DEMO_BACK}
+        onClick={() => seek(Math.max(0, played() - JUMP_MS))}
+      >
+        −{DEMO_JUMP_SECONDS}
+      </button>
+      <button
+        type="button"
+        dir="ltr"
+        aria-label={DEMO_AHEAD}
+        title={DEMO_AHEAD}
+        disabled={ended}
+        onClick={() => seek(Math.min(totalMs, played() + JUMP_MS))}
+      >
+        +{DEMO_JUMP_SECONDS}
       </button>
       <span role="group" aria-label={DEMO_SPEED} className="demo-speed">
         {RATES.map((option) => (
@@ -160,6 +203,7 @@ export function DemoControls({
             key={option}
             type="button"
             dir="ltr"
+            title={DEMO_SPEED_HINTS[option]}
             aria-pressed={rate === option}
             onClick={() => clock.setRate(option)}
           >
@@ -167,8 +211,8 @@ export function DemoControls({
           </button>
         ))}
       </span>
-      {/* Digits and signs read left to right even on a right-to-left page, here and in the
-          speeds. */}
+      {/* Digits and signs read left to right even on a right-to-left page, here, in the jumps
+          and in the speeds. */}
       <span className="demo-time" dir="ltr">
         {playbackTime(ended ? totalMs : elapsed, totalMs)}
       </span>

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SIGNED_OUT_EVENT } from './api/client.ts'
@@ -285,16 +285,13 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   render(<App />)
   await screen.findByRole('button', { name: SIGN_IN })
 
-  const demo = screen.getByRole('link', { name: 'הדגמה (40* שניות)' })
-  expect(within(demo).getByText('*').tagName).toBe('SUP')
+  const demo = screen.getByRole('link', { name: 'הדגמה (150 שניות)' })
   expect(demo).toHaveAttribute('href', '/demo.html')
   // The demo's tab keeps its tie to this one, so its link into the analyzer can return here.
   expect(demo).toHaveAttribute('rel', 'opener')
   expect(demo).toHaveAttribute(
     'title',
-    'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב\n' +
-      '* ההדגמה מתחילה במהירות כפולה. במהירות רגילה היא נמשכת כ-80 שניות, והשעון בהדגמה סופר' +
-      ' לפיה.',
+    'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב',
   )
   const invite = new URL(
     screen.getByRole('link', { name: 'הזמנת חברים ב-WhatsApp' }).getAttribute('href') as string,
@@ -309,7 +306,7 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
       ' להלוואה.',
   )
   expect(paragraphs[3]).toBe(
-    `🎁 זה בחינם, ויש שם גם ▶️ הדגמה של 40 שניות, בלי להירשם:\n${window.location.origin}`,
+    `🎁 זה בחינם, ויש שם גם ▶️ הדגמה של 150 שניות, בלי להירשם:\n${window.location.origin}`,
   )
   expect(screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })).toHaveAttribute(
     'href',

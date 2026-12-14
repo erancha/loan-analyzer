@@ -2142,6 +2142,31 @@ button.primary.looks-disabled,
   cursor: pointer;
 }
 
+.demo-caption {
+  margin-inline-start: 4px;
+}
+
+/* A phone's bar keeps to one row: pause and restart show their signs alone. */
+@media (max-width: 899px) {
+  .demo-controls {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .demo-controls button {
+    padding-inline: 8px;
+  }
+
+  .demo-time {
+    white-space: nowrap;
+  }
+
+  .demo-caption {
+    display: none;
+  }
+}
+
 .demo-controls button:disabled {
   color: var(--mute);
   cursor: default;
@@ -2188,6 +2213,45 @@ button.primary.looks-disabled,
   opacity: 0.8;
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+
+/* The sign of a tap the replay is about to make: a yellow disc that closes in on the control
+   and fades as the tap lands; taps pass through. */
+.demo-tap {
+  position: fixed;
+  z-index: 30;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--amber);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--amber) 45%, transparent);
+  pointer-events: none;
+  translate: -50% -50%;
+  animation: demo-tap 1s ease-out forwards;
+}
+
+@keyframes demo-tap {
+  from {
+    scale: 1.4;
+    opacity: 0;
+  }
+
+  20%,
+  80% {
+    scale: 1;
+    opacity: 1;
+  }
+
+  to {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-tap {
+    animation: none;
+  }
 }
 
 /* The demo's notice floats near the page's foot, above the chat box. */

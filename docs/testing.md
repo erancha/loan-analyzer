@@ -419,24 +419,36 @@ button. `App.test.tsx` proves the Hebrew right-to-left document, the sign-in scr
 app and the fall back to sign-in on a 401. `money.test.ts` and `client.test.ts` cover the amount
 formatting and arithmetic on decimal strings, the API client's errors, and that each call of the
 offers flow reaches its route with its body. `demo/backend.test.tsx` proves that the demo replays
-its recording into the page, lists the check with the loan and term the replay has set so far,
-whether its recommendation compares options, lists a recorded clone's source once the replay passes
-the clone and streams its whole history, lists the offers still awaiting their lender, answers the
-opening, term confirmation, skip and reading routes, refuses a source that ends at an event the
-recording lacks, refuses a read the page is not known to make, reports every action of the visitor
-as unavailable, leaves an action it has no answer for unsettled, reports the replay's end, and that
-its total is its length at 1× and half that at 2×, and that an event the conversation does not show
-waits only the short pause. `demo/clock.test.ts` proves that a wait ends after its demo time at
-either speed, that a speed change mid-wait applies to the time left, and that a pause holds waits
-and demo time until resumed; `demo/DemoControls.test.tsx` proves the bar sits under the header,
-pauses and resumes, sets and marks the speed, and shows the time until the end, when pause is
-disabled; that a tap on the conversation or the space bar pauses and resumes with a sign, while a
-tap on a control, outside the conversation or after the end, and a space typed in a box, change
-nothing. `demo/DemoBanner.test.tsx` proves the notice and its link, that the link closes the demo's
-tab only when the tab it was opened from still shows the analyzer, and that the new-check button is
-held until the replay ends; `demo/holdButtons.test.tsx` covers the hold itself, and
-`demo/length.test.ts` holds the seconds the landing page's demo link promises to the recording's
-replay length at the demo's starting speed.
+its recording into the page, lists the check with the loan and term the replay has set so far, as
+started once the person has written, whether its recommendation compares options, lists a recorded
+clone's source once the replay passes the clone and streams its whole history, lists the offers
+still awaiting their lender, answers the opening, term confirmation, skip and reading routes,
+refuses a source that ends at an event the recording lacks, refuses a read the page is not known to
+make, reports every action of the visitor as unavailable, leaves an action it has no answer for
+unsettled, reports the replay's end, and that its total is its length at 1× and half that at 2×,
+that an event the conversation does not show waits only the short pause, that each message is typed
+key by key into its box before it is sent and a tap types nothing, that the opening card is filled
+in before its loan while its line is typed into no box, that a waiting offer's card is opened from
+the checks list and its reading ticked on it while a tap waits a moment, that an answer to the
+update-or-clone question other than its buttons is typed in the chat box, that a replay started
+midway has played what was due and fills a form from its first field, and that the replay ends by
+opening the recommended offer from its reply, even when started past its end.
+`demo/fillBox.test.tsx` proves that a typed value reaches a box by its label and empties again, that
+the opening card takes its goal and amount, that the offer form takes its lender, a second track's
+kind, rate and linkage, and its months, that a toggle is opened only when closed, and that the sign
+of a tap to come shows over its control and presses nothing.
+`demo/clock.test.ts` proves that a wait ends after its demo time at either speed, that a speed
+change mid-wait applies to the time left, that a pause holds waits and demo time until resumed, and
+that a clock started at a demo time counts on from it; `demo/DemoControls.test.tsx` proves the bar
+sits under the header, pauses and resumes, names in a tooltip the other ways to pause, restarts from
+the beginning at any point, jumps ten seconds back or ahead within the replay, sets and marks the
+speed, and shows the time until the end, when pause and the jump ahead are disabled; that a tap on
+the conversation or the space bar pauses and resumes with a sign, while a tap on a control,
+outside the conversation or after the end, and a space typed in a box, change nothing.
+`demo/DemoBanner.test.tsx` proves the notice and its link, that the link closes the demo's tab only
+when the tab it was opened from still shows the analyzer, and that the new-check button is held
+until the replay ends; `demo/holdButtons.test.tsx` covers the hold itself, and `demo/length.test.ts`
+holds the seconds the landing page's demo link promises to the recording's replay length at 1×.
 
 **By hand.** jsdom has no layout, so the three columns and the tabs are checked in a browser after
 `./scripts/deploy.sh`, at laptop and at phone width.
