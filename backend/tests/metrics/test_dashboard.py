@@ -33,10 +33,12 @@ def _panels(panels: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
 
 
 def _panel_queries() -> list[tuple[str, str]]:
+    """The SQL of every panel on Postgres; the Prometheus panels are test_request_panels.py's."""
     return [
         (panel["title"], target["rawSql"])
         for panel in _panels(DASHBOARD["panels"])
         for target in panel.get("targets", [])
+        if target["datasource"]["type"] == "grafana-postgresql-datasource"
     ]
 
 

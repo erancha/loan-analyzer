@@ -807,6 +807,350 @@
       }
     },
     {
+      "type": "row",
+      "title": "Requests",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "id": 20
+    },
+    {
+      "type": "timeseries",
+      "title": "Latency per route",
+      "description": "A route is a request path of the agent with its method, such as agent POST /api/checks/{check_id}/messages, or a tool of the engine, such as engine simulate_loan. Each line is the 95th percentile of the route's latency: 95 of every 100 requests were faster. The event stream is left out, since it stays open for a whole visit. The latency of POST /api/checks/{check_id}/messages is the time to accept a message; the time a person waits for the answer is in the response-time panels above.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "loan-analyzer-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, route) ((label_replace(label_join(label_replace(sum by (http_request_method, http_route, le) (rate(http_server_request_duration_seconds_bucket{job=\"agent\",http_route!=\"/api/checks/{check_id}/events\"}[$__rate_interval])), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\")) or (label_replace(sum by (tool, le) (rate(engine_tool_duration_seconds_bucket{job=\"engine\"}[$__rate_interval])), \"route\", \"engine $1\", \"tool\", \"(.*)\")))) >= 0",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{route}}"
+        }
+      ],
+      "id": 21
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests per route",
+      "description": "A route is a request path of the agent with its method, such as agent POST /api/checks/{check_id}/messages, or a tool of the engine, such as engine simulate_loan. Each line is the route's requests per minute. The health probes are left out.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "loan-analyzer-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 25,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqpm",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (route) ((label_replace(label_join(label_replace(sum by (http_request_method, http_route) (rate(http_server_request_duration_seconds_count{job=\"agent\"}[$__rate_interval]) * 60), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\")) or (label_replace(sum by (tool) (rate(engine_tool_duration_seconds_count{job=\"engine\"}[$__rate_interval]) * 60), \"route\", \"engine $1\", \"tool\", \"(.*)\")))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{route}}"
+        }
+      ],
+      "id": 22
+    },
+    {
+      "type": "timeseries",
+      "title": "Errors per route",
+      "description": "A route is a request path of the agent with its method, such as agent POST /api/checks/{check_id}/messages, or a tool of the engine, such as engine simulate_loan. Per minute: the agent's server errors (5xx), the agent's refusals (4xx, most of them expected, such as a reached message cap or an ended session) and the engine's failed tool calls, each on its own line.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "loan-analyzer-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 25,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqpm",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (route) (label_replace(label_join(label_replace(sum by (http_request_method, http_route) (rate(http_server_request_duration_seconds_count{job=\"agent\",http_response_status_code=~\"5..\"}[$__rate_interval]) * 60), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\"))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{route}} 5xx"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "B",
+          "expr": "sum by (route) (label_replace(label_join(label_replace(sum by (http_request_method, http_route) (rate(http_server_request_duration_seconds_count{job=\"agent\",http_response_status_code=~\"4..\"}[$__rate_interval]) * 60), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\"))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{route}} 4xx"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "C",
+          "expr": "sum by (route) (label_replace(sum by (tool) (rate(engine_tool_duration_seconds_count{job=\"engine\",outcome=\"error\"}[$__rate_interval]) * 60), \"route\", \"engine $1\", \"tool\", \"(.*)\"))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{route}} failed"
+        }
+      ],
+      "id": 23
+    },
+    {
+      "type": "table",
+      "title": "Routes",
+      "description": "A route is a request path of the agent with its method, such as agent POST /api/checks/{check_id}/messages, or a tool of the engine, such as engine simulate_loan. One row per route over the chosen range: its requests, its errors (the agent's 5xx and the engine's failed tool calls), and its median and 95th-percentile latency. The event stream has no latency here, since it stays open for a whole visit. Prometheus estimates the counts of a range from its samples, taken once a minute, so a small count reads approximately.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "loan-analyzer-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Median|95th percentile"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Requests|Errors"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (route) ((label_replace(label_join(label_replace(sum by (http_request_method, http_route) (increase(http_server_request_duration_seconds_count{job=\"agent\"}[$__range])), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\")) or (label_replace(sum by (tool) (increase(engine_tool_duration_seconds_count{job=\"engine\"}[$__range])), \"route\", \"engine $1\", \"tool\", \"(.*)\"))) > 0",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "B",
+          "expr": "sum by (route) ((label_replace(label_join(label_replace(sum by (http_request_method, http_route) (increase(http_server_request_duration_seconds_count{job=\"agent\",http_response_status_code=~\"5..\"}[$__range])), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\")) or (label_replace(sum by (tool) (increase(engine_tool_duration_seconds_count{job=\"engine\",outcome=\"error\"}[$__range])), \"route\", \"engine $1\", \"tool\", \"(.*)\"))) > 0",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "C",
+          "expr": "histogram_quantile(0.5, sum by (le, route) ((label_replace(label_join(label_replace(sum by (http_request_method, http_route, le) (increase(http_server_request_duration_seconds_bucket{job=\"agent\",http_route!=\"/api/checks/{check_id}/events\"}[$__range])), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\")) or (label_replace(sum by (tool, le) (increase(engine_tool_duration_seconds_bucket{job=\"engine\"}[$__range])), \"route\", \"engine $1\", \"tool\", \"(.*)\")))) >= 0",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "loan-analyzer-prometheus"
+          },
+          "refId": "D",
+          "expr": "histogram_quantile(0.95, sum by (le, route) ((label_replace(label_join(label_replace(sum by (http_request_method, http_route, le) (increase(http_server_request_duration_seconds_bucket{job=\"agent\",http_route!=\"/api/checks/{check_id}/events\"}[$__range])), \"http_route\", \"(page files)\", \"http_route\", \"^$\"), \"route\", \" \", \"http_request_method\", \"http_route\"), \"route\", \"agent $1\", \"route\", \"(.*)\")) or (label_replace(sum by (tool, le) (increase(engine_tool_duration_seconds_bucket{job=\"engine\"}[$__range])), \"route\", \"engine $1\", \"tool\", \"(.*)\")))) >= 0",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "route": "Route",
+              "Value #A": "Requests",
+              "Value #B": "Errors",
+              "Value #C": "Median",
+              "Value #D": "95th percentile"
+            },
+            "indexByName": {
+              "route": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            }
+          }
+        }
+      ],
+      "id": 24
+    },
+    {
       "id": 16,
       "type": "barchart",
       "title": "Model cost per $bar",
@@ -817,7 +1161,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 43,
         "w": 18,
         "h": 6
       },
@@ -872,7 +1216,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 24,
+        "y": 43,
         "w": 6,
         "h": 6
       },
@@ -940,7 +1284,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 49,
         "w": 18,
         "h": 6
       },
@@ -1008,7 +1352,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 30,
+        "y": 49,
         "w": 6,
         "h": 6
       },
@@ -1063,7 +1407,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 55,
         "w": 24,
         "h": 6
       },
@@ -1115,7 +1459,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 61,
         "w": 24,
         "h": 10
       },
