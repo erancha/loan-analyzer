@@ -1814,6 +1814,32 @@ button.primary.looks-disabled,
   cursor: pointer;
 }
 
+/* The count flashes for two seconds after it changes, and so do the list's links when the list
+   opens or an offer joins it: their colours swap twice a second. */
+.check-awaiting-flash,
+.check-awaiting-list button {
+  animation: check-awaiting-flash 0.5s step-end 4;
+}
+
+@keyframes check-awaiting-flash {
+  0% {
+    background: var(--amber);
+    color: var(--amber-bg);
+  }
+
+  50% {
+    background: var(--amber-bg);
+    color: var(--amber);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-awaiting-flash,
+  .check-awaiting-list button {
+    animation: none;
+  }
+}
+
 .check-awaiting-list {
   padding: 4px 8px;
   font-size: 0.9em;

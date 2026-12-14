@@ -997,6 +997,7 @@ describe('a card the checks list asks to focus', () => {
     retired: false,
   }
   const message = (id: string): ChatMessage => ({ id, role: 'user', text: id, complete: true })
+  const reply = (id: string): ChatMessage => ({ id, role: 'assistant', text: id, complete: true })
   const props = {
     ...noQuestion,
     turn: 'idle' as const,
@@ -1026,11 +1027,20 @@ describe('a card the checks list asks to focus', () => {
 
     const log = sizedLog()
     fireEvent.scroll(log)
-    const later = [...entries, message('u-2')]
+    const later = [...entries, reply('a-2')]
     rerender(<Chat {...props} messages={later} focusAwaiting={focus} />)
-    rerender(<Chat {...props} messages={[...later, message('u-3')]} focusAwaiting={focus} />)
+    rerender(<Chat {...props} messages={[...later, reply('a-3')]} focusAwaiting={focus} />)
     expect(log.scrollTop).toBe(0)
     expect(scrolled).toHaveBeenCalledOnce()
+  })
+
+  test('lets the log follow the end again once a line of the person arrives, as a card answer does', () => {
+    stubScrollIntoView()
+    const { rerender } = render(<Chat {...props} messages={entries} focusAwaiting={focus} />)
+    const log = sizedLog()
+    fireEvent.scroll(log)
+    rerender(<Chat {...props} messages={[...entries, message('u-2')]} focusAwaiting={focus} />)
+    expect(log.scrollTop).toBe(1000)
   })
 
   test('lets the log follow the end again once the person scrolls', () => {
@@ -1039,7 +1049,7 @@ describe('a card the checks list asks to focus', () => {
     const log = sizedLog()
     log.scrollTop = 50
     fireEvent.scroll(log)
-    rerender(<Chat {...props} messages={[...entries, message('u-2')]} focusAwaiting={focus} />)
+    rerender(<Chat {...props} messages={[...entries, reply('a-2')]} focusAwaiting={focus} />)
     expect(log.scrollTop).toBe(1000)
   })
 

@@ -25,6 +25,44 @@ import {
 import { Icon } from './Icon.tsx'
 import type { IconName } from './Icon.tsx'
 
+/**
+ * The yellow count of a check's offers awaiting their lenders, which opens their list. It flashes
+ * for two seconds after each change of the count, so a person looking at the conversation notices
+ * that an offer joined the list or left it. A check with none shows nothing; the count stays
+ * mounted meanwhile, so the first offer flashes too, and a page that loads with offers does not.
+ */
+export function AwaitingCount({
+  count,
+  open,
+  onToggle,
+}: {
+  count: number
+  open: boolean
+  onToggle: () => void
+}) {
+  const [shown, setShown] = useState(count)
+  const [changes, setChanges] = useState(0)
+  if (shown !== count) {
+    setShown(count)
+    setChanges(changes + 1)
+  }
+  if (count === 0) return null
+  return (
+    <button
+      // A new element per change, so the flash plays again from its start.
+      key={changes}
+      type="button"
+      className={changes > 0 ? 'check-awaiting check-awaiting-flash' : 'check-awaiting'}
+      aria-label={awaitingLabel(count)}
+      title={awaitingLabel(count)}
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      {count}
+    </button>
+  )
+}
+
 /** A check's title: built from its loan, or the new-check title until it has one. */
 function titleOf(check: CheckSummary): string {
   return check.loan === null ? UNTITLED_CHECK : checkTitle(check.loan)
@@ -185,17 +223,12 @@ export function ChecksList({
             )}
           </div>
           <div className="check-actions">
-            {!check.archived && check.awaiting_offers.length > 0 && (
-              <button
-                type="button"
-                className="check-awaiting"
-                aria-label={awaitingLabel(check.awaiting_offers.length)}
-                title={awaitingLabel(check.awaiting_offers.length)}
-                aria-expanded={awaitingOpenId === check.id}
-                onClick={() => setAwaitingOpenId(awaitingOpenId === check.id ? null : check.id)}
-              >
-                {check.awaiting_offers.length}
-              </button>
+            {!check.archived && (
+              <AwaitingCount
+                count={check.awaiting_offers.length}
+                open={awaitingOpenId === check.id}
+                onToggle={() => setAwaitingOpenId(awaitingOpenId === check.id ? null : check.id)}
+              />
             )}
             {check.started &&
               action('copy', 'check-primary', cloneLabel, () => onClone(check.id), check)}

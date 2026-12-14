@@ -739,7 +739,7 @@ export function statusLines(
  * recommendation, leads, as its tooltip. */
 export const TO_OFFER = 'להצעה בכרטיס ההמלצה'
 
-export const OFFER_FORM_TITLE = 'פרטי ההצעה'
+export const OFFER_FORM_TITLE = 'פרטי הצעה מגורם מממן'
 /** The offer form's opening line: its lead, then the link that fills the chat box with a sample
  * offer in words. */
 export const OFFER_FORM_INTRO_LEAD = 'אפשר למלא כאן, או '

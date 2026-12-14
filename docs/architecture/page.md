@@ -345,28 +345,28 @@ A term outside 6 to 84 months is refused in the bubble. The card's own term type
 or "60 חודשים") while the card is open confirms it the same way; another number typed there goes to
 the model, which answers with a card for that term.
 
-The offer form (`check/OfferForm.tsx`), titled "פרטי ההצעה", opens with a line saying the offer may
-be filled in there or described in words in the chat. The line's "לתאר במילים בצ'אט למטה" is a link
-that fills the chat box, as a chip does, with a sample offer quoted the way lenders tend to quote
-one, by its amount, period and monthly payment with no rate, each a blank for the person to fill in
-before sending ([Offers described in words](#offers-described-in-words)). It asks for the lender,
-up to four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and
-the longest term the lender allows. It refuses what the engine does not price: a period outside 6
-to 84 months, a margin over prime above 20, one under prime above 1.5, or a fixed rate above 30%.
-An empty box shows an example of what goes in it. A rate box's example follows the market, from
-the `market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a
-percent for fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down
-the same way, for a margin over prime; a margin under prime shows 0.5. המשך sends
-the offer's fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the
-server saves the fields with no model call, so the model reads the line only as part of the
-conversation. In the line, the lender's name follows its own label ("הגוף המלווה: מקס"), and the
-agent refuses "גוף מלווה" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה"
-button answers the form with that line, which `POST /api/checks/<id>/unanswered` stores with no
-reply. The line closes the form, the chips return, and an arc sweeps the edges of the "דוגמאות" and
-"קיבלתי הצעה" chips for 4 seconds, so the person decides which way to go. The button shows only
-while "דוגמאות" is offered, and while it shows, a tap on the "קיבלתי הצעה" chip does the same.
-Where "דוגמאות" is not offered, a "ביטול" button stands in its place: it answers the form with that
-line, stored the same way, so a person who opened the form by mistake can close it.
+The offer form (`check/OfferForm.tsx`), titled "פרטי הצעה מגורם מממן", opens with a line saying the
+offer may be filled in there or described in words in the chat. The line's "לתאר במילים בצ'אט למטה"
+is a link that fills the chat box, as a chip does, with a sample offer quoted the way lenders tend
+to quote one, by its amount, period and monthly payment with no rate, each a blank for the person to
+fill in before sending ([Offers described in words](#offers-described-in-words)). It asks for the
+lender, up to four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or
+not, and the longest term the lender allows. It refuses what the engine does not price: a period
+outside 6 to 84 months, a margin over prime above 20, one under prime above 1.5, or a fixed rate
+above 30%. An empty box shows an example of what goes in it. A rate box's example follows the
+market, from the `market_rates` of `GET /api/account-data`: the average bank rate rounded down to
+half a percent for fixed interest (7.9% gives 7.5), and that average less today's prime, rounded
+down the same way, for a margin over prime; a margin under prime shows 0.5. המשך sends the offer's
+fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the server saves
+the fields with no model call, so the model reads the line only as part of the conversation. In the
+line, the lender's name follows its own label ("הגוף המלווה: מקס"), and the agent refuses "גוף
+מלווה" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה" button answers the form
+with that line, which `POST /api/checks/<id>/unanswered` stores with no reply. The line closes the
+form, the chips return, and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 4
+seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered,
+and while it shows, a tap on the "קיבלתי הצעה" chip does the same. Where "דוגמאות" is not offered, a
+"ביטול" button stands in its place: it answers the form with that line, stored the same way, so a
+person who opened the form by mistake can close it.
 
 A form the person opened with the chip and declined leaves three stored entries that changed
 nothing in the check: the chip's sentence, the form and the "אין לי עדיין הצעה" or "ביטול"

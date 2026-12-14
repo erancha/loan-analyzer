@@ -300,7 +300,8 @@ chip shows, and is the only chip while an offer form that cannot be declined wai
 chip stays pressed while a form it can decline waits and declines it, that the forms a person
 declined fold into one line that opens to them, and
 that a card the checks list asks to focus is brought into view and highlighted, again on a second
-request, while the log follows the end again once the person scrolls or sends.
+request, while the log follows the end again once the person scrolls or sends, or a line of theirs
+arrives, as an answer on the card does.
 `serverSamples.test.ts` proves which wordings count as the market-data sample and as the offer
 chip's sentence.
 
@@ -403,7 +404,9 @@ the newest check, the tab bar, the swipe between panes with the moves it leaves 
 that a late list answer does not overwrite a newer one. For awaiting offers it proves the bubble's
 count with its singular and plural tooltip, no bubble without one or on an archived check, the list
 of links the bubble opens and closes, and that a link opens its check on the conversation and names
-the card to focus, on every tap. Its delete tests, on archived checks, the only ones with a delete
+the card to focus, on every tap; `shell/AwaitingCount.test.tsx` proves that the count flashes
+anew on each change, the first offer included, and not on the count a page loads with. The shell's
+delete tests, on archived checks, the only ones with a delete
 icon, prove the confirmation and its cancel, that the newest check left opens, that deleting the
 last one opens a new check, and the refusal during a reply. `check/spokenLine.test.ts` proves that
 each form's line, written by its own composer, shows as its agreed sentence, that an answer to the

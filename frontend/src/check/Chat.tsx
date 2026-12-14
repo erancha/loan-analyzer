@@ -231,7 +231,7 @@ function MessageStatusLine({ status }: { status: MessageStatus }) {
  * where the conversation stopped. A new check shows its opening card alone until the card is
  * sent. Offer forms the person opened with the offer chip and declined show as one line that
  * opens to their entries. A request of the checks list scrolls an awaiting offer's card into view
- * and holds it there until the person scrolls or sends.
+ * and holds it there until the person scrolls, sends or answers on a card.
  */
 export function Chat({
   messages: entries,
@@ -338,7 +338,8 @@ export function Chat({
   // after later renders have grown the log, so only a lower scrollTop means the person scrolled up.
   const lastTop = useRef(0)
   // True while a card the checks list focused is held in view: a new entry then leaves the log
-  // where it is. The person's own scroll or send releases it.
+  // where it is. The person's own scroll or send releases it, and so does a line of theirs, which
+  // is how an answer given on the card itself arrives.
   const held = useRef(false)
   const lastLength = last?.text.length
 
@@ -351,11 +352,13 @@ export function Chat({
 
   // A new entry is what the reader is waiting for, so it brings the end back into view even
   // after they scrolled up; text streaming into an entry leaves a reader who scrolled up in place.
+  const lastRole = lastEntry?.role
   useEffect(() => {
-    if (held.current) return
+    if (held.current && lastRole !== 'user') return
+    held.current = false
     following.current = true
     pinToEnd()
-  }, [entries.length])
+  }, [entries.length, lastRole])
 
   useEffect(pinToEnd, [
     lastLength,
