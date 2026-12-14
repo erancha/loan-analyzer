@@ -41,7 +41,7 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   them, or ask for help, and the engine derives one from their net income and fixed expenses.
   These figures belong to the check and show as one line above its conversation once given. A
   check can be paused to collect offers and resumed days later, cloned to try a variant beside it,
-  archived, restored, and deleted once archived.
+  archived and restored.
 - **Worst case and what-ifs**: every option shows today's payment and its worst-case payment: the
   highest payment had rates and inflation moved as in any stretch of past months as long as the
   loan's term, starting in the last ten years, and which stretch that was. A person who asks what

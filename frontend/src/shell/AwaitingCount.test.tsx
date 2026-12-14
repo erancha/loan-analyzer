@@ -57,7 +57,6 @@ test('the open list closes with its title when the last awaiting offer is answer
       onClone={() => {}}
       onArchive={() => {}}
       onRestore={() => {}}
-      onDelete={() => {}}
       onOpenAwaiting={() => {}}
       financesShown={false}
       financesLocked={false}

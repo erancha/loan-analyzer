@@ -7,9 +7,6 @@ import {
   ARCHIVED_GROUP,
   CHECKS_HEADING,
   AWAITING_LIST_TITLE,
-  CONFIRM_DELETE,
-  DELETE_CANCELLED,
-  DELETE_CONFIRMED,
   FINANCES_LINK,
   NEW_CHECK,
   OFFER_EVALUATED,
@@ -19,7 +16,6 @@ import {
   awaitingLabel,
   awaitingLink,
   cloneLabel,
-  deleteLabel,
   restoreLabel,
 } from './copy.ts'
 import { Icon } from './Icon.tsx'
@@ -84,7 +80,6 @@ interface Props {
   onClone: (id: string) => void
   onArchive: (id: string) => void
   onRestore: (id: string) => void
-  onDelete: (id: string) => void
   onOpenAwaiting: (checkId: string, awaitingId: string) => void
   /** Whether the open check shows its finances line. */
   financesShown: boolean
@@ -102,10 +97,9 @@ interface Props {
  * them, or unfolded on load when every check is archived, so they neither mix with the live
  * checks nor fill the sidebar. A check the person has written to has a duplicate icon,
  * and when live an archive icon; one showing only the opening card has neither, since it has
- * nothing to copy or keep; while it also holds no finances it has a delete icon that removes it
- * at once. An archived check has a restore icon and a delete icon. A check that holds work is
- * deleted only from the archive, so deleting work is always a second step. That delete cannot be
- * undone, so its icon first asks beside the check, with focus on the cancel button. A live check
+ * nothing to copy or keep. An archived check has a restore icon. Archiving is the only way a
+ * check leaves the live list: deleting one would delete its events and so shrink the dashboard's
+ * past days. A live check
  * with offers awaiting the lender's answer has a yellow bubble counting them, which unfolds
  * under the check a list of links, one per offer, each opening the check on its conversation;
  * the list is gone with the bubble once no offer waits.
@@ -126,14 +120,12 @@ export function ChecksList({
   onClone,
   onArchive,
   onRestore,
-  onDelete,
   onOpenAwaiting,
   financesShown,
   financesLocked,
   onFinancesToggle,
 }: Props) {
   const idPrefix = useId()
-  const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [awaitingOpenId, setAwaitingOpenId] = useState<string | null>(null)
   const live = checks.filter((check) => !check.archived)
   const archived = checks.filter((check) => check.archived)
@@ -141,7 +133,7 @@ export function ChecksList({
   /** One icon of a check's column, named for a screen reader and on hover by what it does. */
   const action = (
     icon: IconName,
-    kind: 'check-primary' | 'check-archive' | 'check-delete',
+    kind: 'check-primary' | 'check-archive',
     label: (title: string) => string,
     run: () => void,
     check: CheckSummary,
@@ -238,10 +230,6 @@ export function ChecksList({
             {!check.archived &&
               check.started &&
               action('archive', 'check-archive', archiveLabel, () => onArchive(check.id), check)}
-            {check.archived &&
-              action('trash', 'check-delete', deleteLabel, () => setConfirmingId(check.id), check)}
-            {isUnused(check) &&
-              action('trash', 'check-delete', deleteLabel, () => onDelete(check.id), check)}
           </div>
         </div>
         {awaitingOpenId === check.id && !check.archived && check.awaiting_offers.length > 0 && (
@@ -256,28 +244,6 @@ export function ChecksList({
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-        {confirmingId === check.id && (
-          <div className="check-confirm">
-            <p>{CONFIRM_DELETE}</p>
-            <button
-              type="button"
-              className="check-confirm-delete"
-              onClick={() => {
-                setConfirmingId(null)
-                onDelete(check.id)
-              }}
-            >
-              {DELETE_CONFIRMED}
-            </button>
-            <button
-              type="button"
-              ref={(cancel) => cancel?.focus()}
-              onClick={() => setConfirmingId(null)}
-            >
-              {DELETE_CANCELLED}
-            </button>
           </div>
         )}
       </li>

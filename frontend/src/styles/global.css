@@ -1884,17 +1884,12 @@ button.primary.looks-disabled,
   stroke-width: 2.25;
 }
 
-.check-archive .icon,
-.check-delete .icon {
+.check-archive .icon {
   stroke-width: 1.5;
 }
 
 .check-archive:hover {
   color: var(--ink);
-}
-
-.check-delete:hover {
-  color: var(--red);
 }
 
 /* Archived checks fold under their own heading after the live ones, muted to read as past. */
@@ -1905,24 +1900,6 @@ button.primary.looks-disabled,
 
 .checks-archived .check-item {
   opacity: 0.75;
-}
-
-.check-confirm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-}
-
-.check-confirm p {
-  width: 100%;
-  margin: 0;
-}
-
-.check-confirm-delete {
-  border: 1px solid var(--red);
-  color: var(--red);
 }
 
 /* A container, not a button, so the finances link can sit inside it; the select button's click

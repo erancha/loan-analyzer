@@ -59,7 +59,6 @@ function jsonResponse(status: number, body: unknown): Response {
 function stubApi(
   lists: Array<CheckSummary[] | Response>,
   create: () => Response = () => jsonResponse(201, { id: 'new' }),
-  remove: () => Response = () => new Response(null, { status: 204 }),
 ) {
   let served = 0
   const fetchStub = vi.fn((path: string, init?: RequestInit) => {
@@ -73,7 +72,6 @@ function stubApi(
       )
     }
     if (path === '/api/checks' && method === 'POST') return Promise.resolve(create())
-    if (method === 'DELETE') return Promise.resolve(remove())
     if (/\/(archive|restore)$/.test(path) && method === 'POST') {
       return Promise.resolve(new Response(null, { status: 204 }))
     }
@@ -86,7 +84,7 @@ function stubApi(
   return fetchStub
 }
 
-/** Unfolds the archived group, where the delete and restore icons are. */
+/** Unfolds the archived group, where the restore icons are. */
 async function openArchive(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByText(/^בדיקות בארכיון/))
 }
@@ -456,86 +454,20 @@ test('a refresh answered late does not overwrite a newer list', async () => {
   expect(openedStreams().at(-1)).toBe('/api/checks/n/events')
 })
 
-test('deleting asks first; a cancel keeps the check and sends nothing', async () => {
-  const fetchStub = stubApi([[summary('a', '2026-01-01T00:00:00Z', ARCHIVED)]])
+test('no check offers a delete icon: live, not yet started, or archived', async () => {
+  stubApi([
+    [
+      summary('empty', '2026-03-01T00:00:00Z', { started: false }),
+      summary('live', '2026-02-01T00:00:00Z', { loan }),
+      summary('old', '2026-01-01T00:00:00Z', { loan, ...ARCHIVED }),
+    ],
+  ])
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   await openArchive(user)
 
-  await user.click(await screen.findByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' }))
-  expect(screen.getByText('למחוק את הבדיקה ואת כל מה שנשמר בה?')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'ביטול' })).toHaveFocus()
-  await user.click(screen.getByRole('button', { name: 'ביטול' }))
-
-  expect(screen.queryByText('למחוק את הבדיקה ואת כל מה שנשמר בה?')).not.toBeInTheDocument()
-  expect(fetchStub).not.toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({ method: 'DELETE' }),
-  )
-})
-
-test('a deleted open check gives way to the newest one left', async () => {
-  const older = summary('older', '2026-01-01T00:00:00Z')
-  const newer = summary('newer', '2026-02-01T00:00:00Z', { loan, ...ARCHIVED })
-  const fetchStub = stubApi([[newer, older], [older]])
-  const user = userEvent.setup()
-  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
-  await openArchive(user)
-
-  await user.click(await screen.findByRole('button', { name: `מחיקת הבדיקה: ${LOAN_TITLE}` }))
-  await user.click(screen.getByRole('button', { name: 'מחיקה' }))
-
-  await waitFor(() => expect(window.location.hash).toBe('#check=older'))
-  expect(fetchStub).toHaveBeenCalledWith(
-    '/api/checks/newer',
-    expect.objectContaining({ method: 'DELETE' }),
-  )
-  expect(openedStreams().at(-1)).toContain('/api/checks/older/events')
-})
-
-test('deleting the last check opens a new one', async () => {
-  stubApi([[summary('a', '2026-01-01T00:00:00Z', ARCHIVED)], [], [summary('new', '2026-02-01T00:00:00Z')]])
-  const user = userEvent.setup()
-  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
-  await openArchive(user)
-
-  await user.click(await screen.findByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' }))
-  await user.click(screen.getByRole('button', { name: 'מחיקה' }))
-
-  await waitFor(() => expect(window.location.hash).toBe('#check=new'))
-  expect(openedStreams().at(-1)).toBe('/api/checks/new/events')
-})
-
-test('a delete during a reply is refused with its reason and keeps the check', async () => {
-  const refused = () =>
-    jsonResponse(409, { detail: "check 'a' is still answering", check_id: 'a' })
-  stubApi([[summary('a', '2026-01-01T00:00:00Z', ARCHIVED)]], undefined, refused)
-  const user = userEvent.setup()
-  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
-  await openArchive(user)
-
-  await user.click(await screen.findByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' }))
-  await user.click(screen.getByRole('button', { name: 'מחיקה' }))
-
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'אי אפשר למחוק בדיקה בזמן שהעוזר עונה. נסו שוב בעוד רגע.',
-  )
-  expect(screen.getByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' })).toBeInTheDocument()
-})
-
-test('a failed delete is shown with its reason', async () => {
-  const failed = () => jsonResponse(500, { detail: 'database down' })
-  stubApi([[summary('a', '2026-01-01T00:00:00Z', ARCHIVED)]], undefined, failed)
-  const user = userEvent.setup()
-  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
-  await openArchive(user)
-
-  await user.click(await screen.findByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' }))
-  await user.click(screen.getByRole('button', { name: 'מחיקה' }))
-
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'לא הצלחנו למחוק את הבדיקה: database down',
-  )
+  expect(await screen.findByRole('button', { name: `שחזור מהארכיון: ${LOAN_TITLE}` })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^מחיקת הבדיקה/ })).not.toBeInTheDocument()
 })
 
 test('the duplicate icon clones a check and opens the copy', async () => {
@@ -624,7 +556,7 @@ test('the archived group starts unfolded when every check is archived', async ()
   expect(list.querySelector('details')).toHaveAttribute('open')
 })
 
-test('a live check has an archive icon, no delete icon; archiving refreshes the list', async () => {
+test('a live check has an archive icon; archiving refreshes the list', async () => {
   const fetchStub = stubApi([
     [summary('a', '2026-01-01T00:00:00Z')],
     [summary('new', '2026-02-01T00:00:00Z'), summary('a', '2026-01-01T00:00:00Z', ARCHIVED)],
@@ -633,7 +565,6 @@ test('a live check has an archive icon, no delete icon; archiving refreshes the 
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   const archive = await screen.findByRole('button', { name: 'העברה לארכיון: בדיקה חדשה' })
-  expect(screen.queryByRole('button', { name: /^מחיקת הבדיקה/ })).not.toBeInTheDocument()
   await user.click(archive)
 
   expect(await screen.findByText('בדיקות בארכיון (1)')).toBeInTheDocument()
@@ -658,32 +589,13 @@ test('a check with a confirmed term shows it under its title', async () => {
   expect(open.closest('li')).not.toHaveTextContent('חודשים')
 })
 
-test('a check showing only the opening card has only a delete icon', async () => {
+test('a check showing only the opening card has no duplicate or archive icon', async () => {
   stubApi([[summary('empty', '2026-01-01T00:00:00Z', { started: false })]])
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   expect(await screen.findByRole('button', { name: /^בדיקה חדשה/ })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^שכפול/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^העברה לארכיון/ })).not.toBeInTheDocument()
-})
-
-test('an unused check is deleted at once, with no confirmation', async () => {
-  const fetchStub = stubApi([
-    [
-      summary('a', '2026-01-01T00:00:00Z'),
-      summary('empty', '2026-02-01T00:00:00Z', { started: false }),
-    ],
-    [summary('a', '2026-01-01T00:00:00Z')],
-  ])
-  const user = userEvent.setup()
-  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
-
-  await user.click(await screen.findByRole('button', { name: 'מחיקת הבדיקה: בדיקה חדשה' }))
-
-  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
-  const deletes = fetchStub.mock.calls.filter(([, i]) => i?.method === 'DELETE')
-  expect(deletes.map(([p]) => p)).toEqual(['/api/checks/empty'])
 })
 
 test('archiving the open check opens the newest live one in its place', async () => {

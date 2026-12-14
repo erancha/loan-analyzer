@@ -396,8 +396,8 @@ gets one created and opened, and that a failed creation offers its button again,
 terms and markers (the ready chip only for a recommendation that compares options, "הצעה נבדקה" for
 one offer alone, the example chip for examples), the archived checks folded in their own group
 (unfolded on load when every check is archived), cloning from the list, the archive icon of a live
-check, the absence of both the duplicate and archive icons on a check not yet started, its delete
-icon that removes it with no confirmation, that the new-check button opens such a check rather than
+check, the absence of both the duplicate and archive icons on a check not yet started, that no
+check has a delete icon, that the new-check button opens such a check rather than
 creating another, that archiving the open check opens the newest live one or a new check, the
 restore icon of an archived one, the side tab named "בדיקות", selection by hash and the fallback to
 the newest check, the tab bar, the swipe between panes with the moves it leaves to scrolling, and
@@ -405,10 +405,8 @@ that a late list answer does not overwrite a newer one. For awaiting offers it p
 count with its singular and plural tooltip, no bubble without one or on an archived check, the list
 of links the bubble opens and closes, and that a link opens its check on the conversation and names
 the card to focus, on every tap; `shell/AwaitingCount.test.tsx` proves that the count flashes
-anew on each change, the first offer included, and not on the count a page loads with. The shell's
-delete tests, on archived checks, the only ones with a delete
-icon, prove the confirmation and its cancel, that the newest check left opens, that deleting the
-last one opens a new check, and the refusal during a reply. `check/spokenLine.test.ts` proves that
+anew on each change, the first offer included, and not on the count a page loads with.
+`check/spokenLine.test.ts` proves that
 each form's line, written by its own composer, shows as its agreed sentence, that an answer to the
 agent's own question shows as the answer alone, and that typed text shows as typed;
 `check/Chat.test.tsx` proves the chat draws the person's bubbles that way.

@@ -9,10 +9,6 @@ export const ACCOUNT_HINT = 'החשבון שאיתו התחברת'
 export const SIGN_OUT_HINT = 'יציאה מהחשבון'
 export const NEW_CHECK = '+ בדיקה חדשה'
 export const UNTITLED_CHECK = 'בדיקה חדשה'
-export const CONFIRM_DELETE = 'למחוק את הבדיקה ואת כל מה שנשמר בה?'
-export const DELETE_CONFIRMED = 'מחיקה'
-export const DELETE_CANCELLED = 'ביטול'
-export const DELETE_WHILE_ANSWERING = 'אי אפשר למחוק בדיקה בזמן שהעוזר עונה. נסו שוב בעוד רגע.'
 export const ARCHIVE_WHILE_ANSWERING =
   'אי אפשר להעביר בדיקה לארכיון בזמן שהעוזר עונה. נסו שוב בעוד רגע.'
 export const RECOMMENDATION_READY = 'המלצה מוכנה'
@@ -32,7 +28,6 @@ export const TABS = [
 
 export const loadFailed = (message: string) => `לא הצלחנו לטעון את הבדיקות: ${message}`
 export const createFailed = (message: string) => `לא הצלחנו לפתוח בדיקה חדשה: ${message}`
-export const deleteLabel = (title: string) => `מחיקת הבדיקה: ${title}`
 export const ARCHIVED_GROUP = (count: number) => `בדיקות בארכיון (${count})`
 export const archiveLabel = (title: string) => `העברה לארכיון: ${title}`
 export const restoreLabel = (title: string) => `שחזור מהארכיון: ${title}`
@@ -52,5 +47,4 @@ export const awaitingLink = (lender: string, monthlyPayment: string | null) =>
     ? lender
     : `${lender} · ${monthlyPaymentText(formatShekels(monthlyPayment))}`
 export const cloneFailed = (message: string) => `לא הצלחנו לשכפל את הבדיקה: ${message}`
-export const deleteFailed = (message: string) => `לא הצלחנו למחוק את הבדיקה: ${message}`
 export const signOutFailed = (message: string) => `היציאה לא הצליחה: ${message}`

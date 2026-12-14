@@ -3,7 +3,6 @@ import {
   archiveCheck,
   cloneCheck,
   createCheck,
-  deleteCheck,
   getAccountData,
   restoreCheck,
   sendMessage,
@@ -18,12 +17,10 @@ import { APP_TITLE } from '../copy.ts'
 import { useLatest } from '../latest.ts'
 import {
   ARCHIVE_WHILE_ANSWERING,
-  DELETE_WHILE_ANSWERING,
   NEW_CHECK,
   archiveFailed,
   cloneFailed,
   createFailed,
-  deleteFailed,
   loadFailed,
   restoreFailed,
   signOutFailed,
@@ -64,7 +61,6 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [signOutError, setSignOutError] = useState<string | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [wantedId, setWantedId] = useState(hashedId)
   const [pane, setPane] = useState<Pane>('chat')
   // Whether the open check holds an option or an offer awaiting its lender; until it does, its
@@ -255,21 +251,6 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
   }
 
-  async function remove(id: string) {
-    setDeleteError(null)
-    try {
-      await deleteCheck(id)
-      if (hashedId() === id) history.replaceState(null, '', location.pathname + location.search)
-      await refresh()
-    } catch (error) {
-      setDeleteError(
-        error instanceof ApiException && error.status === 409
-          ? DELETE_WHILE_ANSWERING
-          : deleteFailed(errorText(error)),
-      )
-    }
-  }
-
   async function signOut() {
     try {
       await onSignOut()
@@ -291,7 +272,6 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         onClone={(id) => void duplicate(id, null)}
         onArchive={(id) => void archive(id)}
         onRestore={(id) => void restore(id)}
-        onDelete={(id) => void remove(id)}
         onOpenAwaiting={openAwaiting}
         financesShown={showFinances}
         financesLocked={termCardLive}
@@ -310,7 +290,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
           {loadFailed(loadError)}
         </p>
       )}
-      {[createError, deleteError, signOutError].map(
+      {[createError, signOutError].map(
         (error) =>
           error !== null && (
             <p key={error} role="alert" className="error">
