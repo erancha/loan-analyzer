@@ -223,9 +223,10 @@ then removed from the Google OAuth client by hand.
 
 ## The metrics stack
 
-The metrics stack is Grafana with the dashboard [Metrics](metrics.md) defines, in a Compose project
-of its own (`docker-compose.metrics.yml`, project `loan-analyzer-metrics`) joined to the loan
-analyzer's network ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md)). Deploying,
+The metrics stack is Grafana with the dashboard [Metrics](metrics.md) defines, and Prometheus,
+which holds the request metrics, in a Compose project of its own (`docker-compose.metrics.yml`,
+project `loan-analyzer-metrics`) joined to the loan analyzer's network
+([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md)). Deploying,
 stopping or deleting it recreates no container of the loan analyzer, which must be running.
 
 - `./scripts/deploy.sh --metrics` applies `metrics/schema.sql` to the running database (the
@@ -235,7 +236,8 @@ stopping or deleting it recreates no container of the loan analyzer, which must 
   organization with its dashboard. The dashboard answers at `http://localhost:8103`.
 - `./scripts/deploy.sh --ec2 --metrics` does the same on the EC2 instance as the guest stack
   `loan-analyzer-metrics` (`DEPLOY_METRICS` of `stack-params.sh`), with its own CloudFront
-  address. Grafana runs under a 512 MB limit and uses about 250 MB of its own.
+  address. Grafana runs under a 512 MB limit and uses about 250 MB of its own; Prometheus runs
+  under a 256 MB limit.
 - On both, a visitor sees the public dashboard with no credentials; the site's administrator
   signs in as `admin` with `METRICS_ADMIN_PASSWORD` to see the administrator's dashboard.
 - `./scripts/docker-helper.sh [--ec2] --metrics --stop | --logs | --ps`; `--stop --volumes` also
@@ -268,6 +270,7 @@ in `scripts/lib/stack-params.sh`:
 | Engine | `http://localhost:8100/mcp` (`ENGINE_HOST_PORT`), for MCP Inspector | `engine:8020` (`ENGINE_PORT`) |
 | Postgres | `127.0.0.1:8102` (`DB_HOST_PORT`), for an agent or a psql run on the host | `db:5432` (`DB_PORT`) |
 | Grafana | `http://localhost:8103` (`METRICS_HOST_PORT`), the metrics dashboard | `grafana:3000` (`METRICS_PORT`) |
+| Prometheus | not published | `prometheus:9090`; it fetches the agent and the engine at `AGENT_METRICS_PORT` and `ENGINE_METRICS_PORT`, which are not published either |
 
 A published port must be free on this machine; change it in `stack-params.sh` if it is not. A
 new `AGENT_HOST_PORT` needs the same change in the Google client's authorized redirect URI

@@ -1,12 +1,15 @@
 # Metrics
 
 This document details the metrics dashboard that [Architecture](architecture.md#the-dashboard)
-summarizes: what each panel counts and from which events, the views that compute it, what the
-public sees, the limits of the numbers, and where the dashboard answers. How the stack is
+summarizes: what each panel counts and from which events, the request metrics Prometheus holds,
+the views that compute the rest, what the public sees, the limits of the numbers, and where the
+dashboard answers. How the stack is
 deployed and removed is in [Development & deployment](development.md#the-metrics-stack); why it is
-a stack of its own is in [ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md).
+a stack of its own is in [ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md), why
+the request metrics are in Prometheus in
+[ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md).
 
-**Contents:** [The metrics](#the-metrics) · [The views](#the-views) ·
+**Contents:** [The metrics](#the-metrics) · [Requests](#requests) · [The views](#the-views) ·
 [The public dashboard](#the-public-dashboard) · [Limits](#limits) ·
 [Where it answers](#where-it-answers)
 
@@ -72,6 +75,39 @@ A pending offer is the one case in between, an offer the app cannot calculate un
 clarifies its terms; many of them would mean people do not come back with the lender's answer.
 Each public panel's description explains its terms to a visitor.
 
+## Requests
+
+The Requests row, below the response times, is the administrator's alone and reads Prometheus,
+not Postgres. Grafana only displays it: Prometheus is the one store of these numbers.
+
+The agent records each request with OpenTelemetry under its route, its method and its status
+code; the health probes are left out. The engine has one HTTP route, `/mcp`, so it records each
+tool call instead, under the tool's name and whether it succeeded: a call that raises, answers
+with an error or is refused for its arguments is a failure, and a name the engine has no tool for
+is recorded as `unknown`. Each service keeps the numbers in its memory and serves them on a port
+of its own (`AGENT_METRICS_PORT`, `ENGINE_METRICS_PORT`) that Compose never publishes, since the
+agent's own port is public. Prometheus fetches both once a minute.
+
+A **route** is an agent request path with its method, such as `agent POST
+/api/checks/{check_id}/messages`, or an engine tool, such as `engine simulate_loan`. Every request
+the page's files answer is one route, `agent GET (page files)`: the files themselves, and any path
+no API route matches, which the page answers too.
+
+| Panel | What it shows | The question it answers |
+|---|---|---|
+| Latency per route | The 95th percentile of each route's latency over time: 95 of every 100 requests were faster | Which route is slow, and since when? |
+| Requests per route | Each route's requests per minute over time | Where does the traffic go? |
+| Errors per route | Per minute: the agent's server errors (5xx), its refusals (4xx) and the engine's failed tool calls | Is a route failing? |
+| Routes | One row per route over the range: requests, errors (5xx and failed tool calls), median and 95th-percentile latency | Which routes matter most, and how do they behave? |
+
+The event stream (`GET /api/checks/{check_id}/events`) stays open for a whole visit, so it has no
+latency in these panels. `POST /api/checks/{check_id}/messages` answers once the message is
+accepted, so its latency is that acceptance; the time a person waits for the answer is in the
+response-time panels. Most 4xx answers are expected, such as a reached message cap or an ended
+session, so they are a line of their own and are not counted among the table's errors.
+Prometheus estimates a count over a range from its samples, taken once a minute, so a small
+count in the table reads approximately; a route with no requests in the range is left out.
+
 ## The views
 
 [`metrics/schema.sql`](../metrics/schema.sql) computes the metrics as regular views, which store
@@ -130,6 +166,8 @@ Grafana's HTTP API after Grafana starts, and updates them on later deploys.
   so it counts as the target account's activity on those days.
 - The model's cost starts on 2026-12-10, when the agent began to record each call; a deleted
   check's calls and a reset person's calls stay, since the money was spent.
+- Prometheus keeps 180 days of request metrics or 512 MB of them, whichever comes first. A
+  service's restart loses at most the requests since Prometheus's last fetch, a minute's worth.
 
 ## Where it answers
 

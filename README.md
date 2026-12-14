@@ -76,7 +76,8 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   engine
 - **Runtime** — Docker Compose: Postgres, a migration run, the engine and the agent, on the
   workstation or on one EC2 instance behind CloudFront (CloudFormation)
-- **Metrics** — Grafana over Postgres views, in a Compose project of its own
+- **Metrics** — Grafana over Postgres views and over Prometheus, which holds the request
+  metrics the agent and the engine record with OpenTelemetry, in a Compose project of its own
 - **Tests** — pytest with Testcontainers, ruff, mypy and import-linter; Vitest and oxlint for the
   page; GitHub Actions runs every target
 

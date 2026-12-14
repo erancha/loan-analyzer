@@ -58,11 +58,12 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   instance behind CloudFront (`template-ec2.yaml`, `docker-compose.ec2.yml`), in the account of
   the gitignored `lib/aws-config.sh`; `--ec2 --preview` runs the working tree beside it as the
   guest stack `loan-analyzer-preview` (its own address, database and ports; `DEPLOY_PREVIEW` of
-  `stack-params.sh` selects it). `[--ec2] --metrics` runs Grafana (`docs/metrics.md`) in its own
-  Compose project beside the running stack, recreating none of its containers; on EC2 it is the
-  guest stack `loan-analyzer-metrics` (`DEPLOY_METRICS`). It applies `metrics/schema.sql` (the
-  views and roles Grafana reads) and sets up the public organization (`lib/deploy_metrics.py`),
-  which visitors see with no credentials, locally and on EC2.
+  `stack-params.sh` selects it). `[--ec2] --metrics` runs Grafana and Prometheus
+  (`docs/metrics.md`) in their own Compose project beside the running stack, recreating none of
+  its containers; on EC2 it is the guest stack `loan-analyzer-metrics` (`DEPLOY_METRICS`). It
+  applies `metrics/schema.sql` (the views and roles Grafana reads) and sets up the public
+  organization (`lib/deploy_metrics.py`), which visitors see with no credentials, locally and on
+  EC2.
   A migration that drops a column a view names is refused: change the view first.
 - `docker-helper.sh [--ec2] [--preview | --metrics]` — `--stop [--volumes] [--images]`,
   `--logs [-e]`, `--ps`, `--costs [--since <age>]` (model spend by day and kind, from the

@@ -24,7 +24,8 @@ flowchart LR
     E --> M[(Stored market data)]
   end
   M -.->|daily refresh| S["Bank of Israel and<br/>Central Bureau of Statistics"]
-  G["Grafana - metrics/<br/>its own Compose project"] -->|"views only"| DB
+  G["Grafana and Prometheus - metrics/<br/>its own Compose project"] -->|"views only"| DB
+  G -.->|"request metrics"| A & E
   style AGENT fill:#eff6ff,stroke:#1d4ed8
   style ENGINE fill:#eff6ff,stroke:#1d4ed8
 ```
@@ -116,11 +117,11 @@ migration run on the real host first ([ADR 0013](adr/0013-a-preview-runs-beside-
 
 ## The dashboard
 
-Grafana shows use and speed per day from views over `check_events` and LangGraph's checkpoints;
-its roles read the views alone.
-A Compose project of its own, and on EC2 one more guest, it goes up and down without touching the
-loan analyzer ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md));
-[Metrics](metrics.md) defines every panel, the views and what the public sees.
+Grafana shows the panels [Metrics](metrics.md) defines: use per day from views over the agent's
+tables, and latency and errors per route from Prometheus
+([ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md)).
+Its own Compose project, and on EC2 one more guest, it goes up and down without touching the loan
+analyzer ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md)).
 
 ## Storage
 
@@ -143,7 +144,7 @@ Each Python package is in layers whose imports point inwards
   `platform` layers, `alembic/` migrations, its tests and the Dockerfile that also builds the page.
 - `frontend/` — the page: `src/` with `api/`, `auth/`, `shell/`, `check/` and `demo/`, and its
   Vitest tests beside the components.
-- `metrics/` — the dashboard: the views' SQL, Grafana's Dockerfile and its provisioning files.
+- `metrics/` — the dashboard: the views' SQL, and Grafana's and Prometheus's images and settings.
 - `scripts/` — the operational scripts and `common.sh`, which they share ([Development &
   deployment](development.md#deployment-scripts-scripts)).
 - `docs/` — this document, the topic documents, `architecture/` for the agent and the page, and
