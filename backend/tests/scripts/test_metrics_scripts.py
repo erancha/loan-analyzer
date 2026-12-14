@@ -139,3 +139,12 @@ def test_the_instance_deploy_checks_the_database_before_building() -> None:
     body = deploy[deploy.index("deploy_metrics_ec2() {") :]
     body = body[: body.index("\n}\n")]
     assert body.index("require_app_stack") < body.index("metrics_compose build")
+
+
+def test_the_help_warns_that_removing_the_metrics_volumes_removes_prometheus_history() -> None:
+    help_text = subprocess.run(
+        [DOCKER_HELPER, "--help"], capture_output=True, text=True, check=True
+    ).stdout
+    [metrics_line] = [line for line in help_text.splitlines() if "With --metrics" in line]
+    start = help_text.index(metrics_line)
+    assert "Prometheus" in help_text[start : start + 400]

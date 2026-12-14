@@ -1,7 +1,8 @@
-# The metrics stack: Grafana over the loan analyzer's Postgres, as a Compose project of its own,
-# so it starts and stops without recreating the agent, the engine or the database. It joins the
-# loan analyzer's network, where it reaches Postgres as db, and reads only the views of the
-# metrics schemas (metrics/schema.sql). scripts/deploy.sh --metrics runs it; the scripts export the
+# The metrics stack: Grafana over the loan analyzer's Postgres and over Prometheus, as a Compose
+# project of its own, so it starts and stops without recreating the agent, the engine or the
+# database. It joins the loan analyzer's network, where Grafana reaches Postgres as db and reads
+# only the views of the metrics schemas (metrics/schema.sql), and Prometheus fetches the agent's
+# and the engine's request metrics. scripts/deploy.sh --metrics runs it; the scripts export the
 # ${...} values from the settings files under scripts/lib/, so a bare docker compose call has
 # none of them. The port binds to this machine's loopback interface only, since Docker otherwise
 # publishes on every host interface.
@@ -59,6 +60,34 @@ services:
       # on the instance; failures in this time do not count.
       start_period: 180s
 
+  # Stores the agent's request metrics and the engine's tool metrics, which it fetches from ports
+  # Compose never publishes; Grafana reads it in the network, so it publishes nothing either.
+  prometheus:
+    build:
+      context: metrics/prometheus
+      args:
+        AGENT_METRICS_PORT: ${AGENT_METRICS_PORT:?set in stack-params.sh}
+        ENGINE_METRICS_PORT: ${ENGINE_METRICS_PORT:?set in stack-params.sh}
+    image: loan-prometheus:local
+    # 180 days or 512 MB, whichever comes first: the instance's one disk holds every stack's
+    # images and data.
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=180d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - prometheus-data:/prometheus
+    # Keeps a fault in Prometheus from taking the memory of the loan analyzer beside it.
+    mem_limit: 256m
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9090/-/healthy"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 networks:
   # The network of the loan analyzer's Compose project, which that project creates.
   app:
@@ -67,3 +96,4 @@ networks:
 
 volumes:
   grafana-data:
+  prometheus-data:

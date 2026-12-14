@@ -15,8 +15,9 @@
 #       survive a restart; --volumes (alias -v) also removes both. --images, with --ec2 only,
 #       also removes the images this repo built for the instance (Postgres's is shared, so it
 #       stays).
-#       With --metrics: stops Grafana; --volumes also removes Grafana's own records and the
-#       metrics schemas with their roles from the database, when the database is running.
+#       With --metrics: stops Grafana and Prometheus; --volumes also removes Grafana's own
+#       records, Prometheus's request history (no backup holds it) and the metrics schemas with
+#       their roles from the database, when the database is running.
 #   ./scripts/docker-helper.sh --logs [-e|--errors]
 #       Follow the stack's logs live (last 200 lines). -e filters to ERROR/EXCEPTION/FATAL lines.
 #   ./scripts/docker-helper.sh --ps
@@ -108,18 +109,18 @@ delete_preview() {
   fi
 }
 
-# Removes everything the metrics stack owns after one typed confirmation: Grafana's container,
-# its records and its image on the instance, the metrics schemas and roles in production's
-# database, then the guest stack (port rule and CloudFront distribution). The loan analyzer's
-# containers are not touched.
+# Removes everything the metrics stack owns after one typed confirmation: Grafana's and Prometheus's
+# containers, their data and their images on the instance, the metrics schemas and roles in
+# production's database, then the guest stack (port rule and CloudFront distribution). The loan
+# analyzer's containers are not touched.
 delete_metrics() {
   local answer
   load_aws_config
   resolve_ec2_stack
   resolve_ec2_host
-  echo "This deletes the metrics stack $STACK_NAME: Grafana and its records on the instance, the"
-  echo "metrics views and roles in production's database, and its stack with its port rule and"
-  echo "CloudFront distribution."
+  echo "This deletes the metrics stack $STACK_NAME: Grafana and its records and Prometheus and"
+  echo "its request history on the instance, the metrics views and roles in production's database,"
+  echo "and its stack with its port rule and CloudFront distribution."
   read -r -p "Type the stack's name to continue: " answer
   [ "$answer" = "$STACK_NAME" ] || die "Not deleted."
   COMPOSE_FILES+=("$EC2_COMPOSE_FILE")

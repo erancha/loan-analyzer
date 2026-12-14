@@ -18,11 +18,19 @@ _spec.loader.exec_module(deploy_metrics)
 APP = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
 METRICS = yaml.safe_load((ROOT / "docker-compose.metrics.yml").read_text(encoding="utf-8"))
 GRAFANA = METRICS["services"]["grafana"]
+PROMETHEUS = METRICS["services"]["prometheus"]
+APP_EC2_FILE = ROOT / "docker-compose.ec2.yml"
+PROMETHEUS_DATA_SOURCE = yaml.safe_load(
+    (ROOT / "metrics" / "provisioning" / "datasources" / "prometheus.yaml").read_text(
+        encoding="utf-8"
+    )
+)
+METRICS_PORT_KEYS = {"agent": "AGENT_METRICS_PORT", "engine": "ENGINE_METRICS_PORT"}
 
 
 def test_the_metrics_stack_is_a_project_of_its_own() -> None:
     assert METRICS["name"] == f"{APP['name']}-metrics"
-    assert set(METRICS["services"]) == {"grafana"}
+    assert set(METRICS["services"]) == {"grafana", "prometheus"}
 
 
 def test_grafana_joins_the_loan_analyzers_network() -> None:
@@ -104,3 +112,64 @@ def test_on_the_instance_grafana_knows_its_public_address() -> None:
     environment = GRAFANA_EC2["environment"]
     assert environment["GF_SERVER_ROOT_URL"] == "${METRICS_PUBLIC_URL:?set by scripts/common.sh}"
     assert environment["GF_SECURITY_COOKIE_SECURE"] == "true"
+
+
+def test_prometheus_joins_the_network_and_publishes_nothing() -> None:
+    assert PROMETHEUS["networks"] == GRAFANA["networks"]
+    assert "ports" not in PROMETHEUS
+
+
+def test_prometheus_runs_under_a_memory_limit() -> None:
+    assert PROMETHEUS["mem_limit"] == "256m"
+
+
+def test_prometheus_keeps_180_days_within_512_mb() -> None:
+    assert "--storage.tsdb.retention.time=180d" in PROMETHEUS["command"]
+    assert "--storage.tsdb.retention.size=512MB" in PROMETHEUS["command"]
+
+
+def test_prometheus_keeps_its_data_in_a_volume_and_its_settings_in_its_image() -> None:
+    assert PROMETHEUS["volumes"] == ["prometheus-data:/prometheus"]
+    assert PROMETHEUS["build"]["context"] == "metrics/prometheus"
+
+
+def test_prometheus_fetches_the_ports_the_services_serve_their_metrics_on() -> None:
+    assert PROMETHEUS["build"]["args"] == {
+        key: f"${{{key}:?set in stack-params.sh}}" for key in METRICS_PORT_KEYS.values()
+    }
+    for service, key in METRICS_PORT_KEYS.items():
+        assert key in APP[f"x-{service}-env"], service
+
+
+def test_the_metrics_ports_are_never_published() -> None:
+    for compose_file in (ROOT / "docker-compose.yml", APP_EC2_FILE):
+        text = compose_file.read_text(encoding="utf-8")
+        for key in METRICS_PORT_KEYS.values():
+            assert f"${{{key}" not in text, (compose_file.name, key)
+
+
+def test_grafana_reads_prometheus_in_the_network() -> None:
+    [source] = PROMETHEUS_DATA_SOURCE["datasources"]
+    assert source["uid"] == "loan-analyzer-prometheus"
+    assert source["type"] == "prometheus"
+    assert source["url"] == "http://prometheus:9090"
+    assert not source.get("isDefault", False)
+
+
+def test_on_the_instance_prometheus_is_the_arm_build() -> None:
+    prometheus = EC2["services"]["prometheus"]
+    assert prometheus["image"] == "loan-prometheus:ec2"
+    assert prometheus["platform"] == "linux/arm64"
+    assert prometheus["restart"] == "unless-stopped"
+    assert "volumes" not in prometheus and "ports" not in prometheus
+
+
+def test_grafana_knows_how_often_prometheus_fetches() -> None:
+    """Grafana sizes its rate windows from the fetch interval; assuming 15 s, a short range would
+    hold one sample per window and its charts would break up."""
+    template = (ROOT / "metrics" / "prometheus" / "prometheus.yml.template").read_text(
+        encoding="utf-8"
+    )
+    [source] = PROMETHEUS_DATA_SOURCE["datasources"]
+    interval = source["jsonData"]["timeInterval"]
+    assert f"scrape_interval: {interval}\n" in template

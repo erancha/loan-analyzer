@@ -1,0 +1,17 @@
+# The administrator's second data source: Prometheus of the metrics stack, reached inside the
+# Compose network, holding the agent's request metrics and the engine's tool metrics. The public
+# organization has no such data source (scripts/lib/deploy_metrics.py).
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: loan-analyzer-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: false
+    editable: false
+    jsonData:
+      # How often Prometheus fetches (metrics/prometheus/prometheus.yml.template); Grafana sizes
+      # its rate windows from it, so each window holds at least two samples.
+      timeInterval: 60s

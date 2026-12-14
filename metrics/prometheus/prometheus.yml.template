@@ -1,0 +1,13 @@
+# What Prometheus fetches: the request metrics of the agent and the tool metrics of the engine,
+# each served on a port of its own inside the loan analyzer's Compose network (docs/metrics.md).
+# Once a minute is enough for the dashboard's charts and keeps 180 days near 512 MB.
+global:
+  scrape_interval: 60s
+
+scrape_configs:
+  - job_name: agent
+    static_configs:
+      - targets: ["agent:${AGENT_METRICS_PORT}"]
+  - job_name: engine
+    static_configs:
+      - targets: ["engine:${ENGINE_METRICS_PORT}"]

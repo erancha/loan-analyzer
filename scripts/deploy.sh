@@ -14,11 +14,12 @@
 #                                may point the host stack's SSH rule at this machine's address
 #   ./scripts/deploy.sh --metrics
 #                                the metrics stack on this machine: Grafana, with the dashboard
-#                                of docs/metrics.md, at localhost:METRICS_HOST_PORT, where a
-#                                visitor sees the public dashboard with no credentials and the
-#                                site's administrator signs in as admin. It creates or updates
-#                                the metrics schemas of views in the loan analyzer's database,
-#                                which must be running, and recreates none of the loan
+#                                of docs/metrics.md, and Prometheus, which holds the request
+#                                metrics. The dashboard answers at localhost:METRICS_HOST_PORT,
+#                                where a visitor sees the public dashboard with no credentials
+#                                and the site's administrator signs in as admin. It creates or
+#                                updates the metrics schemas of views in the loan analyzer's
+#                                database, which must be running, and recreates none of the loan
 #                                analyzer's containers
 #   ./scripts/deploy.sh --ec2 --metrics
 #                                the same beside production on the EC2 instance, as the guest
@@ -140,7 +141,7 @@ dashboard_answers_at() {  # the address Grafana serves at
 deploy_metrics_local() {
   local url="http://localhost:$METRICS_HOST_PORT"
   require_app_stack ./scripts/deploy.sh
-  echo "Creating the metrics schema, then building and starting Grafana..."
+  echo "Creating the metrics schema, then building and starting Grafana and Prometheus..."
   apply_metrics_schema
   # Waits until Grafana's healthcheck passes; a first start creates its database first.
   metrics_compose up -d --build --wait --wait-timeout "$METRICS_START_SECONDS"
@@ -170,7 +171,7 @@ deploy_metrics_ec2() {
   # check alone, and closed again when the subshell ends.
   ( open_ec2_docker
     require_app_stack "./scripts/deploy.sh --ec2" )
-  echo "Building Grafana's image for linux/arm64 on this machine..."
+  echo "Building Grafana's and Prometheus's images for linux/arm64 on this machine..."
   metrics_compose build
   echo "Loading the image into the instance's Docker daemon..."
   # shellcheck disable=SC2046  # one image name per word, none with spaces
@@ -178,7 +179,8 @@ deploy_metrics_ec2() {
     ssh_ec2 "$EC2_HOST_USER@$EC2_HOST" 'gunzip | docker load'
 
   open_ec2_docker
-  echo "Creating the metrics schema in production's database, then starting Grafana..."
+  echo "Creating the metrics schema in production's database, then starting Grafana and"
+  echo "Prometheus..."
   apply_metrics_schema
   metrics_compose up -d --no-build --wait --wait-timeout "$METRICS_START_SECONDS"
   docker image prune -f >/dev/null
