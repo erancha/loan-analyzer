@@ -1,6 +1,7 @@
 """The loan-engine MCP server: tools, rate resources, bearer auth and the HTTP app.
 
-- build_server(): the MCPServer with the tools and the rates:// resources
+- build_server(): the MCPServer with the tools, timed per call (service/telemetry.py), and the
+  rates:// resources
 - build_app(): the Streamable HTTP app at /mcp with the host allow-list
 """
 
@@ -19,6 +20,7 @@ from loan_engine.domain.assumptions import PRIME_MARGIN
 from loan_engine.domain.history import MarketHistory
 from loan_engine.service.auth import StaticTokenVerifier
 from loan_engine.service.config import Settings
+from loan_engine.service.telemetry import ToolMetrics
 from loan_engine.service.tools import register_tools
 
 _JSON = "application/json"
@@ -71,6 +73,7 @@ def build_server(
             validate_token_resource=False,
         ),
     )
+    server.middleware.append(ToolMetrics(server))
     register_tools(server, history_provider)
 
     @server.resource(

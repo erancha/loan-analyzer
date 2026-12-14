@@ -12,6 +12,9 @@ dependencies = [
     "httpx2>=2.16",
     "uvicorn[standard]>=0.54",
     "structlog>=26",
+    "opentelemetry-sdk>=1.46",
+    "opentelemetry-exporter-prometheus>=0.67b1",
+    "prometheus-client>=0.26",
 ]
 
 [project.optional-dependencies]

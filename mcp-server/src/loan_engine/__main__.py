@@ -1,7 +1,8 @@
 """Startup: load settings, refresh market data, keep it fresh daily and serve the MCP app.
 
 - run(): one refresh, then the server and the daily refresh side by side
-- main(): wires run() to the market data sources and uvicorn
+- main(): wires run() to the market data sources and uvicorn, and serves the tool metrics on
+  their own port when ENGINE_METRICS_PORT is set
 
 Startup fails when no market data can be fetched and none is stored. A daily refresh that raises
 ends the server, so the process exits with the error instead of serving on without updates.
@@ -9,6 +10,7 @@ ends the server, so the process exits with the error instead of serving on witho
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
 from datetime import timedelta
 
 import httpx2
@@ -20,6 +22,7 @@ from loan_engine.market.refresh import refresh
 from loan_engine.market.store import SeriesStore
 from loan_engine.service.config import Settings
 from loan_engine.service.server import build_app, build_server
+from loan_engine.service.telemetry import serve_metrics
 
 _REFRESH_INTERVAL = timedelta(days=1)
 # The daily Bank of Israel series since 1994 is a large CSV.
@@ -64,7 +67,12 @@ async def run(
 async def main() -> None:
     settings = Settings()  # type: ignore[call-arg]
     store = SeriesStore(settings.data_dir / "market.json")
-    async with httpx2.AsyncClient(timeout=_FETCH_TIMEOUT.total_seconds()) as client:
+    async with AsyncExitStack() as stack:
+        if settings.metrics_port is not None:
+            stack.enter_context(serve_metrics(settings.metrics_port))
+        client = await stack.enter_async_context(
+            httpx2.AsyncClient(timeout=_FETCH_TIMEOUT.total_seconds())
+        )
 
         async def serve(app: Starlette) -> None:
             config = uvicorn.Config(app, host=_LISTEN_HOST, port=settings.port)

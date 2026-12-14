@@ -33,10 +33,12 @@ export METRICS_PORT="3000"
 # The loopback port the dashboard is published on; on the EC2 instance, the port CloudFront
 # reaches it at. It must be free on the host.
 export METRICS_HOST_PORT="8103"
-# The port the agent serves its request metrics on inside its container, for the metrics stack's
-# Prometheus, which reaches it in the Compose network. Compose never publishes it: the agent's own
-# port is public through CloudFront, so the numbers stay off it.
+# The ports the agent and the engine serve their request metrics on inside their containers, for
+# the metrics stack's Prometheus, which reaches them in the Compose network. Compose never
+# publishes them: the agent's own port is public through CloudFront, so the numbers stay off it.
+# Distinct, so an agent and an engine started on the host do not clash.
 export AGENT_METRICS_PORT="9464"
+export ENGINE_METRICS_PORT="9465"
 
 # ── EC2 ──────────────────────────────────────────────────────────────────────────
 # Read by scripts/lib/ec2.sh and load_settings of common.sh, for the --ec2 commands. The stack's

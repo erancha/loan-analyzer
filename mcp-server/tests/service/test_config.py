@@ -13,7 +13,7 @@ REQUIRED = ("ENGINE_BEARER_TOKEN", "ENGINE_ALLOWED_HOSTS", "ENGINE_PUBLIC_URL", 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in (*REQUIRED, "ENGINE_DATA_DIR"):
+    for name in (*REQUIRED, "ENGINE_DATA_DIR", "ENGINE_METRICS_PORT"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -34,6 +34,16 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.allowed_hosts == ["engine:8020", "localhost:8020"]
     assert settings.public_url == "http://engine:8020"
     assert (settings.data_dir, settings.port) == (Path("/data"), 8020)
+    assert settings.metrics_port is None
+
+
+def test_the_metrics_port_comes_from_its_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENGINE_BEARER_TOKEN", "x" * 32)
+    monkeypatch.setenv("ENGINE_ALLOWED_HOSTS", "engine:8020")
+    monkeypatch.setenv("ENGINE_PUBLIC_URL", "http://engine:8020")
+    monkeypatch.setenv("ENGINE_PORT", "8020")
+    monkeypatch.setenv("ENGINE_METRICS_PORT", "9465")
+    assert Settings().metrics_port == 9465  # type: ignore[call-arg]
 
 
 def test_short_token_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

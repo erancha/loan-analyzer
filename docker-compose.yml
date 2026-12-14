@@ -30,6 +30,7 @@ x-engine-env: &engine-env
   ENGINE_PUBLIC_URL:
   ENGINE_PORT:
   ENGINE_DATA_DIR:
+  ENGINE_METRICS_PORT:
 
 # The in-network address, overriding the host form secrets.sh holds.
 x-database-env: &database-env

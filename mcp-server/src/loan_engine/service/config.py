@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 class Settings(BaseSettings):
     """The engine's settings, validated when the process starts: the bearer token, the Host values
-    it answers, its public URL, its data directory and its port."""
+    it answers, its public URL, its data directory, its port and its metrics port."""
 
     model_config = SettingsConfigDict(env_prefix="ENGINE_")
 
@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     )
     data_dir: Path = Path("/data")
     port: int = Field(description="Port the engine listens on inside its container")
+    metrics_port: int | None = Field(
+        default=None,
+        description="Port the tool metrics are served on for Prometheus; unset, they are recorded "
+        "but not served",
+    )
 
     @field_validator("allowed_hosts", mode="before")
     @classmethod
