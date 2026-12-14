@@ -1,9 +1,10 @@
 """The FastAPI application and the composition of its production dependencies.
 
 Core building blocks:
-- create_app: routes (sign-in, checks, events), error mapping and probes; its lifespan
-  opens the infrastructure, builds the event sink, the agent graph and the CheckRunner, and ends
-  the turns a stopped process left running before the app serves
+- create_app: routes (sign-in, checks, events), error mapping, probes and request metrics
+  (platform/telemetry.py); its lifespan serves the metrics on their own port when one is set,
+  then opens the infrastructure, builds the event sink, the agent graph and the CheckRunner, and
+  ends the turns a stopped process left running before the app serves
 - production_infrastructure: the engine adapter (which must list its tools), the Postgres
   checkpointer, the database engine, the Postgres repositories and the chat models (of a turn's
   first call, of its later calls, and of the retry phrase when one is set), which record each
@@ -59,6 +60,7 @@ from loan_agent.platform.config import Settings, get_settings
 from loan_agent.platform.db import build_engine, session_factory
 from loan_agent.platform.dependencies import AppDeps, Deps, Infrastructure, RetryModel
 from loan_agent.platform.logging import configure_logging
+from loan_agent.platform.telemetry import instrument, serve_metrics
 
 log = structlog.get_logger(__name__)
 
@@ -196,6 +198,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
+            if settings.agent_metrics_port is not None:
+                stack.enter_context(serve_metrics(settings.agent_metrics_port))
             opened = await stack.enter_async_context(infrastructure(settings))
             bus = InMemoryEventBus()
             sink = CheckEventSink(opened.events, bus)
@@ -295,6 +299,7 @@ def create_app(
             )
         return JSONResponse({"status": "ok"})
 
+    instrument(app)
     # After the routers, so API paths take precedence over the catch-all mount.
     if settings.agent_frontend_dist is not None:
         _mount_frontend(app, settings.agent_frontend_dist)

@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     """True where people reach the agent only over HTTPS that ends before it (a CDN or proxy
     forwarding plain HTTP), so the sign-in cookie is marked Secure although the agent sees an
     http request."""
+    agent_metrics_port: int | None = None
+    """The port the request metrics are served on for Prometheus (platform/telemetry.py); unset,
+    they are recorded but not served."""
     agent_frontend_dist: Path | None = None
     """The built page to serve at /, mounted after the API routes; unset when only the API runs
     (tests, a Vite dev server in front)."""

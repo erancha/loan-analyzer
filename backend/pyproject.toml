@@ -22,6 +22,10 @@ dependencies = [
     "langchain-openai>=1.7.1",
     "langchain-mcp-adapters>=0.3.2,<0.4",
     "PyJWT[crypto]>=2.10",
+    "opentelemetry-sdk>=1.46",
+    "opentelemetry-exporter-prometheus>=0.67b1",
+    "opentelemetry-instrumentation-fastapi>=0.67b1",
+    "prometheus-client>=0.26",
 ]
 
 [project.optional-dependencies]
