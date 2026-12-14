@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { AwaitingCount } from './ChecksList.tsx'
+import type { CheckSummary } from '../api/types.ts'
+import { AwaitingCount, ChecksList } from './ChecksList.tsx'
+import { AWAITING_LIST_TITLE, awaitingLabel } from './copy.ts'
 
 const count = (n: number) => <AwaitingCount count={n} open={false} onToggle={() => {}} />
 
@@ -28,4 +30,44 @@ test('a check with no awaiting offer shows no count, and its first offer flashes
 
   rerender(count(1))
   expect(screen.getByRole('button')).toHaveClass('check-awaiting-flash')
+})
+
+test('the open list closes with its title when the last awaiting offer is answered', () => {
+  const check = (awaiting_offers: CheckSummary['awaiting_offers']): CheckSummary => ({
+    id: 'c',
+    created_at: '2026-01-01T00:00:00Z',
+    loan: null,
+    recommendation: null,
+    recommends_examples_only: false,
+    compares_options: false,
+    term_months: null,
+    archived: false,
+    started: true,
+    has_finances: false,
+    awaiting_offers,
+  })
+  const list = (awaiting_offers: CheckSummary['awaiting_offers']) => (
+    <ChecksList
+      checks={[check(awaiting_offers)]}
+      selectedId="c"
+      onSelect={() => {}}
+      onCreate={() => {}}
+      archivedOpen={false}
+      onArchivedToggle={() => {}}
+      onClone={() => {}}
+      onArchive={() => {}}
+      onRestore={() => {}}
+      onDelete={() => {}}
+      onOpenAwaiting={() => {}}
+      financesShown={false}
+      financesLocked={false}
+      onFinancesToggle={() => {}}
+    />
+  )
+  const { rerender } = render(list([{ id: 'a-1', lender: 'מימון ישיר', monthly_payment: null }]))
+  fireEvent.click(screen.getByRole('button', { name: awaitingLabel(1) }))
+  expect(screen.getByText(AWAITING_LIST_TITLE)).toBeInTheDocument()
+
+  rerender(list([]))
+  expect(screen.queryByText(AWAITING_LIST_TITLE)).not.toBeInTheDocument()
 })

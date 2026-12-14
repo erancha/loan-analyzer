@@ -107,8 +107,9 @@ interface Props {
  * deleted only from the archive, so deleting work is always a second step. That delete cannot be
  * undone, so its icon first asks beside the check, with focus on the cancel button. A live check
  * with offers awaiting the lender's answer has a yellow bubble counting them, which unfolds
- * under the check a list of links, one per offer, each opening the check on its conversation. A
- * check with a payment ceiling or a finances figure has a finances link on its months row, which
+ * under the check a list of links, one per offer, each opening the check on its conversation;
+ * the list is gone with the bubble once no offer waits.
+ * A check with a payment ceiling or a finances figure has a finances link on its months row, which
  * opens the check on its conversation with the finances line shown, and hides the line again on
  * a second tap; the open check has no such link while its term card takes an answer. A check's
  * item in the list is a container rather than one button so the finances link can sit inside it:
@@ -243,7 +244,7 @@ export function ChecksList({
               action('trash', 'check-delete', deleteLabel, () => onDelete(check.id), check)}
           </div>
         </div>
-        {awaitingOpenId === check.id && !check.archived && (
+        {awaitingOpenId === check.id && !check.archived && check.awaiting_offers.length > 0 && (
           <div className="check-awaiting-list">
             <p>{AWAITING_LIST_TITLE}</p>
             <ul>
