@@ -85,12 +85,17 @@ test('an offer from the form reads as one sentence naming its lender and its tra
     { kind: 'prime_plus' as const, rate: '1.5', linked: false },
     { kind: 'fixed' as const, rate: '3.5', linked: true },
   ]
-  expect(said(offerLine('קרן פנסיה', tracks, 48))).toBe(
+  expect(said(offerLine('קרן פנסיה', tracks, 48, 'spitzer'))).toBe(
     'קיבלתי הצעה מקרן פנסיה, לעד 48 חודשים בתשלומים חודשיים שווים, בשלושה מסלולים: ' +
       'פריים פלוס 0.5%, לא צמוד למדד; פריים פלוס 1.5%, לא צמוד למדד; ריבית קבועה 3.5%, צמודה למדד.',
   )
-  expect(said(offerLine('Max', [{ kind: 'fixed', rate: '4', linked: false }], 60))).toBe(
+  const fixed = [{ kind: 'fixed' as const, rate: '4', linked: false }]
+  expect(said(offerLine('Max', fixed, 60, 'spitzer'))).toBe(
     'קיבלתי הצעה מ-Max: ריבית קבועה 4%, לא צמודה למדד, לעד 60 חודשים בתשלומים חודשיים שווים.',
+  )
+  expect(said(offerLine('Max', fixed, 60, 'equal_principal'))).toBe(
+    'קיבלתי הצעה מ-Max: ריבית קבועה 4%, לא צמודה למדד, לעד 60 חודשים בקרן שווה, כשהתשלום יורד' +
+      ' עם הזמן.',
   )
 })
 

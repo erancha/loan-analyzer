@@ -195,6 +195,9 @@ class Message(BaseModel):
         return text
 
 
+FormMethod = Literal["spitzer", "equal_principal"]
+
+
 class FormTrack(BaseModel):
     """One track of the offer form: the annual percent of a fixed track, or the margin over prime
     of a prime one, negative under prime."""
@@ -205,11 +208,13 @@ class FormTrack(BaseModel):
 
 
 class FormOffer(BaseModel):
-    """An offer the page's form filled in, with the line the chat shows for it."""
+    """An offer the page's form filled in, with the line the chat shows for it. Every track is
+    repaid by the one method the form asks for: equal payments, or equal principal."""
 
     line: str = Field(min_length=1)
     lender: str = Field(min_length=1)
     tracks: list[FormTrack] = Field(min_length=1)
+    method: FormMethod
     max_term_months: int = Field(ge=MIN_TERM, le=MAX_TERM)
 
 

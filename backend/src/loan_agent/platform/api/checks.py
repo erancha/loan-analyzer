@@ -221,7 +221,9 @@ async def send_message(check_id: str, body: ChatMessage, user: CurrentUser, runn
         {"rate_kind": t.rate_kind, "rate": str(t.rate), "cpi_linked": t.cpi_linked}
         for t in offer.tracks
     ]
-    await runner.send_offer(user, check_id, offer.line, offer.lender, tracks, offer.max_term_months)
+    await runner.send_offer(
+        user, check_id, offer.line, offer.lender, tracks, offer.max_term_months, offer.method
+    )
 
 
 @router.post("/{check_id}/offer-sample", status_code=status.HTTP_202_ACCEPTED)

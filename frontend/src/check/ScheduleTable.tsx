@@ -5,6 +5,7 @@ import { optionName } from './card.ts'
 import {
   dataDatesLine,
   SCHEDULE_HEADINGS,
+  SCHEDULE_FIRST_PAYMENT_NOTE,
   SCHEDULE_UNITS_NOTE,
   scheduleMonthlyFeeNote,
   scheduleTitle,
@@ -126,6 +127,7 @@ export function ScheduleTable({ entryId, schedule, onShowOption }: Props) {
           {scheduleMonthlyFeeNote(formatAgorot(schedule.monthly_fee))}
         </p>
       )}
+      <p className="schedule-note">{SCHEDULE_FIRST_PAYMENT_NOTE}</p>
       <p className="schedule-note">
         {SCHEDULE_UNITS_NOTE}.{' '}
         {dataDatesLine(

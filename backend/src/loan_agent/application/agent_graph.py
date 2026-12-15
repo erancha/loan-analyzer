@@ -296,7 +296,9 @@ class SaveOfferArgs(_Args):
         default=[],
         description="When the person corrects a saved offer (its rate, margin, linkage or "
         "lender): the option_id of each offer the tracks correct, from offers in the state "
-        "message. Those offers leave the check as the tracks are saved; omit for a new offer",
+        "message. Those offers leave the check as the tracks are saved; omit for a new offer, "
+        "and for the same lender's offer with another repayment method, which is a track of its "
+        "own",
     )
 
 

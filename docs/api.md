@@ -64,7 +64,8 @@ does.
 
 - `POST /api/checks/{check_id}/messages` — a message the model answers: `text` the person typed,
   or `offer` from the offer form (`line`, `lender`, `tracks` of `rate_kind`, `rate` and
-  `cpi_linked`, `max_term_months`), never both. An offer is saved before its line is stored, so
+  `cpi_linked`, `max_term_months`, and `method`, `spitzer` or `equal_principal`, which repays
+  every track), never both. An offer is saved before its line is stored, so
   the model starts from presenting the recommendation; 422 with the reason when it cannot be
   saved.
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose` and `amount`, saved as the

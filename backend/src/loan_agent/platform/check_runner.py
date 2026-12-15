@@ -156,12 +156,12 @@ TERM_CONFIRMED_FOR_CEILING = (
     "{term_months} months as the check's term: the shortest term at which both unlinked example "
     "tracks' highest payments today fit the ceiling, or 84 months when none does. Then it showed "
     "the offer form with nothing filled in. The person's answer arrives as the next message: a "
-    "complete offer in words, at equal monthly payments."
+    "complete offer in words that names its repayment method."
 )
 # What the model's conversation records of the offer chip.
 OFFER_FORM_SHOWN = (
     "The screen showed the offer form with nothing filled in. The person's answer arrives as "
-    "the next message: a complete offer in words, at equal monthly payments."
+    "the next message: a complete offer in words that names its repayment method."
 )
 # What the model's conversation records of an option's repayment schedule; the rows stay out of it.
 SCHEDULE_SHOWN_NOTE = (
@@ -415,6 +415,7 @@ class CheckRunner:
         lender: str,
         tracks: Sequence[Mapping[str, object]],
         max_term_months: int,
+        method: str,
     ) -> None:
         """An offer the page's form sent as fields beside its line: the offer is saved before the
         line is stored, so the model never reads it back from the line, and code recommends before
@@ -426,7 +427,7 @@ class CheckRunner:
         recorded: list[AIMessage | ToolMessage] = []
 
         async def save() -> None:
-            arguments, result = await tools.save_form_offer(lender, tracks, max_term_months)
+            arguments, result = await tools.save_form_offer(lender, tracks, max_term_months, method)
             recorded.extend(code_call(SAVE_OFFER, arguments, result))
 
         async def answer(user_id: str, check_id: str, text: str) -> None:

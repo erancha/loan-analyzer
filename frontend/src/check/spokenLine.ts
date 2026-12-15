@@ -20,6 +20,7 @@ import {
   declinedLine,
   CONTINUE_TO_ANOTHER_OFFER,
   fieldLabel,
+  FORM_METHODS,
   offerLineOf,
   openingLine,
   PAYMENT_PLANNING,
@@ -150,15 +151,20 @@ const FORMS: Form[] = [
       return field === undefined ? null : SPOKEN.updated(field, amount)
     },
   },
-  {
-    shape: shapeOf(offerLineOf(LENDER, TEXT, String(MONTHS)), {
+  ...FORM_METHODS.map((method) => ({
+    shape: shapeOf(offerLineOf(LENDER, TEXT, String(MONTHS), method), {
       lender: [LENDER, ANY],
       tracks: [TEXT, '.+'],
       months: [String(MONTHS), DIGITS],
     }),
-    say: ({ lender, tracks, months }) =>
-      SPOKEN.offer(lender, tracks.split(TRACK_NUMBER).filter(Boolean).map(SPOKEN.track), months),
-  },
+    say: ({ lender, tracks, months }: Record<string, string>) =>
+      SPOKEN.offer(
+        lender,
+        tracks.split(TRACK_NUMBER).filter(Boolean).map(SPOKEN.track),
+        months,
+        method,
+      ),
+  })),
   {
     shape: shapeOf(cloneLine(TEXT), { request: [TEXT, '.+'] }),
     say: ({ request }) => SPOKEN.clone(request),

@@ -316,11 +316,16 @@ export interface OfferTrackDraft {
   cpi_linked: boolean
 }
 
-/** An offer the person filled in on the offer form, every rate given. */
+/** The repayment methods the offer form offers: equal payments, or equal principal. */
+export type FormMethod = Extract<Track['method'], 'spitzer' | 'equal_principal'>
+
+/** An offer the person filled in on the offer form, every rate given; `method` repays every
+ * track. */
 export interface FormOffer {
   lender: string
   tracks: (OfferTrackDraft & { rate: string })[]
   max_term_months: number
+  method: FormMethod
 }
 
 /** Hands the source check's conversation over to its copy. */

@@ -1687,7 +1687,7 @@ async def test_an_offer_from_the_form_is_saved_before_the_turn_and_never_read_by
     await tools.set_term(48)
     world.engine.simulations = [PRIME_SIMULATION] * 6
 
-    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84)
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "spitzer")
     await checks.drain()
 
     (option,) = await world.options.list(check.id)
@@ -1714,6 +1714,25 @@ async def test_an_offer_from_the_form_is_saved_before_the_turn_and_never_read_by
     assert "preferred_option_id: option-1" in str(recommended.content)
 
 
+async def test_an_offer_from_the_form_is_saved_with_the_repayment_method_the_form_asked_for(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage(REPLY)]))
+    check = await checks.create(PERSON)
+    tools = CheckTools(PERSON.id, check.id, world.deps)
+    await tools.set_loan(None, "80000")
+    await tools.set_term(48)
+    world.engine.simulations = [PRIME_SIMULATION] * 6
+
+    await checks.send_offer(
+        PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "equal_principal"
+    )
+    await checks.drain()
+
+    (option,) = await world.options.list(check.id)
+    assert option.loan == {"tracks": [{**PRIME_TRACK, "method": "equal_principal"}]}
+
+
 async def test_an_offer_from_the_form_before_a_term_is_refused_and_records_nothing(
     world: World,
 ) -> None:
@@ -1723,7 +1742,7 @@ async def test_an_offer_from_the_form_before_a_term_is_refused_and_records_nothi
     before = await stored(world, check.id)
 
     with pytest.raises(ToolError, match="term"):
-        await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84)
+        await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "spitzer")
 
     assert await world.options.list(check.id) == []
     assert await stored(world, check.id) == before

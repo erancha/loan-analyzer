@@ -133,6 +133,7 @@ def _form_offer(
                     "lender": "קרן פנסיה הדר",
                     "tracks": tracks,
                     "max_term_months": 84,
+                    "method": "spitzer",
                 }
             },
             takes_turn=True,
@@ -232,6 +233,7 @@ def _offer_step(
             for kind, rate, linked in tracks
         ],
         "max_term_months": longest,
+        "method": "spitzer",
     }
     return Step(
         name,

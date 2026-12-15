@@ -4,6 +4,7 @@ import type {
   CeilingSource,
   ChartShown,
   Finances,
+  FormMethod,
   LoanRequest,
   OfferDropped,
   OfferIdentified,
@@ -229,6 +230,9 @@ export function scheduleMonthlyFeeNote(fee: string): string {
 }
 
 export const SCHEDULE_UNITS_NOTE = 'הסכומים בשקלים; כל שורה מעוגלת לאגורה'
+/** The schedule charges a whole month of interest in month 1, while a lender charges the days
+ * from the day it pays the loan out to its first collection day. */
+export const SCHEDULE_FIRST_PAYMENT_NOTE = 'התשלום הראשון בפועל תלוי ביום שבו הכסף מתקבל.'
 
 export const TOTALS_HEADINGS = {
   option: 'אפשרות',
@@ -754,6 +758,18 @@ export const OFFER_MONTHS_LABEL = 'לכמה חודשים לכל היותר?'
 /** What an empty box of the offer form shows, so the person sees what goes in it. */
 export const OFFER_EXAMPLE = { lender: 'למשל: קרן ההשתלמות', underPrime: '0.5', months: '60' }
 export const OFFER_MONTHS_UNIT = 'חודשים'
+export const OFFER_METHOD_LABEL = 'איך מחזירים?'
+/** The repayment methods the form offers, each by the two names lenders use for it. */
+export const OFFER_METHOD_CHOICE: Record<FormMethod, string> = {
+  spitzer: 'תשלום חודשי שווה (שפיצר)',
+  equal_principal: 'קרן שווה, התשלום יורד (קרן קבועה)',
+}
+export const FORM_METHODS = Object.keys(OFFER_METHOD_CHOICE) as FormMethod[]
+/** How the form's line and its sentence say each method, after the period. */
+const OFFER_METHOD_SAID: Record<FormMethod, string> = {
+  spitzer: 'בתשלומים חודשיים שווים',
+  equal_principal: 'בקרן שווה, כשהתשלום יורד עם הזמן',
+}
 export const OFFER_LINKED = 'צמוד למדד'
 /** The same, said of a rate (ריבית), which Hebrew makes feminine. */
 export const LINKED_RATE = 'צמודה למדד'
@@ -805,20 +821,30 @@ export interface OfferTrack {
  * "גורם מממן" for it. Every track says whether it is linked and names its kind by the form's own
  * label: a margin under prime written with a minus sign would read as a dash.
  */
-export function offerLine(lender: string, tracks: OfferTrack[], months: number): string {
+export function offerLine(
+  lender: string,
+  tracks: OfferTrack[],
+  months: number,
+  method: FormMethod,
+): string {
   const listed = tracks.map(
     (track, index) =>
       `(${index + 1}) ${OFFER_KIND_LABEL[track.kind]} ${track.rate}%, ` +
       (track.linked ? OFFER_LINKED : `לא ${OFFER_LINKED}`),
   )
-  return offerLineOf(lender, listed.join(' '), String(months))
+  return offerLineOf(lender, listed.join(' '), String(months), method)
 }
 
 /** The offer form's line around its tracks, already written out. */
-export function offerLineOf(lender: string, tracks: string, months: string): string {
+export function offerLineOf(
+  lender: string,
+  tracks: string,
+  months: string,
+  method: FormMethod,
+): string {
   return (
     `קיבלתי הצעה. הגורם המממן: ${lender}. ${tracks}.` +
-    ` לתקופה של עד ${months} ${OFFER_MONTHS_UNIT}, בתשלומים חודשיים שווים.`
+    ` לתקופה של עד ${months} ${OFFER_MONTHS_UNIT}, ${OFFER_METHOD_SAID[method]}.`
   )
 }
 
@@ -1335,8 +1361,8 @@ export const SPOKEN = {
   /** A fixed rate's linkage in the feminine its noun takes; a prime track keeps the form's own. */
   track: (track: string) =>
     track.startsWith(OFFER_KIND_LABEL.fixed) ? track.replace(OFFER_LINKED, LINKED_RATE) : track,
-  offer: (lender: string, tracks: string[], months: string) => {
-    const period = `לעד ${months} ${OFFER_MONTHS_UNIT} בתשלומים חודשיים שווים`
+  offer: (lender: string, tracks: string[], months: string, method: FormMethod) => {
+    const period = `לעד ${months} ${OFFER_MONTHS_UNIT} ${OFFER_METHOD_SAID[method]}`
     if (tracks.length === 1) return `קיבלתי הצעה ${fromLender(lender)}: ${tracks[0]}, ${period}.`
     const count = TRACK_COUNT[tracks.length]
     if (count === undefined) throw new Error(`an offer of ${tracks.length} tracks has no wording`)

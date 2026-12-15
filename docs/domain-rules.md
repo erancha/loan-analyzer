@@ -73,6 +73,10 @@ The totals row holds the option's stored figures rather than sums of rows: the p
 one-time fee - monthly fee × months`. Because each row is rounded separately, the rows' payments
 can differ from `total_paid` by agorot.
 
+Every row charges a whole month of interest. A lender charges its first payment for the days from
+the day it pays the loan out to its first collection day, so that payment differs from the first
+row; a line under the table says so.
+
 ## Historical replay
 
 `simulate(track, history)` prices a track on a base path and replays it against every historical
@@ -294,7 +298,11 @@ that leaves its term open fits (`shortest_comfortable_offer_term`), else asking 
 longer term or borrowing less. When the recommended offer itself fits at one of the two longer terms
 the terms card prices, the turn ends with that card (see [comparing terms](#comparing-terms)), put
 up by code, so the person always has a next step on the screen; the agent's reply then offers no
-term. A check with examples only gets two searches that give the person something concrete:
+term. A recommended option repaid by equal principal has a payment that falls every month, so it
+passes the ceiling only in its first months: the reply also gives its first and last payments and
+the month from which every payment is within the ceiling, and says the person may instead raise the
+ceiling to its highest payment, rounded up to the shekel. A check with examples only gets two
+searches that give the person something concrete:
 
 - The shortest term up to 84 months at which at least one typical track fits
   (`shortest_comfortable_term` with `any_track`).

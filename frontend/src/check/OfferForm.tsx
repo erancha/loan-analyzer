@@ -1,7 +1,14 @@
 import { type FormEvent, useState } from 'react'
-import type { FormOffer, MarketRates, OfferTrackDraft, Question } from '../api/types.ts'
+import type {
+  FormMethod,
+  FormOffer,
+  MarketRates,
+  OfferTrackDraft,
+  Question,
+} from '../api/types.ts'
 import {
   CONTINUE,
+  FORM_METHODS,
   OFFER_ADD_TRACK,
   OFFER_EXAMPLE,
   OFFER_FIX_ABOVE,
@@ -13,6 +20,8 @@ import {
   OFFER_LINKED,
   OFFER_MAX_RATE,
   OFFER_MAX_TRACKS,
+  OFFER_METHOD_CHOICE,
+  OFFER_METHOD_LABEL,
   OFFER_MONTHS_INVALID,
   OFFER_MONTHS_LABEL,
   OFFER_REMOVE_TRACK,
@@ -142,7 +151,8 @@ interface Props {
 
 /**
  * A lender's offer as a form: who the lender is, one row per track offered (its kind, its
- * percentage and, for fixed interest, whether it is linked to the index), and the longest period.
+ * percentage and, for fixed interest, whether it is linked to the index), how the loan is repaid
+ * (equal payments unless the person picks equal principal), and the longest period.
  * The boxes start with what the person already said, and an empty one shows an example. Sending
  * marks every box that is empty or out of range and sends nothing; a valid form goes as one
  * worded message beside the offer's fields, which the server saves the offer from. The line above
@@ -172,6 +182,7 @@ export function OfferForm({
   const [months, setMonths] = useState(
     question.max_term_months === null ? '' : String(question.max_term_months),
   )
+  const [method, setMethod] = useState<FormMethod>('spitzer')
   // The boxes are judged once the person tries to send, not while they are still typing.
   const [tried, setTried] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
@@ -213,8 +224,8 @@ export function OfferForm({
     setBusy(true)
     try {
       await onAnswer({
-        line: offerLine(named, tracks, period),
-        offer: { lender: named, tracks: tracks.map(trackOf), max_term_months: period },
+        line: offerLine(named, tracks, period, method),
+        offer: { lender: named, tracks: tracks.map(trackOf), max_term_months: period, method },
       })
     } catch (caught) {
       setRejection(rejectionText(caught))
@@ -225,6 +236,7 @@ export function OfferForm({
 
   const lenderId = `${entry.id}-lender`
   const monthsId = `${entry.id}-months`
+  const methodId = `${entry.id}-method`
   return (
     <div className="bubble bubble-assistant bubble-question">
       <p className="question-label">{questionText(question)}</p>
@@ -316,6 +328,21 @@ export function OfferForm({
               {OFFER_ADD_TRACK}
             </button>
           )}
+
+          <span className="field-input offer-method offer-group">
+            <label htmlFor={methodId}>{OFFER_METHOD_LABEL}</label>
+            <select
+              id={methodId}
+              value={method}
+              onChange={(event) => setMethod(event.target.value as FormMethod)}
+            >
+              {FORM_METHODS.map((choice) => (
+                <option key={choice} value={choice}>
+                  {OFFER_METHOD_CHOICE[choice]}
+                </option>
+              ))}
+            </select>
+          </span>
 
           <span className="field-input offer-months offer-group">
             <label htmlFor={monthsId}>{OFFER_MONTHS_LABEL}</label>

@@ -12,6 +12,7 @@ import {
   OFFER_LINKED,
   OFFER_MAX_TRACKS,
   OFFER_MONTHS_INVALID,
+  OFFER_METHOD_LABEL,
   OFFER_MONTHS_LABEL,
   OFFER_REMOVE_TRACK,
   OFFER_TRACK_REPEATED,
@@ -65,6 +66,7 @@ const lenderBox = () => screen.getByRole('textbox', { name: OFFER_LENDER_LABEL }
 const monthsBox = () => screen.getByRole('textbox', { name: OFFER_MONTHS_LABEL })
 const rateBox = (row: number) => screen.getByRole('textbox', { name: offerRateBox(row) })
 const kindBox = (row: number) => screen.getByRole('combobox', { name: offerKindBox(row) })
+const methodBox = () => screen.getByRole('combobox', { name: OFFER_METHOD_LABEL })
 const proceed = () => screen.getByRole('button', { name: CONTINUE })
 
 test('the worded offer names the lender, every track with its linkage, and the period', () => {
@@ -75,10 +77,13 @@ test('the worded offer names the lender, every track with its linkage, and the p
       { kind: 'fixed', rate: '3.5', linked: true },
     ],
     84,
+    'spitzer',
   )
   expect(line).toBe(PENSION_FUND_LINE)
-  expect(offerLine('הבנק', [{ kind: 'prime_minus', rate: '0.25', linked: false }], 60)).toContain(
-    '(1) פריים מינוס 0.25%, לא צמוד למדד.',
+  expect(
+    offerLine('הבנק', [{ kind: 'prime_minus', rate: '0.25', linked: false }], 60, 'equal_principal'),
+  ).toContain(
+    '(1) פריים מינוס 0.25%, לא צמוד למדד. לתקופה של עד 60 חודשים, בקרן שווה, כשהתשלום יורד עם הזמן.',
   )
 })
 
@@ -151,6 +156,26 @@ test('a filled form sends one line with the lender, every track and the period',
         { rate_kind: 'fixed', rate: '3.5', cpi_linked: true },
       ],
       max_term_months: 84,
+      method: 'spitzer',
+    },
+  })
+})
+
+test('a form set to equal principal sends that method and says it in its line', async () => {
+  const user = userEvent.setup()
+  const onAnswer = form({ ...EMPTY, lender: 'הראל', max_term_months: 54 })
+  await user.type(rateBox(1), '1.5')
+  await user.selectOptions(methodBox(), 'equal_principal')
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledWith({
+    line:
+      'קיבלתי הצעה. הגורם המממן: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד. לתקופה של עד 54' +
+      ' חודשים, בקרן שווה, כשהתשלום יורד עם הזמן.',
+    offer: {
+      lender: 'הראל',
+      tracks: [{ rate_kind: 'prime', rate: '1.5', cpi_linked: false }],
+      max_term_months: 54,
+      method: 'equal_principal',
     },
   })
 })
@@ -316,7 +341,9 @@ test('rows are added up to the limit and a single row has no remove button', asy
   const removes = screen.getAllByRole('button', { name: OFFER_REMOVE_TRACK })
   expect(removes).toHaveLength(OFFER_MAX_TRACKS)
   await user.click(removes[0])
-  expect(screen.getAllByRole('combobox')).toHaveLength(OFFER_MAX_TRACKS - 1)
+  expect(screen.getAllByRole('combobox', { name: /^סוג המסלול/ })).toHaveLength(
+    OFFER_MAX_TRACKS - 1,
+  )
 })
 
 test('the form invites an offer in words with a link above its boxes, and has no skip', async () => {

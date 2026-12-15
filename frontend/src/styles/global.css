@@ -602,11 +602,13 @@ fieldset.field.changed {
 
 /* The lender's box shares its question's line and takes the rest of it, so the form stays low
    and its rows end at the same edge. */
-.offer-lender label {
+.offer-lender label,
+.offer-method label {
   white-space: nowrap;
 }
 
-.offer-lender input {
+.offer-lender input,
+.offer-method select {
   flex: 1;
   min-width: 0;
 }

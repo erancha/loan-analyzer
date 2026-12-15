@@ -394,6 +394,7 @@ FORM_OFFER = {
     "lender": "בנק",
     "tracks": [{"rate_kind": "prime", "rate": "1.5", "cpi_linked": False}],
     "max_term_months": 84,
+    "method": "spitzer",
 }
 
 

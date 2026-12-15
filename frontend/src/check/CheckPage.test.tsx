@@ -1094,10 +1094,11 @@ test("the offer form's offer goes on the message route as fields with its line",
   await userEvent.type(within(form).getByRole('textbox', { name: OFFER_MONTHS_LABEL }), '84')
   await userEvent.click(within(form).getByRole('button', { name: CONTINUE }))
   const offer = {
-    line: offerLine('הראל', [{ kind: 'prime_plus', rate: '1.5', linked: false }], 84),
+    line: offerLine('הראל', [{ kind: 'prime_plus', rate: '1.5', linked: false }], 84, 'spitzer'),
     lender: 'הראל',
     tracks: [{ rate_kind: 'prime', rate: '1.5', cpi_linked: false }],
     max_term_months: 84,
+    method: 'spitzer',
   }
   await waitFor(() =>
     expect(requests(fetchStub)).toEqual([`POST ${MESSAGES} ${JSON.stringify({ offer })}`]),

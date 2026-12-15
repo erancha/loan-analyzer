@@ -28,6 +28,7 @@ from fakes import (
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     RecordingSink,
+    engine_fixture,
     reading,
     readings_of,
 )
@@ -1387,6 +1388,28 @@ async def offer_above_the_ceiling(world: World, offered: OfferTerm, **offer: obj
     await world.tools.set_ceiling("1000")
     world.engine.offer_terms = offered
     return await world.tools.recommend()
+
+
+async def test_an_equal_principal_offer_above_the_ceiling_names_when_it_fits_and_the_raise(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(48)
+    falling = engine_fixture("simulate_loan_unlinked_prime")
+    rows = falling["tracks"][0]["schedule"]
+    for row in rows:
+        row["payment"] = str(2100 - 10 * row["month"])
+    world.engine.simulations = [replace(peak_at(PRIME_SIMULATION, "2090"), structured=falling)]
+    await world.tools.save_offer([{**PRIME_TRACK, "method": "equal_principal"}], "Bank")
+    await world.tools.set_ceiling("2000")
+    world.engine.offer_terms = OfferTerm(term_months=48, comfortable=True)
+
+    summary = await world.tools.recommend()
+
+    assert "repaid by equal principal" in summary
+    assert "2090 in the first month and 1620 in the last" in summary
+    assert "at or below the ceiling from month 10 of 48" in summary
+    assert "raise the payment ceiling to 2090" in summary
 
 
 async def test_an_offer_above_the_ceiling_names_a_longer_term_its_lender_allows(

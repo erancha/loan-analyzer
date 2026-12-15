@@ -193,6 +193,14 @@ _LONGER_TERMS_FOLLOW = (
     "amount yourself, and the reply says nothing of the longer terms"
 )
 
+# An equal-principal payment falls every month, so it passes a ceiling only in its first months.
+_FALLING_PAYMENT = (
+    " The preferred option is repaid by equal principal, so its payment falls with time: "
+    "{first} in the first month and {last} in the last, {within}. Add one sentence saying so "
+    "with these figures, and that the person may instead raise the payment ceiling to {raised}; "
+    "state it with no ask, and call set_ceiling only once the person chooses it."
+)
+
 _OFFERS_AWAIT_THE_TERM = (
     "these real offers were quoted for another term, so each left the options and now waits on "
     "the person's screen, which asks whether its lender lends for the new term on the same "
@@ -930,13 +938,17 @@ class CheckTools:
         return summary({**lines, "next_step": _RECOMMENDED_NEXT})
 
     async def save_form_offer(
-        self, lender: str, tracks: Sequence[Mapping[str, object]], max_term_months: int
+        self,
+        lender: str,
+        tracks: Sequence[Mapping[str, object]],
+        max_term_months: int,
+        method: str,
     ) -> tuple[dict[str, object], str]:
         """Saves an offer the page's form sent as fields: each track is rate_kind, rate (the annual
         percent of a fixed track, the margin over prime of a prime one) and cpi_linked. The form
         leaves the term open up to max_term_months, so every track borrows the check's loan
-        amount at its confirmed term with equal monthly payments, as the model saves a typed
-        offer of that shape. Returns the save_offer arguments the save amounts to and the
+        amount at its confirmed term, repaid by the method the form asked for, as the model saves
+        a typed offer of that shape. Returns the save_offer arguments the save amounts to and the
         result save_offer gave, for the model's conversation to record as its own call."""
         check = await self._check()
         amount = _require_loan(check, "save_offer").amount
@@ -949,7 +961,7 @@ class CheckTools:
                 "rate_kind": track["rate_kind"],
                 ("prime_spread" if track["rate_kind"] == "prime" else "annual_rate"): track["rate"],
                 "cpi_linked": track["cpi_linked"],
-                "method": "spitzer",
+                "method": method,
             }
             for track in tracks
         ]
@@ -1568,13 +1580,17 @@ class CheckTools:
             option = await self._deps.options.get(self._check_id, option_id)
         except KeyError:
             raise ToolError(f"the check holds no option {option_id}") from None
+        simulation = await self._saved_simulation(option_id)
+        return {**_option_data(option), **schedule_table(option, simulation)}
+
+    async def _saved_simulation(self, option_id: str) -> Mapping[str, Any]:
+        """The engine's simulation the option's figures were saved from, month by month."""
         (saved, *_) = [
             event
             for event in reversed(await self._deps.sink.all_of(self._check_id, OPTION_SAVED))
             if event["option_id"] == option_id
         ]
-        simulation = cast(Mapping[str, Any], saved["result"])
-        return {**_option_data(option), **schedule_table(option, simulation)}
+        return cast(Mapping[str, Any], saved["result"])
 
     async def show_chart(self, series: str, months: int) -> str:
         if series not in _CHART_SERIES:
@@ -1827,6 +1843,31 @@ class CheckTools:
                 if await self._fits_on_terms_card(preferred, ceiling)
                 else await self._remedy(check, loan, ceiling, options)
             )
+            + await self._falling_payment(preferred, ceiling)
+        )
+
+    async def _falling_payment(self, option: Option, ceiling: Decimal) -> str:
+        """What the result adds for an option above the ceiling that is repaid by equal
+        principal: its payment falls, so the months above the ceiling are its first ones, and
+        raising the ceiling to its highest payment is a remedy of its own. Empty for an option
+        repaid another way."""
+        (track,) = cast(list[Mapping[str, object]], option.loan["tracks"])
+        if track["method"] != "equal_principal":
+            return ""
+        (priced,) = (await self._saved_simulation(option.id))["tracks"]
+        payments = [Decimal(row["payment"]) for row in priced["schedule"]]
+        above = [month for month, payment in enumerate(payments, start=1) if payment > ceiling]
+        assert above, "an option above the ceiling has a month whose payment passes it"
+        within = (
+            "still above the ceiling"
+            if above[-1] == len(payments)
+            else f"and at or below the ceiling from month {above[-1] + 1} of {len(payments)}"
+        )
+        return _FALLING_PAYMENT.format(
+            first=payments[0],
+            last=payments[-1],
+            within=within,
+            raised=option.summary.peak_payment.quantize(Decimal(1), ROUND_CEILING),
         )
 
     async def _remedy(
