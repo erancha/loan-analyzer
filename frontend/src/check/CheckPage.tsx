@@ -6,6 +6,7 @@ import {
   saveFinances,
   saveTerm,
   sendMarketSample,
+  sendMethodsQuestion,
   sendMessage,
   sendOffer,
   sendUnanswered,
@@ -19,9 +20,10 @@ import { ApiException } from '../api/client.ts'
 import { buildCard, type OptionCard } from './card.ts'
 import { CardBoundary } from './CardBoundary.tsx'
 import { CardResizer, useCardWidth } from './CardResizer.tsx'
-import { Chat } from './Chat.tsx'
+import { Chat, revealMessage } from './Chat.tsx'
 import type { AwaitingFocus } from './Chat.tsx'
 import {
+  ASK_METHODS,
   askedText,
   coveredLine,
   declinedLine,
@@ -47,6 +49,7 @@ import {
   holdsOption,
   isArchived,
   liveQuestion,
+  replyTo,
   optionsKind,
   recommendationReplyId,
   returnStatus,
@@ -62,7 +65,7 @@ import type {
   MessageStatus,
   Reading,
 } from '../api/types.ts'
-import { isMarketSample, isOfferSample } from './serverSamples.ts'
+import { isMarketSample, isMethodsQuestion, isOfferSample } from './serverSamples.ts'
 import { useCheckEvents } from './useCheckEvents.ts'
 
 /** The notice for a refused send; anything that is not an Error propagates. */
@@ -79,15 +82,18 @@ function isStatus(error: unknown, status: number): boolean {
 function BuiltCard({
   state,
   onShowSchedule,
+  onAskMethods,
 }: {
   state: CheckState
   onShowSchedule: (option: OptionCard) => void
+  onAskMethods: () => void
 }) {
   const takesRequests = state.turn !== 'running' && !isArchived(state)
   return (
     <RecommendationCard
       model={buildCard(state)}
       onShowSchedule={takesRequests ? onShowSchedule : null}
+      onAskMethods={takesRequests ? onAskMethods : null}
     />
   )
 }
@@ -217,13 +223,23 @@ export function CheckPage({
     return question.field === 'payment_ceiling' && text === skipLine(questionLabel(question))
   }
 
-  /** Resolves true when the server accepted the text; a 409 means a turn is already running. */
+  /** Resolves true when the server accepted the text, or its answer was already in the
+   * conversation and is shown again; a 409 means a turn is already running. */
   function send(text: string): Promise<boolean> {
+    // The methods question has one fixed answer, so an answer the conversation already holds is
+    // shown again in place of a second copy.
+    const answered = isMethodsQuestion(text) ? replyTo(state, isMethodsQuestion) : null
+    if (answered !== null) {
+      revealMessage(answered)
+      return Promise.resolve(true)
+    }
     // The offer form needs the check's loan, so before one the sentence goes to the model, which
     // asks for the loan.
     const request = isMarketSample(text)
       ? sendMarketSample
-      : isOfferSample(text) && state.loan !== null
+      : isMethodsQuestion(text)
+        ? sendMethodsQuestion
+        : isOfferSample(text) && state.loan !== null
         ? sendOfferSample
         : isUnanswered(text)
           ? sendUnanswered
@@ -243,6 +259,12 @@ export function CheckPage({
     }
     const text = scheduleRequest(option.track, option.lender, option.isExample)
     if (await deliver(() => sendSchedule(checkId, text, option.id))) onShowChat()
+  }
+
+  /** The person's click on the card's link about the repayment methods: the question is sent as
+   * if typed, and the conversation's pane shows. */
+  async function askMethods(): Promise<void> {
+    if (await send(ASK_METHODS)) onShowChat()
   }
 
   /**
@@ -411,7 +433,11 @@ export function CheckPage({
       </section>
       <section className="pane-card">
         <CardBoundary>
-          <BuiltCard state={state} onShowSchedule={(option) => void showSchedule(option)} />
+          <BuiltCard
+            state={state}
+            onShowSchedule={(option) => void showSchedule(option)}
+            onAskMethods={() => void askMethods()}
+          />
         </CardBoundary>
       </section>
       <CardResizer width={cardWidth.width} resize={cardWidth.resize} />

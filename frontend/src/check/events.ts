@@ -123,6 +123,17 @@ export function currentSchedule(state: CheckState, optionId: string): string | n
   return same ? table.id : null
 }
 
+/**
+ * The entry of the finished reply to the person's latest message that `asks` accepts; null when
+ * the conversation holds no such message, or no finished reply right after it.
+ */
+export function replyTo(state: CheckState, asks: (text: string) => boolean): string | null {
+  const asked = state.messages.findLastIndex((entry) => entry.role === 'user' && asks(entry.text))
+  if (asked < 0) return null
+  const reply = state.messages[asked + 1]
+  return reply?.role === 'assistant' && reply.complete ? reply.id : null
+}
+
 /** Whether two values parsed from JSON hold the same data, whatever the order of their keys:
  * events built by different code on the server list the same fields in different orders. */
 function sameData(a: unknown, b: unknown): boolean {

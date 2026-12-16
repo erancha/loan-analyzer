@@ -11,6 +11,7 @@
   --green-bg: #e3f4ea;
   --amber: #a35f00;
   --amber-bg: #fdf0d9;
+  --falling: #e0a800;
   --example: #5b3fa8;
   --red: #b3261e;
   --rate-high: #8a1c15;
@@ -38,6 +39,7 @@
     --green-bg: #17301f;
     --amber: #f0b45a;
     --amber-bg: #33260f;
+    --falling: #f0c94a;
     --example: #7350c8;
     --red: #f2827a;
     --rate-high: #e0a39d;
@@ -1088,6 +1090,52 @@ button.primary.looks-disabled,
   font-size: 0.85rem;
 }
 
+.option-method {
+  margin-inline-start: 6px;
+}
+
+.option-method .icon {
+  width: 0.9em;
+  height: 0.9em;
+  margin-inline-end: 4px;
+  vertical-align: -0.1em;
+}
+
+/* Words that offer a question about themselves. The tooltip anchors to their line, not to the
+   words: it opens under the line from its start, so it never passes the card's edge. */
+.option-track,
+.option-lender {
+  position: relative;
+}
+
+.ask-words {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.ask-tip {
+  position: absolute;
+  inset-block-start: calc(100% + 2px);
+  inset-inline-start: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 400;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+}
+
 .option-payment {
   font-size: 1.15rem;
   font-weight: 600;
@@ -1112,6 +1160,11 @@ button.primary.looks-disabled,
 .chip-green {
   background: var(--green-bg);
   color: var(--green);
+}
+
+/* A payment that falls every month: the green chip with a yellow border. */
+.chip-falling {
+  border: 1px solid var(--falling);
 }
 
 .chip-amber {

@@ -89,6 +89,7 @@ const DEMO_CHECK_ID = 'demo'
 const TURN_ROUTES = [
   'messages',
   'market-sample',
+  'methods-question',
   'offer-sample',
   'schedule',
   'opening',

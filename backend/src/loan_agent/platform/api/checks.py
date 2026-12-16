@@ -5,8 +5,8 @@ Core building blocks:
 - account_router: GET /api/account-data, what the page loads once the person is signed in: their
   checks, and the market rates every check's offers are set against
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
-  /archive and /restore, POST /api/checks/{id}/messages, /market-sample, /offer-sample,
-  /schedule, /term-ceiling, /opening, /term-confirmation and /unanswered, PUT
+  /archive and /restore, POST /api/checks/{id}/messages, /market-sample, /methods-question,
+  /offer-sample, /schedule, /term-ceiling, /opening, /term-confirmation and /unanswered, PUT
   /api/checks/{id}/finances and /term, PUT /api/checks/{id}/awaiting-offers/{awaiting_id} and
   its /amount
 - register_error_handlers: another person's check answers 404 like an unknown one, as does an
@@ -242,6 +242,16 @@ async def send_market_sample(
     """The page's market-data sample, answered from the market data with no model call; the
     answer arrives on the event stream as a reply does, and the errors are a message's."""
     await runner.send_market_sample(user, check_id, body.text)
+
+
+@router.post("/{check_id}/methods-question", status_code=status.HTTP_202_ACCEPTED)
+async def send_methods_question(
+    check_id: str, body: Message, user: CurrentUser, runner: Runner
+) -> None:
+    """The question on how the two repayment methods differ, from the link an option's card
+    offers or typed as given, answered with one fixed text and no model call; the answer arrives
+    on the event stream as a reply does, and the errors are a message's."""
+    await runner.send_methods_question(user, check_id, body.text)
 
 
 @router.post("/{check_id}/schedule", status_code=status.HTTP_202_ACCEPTED)

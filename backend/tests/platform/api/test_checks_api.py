@@ -502,7 +502,7 @@ def test_the_runners_replies_on_another_persons_check_are_404(
 
 def test_an_empty_message_is_422(client: TestClient) -> None:
     check_id = client.post("/api/checks").json()["id"]
-    for route in ("messages", "market-sample"):
+    for route in ("messages", "market-sample", "methods-question"):
         for text in ("", "   "):
             response = client.post(f"/api/checks/{check_id}/{route}", json={"text": text})
             assert response.status_code == 422

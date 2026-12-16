@@ -17,7 +17,11 @@ import { withValues } from './emphasis.tsx'
 import { highlight } from './highlight.ts'
 import { ExampleChip, optionCardId, OptionCardView, OptionLender } from './OptionCardView.tsx'
 
-function OthersGroup({ title, options }: NonNullable<CardModel['others']>) {
+function OthersGroup({
+  title,
+  options,
+  onAskMethods,
+}: NonNullable<CardModel['others']> & { onAskMethods: AskMethods }) {
   const titleId = useId()
   return (
     <section className="option-group" aria-labelledby={titleId}>
@@ -25,7 +29,7 @@ function OthersGroup({ title, options }: NonNullable<CardModel['others']>) {
         {title}
       </h3>
       {options.map((option) => (
-        <OptionCardView key={option.id} option={option} />
+        <OptionCardView key={option.id} option={option} onAskMethods={onAskMethods} />
       ))}
     </section>
   )
@@ -34,6 +38,9 @@ function OthersGroup({ title, options }: NonNullable<CardModel['others']>) {
 /** Asks for an option's repayment schedule in the chat; null while the check takes no request,
  * during a turn or once archived. */
 type ShowSchedule = ((option: OptionCard) => void) | null
+
+/** Asks the conversation how the repayment methods differ; null as ShowSchedule is. */
+type AskMethods = (() => void) | null
 
 interface FoldProps {
   fold: NonNullable<CardModel['fold']>
@@ -145,9 +152,11 @@ function Fold({ fold, options, onShowSchedule }: FoldProps) {
 export function RecommendationCard({
   model,
   onShowSchedule,
+  onAskMethods,
 }: {
   model: CardModel
   onShowSchedule: ShowSchedule
+  onAskMethods: AskMethods
 }) {
   const { decision, check, checkNote, ceiling, recommended, others, awaiting, reasoning, fold } =
     model
@@ -178,9 +187,11 @@ export function RecommendationCard({
       )}
       {showsExamples && <p className="examples-note">{EXAMPLES_NOTE}</p>}
       {recommended.map((option) => (
-        <OptionCardView key={option.id} option={option} />
+        <OptionCardView key={option.id} option={option} onAskMethods={onAskMethods} />
       ))}
-      {others !== null && <OthersGroup title={others.title} options={others.options} />}
+      {others !== null && (
+        <OthersGroup title={others.title} options={others.options} onAskMethods={onAskMethods} />
+      )}
       {awaiting.map((note, i) => (
         <p key={`${i}-${note}`} className="awaiting-note">
           {withValues(note)}

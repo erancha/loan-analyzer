@@ -196,7 +196,8 @@ cap, cloning a check with its log and conversation, whose copied messages use no
 the handoff event left on the source and not copied to a later clone, the refusal of a message to an
 archived check, archiving by the person and restoring, the runner's streaming and failure events, a
 turn after a model failure, the turn step limit, a turn ended at the third identical tool call, the
-market-data sample answered from the data with no model call and kept in the conversation, the offer
+market-data sample answered from the data with no model call and kept in the conversation, the
+question on the repayment methods answered with its fixed text and no model call, the offer
 chip answered with the offer form and no model call and recorded for the next turn, the ceiling
 typed on the term card saved with the term it decides and the offer form after it and no model
 call, or a model turn on a check with options, the ceiling question the runner
@@ -260,7 +261,8 @@ examples alone. The terms chips wait for a recommendation, show both for an exam
 offer of a fixed term, and only the shorter one at the longest term the lender allows.
 
 **Card.** `card.test.ts` maps stored results to what the card shows: the decision sentence, the
-green and amber chips for each kind of track (prime, linked, balloon), the offer and example sources
+method chip and the amber chip for each kind of track (prime, linked, balloon, equal principal), the
+track line naming the method alone on a card, the offer and example sources
 (the bank average, and a pension fund's terms for the linked example), the three group titles, the
 three check states (unchecked, fits with the ceiling and its source, above with both payments), an
 option marked when its payment today passes the ceiling and not for its worst period alone, the
@@ -272,7 +274,9 @@ cost alone), no label and no comparison for one option alone, and the error for 
 that is not saved.
 `RecommendationCard.test.tsx` renders the model: the labelled options, a payment today above the
 ceiling in red with its tooltip and no other, a real offer's price lines and none on an example, the
-chip that marks an example and not a real offer, the open and closable fold, the empty states, the
+chip that marks an example and not a real offer, the method chip's two icons with a tooltip each,
+the link under a method's name and under its chip's words, which takes no click while the check
+takes no request, the open and closable fold, the empty states, the
 awaiting line in place of a recommendation for a check whose only offers await, and the awaiting
 offers noted under a recommendation's options.
 
@@ -354,7 +358,9 @@ and that a table stays current until its option is priced again, whatever the or
 `RecommendationCard.test.tsx` and `CheckPage.test.tsx` prove that each option's total asks for its
 schedule and shows the conversation, that a second click on a total whose table is current shows
 that table and sends nothing, and that the totals take no click while a turn runs or the check is
-archived. `money.test.ts` covers the agorot format.
+archived, and that the link about the repayment methods sends its question to its own route, as
+the question typed as given does, while a question the conversation already answers scrolls to
+that answer and sends nothing. `money.test.ts` covers the agorot format.
 
 **Opening card.** `OpeningCard.test.tsx` proves the title, the three goals, the amount switch and
 its one box; that only the account's first check explains the card under its title; that a goal and

@@ -73,6 +73,23 @@ export interface AwaitingFocus {
   request: number
 }
 
+function messageBubbleId(entryId: string): string {
+  return `message-${entryId}`
+}
+
+/**
+ * Scrolls a message already in the conversation into view and outlines it for a moment. Runs
+ * after the pane that holds it is shown, so on a narrow screen it scrolls a visible pane.
+ */
+export function revealMessage(entryId: string) {
+  window.setTimeout(() => {
+    const bubble = document.getElementById(messageBubbleId(entryId))
+    if (bubble === null) throw new Error(`no message ${entryId} on the page`)
+    bubble.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    highlight(bubble)
+  }, 0)
+}
+
 interface Props {
   messages: ChatEntry[]
   /** The question entry that still takes an answer; every other question shows as text. */
@@ -566,7 +583,7 @@ export function Chat({
         ) : entry.role === 'unrecognized' ? (
           <UnrecognizedBubble />
         ) : (
-          <p className={`bubble bubble-${entry.role}`}>
+          <p id={messageBubbleId(entry.id)} className={`bubble bubble-${entry.role}`}>
             {entry.role === 'assistant'
               ? withValues(
                   withLastMonth(entry.text, today),

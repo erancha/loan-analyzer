@@ -41,10 +41,21 @@ export const RATE_KIND = {
 
 export const CPI_LINKED = 'צמוד למדד'
 
+const SPITZER = 'שפיצר'
+const EQUAL_PRINCIPAL = 'קרן שווה'
+
 export const METHOD = {
-  spitzer: 'שפיצר (תשלום חודשי קבוע)',
-  equal_principal: 'קרן שווה (התשלום יורד עם הזמן)',
+  spitzer: `${SPITZER} (תשלום חודשי קבוע)`,
+  equal_principal: `${EQUAL_PRINCIPAL} (התשלום יורד עם הזמן)`,
   balloon: 'בלון (חלק מהקרן נדחה לסוף)',
+} as const satisfies Record<Track['method'], string>
+
+/** A method on an option's card, where a chip says how the payment behaves, so the method goes
+ * by its name alone. */
+export const METHOD_BESIDE_CHIP = {
+  ...METHOD,
+  spitzer: SPITZER,
+  equal_principal: EQUAL_PRINCIPAL,
 } as const satisfies Record<Track['method'], string>
 
 /** A spitzer payment that moves, named by what moves it: the prime rate, the index, or both. */
@@ -81,7 +92,23 @@ export function offerLender(lender: string | null, date: string | null): string 
   return date === null ? from : `${from} · ${date}`
 }
 
-export const CHIP_UNCHANGING = 'התשלום לא ישתנה'
+/** The chip that says how an option's method pays month by month. */
+export const CHIP_METHOD = {
+  spitzer: 'תשלום חודשי שווה',
+  equal_principal: 'תשלום חודשי יורד',
+  balloon: 'תשלום חודשי שווה',
+} as const satisfies Record<Track['method'], string>
+/** What the pin on that chip says: the rate is fixed and nothing is linked to the index, so
+ * every payment of the loan is known in advance. */
+export const CHIP_PIN =
+  'התשלום ידוע מראש לכל תקופת ההלוואה, כי הריבית קבועה וההלוואה לא צמודה למדד.'
+/** What the equals sign beside the pin says. */
+export const CHIP_EQUAL = 'אותו סכום בדיוק בכל חודש, מובטח לכל תקופת ההלוואה.'
+/** The question an option's card offers under a method's name and under that chip's words, as the
+ * conversation shows it; the server answers it with a fixed text. */
+export const ASK_METHODS = 'הסבר את ההבדל בין שפיצר לבין קרן שווה'
+/** The link in the tooltip that sends that question. */
+export const ASK_METHODS_LINK = 'מה ההבדל בין שפיצר לקרן שווה? לשאול בשיחה'
 
 /** What would have to happen again for the payment to reach its worst level. */
 export function chipText(
@@ -762,7 +789,7 @@ export const OFFER_METHOD_LABEL = 'איך מחזירים?'
 /** The repayment methods the form offers, each by the two names lenders use for it. */
 export const OFFER_METHOD_CHOICE: Record<FormMethod, string> = {
   spitzer: 'תשלום חודשי שווה (שפיצר)',
-  equal_principal: 'קרן שווה, התשלום יורד (קרן קבועה)',
+  equal_principal: 'תשלום חודשי יורד (קרן שווה/קבועה)',
 }
 export const FORM_METHODS = Object.keys(OFFER_METHOD_CHOICE) as FormMethod[]
 /** How the form's line and its sentence say each method, after the period. */

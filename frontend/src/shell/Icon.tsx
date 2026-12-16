@@ -42,6 +42,20 @@ const GLYPHS = {
       <path d="M9 8.5c-.3 3.4 3.1 6.8 6.5 6.5" />
     </>
   ),
+  // A pushpin: its head, its body, its needle.
+  pin: (
+    <>
+      <path d="M8 3h8" />
+      <path d="M9 3v6l-3 5h12l-3-5V3" />
+      <path d="M12 14v7" />
+    </>
+  ),
+  equal: (
+    <>
+      <path d="M5 9h14" />
+      <path d="M5 15h14" />
+    </>
+  ),
   restore: (
     <>
       <path d="M3 12a9 9 0 1 0 3-6.7" />

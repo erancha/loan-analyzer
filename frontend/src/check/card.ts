@@ -25,12 +25,13 @@ import {
   CEILING_LABEL,
   CEILING_NOT_SET,
   CEILING_SOURCE,
-  CHIP_UNCHANGING,
+  CHIP_METHOD,
   CPI_LINKED,
   HISTORY_LINE,
   LABEL_ALTERNATIVE,
   LABEL_PREFERRED,
   METHOD,
+  METHOD_BESIDE_CHIP,
   OTHERS_TITLE,
   PUBLISHED_RATE_LINE,
   RATE_KIND,
@@ -66,11 +67,24 @@ export interface OptionCard {
   /** When the payment today, the one the card shows, passes the check's ceiling: the line that
    * says so with both amounts. */
   aboveCeiling: string | null
-  /** bigJump: the worst period's payment is more than BIG_JUMP_PERCENT above today's, so the
-   * card shows its amount in bold. */
-  chip:
-    | { tone: 'green'; text: typeof CHIP_UNCHANGING }
-    | { tone: 'amber'; text: string; amount: string; bigJump: boolean }
+  /** The amber chip of the payment's worst period; null for a payment neither the prime rate nor
+   * the index moves. bigJump: the worst period's payment is more than BIG_JUMP_PERCENT above
+   * today's, so the card shows its amount in bold. */
+  worst: { text: string; amount: string; bigJump: boolean } | null
+  /** How the method pays month by month, beside the lender; `falls` marks a payment that falls,
+   * which the chip sets apart by its border. `pinned` marks a payment neither the prime rate nor
+   * the index moves, known in advance for the whole loan, which the chip marks with a pin; what
+   * either can add to any other payment is `worst`. `exact` marks a pinned payment that is the
+   * same amount every month, which the chip marks with an equals sign. */
+  method: {
+    text: string
+    /** The method's name as `track` writes it, where the card offers to explain the methods;
+     * null for a balloon, which that explanation does not cover. */
+    name: string | null
+    falls: boolean
+    pinned: boolean
+    exact: boolean
+  }
   balloon: string | null
   totalToday: string
   /** The range of totals over past periods, with how many periods it was replayed over. */
@@ -115,7 +129,9 @@ function spreadText(spread: Track['prime_spread']): string {
   return ` ${negative ? MINUS : '+'} ${magnitude}%`
 }
 
-function trackText(track: Track): string {
+/** A track in words. `besideChip` is for a card, whose chip says how the payment behaves, so the
+ * method goes by its name alone there. */
+function trackText(track: Track, besideChip = false): string {
   let rate: string
   if (track.rate_kind === 'prime') {
     rate = `${RATE_KIND.prime}${spreadText(track.prime_spread)}`
@@ -124,8 +140,8 @@ function trackText(track: Track): string {
     rate = `${RATE_KIND.fixed} ${decimalText(track.annual_rate)}%`
   }
   const prime = track.rate_kind === 'prime'
-  let method: string = METHOD[track.method]
-  if (track.method === 'spitzer' && (prime || track.cpi_linked)) {
+  let method: string = (besideChip ? METHOD_BESIDE_CHIP : METHOD)[track.method]
+  if (!besideChip && track.method === 'spitzer' && (prime || track.cpi_linked)) {
     method = SPITZER_MOVING[prime && track.cpi_linked ? 'both' : prime ? 'rate' : 'index']
   }
   const parts = [rate, method, termText(track.term_months)]
@@ -136,9 +152,21 @@ function trackText(track: Track): string {
 /** A worst-period payment more than this share above today's payment is a big jump. */
 const BIG_JUMP_PERCENT = 10
 
-function chipOf(option: OptionSaved, track: Track): OptionCard['chip'] {
+function methodChip(track: Track): OptionCard['method'] {
+  const falls = track.method === 'equal_principal'
+  const pinned = track.rate_kind !== 'prime' && !track.cpi_linked
+  return {
+    text: CHIP_METHOD[track.method],
+    name: track.method === 'balloon' ? null : METHOD_BESIDE_CHIP[track.method],
+    falls,
+    pinned,
+    exact: pinned && !falls,
+  }
+}
+
+function worstOf(option: OptionSaved, track: Track): OptionCard['worst'] {
   const { worst_peak_payment: peak, worst_start: start, worst_end: end } = option.figures
-  if (peak === null) return { tone: 'green', text: CHIP_UNCHANGING }
+  if (peak === null) return null
   if (start === null || end === null) {
     throw new Error(`option ${option.option_id} has a worst payment but no worst window`)
   }
@@ -151,7 +179,7 @@ function chipOf(option: OptionSaved, track: Track): OptionCard['chip'] {
     cpiLinked: track.cpi_linked,
   })
   const bigJump = exceedsByPercent(peak, option.figures.first_payment, BIG_JUMP_PERCENT)
-  return { tone: 'amber', text, amount, bigJump }
+  return { text, amount, bigJump }
 }
 
 function totalRangeOf(option: OptionSaved): OptionCard['totalRange'] {
@@ -189,13 +217,14 @@ function optionCard(
   return {
     id: option.option_id,
     label,
-    track: trackText(track),
+    track: trackText(track, true),
     lender: lenderOf(option),
     isExample: option.source === 'example',
     paymentToday: formatShekels(payment),
     aboveCeiling:
       ceiling !== null && exceeds(payment, ceiling) ? aboveCeilingText(payment, ceiling) : null,
-    chip: chipOf(option, track),
+    worst: worstOf(option, track),
+    method: methodChip(track),
     balloon:
       option.figures.balloon_due === null
         ? null

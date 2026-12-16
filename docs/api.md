@@ -82,6 +82,8 @@ does.
   with no model call and no reply; the model never reads it.
 - `POST /api/checks/{check_id}/market-sample` — the market-data sample, answered from the
   engine's data.
+- `POST /api/checks/{check_id}/methods-question` — the question on how שפיצר and קרן שווה
+  differ, from the link an option's card offers or typed as given, answered with one fixed text.
 - `POST /api/checks/{check_id}/schedule` — a click on an option's total in the comparison table,
   with its `option_id`: answered with the option's month-by-month repayment schedule, built from
   the simulation its total was saved with, so no engine call either; 422 for an option the check

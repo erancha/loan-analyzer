@@ -59,6 +59,7 @@ const OPENING = '/api/checks/c1/opening'
 const TERM_CONFIRMATION = '/api/checks/c1/term-confirmation'
 const UNANSWERED = '/api/checks/c1/unanswered'
 const SCHEDULE = '/api/checks/c1/schedule'
+const METHODS = '/api/checks/c1/methods-question'
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
@@ -81,6 +82,7 @@ function stubApi(
     if (path === TERM_CONFIRMATION && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === UNANSWERED && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === SCHEDULE && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === METHODS && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === TERM && init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
     if (path === AWAITING && init?.method === 'PUT') return Promise.resolve(onReading())
     if (path === MAX_AMOUNT && init?.method === 'PUT') return Promise.resolve(onReading())
@@ -515,6 +517,57 @@ test('a schedule refused while a turn runs shows nothing and stays on the card',
 
   expect(screen.queryByText(/ההודעה לא נשלחה/)).not.toBeInTheDocument()
   expect(onShowChat).not.toHaveBeenCalled()
+})
+
+test("the link under a method's name asks how the methods differ and shows the chat", async () => {
+  const fetchStub = stubApi()
+  const { onShowChat } = renderPage()
+  emitComparedExamples()
+
+  await userEvent.click(screen.getAllByRole('button', { name: 'שפיצר' })[0])
+  await userEvent.click(
+    screen.getByRole('button', { name: 'מה ההבדל בין שפיצר לקרן שווה? לשאול בשיחה' }),
+  )
+
+  const [[, init]] = fetchStub.mock.calls.filter(([path]) => path === METHODS)
+  expect(JSON.parse(String(init?.body))).toEqual({ text: 'הסבר את ההבדל בין שפיצר לבין קרן שווה' })
+  await waitFor(() => expect(onShowChat).toHaveBeenCalledTimes(1))
+})
+
+test('a methods question already answered shows that answer again, sending nothing', async () => {
+  const fetchStub = stubApi()
+  const scrolled = stubScrollIntoView()
+  const { onShowChat } = renderPage()
+  emitComparedExamples()
+  emit(
+    userMessage(7, 'הסבר את ההבדל בין שפיצר לבין קרן שווה'),
+    assistantMessage(8, 'm-methods', 'בשתי השיטות מחזירים בכל חודש חלק מהקרן.'),
+    turnStatus(9, 'idle'),
+  )
+
+  await userEvent.click(screen.getAllByRole('button', { name: 'שפיצר' })[0])
+  await userEvent.click(
+    screen.getByRole('button', { name: 'מה ההבדל בין שפיצר לקרן שווה? לשאול בשיחה' }),
+  )
+
+  expect(fetchStub.mock.calls.filter(([path]) => path === METHODS)).toEqual([])
+  expect(onShowChat).toHaveBeenCalledTimes(1)
+  const answer = document.getElementById('message-m-methods')
+  expect(answer).toHaveTextContent('בשתי השיטות מחזירים בכל חודש חלק מהקרן.')
+  await waitFor(() => expect(scrolled.mock.contexts).toContain(answer))
+  restoreScrollIntoView()
+})
+
+test('the question on the methods, typed as given, goes to its own route', async () => {
+  const fetchStub = stubApi()
+  renderPage()
+
+  await userEvent.type(screen.getByRole('textbox'), 'הסבר את ההבדל בין שפיצר לבין קרן שווה?{Enter}')
+
+  await waitFor(() =>
+    expect(fetchStub.mock.calls.filter(([path]) => path === METHODS)).toHaveLength(1),
+  )
+  expect(fetchStub.mock.calls.filter(([path]) => path === MESSAGES)).toEqual([])
 })
 
 test("an option's total takes no click while a turn runs", () => {

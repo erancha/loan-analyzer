@@ -49,6 +49,7 @@ from loan_agent.application.agent_graph import (
 )
 from loan_agent.application.check_tools import CheckTools, ToolDeps, ToolError
 from loan_agent.application.event_sink import CheckEventSink, check_channel
+from loan_agent.application.methods_answer import METHODS_ANSWER
 from loan_agent.domain.errors import (
     CheckArchivedError,
     CheckNotFoundError,
@@ -1202,6 +1203,35 @@ async def test_the_market_sample_costs_no_message_and_keeps_the_send_guards(
     await world.checks.archive(check.id, NOW)
     with pytest.raises(CheckArchivedError):
         await checks.send_market_sample(PERSON, check.id, MARKET_SAMPLE)
+
+
+METHODS_QUESTION = "הסבר את ההבדל בין שפיצר לבין קרן שווה"
+
+
+async def test_the_methods_question_gets_the_fixed_answer_with_no_model_call(world: World) -> None:
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await checks.create(PERSON)
+
+    await checks.send_methods_question(PERSON, check.id, METHODS_QUESTION)
+    await checks.drain()
+
+    events = await stored(world, check.id)
+    assert [type for type, _ in events] == [
+        "message.user",
+        "turn.status",
+        "message.assistant",
+        "turn.status",
+    ]
+    assert events[2][1]["text"] == METHODS_ANSWER
+    assert world.engine.calls == []
+    assert model.received == []
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT
+
+    await checks.send(PERSON, check.id, "ומה עדיף לי?")
+    await checks.drain()
+    said = [message for message in model.received[0] if not isinstance(message, SystemMessage)]
+    assert [message.content for message in said[:2]] == [METHODS_QUESTION, METHODS_ANSWER]
 
 
 async def test_an_engine_failure_fails_the_market_answer(world: World) -> None:

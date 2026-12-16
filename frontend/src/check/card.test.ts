@@ -12,7 +12,7 @@ import {
   awaitingMaxShort,
   recommendationPrime,
 } from '../test/fixtures.ts'
-import { buildCard, comparesOptions } from './card.ts'
+import { buildCard, comparesOptions, optionName } from './card.ts'
 import { initialState, reduce } from './events.ts'
 
 // The loan starts the month after the card is shown: shown in 11/2026, 36 months run to 11/2029.
@@ -34,17 +34,17 @@ const SPITZER_BY_INDEX = 'שפיצר (תשלום חודשי שווה כל עוד
 const PRIME_CARD = {
   id: 'prime-36',
   label: 'מועדפת',
-  track: `מסלול פריים − 0.5%, ${SPITZER_BY_RATE}, 36 חודשים`,
+  track: 'מסלול פריים − 0.5%, שפיצר, 36 חודשים',
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
   paymentToday: '904 ₪',
   aboveCeiling: null,
-  chip: {
-    tone: 'amber',
+  worst: {
     text: 'עד ~955 ₪ אם הריבית תעלה כמו ב-2022–2025',
     amount: '~955 ₪',
     bigJump: false,
   },
+  method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: false, exact: false },
   balloon: null,
   totalToday: '32,547 ₪',
   totalRange: { range: '32,432–34,026 ₪', basis: 'לפי 85 תקופות מהעבר' },
@@ -54,12 +54,13 @@ const PRIME_CARD = {
 const FIXED_CARD = {
   id: 'fixed-36',
   label: 'חלופה',
-  track: 'ריבית קבועה 6.9%, שפיצר (תשלום חודשי קבוע), 36 חודשים',
+  track: 'ריבית קבועה 6.9%, שפיצר, 36 חודשים',
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
   paymentToday: '907 ₪',
   aboveCeiling: null,
-  chip: { tone: 'green', text: 'התשלום לא ישתנה' },
+  worst: null,
+  method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: true, exact: true },
   balloon: null,
   totalToday: '32,667 ₪',
   totalRange: null,
@@ -119,12 +120,13 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
     {
       id: 'offer-hapoalim',
       label: null,
-      track: 'ריבית קבועה 6.9%, שפיצר (תשלום חודשי קבוע), 36 חודשים',
+      track: 'ריבית קבועה 6.9%, שפיצר, 36 חודשים',
       lender: 'הצעה מבנק הפועלים · 02.11.2026',
       isExample: false,
       paymentToday: '890 ₪',
       aboveCeiling: null,
-      chip: { tone: 'green', text: 'התשלום לא ישתנה' },
+      worst: null,
+      method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: true, exact: true },
       balloon: null,
       totalToday: '32,040 ₪',
       totalRange: null,
@@ -267,8 +269,7 @@ test('balloon option shows the balloon line with the amber chip', () => {
   const [option] = buildCard(stateOf(optionBalloon)).others!.options
   expect(option.track).toBe('מסלול פריים − 0.5%, בלון (חלק מהקרן נדחה לסוף), 36 חודשים')
   expect(option.balloon).toBe('ובסוף התקופה תשלום אחד של 10,000 ₪')
-  expect(option.chip).toMatchObject({
-    tone: 'amber',
+  expect(option.worst).toMatchObject({
     text: 'עד ~688 ₪ אם הריבית תעלה כמו ב-2022–2025',
   })
 })
@@ -292,11 +293,8 @@ describe('a CPI-linked fixed track', () => {
 
   test('says prices, not the rate', () => {
     const [option] = buildCard(stateOf(linked)).others!.options
-    expect(option.track).toBe(
-      `ריבית קבועה 3.1%, ${SPITZER_BY_INDEX}, 36 חודשים, צמוד למדד`,
-    )
-    expect(option.chip).toMatchObject({
-      tone: 'amber',
+    expect(option.track).toBe('ריבית קבועה 3.1%, שפיצר, 36 חודשים, צמוד למדד')
+    expect(option.worst).toMatchObject({
       text: 'עד ~980 ₪ אם המחירים יעלו כמו ב-2022–2025',
     })
   })
@@ -330,10 +328,66 @@ test('a prime track linked to the index says both the rate and prices', () => {
   }
   const [option] = buildCard(stateOf(linked)).others!.options
   expect(option.track.endsWith(', צמוד למדד')).toBe(true)
-  expect(option.chip).toMatchObject({
-    tone: 'amber',
+  expect(option.worst).toMatchObject({
     text: 'עד ~955 ₪ אם הריבית והמחירים יעלו כמו ב-2022–2025',
   })
+})
+
+test("a fixed offer by equal principal goes by the method's name; its chip says the payment falls", () => {
+  const falling = {
+    ...optionOfferFixed,
+    data: {
+      ...optionOfferFixed.data,
+      loan: {
+        tracks: [{ ...optionOfferFixed.data.loan.tracks[0], method: 'equal_principal' as const }],
+      },
+    },
+  }
+  const [option] = buildCard(stateOf(falling)).others!.options
+  expect(option.track).toBe('ריבית קבועה 6.9%, קרן שווה, 36 חודשים')
+  expect(option.worst).toBeNull()
+  expect(option.method).toEqual({
+    text: 'תשלום חודשי יורד',
+    name: 'קרן שווה',
+    falls: true,
+    pinned: true,
+    exact: false,
+  })
+  expect(optionName(falling.data).track).toBe(
+    'ריבית קבועה 6.9%, קרן שווה (התשלום יורד עם הזמן), 36 חודשים',
+  )
+})
+
+test('a prime offer by equal principal says the payment falls, beside its worst period', () => {
+  const [track] = optionPrime36.data.loan.tracks
+  const falling = {
+    ...optionPrime36,
+    data: {
+      ...optionPrime36.data,
+      loan: { tracks: [{ ...track, method: 'equal_principal' as const }] },
+    },
+  }
+  const [option] = buildCard(stateOf(falling)).others!.options
+  expect(option.track).toBe('מסלול פריים − 0.5%, קרן שווה, 36 חודשים')
+  expect(option.method).toEqual({
+    text: 'תשלום חודשי יורד',
+    name: 'קרן שווה',
+    falls: true,
+    pinned: false,
+    exact: false,
+  })
+  expect(option.worst).not.toBeNull()
+})
+
+test('outside a card, a spitzer payment that can move says what moves it', () => {
+  const [prime] = optionPrime36.data.loan.tracks
+  const linked = { ...optionFixed36.data.loan.tracks[0], annual_rate: 3.1, cpi_linked: true }
+  expect(optionName(optionPrime36.data).track).toBe(
+    `מסלול פריים − 0.5%, ${SPITZER_BY_RATE}, ${prime.term_months} חודשים`,
+  )
+  expect(optionName({ ...optionFixed36.data, loan: { tracks: [linked] } }).track).toBe(
+    `ריבית קבועה 3.1%, ${SPITZER_BY_INDEX}, 36 חודשים, צמוד למדד`,
+  )
 })
 
 test('an offer names its lender, with a hyphen before a non-Hebrew name', () => {
@@ -394,8 +448,8 @@ test('a worst-period payment more than 10% above the payment today is a big jump
   // The payment today is 904.08, so the line is at 994.49.
   const [near] = buildCard(stateOf(worstAt('994.48'))).others!.options
   const [far] = buildCard(stateOf(worstAt('994.49'))).others!.options
-  expect(near.chip).toMatchObject({ amount: '~994 ₪', bigJump: false })
-  expect(far.chip).toMatchObject({ amount: '~994 ₪', bigJump: true })
+  expect(near.worst).toMatchObject({ amount: '~994 ₪', bigJump: false })
+  expect(far.worst).toMatchObject({ amount: '~994 ₪', bigJump: true })
 })
 
 test('a recommendation above the ceiling shows both payments', () => {

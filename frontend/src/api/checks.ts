@@ -83,6 +83,12 @@ export function sendMarketSample(id: string, text: string): Promise<void> {
   return apiPost(`/api/checks/${id}/market-sample`, { text })
 }
 
+/** Sends the question on how the repayment methods differ, which the server answers with a fixed
+ * text and no model. */
+export function sendMethodsQuestion(id: string, text: string): Promise<void> {
+  return apiPost(`/api/checks/${id}/methods-question`, { text })
+}
+
 /**
  * Replaces the figures named; one left out keeps its value. The server derives the check's
  * payment ceiling from the two figures once both are known, and answers with the saved check.

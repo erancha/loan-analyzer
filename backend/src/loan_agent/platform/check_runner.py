@@ -12,6 +12,8 @@ Core building blocks:
   offer form, with no model call
 - CheckRunner.send_market_sample: records the page's market-data sample and answers it from the
   engine's data with no model call, as a turn the conversation keeps
+- CheckRunner.send_methods_question: records the page's question on how the two repayment methods
+  differ and answers it with one fixed text, with no model call, as a turn the conversation keeps
 - CheckRunner.send_schedule: records the line of a click on an option's total and answers it with
   the option's repayment schedule as a table, with no model call
 - CheckRunner.send_opening: saves the opening card's goal and amount as the check's loan, records
@@ -104,6 +106,7 @@ from loan_agent.application.check_tools import (
 )
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
+from loan_agent.application.methods_answer import METHODS_ANSWER
 from loan_agent.domain.errors import (
     CheckArchivedError,
     CheckNotRestorableError,
@@ -364,6 +367,11 @@ class CheckRunner:
         """The page sends the market-data sample here, the person's own wording of it included;
         it raises as send does, the cap aside."""
         await self._start(user, check_id, text, self._answer_market, reaches_model=False)
+
+    async def send_methods_question(self, user: User, check_id: str, text: str) -> None:
+        """The page sends the question on how the two repayment methods differ here, from the
+        link an option's card offers or typed as given; it raises as send does, the cap aside."""
+        await self._start(user, check_id, text, self._answer_methods, reaches_model=False)
 
     async def send_schedule(self, user: User, check_id: str, text: str, option_id: str) -> None:
         """The line of a click on an option's total, answered with the option's schedule table
@@ -851,6 +859,12 @@ class CheckRunner:
             return said
 
         await self._answer_without_model(user_id, check_id, text, "market answer", reply)
+
+    async def _answer_methods(self, user_id: str, check_id: str, text: str) -> None:
+        async def reply(tools: CheckTools) -> AIMessage:
+            return await self._say(check_id, METHODS_ANSWER)
+
+        await self._answer_without_model(user_id, check_id, text, "methods answer", reply)
 
     async def _answer_without_model(
         self,

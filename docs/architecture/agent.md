@@ -384,6 +384,15 @@ without the model: the opening card, a confirmed term that brings the offer form
 ceiling typed on the term card, and a line nothing answers (a skip of the ceiling question, the
 offer form's "אין לי עדיין הצעה" or "ביטול"), which gets no reply at all.
 
+The question on how שפיצר and קרן שווה differ, which an option's card offers as a link, goes to
+`POST /api/checks/{check_id}/methods-question`, as does the same question typed as given, apart
+from spacing and a closing punctuation mark. Its turn makes no model call either: the answer is
+one fixed text, `METHODS_ANSWER` of `application/methods_answer.py`, since the difference is the
+same for every loan. The exchange is appended to the check's conversation as the market sample's
+is, so a follow-up question reaches the model with it. The page sends the question only while the
+conversation holds no answer to it: a repeat scrolls to the answer already there and outlines it,
+with no request.
+
 A message the model answers costs model calls, so a person may send at most `AGENT_TURN_LIMIT` of
 those (20), across all their checks, in any rolling window of `AGENT_TURN_WINDOW_HOURS` (24).
 `AGENT_TURN_LIMIT_OVERRIDES` replaces that limit for the people it names, by lowercase email. A
