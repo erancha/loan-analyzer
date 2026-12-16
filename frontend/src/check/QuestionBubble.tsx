@@ -196,7 +196,6 @@ export function QuestionBubble(props: Props) {
         entry={props.entry}
         question={question}
         market={props.marketRates}
-        live={props.live}
         onAnswer={props.onAnswer}
         onSkip={props.onSkip}
         onNoOffer={props.onNoOffer}

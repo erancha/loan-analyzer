@@ -135,8 +135,6 @@ interface Props {
   question: Extract<Question, { kind: 'offer' }>
   /** The rates an empty rate box shows as its example. */
   market: MarketRates
-  /** Only a live form shows its boxes; an answered one keeps its title as text. */
-  live: boolean
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused send. */
   onAnswer: (answer: Answer) => Promise<boolean>
   /** Answers the form with a line nothing replies to, which closes it. */
@@ -165,7 +163,6 @@ export function OfferForm({
   entry,
   question,
   market,
-  live,
   onAnswer,
   onSkip,
   onNoOffer,
@@ -240,142 +237,138 @@ export function OfferForm({
   return (
     <div className="bubble bubble-assistant bubble-question">
       <p className="question-label">{questionText(question)}</p>
-      {live && (
-        <p className="card-note">
-          {OFFER_FORM_INTRO_LEAD}
-          <button type="button" className="link-button offer-words-link" onClick={onDescribeOffer}>
-            {OFFER_IN_WORDS_LINK}
-          </button>
-          .
-        </p>
-      )}
-      {live && (
-        <form className="offer-form" noValidate onSubmit={(event) => void submit(event)}>
-          <span className="field-input offer-lender">
-            <label htmlFor={lenderId}>{OFFER_LENDER_LABEL}</label>
-            <input
-              id={lenderId}
-              type="text"
-              placeholder={OFFER_EXAMPLE.lender}
-              value={lender}
-              onChange={(event) => setLender(event.target.value)}
-            />
-          </span>
-          {tried && named === '' && <p className="field-error">{OFFER_LENDER_MISSING}</p>}
+      <p className="card-note">
+        {OFFER_FORM_INTRO_LEAD}
+        <button type="button" className="link-button offer-words-link" onClick={onDescribeOffer}>
+          {OFFER_IN_WORDS_LINK}
+        </button>
+        .
+      </p>
+      <form className="offer-form" noValidate onSubmit={(event) => void submit(event)}>
+        <span className="field-input offer-lender">
+          <label htmlFor={lenderId}>{OFFER_LENDER_LABEL}</label>
+          <input
+            id={lenderId}
+            type="text"
+            placeholder={OFFER_EXAMPLE.lender}
+            value={lender}
+            onChange={(event) => setLender(event.target.value)}
+          />
+        </span>
+        {tried && named === '' && <p className="field-error">{OFFER_LENDER_MISSING}</p>}
 
-          {rows.map((row, index) => (
-            <div key={row.key}>
-              <div className="offer-track">
-                <select
-                  aria-label={offerKindBox(index + 1)}
-                  value={row.kind}
-                  onChange={(event) => {
-                    const kind = event.target.value as OfferKind
-                    change(row.key, { kind, linked: kind === 'fixed' && row.linked })
-                  }}
-                >
-                  {Object.entries(OFFER_KIND_LABEL).map(([kind, label]) => (
-                    <option key={kind} value={kind}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <span className="field-input offer-rate">
+        {rows.map((row, index) => (
+          <div key={row.key}>
+            <div className="offer-track">
+              <select
+                aria-label={offerKindBox(index + 1)}
+                value={row.kind}
+                onChange={(event) => {
+                  const kind = event.target.value as OfferKind
+                  change(row.key, { kind, linked: kind === 'fixed' && row.linked })
+                }}
+              >
+                {Object.entries(OFFER_KIND_LABEL).map(([kind, label]) => (
+                  <option key={kind} value={kind}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <span className="field-input offer-rate">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
+                  aria-label={offerRateBox(index + 1)}
+                  placeholder={rateExample(row.kind, market)}
+                  value={row.rate}
+                  onChange={(event) => change(row.key, typedRow(row.kind, event.target.value))}
+                />
+                <span className="unit">%</span>
+              </span>
+              {row.kind === 'fixed' && (
+                <label className="offer-linked">
                   <input
-                    type="text"
-                    inputMode="decimal"
-                    dir="ltr"
-                    aria-label={offerRateBox(index + 1)}
-                    placeholder={rateExample(row.kind, market)}
-                    value={row.rate}
-                    onChange={(event) => change(row.key, typedRow(row.kind, event.target.value))}
+                    type="checkbox"
+                    checked={row.linked}
+                    onChange={(event) => change(row.key, { linked: event.target.checked })}
                   />
-                  <span className="unit">%</span>
-                </span>
-                {row.kind === 'fixed' && (
-                  <label className="offer-linked">
-                    <input
-                      type="checkbox"
-                      checked={row.linked}
-                      onChange={(event) => change(row.key, { linked: event.target.checked })}
-                    />
-                    {OFFER_LINKED}
-                  </label>
-                )}
-                {rows.length > 1 && (
-                  <button
-                    type="button"
-                    className="link-button"
-                    aria-label={OFFER_REMOVE_TRACK}
-                    onClick={() => setRows(rows.filter((other) => other.key !== row.key))}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-              {tried && rates[index] === null && (
-                <p className="field-error">{offerRateInvalid(row.kind)}</p>
+                  {OFFER_LINKED}
+                </label>
               )}
-              {tried && repeated[index] && <p className="field-error">{OFFER_TRACK_REPEATED}</p>}
+              {rows.length > 1 && (
+                <button
+                  type="button"
+                  className="link-button"
+                  aria-label={OFFER_REMOVE_TRACK}
+                  onClick={() => setRows(rows.filter((other) => other.key !== row.key))}
+                >
+                  ✕
+                </button>
+              )}
             </div>
-          ))}
-          {rows.length < OFFER_MAX_TRACKS && (
-            <button
-              type="button"
-              className={`link-button offer-add${lastRowTyped ? '' : ' offer-add-idle'}`}
-              onClick={addRow}
-            >
-              {OFFER_ADD_TRACK}
+            {tried && rates[index] === null && (
+              <p className="field-error">{offerRateInvalid(row.kind)}</p>
+            )}
+            {tried && repeated[index] && <p className="field-error">{OFFER_TRACK_REPEATED}</p>}
+          </div>
+        ))}
+        {rows.length < OFFER_MAX_TRACKS && (
+          <button
+            type="button"
+            className={`link-button offer-add${lastRowTyped ? '' : ' offer-add-idle'}`}
+            onClick={addRow}
+          >
+            {OFFER_ADD_TRACK}
+          </button>
+        )}
+
+        <span className="field-input offer-method offer-group">
+          <label htmlFor={methodId}>{OFFER_METHOD_LABEL}</label>
+          <select
+            id={methodId}
+            value={method}
+            onChange={(event) => setMethod(event.target.value as FormMethod)}
+          >
+            {FORM_METHODS.map((choice) => (
+              <option key={choice} value={choice}>
+                {OFFER_METHOD_CHOICE[choice]}
+              </option>
+            ))}
+          </select>
+        </span>
+
+        <span className="field-input offer-months offer-group">
+          <label htmlFor={monthsId}>{OFFER_MONTHS_LABEL}</label>
+          <input
+            id={monthsId}
+            type="text"
+            inputMode="numeric"
+            dir="ltr"
+            placeholder={OFFER_EXAMPLE.months}
+            value={months}
+            onChange={(event) => setMonths(event.target.value)}
+          />
+        </span>
+        {tried && period === null && <p className="field-error">{OFFER_MONTHS_INVALID}</p>}
+
+        {tried && refused && <p className="field-error">{OFFER_FIX_ABOVE}</p>}
+        {rejection !== null && <p className="field-error">{rejection}</p>}
+        <div className="question-actions">
+          <button type="submit" className="primary" disabled={busy}>
+            {CONTINUE}
+          </button>
+          {onNoOffer !== null ? (
+            <button type="button" disabled={busy} onClick={onNoOffer}>
+              {NO_OFFER_YET}
+            </button>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => void onSkip(OFFER_CANCEL)}>
+              {OFFER_CANCEL}
             </button>
           )}
-
-          <span className="field-input offer-method offer-group">
-            <label htmlFor={methodId}>{OFFER_METHOD_LABEL}</label>
-            <select
-              id={methodId}
-              value={method}
-              onChange={(event) => setMethod(event.target.value as FormMethod)}
-            >
-              {FORM_METHODS.map((choice) => (
-                <option key={choice} value={choice}>
-                  {OFFER_METHOD_CHOICE[choice]}
-                </option>
-              ))}
-            </select>
-          </span>
-
-          <span className="field-input offer-months offer-group">
-            <label htmlFor={monthsId}>{OFFER_MONTHS_LABEL}</label>
-            <input
-              id={monthsId}
-              type="text"
-              inputMode="numeric"
-              dir="ltr"
-              placeholder={OFFER_EXAMPLE.months}
-              value={months}
-              onChange={(event) => setMonths(event.target.value)}
-            />
-          </span>
-          {tried && period === null && <p className="field-error">{OFFER_MONTHS_INVALID}</p>}
-
-          {tried && refused && <p className="field-error">{OFFER_FIX_ABOVE}</p>}
-          {rejection !== null && <p className="field-error">{rejection}</p>}
-          <div className="question-actions">
-            <button type="submit" className="primary" disabled={busy}>
-              {CONTINUE}
-            </button>
-            {onNoOffer !== null ? (
-              <button type="button" disabled={busy} onClick={onNoOffer}>
-                {NO_OFFER_YET}
-              </button>
-            ) : (
-              <button type="button" disabled={busy} onClick={() => void onSkip(OFFER_CANCEL)}>
-                {OFFER_CANCEL}
-              </button>
-            )}
-          </div>
-        </form>
-      )}
+        </div>
+      </form>
     </div>
   )
 }

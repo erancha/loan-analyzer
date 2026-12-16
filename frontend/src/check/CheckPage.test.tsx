@@ -38,6 +38,7 @@ import {
   OFFER_CANCEL,
   OFFER_LENDER_LABEL,
   OFFER_MONTHS_LABEL,
+  OFFER_FORM_TITLE,
   offerLine,
   offerRateBox,
   TO_CARD,
@@ -1117,6 +1118,19 @@ test("the offer form's cancel button stores its line with no reply", async () =>
   await waitFor(() =>
     expect(requests(fetchStub)).toEqual([`POST ${UNANSWERED} ${JSON.stringify({ text: OFFER_CANCEL })}`]),
   )
+})
+
+test('an offer form the person left for another message leaves the conversation', () => {
+  stubApi()
+  renderPage()
+  emit(userMessage(1, 'קיבלתי הצעה'), withSeq(loanSet, 2))
+  emit(questionAsked(3, OFFER_FORM), turnStatus(4, 'idle'))
+  expect(document.querySelector('.bubble-question')).toHaveTextContent(OFFER_FORM_TITLE)
+
+  emit(userMessage(5, 'מהי ריבית הפריים?'), turnStatus(6, 'running'))
+
+  expect(document.querySelector('.bubble-question')).toBeNull()
+  expect(screen.getByText('קיבלתי הצעה')).toBeInTheDocument()
 })
 
 test("the offer form's no-offer choice closes the form and sweeps both ways forward", async () => {

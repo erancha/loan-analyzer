@@ -395,7 +395,8 @@ percent sign in a percentage is read as the number; that the boxes start with wh
 passed, a margin under prime as "פריים מינוס"; that rows are added up to the limit and removed;
 that the form has no skip and its link above the boxes starts an offer in words; that "אין לי
 עדיין הצעה" points to the examples and sends nothing, and, with no examples chip to point to, a
-cancel button sends its line instead; and that an answered form shows no button.
+cancel button sends its line instead. `CheckPage.test.tsx` covers that a form the person left
+for another message leaves the conversation.
 
 **Shell and sign-in.** `Shell.test.tsx` proves the header and sign-out, that a person with no check
 gets one created and opened, and that a failed creation offers its button again, the list's titles,

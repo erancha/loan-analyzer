@@ -55,6 +55,7 @@ import {
   returnStatus,
   ceilingAlert,
   termComparisons,
+  withoutClosedOfferForms,
   withoutSupersededStatuses,
 } from './events.ts'
 import { currentSchedule, lenderGap, type CheckState } from './events.ts'
@@ -380,7 +381,7 @@ export function CheckPage({
         )}
         <div className="pane-chat-body">
           <Chat
-            messages={withoutSupersededStatuses(state.messages)}
+            messages={withoutClosedOfferForms(withoutSupersededStatuses(state.messages), live)}
             liveQuestionId={live === null ? null : live.id}
             finances={state.finances}
             ceiling={ceilingAmount}

@@ -345,13 +345,16 @@ A term outside 6 to 84 months is refused in the bubble. The card's own term type
 or "60 חודשים") while the card is open confirms it the same way; another number typed there goes to
 the model, which answers with a card for that term.
 
-The offer form (`check/OfferForm.tsx`), titled "פרטי הצעה מגורם מממן", opens with a line saying the
-offer may be filled in there or described in words in the chat. The line's "לתאר במילים בצ'אט למטה"
-is a link that fills the chat box, as a chip does, with a sample offer quoted the way lenders tend
-to quote one, by its amount, period and monthly payment with no rate, each a blank for the person to
-fill in before sending ([Offers described in words](#offers-described-in-words)). It asks for the
-lender, up to four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or
-not, and the longest term the lender allows. It refuses what the engine does not price: a period
+The offer form (`check/OfferForm.tsx`), titled "פרטי הצעה מגורם מממן", is in the conversation only
+while it is open, as its last message: once the person sends an offer from it or any other message,
+it leaves the conversation (`withoutClosedOfferForms` of `check/events.ts`), since an offer sent is
+the person's own line and an empty form is opened again with the offer chip. It opens with a line
+saying the offer may be filled in there or described in words in the chat. The line's "לתאר במילים
+בצ'אט למטה" is a link that fills the chat box, as a chip does, with a sample offer quoted the way
+lenders tend to quote one, by its amount, period and monthly payment with no rate, each a blank for
+the person to fill in before sending ([Offers described in words](#offers-described-in-words)). It
+asks for the lender, up to four tracks, each a margin over or under prime or a fixed rate, linked
+to the CPI or not, and the longest term the lender allows. It refuses what the engine does not price: a period
 outside 6 to 84 months, a margin over prime above 20, one under prime above 1.5, or a fixed rate
 above 30%. An empty box shows an example of what goes in it. A rate box's example follows the
 market, from the `market_rates` of `GET /api/account-data`: the average bank rate rounded down to

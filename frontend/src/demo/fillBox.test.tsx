@@ -56,7 +56,6 @@ test("fills the offer form: its lender, a second track's kind, rate and linkage,
       entry={{ id: 'q-1', role: 'question', question, leadIn: null, answered: false }}
       question={question}
       market={MARKET_RATES}
-      live
       onAnswer={() => Promise.resolve(true)}
       onSkip={() => Promise.resolve(true)}
       onNoOffer={null}

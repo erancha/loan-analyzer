@@ -255,6 +255,20 @@ export function withoutSupersededStatuses(entries: ChatEntry[]): ChatEntry[] {
   })
 }
 
+/**
+ * The conversation without the offer forms that are no longer open. A closed form holds nothing
+ * the person sent: an offer sent from it is their own line after it, and a form left empty is
+ * opened again with the offer chip.
+ */
+export function withoutClosedOfferForms(
+  entries: ChatEntry[],
+  live: QuestionEntry | null,
+): ChatEntry[] {
+  return entries.filter(
+    (entry) => entry.role !== 'question' || entry.question.kind !== 'offer' || entry === live,
+  )
+}
+
 /** The first finished reply after the conversation's first `at` settled entries, before the
  * person wrote again; null when the turn ended with no reply. */
 function replyAfter(state: CheckState, at: number): string | null {

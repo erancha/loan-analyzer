@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { Question } from '../api/types.ts'
@@ -37,18 +37,17 @@ const PENSION_FUND_LINE =
 
 function form(
   question: OfferQuestion,
-  live = true,
   onSkip = vi.fn().mockResolvedValue(true),
   onNoOffer: (() => void) | null = vi.fn(),
   onDescribeOffer = vi.fn(),
 ) {
-  const entry: QuestionEntry = { id: 'q-1', role: 'question', question, leadIn: null, answered: !live }
+  const entry: QuestionEntry = { id: 'q-1', role: 'question', question, leadIn: null, answered: false }
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
       marketRates={MARKET_RATES}
       entry={entry}
-      live={live}
+      live
       finances={null}
       ceiling={null}
       ceilingFormula={null}
@@ -87,14 +86,11 @@ test('the worded offer names the lender, every track with its linkage, and the p
   )
 })
 
-test('a live form says what it is for, and a closed one keeps only its title', () => {
+test('the form says what it is for', () => {
   form(EMPTY)
   expect(document.querySelector('.card-note')).toHaveTextContent(
     "אפשר למלא כאן, או לתאר במילים בצ'אט למטה.",
   )
-  cleanup()
-  form(EMPTY, false)
-  expect(document.querySelector('.card-note')).toBeNull()
 })
 
 test('the empty boxes show an example of what goes in each', async () => {
@@ -349,7 +345,7 @@ test('rows are added up to the limit and a single row has no remove button', asy
 test('the form invites an offer in words with a link above its boxes, and has no skip', async () => {
   const onSkip = vi.fn().mockResolvedValue(true)
   const onDescribeOffer = vi.fn()
-  const onAnswer = form(EMPTY, true, onSkip, vi.fn(), onDescribeOffer)
+  const onAnswer = form(EMPTY, onSkip, vi.fn(), onDescribeOffer)
   expect(screen.getByRole('button', { name: OFFER_IN_WORDS_LINK })).toHaveClass('offer-words-link')
   await userEvent.click(screen.getByRole('button', { name: OFFER_IN_WORDS_LINK }))
   expect(onDescribeOffer).toHaveBeenCalledTimes(1)
@@ -363,7 +359,7 @@ test('אין לי עדיין הצעה points to the examples and sends nothing',
   const user = userEvent.setup()
   const onSkip = vi.fn().mockResolvedValue(true)
   const onNoOffer = vi.fn()
-  const onAnswer = form(EMPTY, true, onSkip, onNoOffer)
+  const onAnswer = form(EMPTY, onSkip, onNoOffer)
   await user.click(screen.getByRole('button', { name: 'אין לי עדיין הצעה' }))
   expect(onNoOffer).toHaveBeenCalledTimes(1)
   expect(onSkip).not.toHaveBeenCalled()
@@ -373,7 +369,7 @@ test('אין לי עדיין הצעה points to the examples and sends nothing',
 
 test('with no examples chip to point to, the form has a cancel button that sends its line', async () => {
   const onSkip = vi.fn().mockResolvedValue(true)
-  const onAnswer = form(EMPTY, true, onSkip, null)
+  const onAnswer = form(EMPTY, onSkip, null)
   expect(screen.queryByRole('button', { name: NO_OFFER_YET })).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: OFFER_CANCEL }))
   expect(onSkip).toHaveBeenCalledExactlyOnceWith(OFFER_CANCEL)
@@ -385,12 +381,4 @@ test('the no-offer button stands in for the cancel button', () => {
   form(EMPTY)
   expect(screen.getByRole('button', { name: NO_OFFER_YET })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: OFFER_CANCEL })).toBeNull()
-})
-
-test('an answered form shows no button', () => {
-  form({ ...EMPTY, lender: 'הבנק' }, false)
-  expect(screen.queryByRole('button', { name: NO_OFFER_YET })).toBeNull()
-  expect(screen.queryByRole('button', { name: OFFER_CANCEL })).toBeNull()
-  expect(screen.queryByRole('textbox')).toBeNull()
-  expect(screen.queryByRole('button', { name: CONTINUE })).toBeNull()
 })
