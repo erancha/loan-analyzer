@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SIGNED_OUT_EVENT } from './api/client.ts'
@@ -79,7 +79,7 @@ test('signed out shows our own Google button and the product name', async () => 
   for (const step of steps) expect(step.querySelectorAll('strong')).toHaveLength(1)
   expect(steps.map((step) => step.querySelector('strong')?.textContent)).toEqual([
     'מתארים את ההלוואה המבוקשת',
-    'מזינים את ההצעות שקיבלתם',
+    'מזינים הצעות שקיבלתם',
     'רואים את המחיר האמיתי של כל הצעה',
   ])
   expect(steps[0]).toHaveTextContent(/^\d*מתארים את ההלוואה המבוקשת: מטרה, סכום והחזר חודשי מרבי\.$/)
@@ -260,7 +260,10 @@ test('signed out leads with the question and the chat, then says it lends nothin
   )
   expect(question.compareDocumentPosition(chat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   const offersStep = screen.getAllByRole('listitem')[1]
-  expect(offersStep).toHaveTextContent(/הכלי לא נותן הלוואות ולא פונה לאף גורם מממן\.$/)
+  expect(offersStep).toHaveTextContent(
+    /מזינים הצעות שקיבלתם מגורמים מממנים: במילים שלכם או בטופס\. הכלי לא נותן הלוואות ולא פונה לאף גורם מממן\.$/,
+  )
+  expect(within(offersStep).getByRole('link', { name: 'גורמים מממנים' }).closest('strong')).toBeNull()
 })
 
 test('the lender words of the offers step open the details at where offers come from', async () => {
@@ -269,8 +272,8 @@ test('the lender words of the offers step open the details at where offers come 
   render(<App />)
   await screen.findByRole('button', { name: SIGN_IN })
 
-  await userEvent.click(screen.getByRole('link', { name: 'גורם מממן' }))
-  const lenders = screen.getByText('מגורמים מממנים')
+  await userEvent.click(screen.getByRole('link', { name: 'גורמים מממנים' }))
+  const lenders = screen.getByText('מגורמים מממנים', { selector: 'strong' })
   expect(lenders.tagName).toBe('STRONG')
   const sources = lenders.parentElement as HTMLElement
   expect(sources).toHaveTextContent(/^הצעות להלוואות אפשר לבקש מגורמים מממנים, לדוגמא בנקים/)

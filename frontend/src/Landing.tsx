@@ -27,9 +27,8 @@ const DEMO_PATH = '/demo.html'
 const SOURCE_URL = 'https://github.com/erancha/loan-analyzer'
 const SOURCES_DETAIL_ID = 'offer-sources'
 
-/** A step's text, with its link words opening the details at the sources detail. */
-function StepText({ text, link, onLink }: { text: string; link?: string; onLink: () => void }) {
-  if (link === undefined) return withBold(text)
+/** A step's tail, with its link words opening the details at the sources detail. */
+function StepTail({ text, link, onLink }: { text: string; link: string; onLink: () => void }) {
   const parts = text.split(link)
   if (parts.length !== 2) throw new Error(`step link "${link}" must occur once in "${text}"`)
   return (
@@ -100,12 +99,18 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
               {LANDING_STEPS.map((step) => (
                 <li key={step.title}>
                   <span>
-                    <strong>{step.title}</strong>:{' '}
-                    <StepText
-                      text={step.text}
-                      link={step.link}
-                      onLink={showSources}
-                    />
+                    <strong>{step.title}</strong>
+                    {step.tail !== undefined && (
+                      <>
+                        {' '}
+                        <StepTail
+                          text={step.tail.text}
+                          link={step.tail.link}
+                          onLink={showSources}
+                        />
+                      </>
+                    )}
+                    : {withBold(step.text)}
                   </span>
                 </li>
               ))}

@@ -21,9 +21,9 @@ export const LANDING_LEAD = [
 export const LANDING_SOURCES_DETAIL =
   `הצעות להלוואות אפשר לבקש **מגורמים מממנים**, לדוגמא ${OFFER_SOURCES}. אפשר גם להתאמן עם` +
   ' הלוואות דוגמא.'
-/** A step of the signed-out pitch; its link, when set, is words of its text that open the details
- * at the sources detail. */
-type LandingStep = { title: string; text: string; link?: string }
+/** A step of the signed-out pitch. Its tail, when set, follows the bold title in plain weight; the
+ * tail's link is the words of it that open the details at the sources detail. */
+type LandingStep = { title: string; tail?: { text: string; link: string }; text: string }
 /** The signed-out pitch as numbered steps, since visitors skim prose but follow steps. It leads
  * with the loan, then the offers the person already holds, and ends on what each offer really
  * is; the person's finances come up only if they choose to bring them. The step that names
@@ -31,9 +31,9 @@ type LandingStep = { title: string; text: string; link?: string }
 export const LANDING_STEPS: LandingStep[] = [
   { title: 'מתארים את ההלוואה המבוקשת', text: 'מטרה, סכום והחזר חודשי מרבי.' },
   {
-    title: 'מזינים את ההצעות שקיבלתם',
+    title: 'מזינים הצעות שקיבלתם',
+    tail: { text: 'מגורמים מממנים', link: 'גורמים מממנים' },
     text: 'במילים שלכם או בטופס. הכלי לא נותן הלוואות ולא פונה לאף גורם מממן.',
-    link: 'גורם מממן',
   },
   {
     title: 'רואים את המחיר האמיתי של כל הצעה',
