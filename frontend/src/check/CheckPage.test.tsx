@@ -1147,8 +1147,8 @@ test('a message sent past an open offer form says the form closed, with what it 
 
   await waitFor(() =>
     expect(document.querySelector('.chat-notice')?.textContent).toBe(
-      'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם "קיבלתי הצעה". מה שמולא בו, להעתקה לתיבת ההודעה:\n' +
-        'קיבלתי הצעה. הגורם המממן: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד.',
+      'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם ' +
+        '"קיבלתי הצעה. הגורם המממן: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד."',
     ),
   )
 })

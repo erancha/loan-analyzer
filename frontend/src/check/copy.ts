@@ -927,12 +927,13 @@ export function offerDraft(
 }
 
 /**
- * The notice for an offer form that closed because the person sent something else: how to open
- * one again, and what the closed form held, on its own line, to copy from.
+ * The notice for an offer form that closed because the person sent something else: what opens
+ * one again, which is the offer chip, or for a form that held something its offer in words,
+ * quoted for the person to copy into the chat box.
  */
 export function offerFormClosed(held: string | null): string {
-  const closed = `טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם "${OFFER_SAMPLE.label}".`
-  return held === null ? closed : `${closed} מה שמולא בו, להעתקה לתיבת ההודעה:\n${held}`
+  const reopen = 'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם'
+  return held === null ? `${reopen} "${OFFER_SAMPLE.label}".` : `${reopen} "${held}"`
 }
 
 /** A market chart's title, by series. */
