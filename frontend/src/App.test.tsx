@@ -300,14 +300,11 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   const message = invite.searchParams.get('text') as string
   // An empty line between paragraphs; the address sits right under the line that leads into it.
   const paragraphs = message.split('\n\n')
-  expect(paragraphs).toHaveLength(4)
-  expect(paragraphs[0]).toBe(
-    'היי! 👋 קיבלתי המלצה על כלי לניתוח הלוואות מבוסס בינה מלאכותית, למי שמתלבט בין הצעות' +
-      ' להלוואה.',
-  )
-  expect(paragraphs[3]).toBe(
-    `🎁 זה בחינם, ויש שם גם ▶️ הדגמה של 150 שניות, בלי להירשם:\n${window.location.origin}`,
-  )
+  expect(paragraphs).toEqual([
+    "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, וכלי מבוסס בינה מלאכותית" +
+      ' משווה ביניהן, מסביר וממליץ.',
+    `🎁 הכלי בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:\n${window.location.origin}`,
+  ])
   expect(screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })).toHaveAttribute(
     'href',
     'https://github.com/erancha/loan-analyzer',

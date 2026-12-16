@@ -87,16 +87,13 @@ export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדג�
 export const DEMO_ENTER = 'נכנסים לניתוח הלוואות'
 export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
-/** The invite message's paragraphs, in the voice of the friend who sends it: who it is for, how
- * it works, what it does not ask of the reader, and the demo, which needs no sign-in. The page's
- * own address follows the last one. */
+/** The invite message's paragraphs, in the voice of the friend who sends it: who it is for and
+ * how it works, then the demo, which needs no sign-in. The page's own address follows the last
+ * one. */
 export const INVITE_MESSAGE = [
-  'היי! 👋 קיבלתי המלצה על כלי לניתוח הלוואות מבוסס בינה מלאכותית, למי שמתלבט בין הצעות' +
-    ' להלוואה.',
-  '💬 כותבים לו בצ\'אט, במילים פשוטות, מה הציעו לכם. הוא משווה בין ההצעות, בודק אותן מול הריבית' +
-    ' הממוצעת בבנקים לפי נתוני בנק ישראל, וממליץ.',
-  'לא צריך להבין בריביות, והוא לא מוכר כלום ולא פונה לאף גורם מממן.',
-  `🎁 זה בחינם, ויש שם גם ▶️ הדגמה של ${DEMO_SECONDS} שניות, בלי להירשם:`,
+  'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, וכלי מבוסס בינה מלאכותית' +
+    ' משווה ביניהן, מסביר וממליץ.',
+  '🎁 הכלי בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:',
 ]
 export const SOURCE_LINK = 'קוד המקור ב-GitHub'
 
