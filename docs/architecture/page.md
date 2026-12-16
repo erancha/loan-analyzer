@@ -617,7 +617,9 @@ names, so a cached copy is never stale. The page and the API share one origin, w
 cookie needs ([sign-in.md](../sign-in.md)).
 
 `backend/Dockerfile` has a Node stage that installs the lockfile and runs the build, and copies
-the result into the agent image at `/app/frontend`, where `ENV AGENT_FRONTEND_DIST` points;
+the result into the agent image at `/app/frontend`, where `ENV AGENT_FRONTEND_DIST` points. The
+stage runs on the build machine's own processor even when the image is built for the instance's,
+since its output is static files and an emulated type check takes minutes;
 compose does not pass the key from the settings files, so a host path there cannot replace the
 image's copy. An agent started on the host sets it in `scripts/lib/stack-params.sh` to
 `frontend/dist`, or leaves it unset to serve the API only.
