@@ -39,10 +39,12 @@ it first on every run, and stops with a list of every setting it needs that is s
   stack's three passwords, also generated: its two database roles' and Grafana's admin user's.
   A `secrets.sh` older than the metrics stack lacks them, and `deploy.sh --metrics` stops and
   names them; their lines are copied from `secrets.example.sh` with `openssl rand -hex 16` values.
+  `SMTP_PASS`, the password of the account that sends alert email, is filled in by hand.
 - `params.sh` — this deployment's own settings that are no secret: `LLM_MODEL`,
   `GOOGLE_CLIENT_ID` ([Sign-in](sign-in.md) sets up the Google client), the per-person
   message limits, the retry model with the people allowed it (`LLM_RETRY_MODEL`,
-  `LLM_RETRY_EMAILS`) and the license contact.
+  `LLM_RETRY_EMAILS`), the license contact, and the alert email's sending account and recipient
+  (`SMTP_USER`, `EMAIL_TO`; [Alerts](metrics.md#alerts)).
 - `aws-config.sh` — the access key pair and region of the AWS account `deploy.sh --ec2`
   deploys to; a machine that deploys only locally leaves it unfilled.
 
@@ -247,9 +249,11 @@ stopping or deleting it recreates no container of the loan analyzer, which must 
 Every deploy sets the admin password from `secrets.sh`, so a changed `METRICS_ADMIN_PASSWORD`
 takes one deploy. It sets the two database roles' passwords too, sending Postgres each one's
 SCRAM verifier (`scripts/lib/scram_verifier.py`) rather than the password, so no database log
-can hold a password. The dashboard is a file in the image (`metrics/provisioning/`), and the list
-of public panels is in `scripts/lib/deploy_metrics.py`, which the deploy runs on this machine
-against Grafana's HTTP API, so a change to either takes one deploy too.
+can hold a password. The dashboard and the alert rules are files in the image
+(`metrics/provisioning/`), the alerts' thresholds are written into it from `stack-params.sh` when
+it is built, and the list of public panels is in `scripts/lib/deploy_metrics.py`, which the
+deploy runs on this machine against Grafana's HTTP API, so a change to any of them takes one
+deploy too.
 
 The views name columns of `check_events` and of LangGraph's `checkpoints`, and Postgres refuses a
 migration that drops or retypes a column a view names. The view changes first: edit

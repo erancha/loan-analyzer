@@ -2,15 +2,15 @@
 
 This document details the metrics dashboard that [Architecture](architecture.md#the-dashboard)
 summarizes: what each panel counts and from which events, the request metrics Prometheus holds,
-the views that compute the rest, what the public sees, the limits of the numbers, and where the
-dashboard answers. How the stack is
+the views that compute the rest, what the public sees, the alerts Grafana emails the owner, the
+limits of the numbers, and where the dashboard answers. How the stack is
 deployed and removed is in [Development & deployment](development.md#the-metrics-stack); why it is
 a stack of its own is in [ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md), why
 the request metrics are in Prometheus in
 [ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md).
 
 **Contents:** [The metrics](#the-metrics) · [Requests](#requests) · [The views](#the-views) ·
-[The public dashboard](#the-public-dashboard) · [Limits](#limits) ·
+[The public dashboard](#the-public-dashboard) · [Alerts](#alerts) · [Limits](#limits) ·
 [Where it answers](#where-it-answers)
 
 ## The metrics
@@ -156,6 +156,36 @@ panels are defined once. Each keeps its columns and moves up into the rows the a
 own panels leave. Grafana refuses to start on a provisioning file that names an organization not
 yet created, so the deploy creates the organization, its data source and its dashboard through
 Grafana's HTTP API after Grafana starts, and updates them on later deploys.
+
+## Alerts
+
+Grafana's server evaluates two rules every minute, with no dashboard open, and emails the
+deployment's owner when one fires. The rules, the email contact point and the policy that routes
+every alert to it are files in the image (`metrics/provisioning/alerting/`). Each rule reads one
+function of `metrics/schema.sql`, which holds its arithmetic, and each threshold is a setting of
+`scripts/lib/stack-params.sh` that the image's build writes into the rule, since Grafana fills
+no environment value inside a rule's query.
+
+| Alert | Fires when | Settings |
+| --- | --- | --- |
+| Model cost passed a further step | The model's total spend passed a further multiple of the step, 1 USD. The email names the multiple, the total, the month's spend and the day's. | `METRICS_COST_ALERT_STEP_USD` |
+| AI response time high | The AI round trips that ended with an answer in the last 15 minutes took more than 20 seconds on average, and were at least 5. | `METRICS_LATENCY_ALERT_SECONDS`, `METRICS_LATENCY_ALERT_WINDOW_MINUTES`, `METRICS_LATENCY_ALERT_MIN_RESPONSES` |
+
+- The spend rule (`metrics.cost_step_passed`) answers a row while the total passed a multiple
+  since the start of the previous clock hour. The multiple is the alert's label, so each multiple
+  is an alert of its own with its own email, and a Grafana that was down for up to an hour while
+  the total passed one still reports it.
+- The response time rule (`metrics.recent_response_average`) averages rather than counts slow
+  answers: about one answer in seven takes over 20 seconds on an ordinary day, so a count would
+  grow with use. The minimum keeps one very slow answer beside a few quick ones from alerting.
+- An alert that stops firing sends no email. A rule that finds no row, or whose query fails
+  while the database restarts, alerts nobody.
+- Email goes through the SMTP server of `stack-params.sh` (`SMTP_HOST`, `SMTP_PORT`) as the
+  account `SMTP_USER` of `params.sh`, whose password is `SMTP_PASS` of `secrets.sh` (for Gmail, an
+  app password), to `EMAIL_TO` of `params.sh`. With these blank the rules still evaluate and
+  no email is sent.
+- The alerts exist only where the metrics stack runs, and only in the administrator's
+  organization.
 
 ## Limits
 

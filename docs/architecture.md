@@ -119,9 +119,10 @@ migration run on the real host first ([ADR 0013](adr/0013-a-preview-runs-beside-
 
 Grafana shows the panels [Metrics](metrics.md) defines: use per day from views over the agent's
 tables, and latency and errors per route from Prometheus
-([ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md)).
-Its own Compose project, and on EC2 one more guest, it goes up and down without touching the loan
-analyzer ([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md)).
+([ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md)). It emails the
+owner on spend and on slow answers ([Alerts](metrics.md#alerts)). Its own Compose project, and on
+EC2 one more guest, it goes up and down without touching the loan analyzer
+([ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md)).
 
 ## Storage
 

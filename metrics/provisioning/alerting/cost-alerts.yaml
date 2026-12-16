@@ -1,0 +1,76 @@
+apiVersion: 1
+
+# Emails the owner each time the model's total spend passes a further multiple of
+# METRICS_COST_ALERT_STEP_USD dollars (stack-params.sh), which the image's build writes in place
+# of the setting's name below. Grafana's server evaluates the rule every minute, with no
+# dashboard open.
+groups:
+  - orgId: 1
+    name: model-cost
+    folder: Alerts
+    interval: 1m
+    rules:
+      # metrics.cost_step_passed (metrics/schema.sql) answers one row while the total passed a
+      # multiple since the start of the previous clock hour, and none otherwise. The row's
+      # passed_usd, the multiple passed, is a label, so each multiple is an alert of its own and
+      # sends its own email, and a Grafana that was down for up to an hour while the total passed
+      # one still reports it. No row is the usual state, and a failed evaluation (the database
+      # restarting during a deploy) is not a spend event, so neither alerts.
+      - uid: model-cost-step
+        title: Model cost passed a further step
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        annotations:
+          summary: >-
+            Model spend passed {{ $labels.passed_usd }} USD: {{ printf "%.2f" $values.A.Value }}
+            in total, {{ printf "%.2f" $values.B.Value }} this month,
+            {{ printf "%.2f" $values.D.Value }} today
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: loan-analyzer-db
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              rawSql: >-
+                SELECT passed_usd, total
+                FROM metrics.cost_step_passed(${METRICS_COST_ALERT_STEP_USD}, now())
+          - refId: B
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: loan-analyzer-db
+            model:
+              refId: B
+              format: table
+              rawQuery: true
+              rawSql: >-
+                SELECT passed_usd, month
+                FROM metrics.cost_step_passed(${METRICS_COST_ALERT_STEP_USD}, now())
+          - refId: D
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: loan-analyzer-db
+            model:
+              refId: D
+              format: table
+              rawQuery: true
+              rawSql: >-
+                SELECT passed_usd, today
+                FROM metrics.cost_step_passed(${METRICS_COST_ALERT_STEP_USD}, now())
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]

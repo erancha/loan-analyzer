@@ -63,7 +63,8 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   its containers; on EC2 it is the guest stack `loan-analyzer-metrics` (`DEPLOY_METRICS`). It
   applies `metrics/schema.sql` (the views and roles Grafana reads) and sets up the public
   organization (`lib/deploy_metrics.py`), which visitors see with no credentials, locally and on
-  EC2.
+  EC2. Grafana emails the owner on spend and slow answers (`metrics/provisioning/alerting/`); the
+  thresholds of `stack-params.sh` are written into the image, so a change takes this deploy.
   A migration that drops a column a view names is refused: change the view first.
 - `docker-helper.sh [--ec2] [--preview | --metrics]` — `--stop [--volumes] [--images]`,
   `--logs [-e]`, `--ps`, `--costs [--since <age>]` (model spend by day and kind, from the

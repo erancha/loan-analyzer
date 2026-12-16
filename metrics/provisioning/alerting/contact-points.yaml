@@ -1,0 +1,17 @@
+apiVersion: 1
+
+# The one contact point: email to the deployment's owner. The recipient stays out of version
+# control: Grafana fills $EMAIL_TO from its container's environment, which
+# docker-compose.metrics.yml sets from params.sh. The SMTP server and account come from the
+# GF_SMTP_ settings there. A spend alert that stops firing has nothing to report, so no
+# "resolved" email follows it.
+contactPoints:
+  - orgId: 1
+    name: email-ops
+    receivers:
+      - uid: email-ops
+        type: email
+        disableResolveMessage: true
+        settings:
+          addresses: $EMAIL_TO
+          singleEmail: false

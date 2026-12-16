@@ -39,6 +39,18 @@ export METRICS_HOST_PORT="8103"
 # Distinct, so an agent and an engine started on the host do not clash.
 export AGENT_METRICS_PORT="9464"
 export ENGINE_METRICS_PORT="9465"
+# The alerts Grafana emails the owner (metrics/provisioning/alerting); a change takes a
+# deploy.sh --metrics. One each time the model's total spend passes a further multiple of this
+# many dollars.
+export METRICS_COST_ALERT_STEP_USD="1"
+# One when the AI's answers of the last WINDOW_MINUTES took more than SECONDS on average, counted
+# only when at least MIN_RESPONSES answers ended in them.
+export METRICS_LATENCY_ALERT_SECONDS="20"
+export METRICS_LATENCY_ALERT_MIN_RESPONSES="5"
+export METRICS_LATENCY_ALERT_WINDOW_MINUTES="15"
+# The SMTP server Grafana sends alerts through; the account is SMTP_USER of params.sh.
+export SMTP_HOST="smtp.gmail.com"
+export SMTP_PORT="587"
 
 # ── EC2 ──────────────────────────────────────────────────────────────────────────
 # Read by scripts/lib/ec2.sh and load_settings of common.sh, for the --ec2 commands. The stack's

@@ -1,0 +1,64 @@
+apiVersion: 1
+
+# Emails the owner when people wait long for the AI's answers: the average response time of the
+# last METRICS_LATENCY_ALERT_WINDOW_MINUTES minutes passes METRICS_LATENCY_ALERT_SECONDS, counted
+# only when at least METRICS_LATENCY_ALERT_MIN_RESPONSES answers ended in them. The image's build
+# writes the three settings of stack-params.sh in place of their names below.
+groups:
+  - orgId: 1
+    name: response-time
+    folder: Alerts
+    interval: 1m
+    rules:
+      # metrics.recent_response_average (metrics/schema.sql) answers no row for fewer answers than
+      # the minimum, the usual state of a quiet hour, so no data does not alert; neither does a
+      # failed evaluation, such as the database restarting during a deploy.
+      - uid: response-time-high
+        title: AI response time high
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        annotations:
+          summary: >-
+            The AI's {{ printf "%.0f" $values.B.Value }} answers of the last
+            ${METRICS_LATENCY_ALERT_WINDOW_MINUTES} minutes took
+            {{ printf "%.1f" $values.A.Value }} seconds on average
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: loan-analyzer-db
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              rawSql: >-
+                SELECT average FROM metrics.recent_response_average(
+                ${METRICS_LATENCY_ALERT_WINDOW_MINUTES}, ${METRICS_LATENCY_ALERT_MIN_RESPONSES},
+                now())
+          - refId: B
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: loan-analyzer-db
+            model:
+              refId: B
+              format: table
+              rawQuery: true
+              rawSql: >-
+                SELECT responses FROM metrics.recent_response_average(
+                ${METRICS_LATENCY_ALERT_WINDOW_MINUTES}, ${METRICS_LATENCY_ALERT_MIN_RESPONSES},
+                now())
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - ${METRICS_LATENCY_ALERT_SECONDS}

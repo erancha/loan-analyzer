@@ -43,7 +43,25 @@ GUARD_ONLY_KEYS = {"LICENSE_CONTACT"}
 EC2_ONLY_KEYS = {"EC2_STACK", "EC2_HOST_STACK", "EC2_ORIGIN_PORT", "EC2_INSTANCE_TYPE"}
 # Read by the metrics stack only: docker-compose.metrics.yml and the scripts that deploy it.
 METRICS_SECRET_KEYS = {"METRICS_DB_PASSWORD", "METRICS_GUEST_DB_PASSWORD", "METRICS_ADMIN_PASSWORD"}
-METRICS_ONLY_KEYS = {"METRICS_PORT", "METRICS_HOST_PORT"} | METRICS_SECRET_KEYS
+# The thresholds of Grafana's alerts, and the SMTP server, account and recipient of their email.
+METRICS_ALERT_KEYS = {
+    "METRICS_COST_ALERT_STEP_USD",
+    "METRICS_LATENCY_ALERT_SECONDS",
+    "METRICS_LATENCY_ALERT_MIN_RESPONSES",
+    "METRICS_LATENCY_ALERT_WINDOW_MINUTES",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USER",
+    "EMAIL_TO",
+}
+# The password of SMTP_USER, which the person fills in by hand.
+ALERT_EMAIL_SECRET_KEYS = {"SMTP_PASS"}
+METRICS_ONLY_KEYS = (
+    {"METRICS_PORT", "METRICS_HOST_PORT"}
+    | METRICS_SECRET_KEYS
+    | METRICS_ALERT_KEYS
+    | ALERT_EMAIL_SECRET_KEYS
+)
 NOT_THE_AGENTS_KEYS = COMPOSE_ONLY_KEYS | GUARD_ONLY_KEYS | EC2_ONLY_KEYS | METRICS_ONLY_KEYS
 ENGINE_PREFIX = "ENGINE_"
 AGENT_ENGINE_KEYS = {"ENGINE_URL"}
@@ -109,6 +127,7 @@ def test_no_secret_is_committed_in_the_stack_parameters() -> None:
         }
         | {"POSTGRES_PASSWORD"}
         | METRICS_SECRET_KEYS
+        | ALERT_EMAIL_SECRET_KEYS
     )
     assert not committed & secret
 

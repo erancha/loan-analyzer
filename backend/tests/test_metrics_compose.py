@@ -4,6 +4,7 @@ image, and admits a viewer without sign-in to the public organization alone, on 
 on the EC2 instance."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import yaml
@@ -48,7 +49,26 @@ def test_grafana_publishes_on_loopback_through_its_variables() -> None:
 
 def test_nothing_of_the_workstation_is_mounted() -> None:
     assert GRAFANA["volumes"] == ["grafana-data:/var/lib/grafana"]
-    assert GRAFANA["build"] == {"context": "metrics"}
+    assert GRAFANA["build"]["context"] == "metrics"
+
+
+def test_the_alert_thresholds_are_required_and_built_into_the_image() -> None:
+    """Grafana fills no environment value inside a rule's query, so each threshold the image's
+    build writes into the rule files comes from stack-params.sh as a build argument."""
+    arguments = GRAFANA["build"]["args"]
+    dockerfile = (ROOT / "metrics" / "Dockerfile").read_text(encoding="utf-8")
+    assert set(arguments) == set(re.findall(r"^ARG (\w+)$", dockerfile, re.MULTILINE))
+    for name, value in arguments.items():
+        assert value.startswith(f"${{{name}:?set in"), name
+
+
+def test_alert_email_is_sent_as_the_account_of_the_settings() -> None:
+    environment = GRAFANA["environment"]
+    assert environment["GF_SMTP_ENABLED"] == "true"
+    assert environment["GF_SMTP_USER"] == environment["GF_SMTP_FROM_ADDRESS"] == "${SMTP_USER:-}"
+    assert environment["GF_SMTP_PASSWORD"] == "${SMTP_PASS:-}"
+    assert environment["EMAIL_TO"] == "${EMAIL_TO:-}"
+    assert "GF_UNIFIED_ALERTING_ENABLED" not in environment
 
 
 def test_grafana_runs_under_a_memory_limit() -> None:

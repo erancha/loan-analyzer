@@ -27,6 +27,12 @@ export GOOGLE_CLIENT_ID=""
 # show this address; the pre-commit hook refuses any other address of this file.
 export LICENSE_CONTACT=""
 
+# Optional, for the metrics stack: the account Grafana sends alert email from (its password is
+# SMTP_PASS of secrets.sh) and the address the alerts go to. Blank sends no alert email; the
+# rules still evaluate.
+export SMTP_USER=""
+export EMAIL_TO=""
+
 # deploy.sh --ec2 only: the stack whose EC2 instance this repo's stack runs on. Blank: this
 # repo's stack is a host, with an instance of its own. The host stack of another Docker Compose
 # repo (its EC2_STACK): this repo's stack is a guest on that instance, which is deployed first,

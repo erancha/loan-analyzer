@@ -235,6 +235,40 @@ SELECT metrics_public.day_of(created_at) AS day, metrics_public.hour_of(created_
        cost
 FROM public.model_calls;
 
+-- What the spend alert reads (metrics/provisioning/alerting/cost-alerts.yaml): one row while the
+-- model's total spend passed a further multiple of step dollars since the start of the clock hour
+-- before as_of, and none otherwise. The row names the multiple passed, as text because the alert
+-- takes it as a label, with the total spend, the month's and the day's.
+CREATE FUNCTION metrics.cost_step_passed(step numeric, as_of timestamptz)
+  RETURNS TABLE (passed_usd text, total float8, month float8, today float8)
+  LANGUAGE sql STABLE AS $$
+  SELECT trim_scale(steps * step)::text, all_time::float8, this_month::float8, this_day::float8
+  FROM (SELECT sum(cost) AS all_time,
+               floor(sum(cost) / step) AS steps,
+               floor(coalesce(sum(cost) FILTER (
+                 WHERE hour < metrics_public.hour_of(as_of - interval '1 hour')), 0) / step)
+                 AS steps_before,
+               coalesce(sum(cost) FILTER (
+                 WHERE day >= date_trunc('month', metrics_public.day_of(as_of))), 0) AS this_month,
+               coalesce(sum(cost) FILTER (WHERE day = metrics_public.day_of(as_of)), 0) AS this_day
+        FROM metrics.model_calls) spend
+  WHERE steps > steps_before
+$$;
+
+-- What the response time alert reads (metrics/provisioning/alerting/latency-alerts.yaml): the
+-- average response time of the AI round trips that ended with an answer in the minutes up to
+-- as_of, and how many they were; no row when they were fewer than min_responses, so one slow
+-- answer is not an average.
+CREATE FUNCTION metrics.recent_response_average(minutes int, min_responses int, as_of timestamptz)
+  RETURNS TABLE (average float8, responses int)
+  LANGUAGE sql STABLE AS $$
+  SELECT avg(response_seconds)::float8, count(*)::int
+  FROM metrics.round_trips
+  WHERE response_seconds IS NOT NULL
+    AND ended > as_of - make_interval(mins => minutes) AND ended <= as_of
+  HAVING count(*) >= min_responses
+$$;
+
 -- The totals of an hour: of the checks opened in it, how many have each step, an offer awaiting
 -- its lender or a simulation, and of the round trips started in it, how many involved the AI, how
 -- many did not, and how many asked for examples. The day it falls on lets a panel pick whole days.

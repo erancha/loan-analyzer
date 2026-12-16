@@ -1,0 +1,11 @@
+apiVersion: 1
+
+# The root notification policy: every firing alert goes to the email-ops contact point, grouped
+# by rule, so a rule's instances that fire together arrive as one email. group_wait holds a new
+# group's first email for two minutes, which rides out Grafana's own start.
+policies:
+  - orgId: 1
+    receiver: email-ops
+    group_by:
+      - alertname
+    group_wait: 2m

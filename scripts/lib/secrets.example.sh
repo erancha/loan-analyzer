@@ -36,3 +36,7 @@ export METRICS_GUEST_DB_PASSWORD=""
 # administrator signs in as to see the administrator's dashboard. init-env.sh writes a generated
 # value.
 export METRICS_ADMIN_PASSWORD=""
+
+# Optional, for the metrics stack: the password of SMTP_USER of params.sh (for Gmail, an app
+# password). Fill in by hand.
+export SMTP_PASS=""

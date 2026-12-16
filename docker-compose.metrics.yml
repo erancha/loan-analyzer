@@ -12,6 +12,14 @@ services:
   grafana:
     build:
       context: metrics
+      # The alert thresholds, written into the rule files of the image.
+      args:
+        METRICS_COST_ALERT_STEP_USD: ${METRICS_COST_ALERT_STEP_USD:?set in stack-params.sh}
+        METRICS_LATENCY_ALERT_SECONDS: ${METRICS_LATENCY_ALERT_SECONDS:?set in stack-params.sh}
+        METRICS_LATENCY_ALERT_MIN_RESPONSES: "${METRICS_LATENCY_ALERT_MIN_RESPONSES:?set in \
+          stack-params.sh}"
+        METRICS_LATENCY_ALERT_WINDOW_MINUTES: "${METRICS_LATENCY_ALERT_WINDOW_MINUTES:?set in \
+          stack-params.sh}"
     image: loan-metrics:local
     environment:
       # Read by the data source's provisioning file.
@@ -32,9 +40,18 @@ services:
       # each refresh runs every panel's query on the loan analyzer's database. It equals the
       # dashboard's default refresh and the shortest choice of its refresh menu.
       GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 30s
-      # The stack alerts on nothing and installs no plugin, and each costs memory and start time.
-      GF_UNIFIED_ALERTING_ENABLED: "false"
+      # The stack installs no plugin, which costs memory and start time.
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Alert email (metrics/provisioning/alerting): Grafana reads only GF_ names, so the
+      # settings' SMTP_ names are mapped onto them. A blank account or recipient sends no email;
+      # the rules still evaluate.
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: "${SMTP_HOST:?set in stack-params.sh}:${SMTP_PORT:?set in stack-params.sh}"
+      GF_SMTP_USER: ${SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASS:-}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_USER:-}
+      # Read by the contact point's provisioning file.
+      EMAIL_TO: ${EMAIL_TO:-}
       # Grafana otherwise reports usage and asks its vendor for new versions.
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
