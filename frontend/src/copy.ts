@@ -7,11 +7,13 @@ export const CHECKING_SESSION = 'בודקים מי מחובר…'
 /** Where real offers can come from; the one place the page and its card name them. The system
  * prompt carries the same list, and a backend test holds the two equal. */
 export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסיה, חברות אשראי, או גורמים אחרים'
+/** What the analyzer does with a person's offers, in the words the pitch and the invite share. */
+const COMPARES_EXPLAINS_RECOMMENDS = 'משווה ביניהן, מסביר וממליץ'
 /** The signed-out pitch's opening lines; **marked** words show in bold. The first names the
  * question the analyzer answers, which a loan calculator's payment table does not; the second
  * says it is a conversation that needs no financial knowledge. */
 export const LANDING_LEAD = [
-  '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** הכלי משווה ביניהן וממליץ.',
+  `**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** הכלי ${COMPARES_EXPLAINS_RECOMMENDS}.`,
   "**הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:** הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
     ' בדרך.',
 ]
@@ -92,7 +94,7 @@ export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
  * one. */
 export const INVITE_MESSAGE = [
   'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, וכלי מבוסס בינה מלאכותית' +
-    ' משווה ביניהן, מסביר וממליץ.',
+    ` ${COMPARES_EXPLAINS_RECOMMENDS}.`,
   '🎁 הכלי בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:',
 ]
 export const SOURCE_LINK = 'קוד המקור ב-GitHub'

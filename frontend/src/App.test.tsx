@@ -250,7 +250,7 @@ test('signed out leads with the question and the chat, then says it lends nothin
   const question = screen.getByText('קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?')
   expect(question.tagName).toBe('STRONG')
   expect(question.parentElement).toHaveTextContent(
-    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? הכלי משווה ביניהן וממליץ.',
+    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? הכלי משווה ביניהן, מסביר וממליץ.',
   )
   const chat = screen.getByText("הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:")
   expect(chat.tagName).toBe('STRONG')
