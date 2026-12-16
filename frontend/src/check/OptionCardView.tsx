@@ -7,7 +7,6 @@ import {
   CHIP_EQUAL,
   CHIP_EXAMPLE,
   CHIP_PIN,
-  LABEL_PREFERRED,
   monthlyPayment,
   TO_OFFER,
 } from './copy.ts'
@@ -81,10 +80,10 @@ function trackLine(option: OptionCard, onAskMethods: Props['onAskMethods']): Rea
 }
 
 /**
- * One saved option: its label when recommended, a chip when it is only an example, the track,
- * its lender with the chip that says how the monthly payment behaves, today's payment, a real
- * offer's price under it, and for a payment the prime rate or the index can move, the amber chip
- * of its worst period. Its figures take the colour of a value, as in the conversation; a payment
+ * One saved option: its label when recommended, a frame when it is the preferred one, a chip
+ * when it is only an example, the track, its lender with the chip that says how the monthly
+ * payment behaves, today's payment, a real offer's price under it, and for a payment the prime
+ * rate or the index can move, the amber chip of its worst period. Its figures take the colour of a value, as in the conversation; a payment
  * today above the check's ceiling is red, and its tooltip says so with both amounts. The method's
  * name in the track and the words of its chip each open a tooltip whose link asks the
  * conversation how the repayment methods differ.
@@ -92,7 +91,7 @@ function trackLine(option: OptionCard, onAskMethods: Props['onAskMethods']): Rea
 export function OptionCardView({ option, onAskMethods }: Props) {
   const className = [
     'option',
-    ...(option.label === LABEL_PREFERRED ? ['option-preferred'] : []),
+    ...(option.isPreferred ? ['option-preferred'] : []),
     ...(option.isExample ? ['option-example'] : []),
   ].join(' ')
   return (

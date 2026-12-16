@@ -268,7 +268,9 @@ makes that button's choice:
 
 On the recommendation card the recommended option is labelled "מועדפת" and its alternative
 "חלופה", and only when the card shows more than one option: a label ranks options against each
-other, and one option alone is evaluated, not recommended. In the checks list, a check with a
+other, and one option alone is evaluated, not recommended. The preferred option's card has the
+accent frame in both cases, and the reasoning under the options opens with "למה המועדפת:" only
+when the options are labelled. In the checks list, a check with a
 recommendation has a green chip: "המלצה מוכנה" when the recommendation compares more than one
 option, "הצעה נבדקה" when its card holds one real offer alone; or only the "דוגמא" chip while
 the recommendation rests on examples, which nobody can take. Both follow one rule,

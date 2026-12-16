@@ -68,7 +68,8 @@ export const SPITZER_MOVING = {
 export const LABEL_PREFERRED = 'מועדפת'
 export const LABEL_ALTERNATIVE = 'חלופה'
 /** Opens the card's sentence on why the preferred option is recommended, so the sentence, which
- * stands under all the options, names the one it is about. */
+ * stands under all the options, names the one it is about. A single option carries no label, so
+ * its sentence has no lead. */
 export const REASONING_LEAD = `למה ה${LABEL_PREFERRED}:`
 
 /** An example's lender, named generically by where its rate comes from: the bank average for

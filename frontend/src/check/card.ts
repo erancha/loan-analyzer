@@ -58,6 +58,9 @@ import { rateLevel, type RateLevel } from './rateLevel.ts'
 export interface OptionCard {
   id: string
   label: typeof LABEL_PREFERRED | typeof LABEL_ALTERNATIVE | null
+  /** The option the recommendation prefers, which the card frames even when it is the only
+   * option and so carries no label. */
+  isPreferred: boolean
   track: string
   /** A real offer's lender with its offer date; an example's generic lender. */
   lender: string
@@ -210,6 +213,7 @@ function lenderOf(option: Named): string {
 function optionCard(
   option: OptionSaved,
   label: OptionCard['label'],
+  isPreferred: boolean,
   ceiling: string | null,
 ): OptionCard {
   const track = option.loan.tracks[0]
@@ -217,6 +221,7 @@ function optionCard(
   return {
     id: option.option_id,
     label,
+    isPreferred,
     track: trackText(track, true),
     lender: lenderOf(option),
     isExample: option.source === 'example',
@@ -369,12 +374,12 @@ export function buildCard(state: CheckState): CardModel {
             state,
             otherOptions.map((o) => o.option_id),
           ),
-          options: otherOptions.map((o) => optionCard(o, null, ceilingAmount)),
+          options: otherOptions.map((o) => optionCard(o, null, false, ceilingAmount)),
         }
   // A label ranks the options against each other, so a single option on the card has none.
   const ranked = comparesOptions(state)
   const recommendedCards = named.map(({ option, label }) =>
-    optionCard(option, ranked ? label : null, ceilingAmount),
+    optionCard(option, ranked ? label : null, label === LABEL_PREFERRED, ceilingAmount),
   )
 
   const awaiting = [...state.awaiting.values()].map((offer) => {

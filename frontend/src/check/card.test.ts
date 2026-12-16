@@ -34,6 +34,7 @@ const SPITZER_BY_INDEX = 'שפיצר (תשלום חודשי שווה כל עוד
 const PRIME_CARD = {
   id: 'prime-36',
   label: 'מועדפת',
+  isPreferred: true,
   track: 'מסלול פריים − 0.5%, שפיצר, 36 חודשים',
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
@@ -54,6 +55,7 @@ const PRIME_CARD = {
 const FIXED_CARD = {
   id: 'fixed-36',
   label: 'חלופה',
+  isPreferred: false,
   track: 'ריבית קבועה 6.9%, שפיצר, 36 חודשים',
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
@@ -88,7 +90,7 @@ test('options before a recommendation: listed under others with no decision', ()
   expect(card.fold).toBeNull()
   expect(card.others?.title).toBe('האפשרויות שנבדקו')
   expect(card.others?.options).toEqual([
-    { ...PRIME_CARD, label: null },
+    { ...PRIME_CARD, label: null, isPreferred: false },
     { ...FIXED_CARD, label: null },
   ])
 })
@@ -121,6 +123,7 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
     {
       id: 'offer-hapoalim',
       label: null,
+      isPreferred: false,
       track: 'ריבית קבועה 6.9%, שפיצר, 36 חודשים',
       lender: 'הצעה מבנק הפועלים · 02.11.2026',
       isExample: false,
@@ -199,15 +202,15 @@ describe("a real offer's price", () => {
   })
 })
 
-test('a recommendation of the only option on the card carries no label', () => {
+test('a recommendation of the only option on the card frames it with no label', () => {
   const only: CheckEvent = {
     ...recommendationPrime,
     seq: 9,
     data: { ...recommendationPrime.data, preferred: optionOfferFixed.data, alternative: null },
   }
   const state = stateOf(optionOfferFixed, only)
-  expect(buildCard(state).recommended.map((o) => [o.id, o.label])).toEqual([
-    ['offer-hapoalim', null],
+  expect(buildCard(state).recommended.map((o) => [o.id, o.label, o.isPreferred])).toEqual([
+    ['offer-hapoalim', null, true],
   ])
   expect(comparesOptions(state)).toBe(false)
   expect(comparesOptions(stateOf(optionPrime36, optionFixed36, recommendationPrime))).toBe(true)

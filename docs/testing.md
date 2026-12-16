@@ -270,8 +270,8 @@ decision sentence naming the check's term, the options of another term left out 
 included, the other options cheapest first, the awaiting offers listed by lender and kept out of the
 options, a real offer's price (its interest cost, its rate above, similar to or below the market
 average, a linked rate on top of the CPI, and an offer stored without a price showing its interest
-cost alone), no label and no comparison for one option alone, and the error for a recommended option
-that is not saved.
+cost alone), the frame with no label and no comparison for one option alone, and the error for a
+recommended option that is not saved.
 `RecommendationCard.test.tsx` renders the model: the labelled options, a payment today above the
 ceiling in red with its tooltip and no other, a real offer's price lines and none on an example, the
 chip that marks an example and not a real offer, the method chip's two icons with a tooltip each,

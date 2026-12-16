@@ -151,6 +151,24 @@ test('the reasoning stands apart from the figures', () => {
   expect(screen.getByText(recommendationPrime.data.reasoning)).toHaveTextContent(/^למה המועדפת: /)
 })
 
+test('the reasoning of a single option has no lead naming a preferred one', () => {
+  const only: CheckEvent = {
+    ...recommendationPrime,
+    seq: 9,
+    data: { ...recommendationPrime.data, preferred: optionOfferFixed.data, alternative: null },
+  }
+  render(
+    <RecommendationCard
+      model={modelOf(optionOfferFixed, only)}
+      onShowSchedule={null}
+      onAskMethods={null}
+    />,
+  )
+  const reasoning = screen.getByText(recommendationPrime.data.reasoning)
+  expect(reasoning).toHaveClass('reasoning')
+  expect(reasoning.textContent).toBe(recommendationPrime.data.reasoning)
+})
+
 test('the fold is open and lists totals; it can be closed', async () => {
   render(<RecommendationCard model={reference} onShowSchedule={null} onAskMethods={null} />)
   const fold = screen.getByText('למה המספרים האלה').closest('details')!

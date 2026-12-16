@@ -200,7 +200,12 @@ export function RecommendationCard({
       ))}
       {reasoning !== null && (
         <p className="reasoning">
-          <strong>{REASONING_LEAD}</strong> {withValues(reasoning)}
+          {recommended.some((option) => option.label !== null) && (
+            <>
+              <strong>{REASONING_LEAD}</strong>{' '}
+            </>
+          )}
+          {withValues(reasoning)}
         </p>
       )}
       {decision !== null && examplesOnly && (
