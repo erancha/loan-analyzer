@@ -1041,8 +1041,8 @@ fieldset.field.changed {
   resize: vertical;
 }
 
-/* The send button and a card's buttons share one shape. The send button and a card's primary
-   one are filled; every other button of a card is outlined. */
+/* A card's buttons share one shape. The send button and a card's primary one are filled; every
+   other button of a card is outlined. */
 .chat-input button,
 button.primary,
 .question-actions button {
@@ -1057,6 +1057,13 @@ button.primary {
   border: 0;
   background: var(--accent);
   color: #ffffff;
+}
+
+/* A circle around its icon, like the new-check button. */
+.chat-input .chat-input-send {
+  display: flex;
+  padding: 10px;
+  border-radius: 50%;
 }
 
 .question-actions button:not(.primary) {

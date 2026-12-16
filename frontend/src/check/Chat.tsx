@@ -45,6 +45,7 @@ import type {
   ReadingsEntry,
   UnrecognizedEntry,
 } from './events.ts'
+import { Icon } from '../shell/Icon.tsx'
 import { formatTimestamp } from '../money.ts'
 import { withValues } from './emphasis.tsx'
 import type { ReplyLink } from './emphasis.tsx'
@@ -725,8 +726,14 @@ export function Chat({
               </button>
             )}
           </div>
-          <button type="submit" disabled={boxLocked || draft.trim() === ''}>
-            {SEND_BUTTON}
+          <button
+            type="submit"
+            className="chat-input-send"
+            aria-label={SEND_BUTTON}
+            title={SEND_BUTTON}
+            disabled={boxLocked || draft.trim() === ''}
+          >
+            <Icon name="send" />
           </button>
         </form>
       )}

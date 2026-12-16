@@ -64,6 +64,13 @@ const GLYPHS = {
       <path d="M5 15h14" />
     </>
   ),
+  // A paper plane flying left, the direction a Hebrew message is sent.
+  send: (
+    <>
+      <path d="M3 12 21 4l-4 8 4 8Z" />
+      <path d="M17 12h-7" />
+    </>
+  ),
   restore: (
     <>
       <path d="M3 12a9 9 0 1 0 3-6.7" />
