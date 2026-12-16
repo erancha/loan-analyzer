@@ -264,7 +264,7 @@ test('a status says what the check holds and the next step, with the way to the 
 
   const status = screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עדיין בלי הצעה אמיתית.').closest('.bubble')
   expect(status).not.toHaveTextContent('ההמלצה כרגע:')
-  expect(status).toHaveTextContent('כשתהיה הצעה מגורם מממן, אפשר לתאר אותה בתיבה למטה או ללחוץ על "קיבלתי הצעה".')
+  expect(status).toHaveTextContent('לכשתהיה הצעה מגורם מממן, אפשר לתאר אותה בתיבה למטה או ללחוץ על "קיבלתי הצעה".')
   expect(screen.queryByRole('button', { name: TO_CARD_PANE })).toBeNull()
 
   rerender(<Chat {...props} messages={entries} cardShown onShowCardPane={onShowCardPane} />)

@@ -108,7 +108,7 @@ words it (`statusLines` of `check/copy.ts`): the loan with its term and its coun
 the recommended option as its card names it with its first payment, once the check holds a real
 offer (before that the recommendation names an example), and one next step. The step is the term
 while the check has none, then the offer that waits on its lender, and otherwise an offer to bring,
-worded as a condition ("כשתהיה הצעה מגוף מלווה…"), since the check cannot tell whether the person
+worded as a condition ("לכשתהיה הצעה מגורם מממן…"), since the check cannot tell whether the person
 holds one. Under a status of a check that had a recommendation, while the check still has one, the
 link "לכרטיס ההמלצה" switches to the "המלצה" pane; it shows only where there are tabs, since a wide
 screen shows the card beside the chat. A status asked for again with only the person's messages

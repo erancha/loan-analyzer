@@ -743,7 +743,7 @@ function statusNextStep(status: CheckStatus): string {
   }
   const another = status.real_offers === 0 ? '' : ' נוספת'
   return (
-    `כשתהיה הצעה${another} מגורם מממן, אפשר לתאר אותה בתיבה למטה או ללחוץ על` +
+    `לכשתהיה הצעה${another} מגורם מממן, אפשר לתאר אותה בתיבה למטה או ללחוץ על` +
     ` "${OFFER_SAMPLE.label}".`
   )
 }
