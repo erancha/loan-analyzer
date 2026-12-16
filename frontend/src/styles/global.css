@@ -610,9 +610,79 @@ fieldset.field.changed {
 }
 
 .offer-lender input,
-.offer-method select {
+.offer-method .choice-box {
   flex: 1;
   min-width: 0;
+}
+
+/* A drop-down the page draws: the line with the chosen value, a chevron at its end, and the
+   list of choices floating under it at the line's width or wider, each choice on one line. Its
+   font is the size a browser gives a native select, so the box matches the selects beside it. */
+.choice-box {
+  position: relative;
+  font-size: 0.8333rem;
+}
+
+.choice-box > button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--mute);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* In a form too narrow for the chosen value, the value is cut short and the chevron stays. */
+.choice-box > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.choice-box > button::after {
+  flex: none;
+  width: 0.4em;
+  height: 0.4em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-25%) rotate(45deg);
+  content: "";
+}
+
+.choice-box > ul {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0;
+  top: 100%;
+  min-width: 100%;
+  margin: 2px 0 0;
+  padding: 2px 0;
+  border: 1px solid var(--mute);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+  list-style: none;
+}
+
+.choice-box li {
+  padding: 6px 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.choice-box li:hover {
+  background: var(--side);
+}
+
+.choice-box li[aria-selected="true"] {
+  color: var(--accent);
 }
 
 /* An example in an empty box is fainter than the labels, so it never reads as a typed value. */

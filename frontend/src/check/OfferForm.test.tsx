@@ -10,6 +10,7 @@ import {
   OFFER_LENDER_LABEL,
   OFFER_LENDER_MISSING,
   OFFER_LINKED,
+  OFFER_METHOD_CHOICE,
   OFFER_MAX_TRACKS,
   OFFER_MONTHS_INVALID,
   OFFER_METHOD_LABEL,
@@ -68,6 +69,14 @@ const monthsBox = () => screen.getByRole('textbox', { name: OFFER_MONTHS_LABEL }
 const rateBox = (row: number) => screen.getByRole('textbox', { name: offerRateBox(row) })
 const kindBox = (row: number) => screen.getByRole('combobox', { name: offerKindBox(row) })
 const methodBox = () => screen.getByRole('combobox', { name: OFFER_METHOD_LABEL })
+/** Opens the method box and taps a method in its list. */
+async function pickMethod(
+  user: Pick<typeof userEvent, 'click'>,
+  method: keyof typeof OFFER_METHOD_CHOICE,
+) {
+  await user.click(methodBox())
+  await user.click(screen.getByRole('option', { name: OFFER_METHOD_CHOICE[method] }))
+}
 const proceed = () => screen.getByRole('button', { name: CONTINUE })
 
 test('the worded offer names the lender, every track with its linkage, and the period', () => {
@@ -110,7 +119,7 @@ test('the form reports what it holds as an offer in words, the method only once 
     'קיבלתי הצעה. הגורם המממן: הראל. לתקופה של עד 48 חודשים.',
   )
 
-  await userEvent.selectOptions(methodBox(), 'equal_principal')
+  await pickMethod(userEvent, 'equal_principal')
   expect(onDraft).toHaveBeenLastCalledWith(
     'קיבלתי הצעה. הגורם המממן: הראל. לתקופה של עד 48 חודשים, בקרן שווה, כשהתשלום יורד עם הזמן.',
   )
@@ -184,7 +193,7 @@ test('a form set to equal principal sends that method and says it in its line', 
   const user = userEvent.setup()
   const onAnswer = form({ ...EMPTY, lender: 'הראל', max_term_months: 54 })
   await user.type(rateBox(1), '1.5')
-  await user.selectOptions(methodBox(), 'equal_principal')
+  await pickMethod(user, 'equal_principal')
   await user.click(proceed())
   expect(onAnswer).toHaveBeenCalledWith({
     line:

@@ -39,6 +39,7 @@ import {
   TERM_MAX_MONTHS,
   TERM_MIN_MONTHS,
 } from './copy.ts'
+import { ChoiceBox } from './ChoiceBox.tsx'
 import type { QuestionEntry } from './events.ts'
 import type { Answer } from './QuestionBubble.tsx'
 import { rejectionText } from './rejection.ts'
@@ -348,17 +349,13 @@ export function OfferForm({
 
         <span className="field-input offer-method offer-group">
           <label htmlFor={methodId}>{OFFER_METHOD_LABEL}</label>
-          <select
+          <ChoiceBox
             id={methodId}
             value={method}
-            onChange={(event) => setMethod(event.target.value as FormMethod)}
-          >
-            {FORM_METHODS.map((choice) => (
-              <option key={choice} value={choice}>
-                {OFFER_METHOD_CHOICE[choice]}
-              </option>
-            ))}
-          </select>
+            choices={FORM_METHODS}
+            textOf={(choice) => OFFER_METHOD_CHOICE[choice]}
+            onChange={setMethod}
+          />
         </span>
 
         <span className="field-input offer-months offer-group">

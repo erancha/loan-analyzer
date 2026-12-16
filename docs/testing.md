@@ -396,8 +396,10 @@ passed, a margin under prime as "פריים מינוס"; that rows are added up 
 that the form has no skip and its link above the boxes starts an offer in words; that "אין לי
 עדיין הצעה" points to the examples and sends nothing, and, with no examples chip to point to, a
 cancel button sends its line instead; and that the form reports what it holds as an offer in
-words, with the repayment method only once the person picked another. `CheckPage.test.tsx`
-covers that a form the person left for another message leaves the conversation, and that the
+words, with the repayment method only once the person picked another. `ChoiceBox.test.tsx`
+proves the drop-down the page draws for the repayment method: a tap lists the choices and a tap
+on one reports it, Escape and a tap outside close the list, and the arrow keys move the choice.
+`CheckPage.test.tsx` covers that a form the person left for another message leaves the conversation, and that the
 notice then says the form closed, with what it held when it held anything, while the form's
 cancel shows no notice.
 
