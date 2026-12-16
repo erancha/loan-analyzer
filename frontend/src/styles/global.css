@@ -1649,19 +1649,20 @@ button.primary.looks-disabled,
   z-index: 10;
   display: flex;
   flex-direction: column;
-  min-width: max-content;
   margin-top: 4px;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.13);
+  /* No line of the menu wraps, so the menu is as wide as its longest line although the account
+     box it is positioned in is only as wide as the button. */
+  white-space: nowrap;
 }
 
 /* The account labels the menu rather than acting, so it is set apart from the items below it. */
 .account-name {
-  display: flex;
-  flex-direction: column;
+  display: block;
   margin: 0 -4px 4px;
   padding: 4px 16px 8px;
   border-block-end: 1px solid var(--line);
@@ -1670,6 +1671,7 @@ button.primary.looks-disabled,
 }
 
 .account-email {
+  display: block;
   font-size: 0.8rem;
 }
 
