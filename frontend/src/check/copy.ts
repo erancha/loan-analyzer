@@ -67,6 +67,9 @@ export const SPITZER_MOVING = {
 
 export const LABEL_PREFERRED = 'מועדפת'
 export const LABEL_ALTERNATIVE = 'חלופה'
+/** Opens the card's sentence on why the preferred option is recommended, so the sentence, which
+ * stands under all the options, names the one it is about. */
+export const REASONING_LEAD = `למה ה${LABEL_PREFERRED}:`
 
 /** An example's lender, named generically by where its rate comes from: the bank average for
  * the unlinked ones, the terms a pension fund publishes for its members for the CPI-linked one. */
@@ -218,9 +221,6 @@ export function dataDatesLine(rateDate: string, cpiMonth: string): string {
 export const PUBLISHED_RATE_LINE =
   'ריבית ממוצעת על הלוואות צרכניות חדשות שמפרסם בנק ישראל, עד שיוזנו הצעות אמיתיות'
 
-// The engine's HISTORY_MONTHS, in mcp-server/src/loan_engine/domain/assumptions.py.
-export const HISTORY_LINE = 'התרחישים חוזרים על שינויי הריבית והמדד של כל תקופה בעשר השנים האחרונות'
-
 export const FOLD_TITLE = 'למה המספרים האלה'
 
 /** The person's line when they click an option's total: a request for its repayment schedule. */
@@ -266,6 +266,12 @@ export const TOTALS_HEADINGS = {
   today: 'סך התשלומים בתנאי היום',
   range: 'טווח בתרחישים',
 } as const
+
+/** What the range column holds. The ten years are the engine's HISTORY_MONTHS, in
+ * mcp-server/src/loan_engine/domain/assumptions.py. */
+export const HISTORY_LINE =
+  `${TOTALS_HEADINGS.range}: סך התשלומים אם הריבית והמדד ישתנו כמו בכל אחת מהתקופות באורך ` +
+  'ההלוואה בעשר השנים האחרונות, מהזולה ועד היקרה'
 
 /** In the range column, for an option whose total cannot change. */
 export const NO_RANGE = '—'

@@ -1221,7 +1221,7 @@ button.primary.looks-disabled,
 
 .reasoning {
   margin: 12px 0;
-  font-size: calc(1em - 1px);
+  font-size: var(--fine-print);
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--bg);

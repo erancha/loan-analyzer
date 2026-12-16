@@ -10,6 +10,7 @@ import {
   NEXT_STEP_TITLE,
   NO_RANGE,
   OFFER_DETAILS,
+  REASONING_LEAD,
   TO_SCHEDULE,
   TOTALS_HEADINGS,
 } from './copy.ts'
@@ -197,7 +198,11 @@ export function RecommendationCard({
           {withValues(note)}
         </p>
       ))}
-      {reasoning !== null && <p className="reasoning">{withValues(reasoning)}</p>}
+      {reasoning !== null && (
+        <p className="reasoning">
+          <strong>{REASONING_LEAD}</strong> {withValues(reasoning)}
+        </p>
+      )}
       {decision !== null && examplesOnly && (
         <section className="next-step">
           <h3 className="decision-title attention-flash">

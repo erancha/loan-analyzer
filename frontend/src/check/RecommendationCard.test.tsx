@@ -148,6 +148,7 @@ test('a real offer shows its price under its payment, and an example does not', 
 test('the reasoning stands apart from the figures', () => {
   render(<RecommendationCard model={reference} onShowSchedule={null} onAskMethods={null} />)
   expect(screen.getByText(recommendationPrime.data.reasoning)).toHaveClass('reasoning')
+  expect(screen.getByText(recommendationPrime.data.reasoning)).toHaveTextContent(/^למה המועדפת: /)
 })
 
 test('the fold is open and lists totals; it can be closed', async () => {
