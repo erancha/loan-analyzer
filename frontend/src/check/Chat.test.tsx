@@ -45,6 +45,7 @@ const noQuestion = {
   ceilingFormula: null,
   onAnswer: vi.fn(),
   onSkip: vi.fn(),
+  onOfferDraft: vi.fn(),
   onClone: vi.fn(),
   onOpenCheck: vi.fn(),
   onConfirmReading: vi.fn(() => Promise.resolve()),

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   answerAmount,
@@ -27,6 +27,7 @@ import {
   askedText,
   coveredLine,
   declinedLine,
+  offerFormClosed,
   cardPhrases,
   ceilingFormula,
   confirmedReadingLine,
@@ -190,6 +191,11 @@ export function CheckPage({
   // Bumped on each accepted send, so the check below also runs for a turn that ended mid-POST.
   const [accepted, setAccepted] = useState(0)
   const live = liveQuestion(state)
+  // What the open offer form holds, as an offer in words; the form reports it as its boxes change.
+  const offerDraft = useRef<string | null>(null)
+  const keepOfferDraft = useCallback((words: string | null) => {
+    offerDraft.current = words
+  }, [])
   // The moment the check was opened, which its quiet period is measured to.
   const [openedAt] = useState(() => new Date())
   const ceilingAmount = ceilingAmountOf(state)
@@ -245,7 +251,10 @@ export function CheckPage({
         : isUnanswered(text)
           ? sendUnanswered
           : sendMessage
-    return deliver(() => request(checkId, text))
+    // The form's own closing lines and the sentence that opens a form leave no form to tell of.
+    return request === sendUnanswered || request === sendOfferSample
+      ? deliver(() => request(checkId, text))
+      : deliverPastOfferForm(() => request(checkId, text))
   }
 
   /** The person's click on an option's total. A table of its schedule the conversation already
@@ -259,7 +268,7 @@ export function CheckPage({
       return
     }
     const text = scheduleRequest(option.track, option.lender, option.isExample)
-    if (await deliver(() => sendSchedule(checkId, text, option.id))) onShowChat()
+    if (await deliverPastOfferForm(() => sendSchedule(checkId, text, option.id))) onShowChat()
   }
 
   /** The person's click on the card's link about the repayment methods: the question is sent as
@@ -291,6 +300,19 @@ export function CheckPage({
     awaitedAfter.current = turnsEndedBefore
     setAccepted((count) => count + 1)
     return true
+  }
+
+  /**
+   * Delivers a message that is not the open offer form's own. Such a message closes the form, so
+   * once it is accepted the notice says the form closed and shows what it held, for the person to
+   * copy; with no offer form open it is a plain delivery.
+   */
+  async function deliverPastOfferForm(request: () => Promise<void>): Promise<boolean> {
+    const closesForm = live?.question.kind === 'offer'
+    const held = offerDraft.current
+    const sent = await deliver(request)
+    if (sent && closesForm) setNotice(offerFormClosed(held))
+    return sent
   }
 
   /**
@@ -399,6 +421,7 @@ export function CheckPage({
             onSend={sendTyped}
             onAnswer={answer}
             onSkip={send}
+            onOfferDraft={keepOfferDraft}
             onClone={onClone}
             onOpenCheck={onOpenCheck}
             onConfirmReading={confirmOfferReading}

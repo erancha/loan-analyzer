@@ -60,6 +60,7 @@ test("fills the offer form: its lender, a second track's kind, rate and linkage,
       onSkip={() => Promise.resolve(true)}
       onNoOffer={null}
       onDescribeOffer={() => {}}
+      onDraft={() => {}}
     />,
   )
   act(() => void fillBox({ box: OFFER_LENDER_LABEL, value: 'קרן פנסיה הדר' }))

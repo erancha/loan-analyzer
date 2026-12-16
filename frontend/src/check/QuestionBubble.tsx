@@ -116,6 +116,8 @@ interface Props {
   onNoOffer: (() => void) | null
   /** The offer form's link to an offer in words, which fills the chat box with a sample. */
   onDescribeOffer: () => void
+  /** Told what the offer form holds, as an offer in words; null for a form that holds nothing. */
+  onOfferDraft: (words: string | null) => void
   /** Clones the check and sends the copy the request the clone offer answers. */
   onClone: () => Promise<void>
 }
@@ -200,6 +202,7 @@ export function QuestionBubble(props: Props) {
         onSkip={props.onSkip}
         onNoOffer={props.onNoOffer}
         onDescribeOffer={props.onDescribeOffer}
+        onDraft={props.onOfferDraft}
       />
     )
   }

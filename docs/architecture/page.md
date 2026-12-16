@@ -348,7 +348,13 @@ the model, which answers with a card for that term.
 The offer form (`check/OfferForm.tsx`), titled "פרטי הצעה מגורם מממן", is in the conversation only
 while it is open, as its last message: once the person sends an offer from it or any other message,
 it leaves the conversation (`withoutClosedOfferForms` of `check/events.ts`), since an offer sent is
-the person's own line and an empty form is opened again with the offer chip. It opens with a line
+the person's own line and an empty form is opened again with the offer chip. A message other than
+the form's own (typed, a chip's, a link's on the card) closes the form, so once it is accepted
+the notice above the chat box says "טופס ההצעה נסגר" and how to open one again; when the form
+held a lender, a percentage, a period or a repayment method the person picked, the notice's second
+line is what it held as an offer in words (`offerDraft` of `check/copy.ts`), for the person to copy
+into the chat box; the method the form opens with is left out, since nobody chose it. The form's
+own "ביטול" and "אין לי עדיין הצעה" show no notice. The form opens with a line
 saying the offer may be filled in there or described in words in the chat. The line's "לתאר במילים
 בצ'אט למטה" is a link that fills the chat box, as a chip does, with a sample offer quoted the way
 lenders tend to quote one, by its amount, period and monthly payment with no rate, each a blank for

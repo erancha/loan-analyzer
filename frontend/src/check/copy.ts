@@ -860,12 +860,17 @@ export function offerLine(
   months: number,
   method: FormMethod,
 ): string {
-  const listed = tracks.map(
-    (track, index) =>
-      `(${index + 1}) ${OFFER_KIND_LABEL[track.kind]} ${track.rate}%, ` +
-      (track.linked ? OFFER_LINKED : `לא ${OFFER_LINKED}`),
-  )
-  return offerLineOf(lender, listed.join(' '), String(months), method)
+  return offerLineOf(lender, tracksListed(tracks), String(months), method)
+}
+
+function tracksListed(tracks: OfferTrack[]): string {
+  return tracks
+    .map(
+      (track, index) =>
+        `(${index + 1}) ${OFFER_KIND_LABEL[track.kind]} ${track.rate}%, ` +
+        (track.linked ? OFFER_LINKED : `לא ${OFFER_LINKED}`),
+    )
+    .join(' ')
 }
 
 /** The offer form's line around its tracks, already written out. */
@@ -875,10 +880,59 @@ export function offerLineOf(
   months: string,
   method: FormMethod,
 ): string {
-  return (
-    `קיבלתי הצעה. הגורם המממן: ${lender}. ${tracks}.` +
-    ` לתקופה של עד ${months} ${OFFER_MONTHS_UNIT}, ${OFFER_METHOD_SAID[method]}.`
+  return offerWords(lender, tracks, months, method)
+}
+
+/** An offer in the form's words, from the parts known; null is a part not given. The method
+ * follows the period, and with no period it is said on its own. */
+function offerWords(
+  lender: string | null,
+  tracks: string | null,
+  months: string | null,
+  method: FormMethod | null,
+): string {
+  const period = months === null ? null : `לתקופה של עד ${months} ${OFFER_MONTHS_UNIT}`
+  const repaid = method === null ? null : OFFER_METHOD_SAID[method]
+  return [
+    'קיבלתי הצעה.',
+    ...(lender === null ? [] : [`הגורם המממן: ${lender}.`]),
+    ...(tracks === null ? [] : [`${tracks}.`]),
+    ...(period === null
+      ? repaid === null
+        ? []
+        : [`ההחזר ${repaid}.`]
+      : [`${[period, ...(repaid === null ? [] : [repaid])].join(', ')}.`]),
+  ].join(' ')
+}
+
+/**
+ * What an offer form holds before it is sent, as an offer in words for the person to paste in
+ * the chat box: the parts typed so far, each as typed, since nothing has judged them yet. The
+ * repayment method is null while it is the one the form opens with, which nobody chose. Null
+ * when the form holds no lender, no percentage, no period and no chosen method.
+ */
+export function offerDraft(
+  lender: string,
+  tracks: OfferTrack[],
+  months: string,
+  method: FormMethod | null,
+): string | null {
+  if (lender === '' && tracks.length === 0 && months === '' && method === null) return null
+  return offerWords(
+    lender === '' ? null : lender,
+    tracks.length === 0 ? null : tracksListed(tracks),
+    months === '' ? null : months,
+    method,
   )
+}
+
+/**
+ * The notice for an offer form that closed because the person sent something else: how to open
+ * one again, and what the closed form held, on its own line, to copy from.
+ */
+export function offerFormClosed(held: string | null): string {
+  const closed = `טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם "${OFFER_SAMPLE.label}".`
+  return held === null ? closed : `${closed} מה שמולא בו, להעתקה לתיבת ההודעה:\n${held}`
 }
 
 /** A market chart's title, by series. */

@@ -40,6 +40,7 @@ function form(
   onSkip = vi.fn().mockResolvedValue(true),
   onNoOffer: (() => void) | null = vi.fn(),
   onDescribeOffer = vi.fn(),
+  onDraft = vi.fn(),
 ) {
   const entry: QuestionEntry = { id: 'q-1', role: 'question', question, leadIn: null, answered: false }
   const onAnswer = vi.fn().mockResolvedValue(true)
@@ -55,6 +56,7 @@ function form(
       onSkip={onSkip}
       onNoOffer={onNoOffer}
       onDescribeOffer={onDescribeOffer}
+      onOfferDraft={onDraft}
       onClone={vi.fn()}
     />,
   )
@@ -90,6 +92,27 @@ test('the form says what it is for', () => {
   form(EMPTY)
   expect(document.querySelector('.card-note')).toHaveTextContent(
     "אפשר למלא כאן, או לתאר במילים בצ'אט למטה.",
+  )
+})
+
+test('the form reports what it holds as an offer in words, the method only once picked, and nothing while empty', async () => {
+  const onDraft = vi.fn()
+  form(EMPTY, undefined, undefined, undefined, onDraft)
+  expect(onDraft).toHaveBeenLastCalledWith(null)
+
+  await userEvent.type(screen.getByRole('textbox', { name: OFFER_LENDER_LABEL }), 'הראל')
+  expect(onDraft).toHaveBeenLastCalledWith(
+    'קיבלתי הצעה. הגורם המממן: הראל.',
+  )
+
+  await userEvent.type(screen.getByRole('textbox', { name: OFFER_MONTHS_LABEL }), '48')
+  expect(onDraft).toHaveBeenLastCalledWith(
+    'קיבלתי הצעה. הגורם המממן: הראל. לתקופה של עד 48 חודשים.',
+  )
+
+  await userEvent.selectOptions(methodBox(), 'equal_principal')
+  expect(onDraft).toHaveBeenLastCalledWith(
+    'קיבלתי הצעה. הגורם המממן: הראל. לתקופה של עד 48 חודשים, בקרן שווה, כשהתשלום יורד עם הזמן.',
   )
 })
 

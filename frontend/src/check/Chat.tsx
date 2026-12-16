@@ -113,6 +113,9 @@ interface Props {
   onSend: (text: string) => Promise<boolean>
   onAnswer: (answer: Answer) => Promise<boolean>
   onSkip: (line: string) => Promise<boolean>
+  /** Told what the open offer form holds, as an offer in words; null for a form that holds
+   * nothing. */
+  onOfferDraft: (words: string | null) => void
   /** Clones the check and sends the line to the copy. */
   onClone: (line: string) => Promise<void>
   /** Opens another of the person's checks: the copy a handoff note names. */
@@ -265,6 +268,7 @@ export function Chat({
   onSend,
   onAnswer,
   onSkip,
+  onOfferDraft,
   onClone,
   onOpenCheck,
   onConfirmReading,
@@ -532,6 +536,7 @@ export function Chat({
             onSkip={onSkip}
             onNoOffer={samplesOffered ? declineOfferForm : null}
             onDescribeOffer={() => fillInput(OFFER_IN_WORDS_SAMPLE)}
+            onOfferDraft={onOfferDraft}
             onClone={() => onClone(cloneLine(requestBefore(entries, index)))}
           />
         ) : entry.role === 'chart' ? (

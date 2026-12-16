@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import type {
   FormMethod,
   FormOffer,
@@ -28,6 +28,7 @@ import {
   OFFER_TRACK_REPEATED,
   type OfferKind,
   type OfferTrack,
+  offerDraft,
   offerKindBox,
   offerLine,
   offerRateBox,
@@ -145,7 +146,13 @@ interface Props {
   onNoOffer: (() => void) | null
   /** Puts a sample offer in words in the chat box, for the person to make their own. */
   onDescribeOffer: () => void
+  /** Told what the form holds, as an offer in words, whenever a box changes; null for a form
+   * that holds nothing. */
+  onDraft: (words: string | null) => void
 }
+
+/** The repayment method the form opens with, which a person who never picks one keeps. */
+const OPENING_METHOD: FormMethod = 'spitzer'
 
 /**
  * A lender's offer as a form: who the lender is, one row per track offered (its kind, its
@@ -157,7 +164,9 @@ interface Props {
  * the boxes says an offer may be described in words in the chat box instead, with a link that
  * puts a sample there; a person with no offer yet has a button that answers the form with that
  * choice and points them to the chat's examples and offer chips, and where the chat shows no
- * examples chip a cancel button closes the form in its place.
+ * examples chip a cancel button closes the form in its place. The form reports what it holds as
+ * an offer in words (the repayment method only once the person picked another), which the page
+ * shows the person if another message closes the form.
  */
 export function OfferForm({
   entry,
@@ -167,6 +176,7 @@ export function OfferForm({
   onSkip,
   onNoOffer,
   onDescribeOffer,
+  onDraft,
 }: Props) {
   const [lender, setLender] = useState(question.lender ?? '')
   const [rows, setRows] = useState<Row[]>(() =>
@@ -179,7 +189,7 @@ export function OfferForm({
   const [months, setMonths] = useState(
     question.max_term_months === null ? '' : String(question.max_term_months),
   )
-  const [method, setMethod] = useState<FormMethod>('spitzer')
+  const [method, setMethod] = useState<FormMethod>(OPENING_METHOD)
   // The boxes are judged once the person tries to send, not while they are still typing.
   const [tried, setTried] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
@@ -193,6 +203,19 @@ export function OfferForm({
   const lastRowTyped = rows[rows.length - 1].rate.trim() !== ''
   const refused =
     named === '' || rates.includes(null) || repeated.includes(true) || period === null
+  const draft = offerDraft(
+    named,
+    rows
+      .map((row, index) => ({
+        kind: row.kind,
+        rate: rates[index] ?? row.rate.trim(),
+        linked: row.linked,
+      }))
+      .filter((track) => track.rate !== ''),
+    months.trim(),
+    method === OPENING_METHOD ? null : method,
+  )
+  useEffect(() => onDraft(draft), [draft, onDraft])
 
   function change(key: number, update: Partial<Row>) {
     setRows(rows.map((row) => (row.key === key ? { ...row, ...update } : row)))

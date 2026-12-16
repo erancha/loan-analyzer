@@ -821,6 +821,8 @@ fieldset.field.changed {
 
 .chat-notice {
   margin: 0;
+  /* A notice may carry a second line, as the one for a closed offer form does. */
+  white-space: pre-line;
   color: var(--amber);
   font-size: 0.9rem;
 }

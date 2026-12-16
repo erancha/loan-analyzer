@@ -1118,6 +1118,7 @@ test("the offer form's cancel button stores its line with no reply", async () =>
   await waitFor(() =>
     expect(requests(fetchStub)).toEqual([`POST ${UNANSWERED} ${JSON.stringify({ text: OFFER_CANCEL })}`]),
   )
+  expect(document.querySelector('.chat-notice')).toBeNull()
 })
 
 test('an offer form the person left for another message leaves the conversation', () => {
@@ -1131,6 +1132,40 @@ test('an offer form the person left for another message leaves the conversation'
 
   expect(document.querySelector('.bubble-question')).toBeNull()
   expect(screen.getByText('קיבלתי הצעה')).toBeInTheDocument()
+})
+
+test('a message sent past an open offer form says the form closed, with what it held', async () => {
+  stubApi()
+  renderPage()
+  emit(userMessage(1, 'אישור: 60 חודשים'), withSeq(loanSet, 2), withSeq(termSet, 3))
+  emit(questionAsked(4, OFFER_FORM), turnStatus(5, 'idle'))
+  const form = document.querySelector<HTMLElement>('.bubble-question')!
+  await userEvent.type(within(form).getByRole('textbox', { name: OFFER_LENDER_LABEL }), 'הראל')
+  await userEvent.type(within(form).getByRole('textbox', { name: offerRateBox(1) }), '1.5')
+
+  await userEvent.type(screen.getByRole('textbox', { name: 'הודעה לעוזר' }), 'מהי ריבית הפריים?{Enter}')
+
+  await waitFor(() =>
+    expect(document.querySelector('.chat-notice')?.textContent).toBe(
+      'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם "קיבלתי הצעה". מה שמולא בו, להעתקה לתיבת ההודעה:\n' +
+        'קיבלתי הצעה. הגורם המממן: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד.',
+    ),
+  )
+})
+
+test('an empty offer form left for a message is only said to have closed', async () => {
+  stubApi()
+  renderPage()
+  emit(userMessage(1, 'אישור: 60 חודשים'), withSeq(loanSet, 2), withSeq(termSet, 3))
+  emit(questionAsked(4, OFFER_FORM), turnStatus(5, 'idle'))
+
+  await userEvent.type(screen.getByRole('textbox', { name: 'הודעה לעוזר' }), 'מהי ריבית הפריים?{Enter}')
+
+  await waitFor(() =>
+    expect(document.querySelector('.chat-notice')?.textContent).toBe(
+      'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם "קיבלתי הצעה".',
+    ),
+  )
 })
 
 test("the offer form's no-offer choice closes the form and sweeps both ways forward", async () => {
