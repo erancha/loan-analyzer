@@ -7,10 +7,12 @@ import {
   ARCHIVED_GROUP,
   CHECKS_HEADING,
   AWAITING_LIST_TITLE,
+  CANCEL_NEW_CHECK,
   FINANCES_LINK,
   NEW_CHECK,
   OFFER_EVALUATED,
   RECOMMENDATION_READY,
+  SHOW_FEWER_CHECKS,
   UNTITLED_CHECK,
   archiveLabel,
   awaitingLabel,
@@ -18,6 +20,7 @@ import {
   cloneLabel,
   datesText,
   restoreLabel,
+  showMoreChecks,
 } from './copy.ts'
 import { Icon } from './Icon.tsx'
 import type { IconName } from './Icon.tsx'
@@ -70,12 +73,28 @@ export function isUnused(check: CheckSummary): boolean {
   return !check.archived && check.messages === null && !check.has_finances
 }
 
+/**
+ * The live checks that show whether or not the rest are folded away: the newest one the person
+ * has used, and before or after it any check still unused, so a new check stands beside the
+ * work it follows.
+ */
+export function pinnedChecks(live: CheckSummary[]): CheckSummary[] {
+  const newestUsed = live.find((check) => !isUnused(check))
+  return live.filter((check) => check === newestUsed || isUnused(check))
+}
+
 interface Props {
   checks: CheckSummary[]
   selectedId: string | null
   onSelect: (id: string) => void
   onCreate: () => void
-  /** Whether the archived group is unfolded; its owner keeps it across a switch of checks. */
+  /** Whether the live checks that are not pinned show. Its owner keeps this, and the same for
+   * the archived group, across a switch of checks. */
+  moreOpen: boolean
+  onMoreToggle: (open: boolean) => void
+  /** Removes an unused check. */
+  onCancel: (id: string) => void
+  /** Whether the archived group is unfolded. */
   archivedOpen: boolean
   onArchivedToggle: (open: boolean) => void
   onClone: (id: string) => void
@@ -90,32 +109,38 @@ interface Props {
 }
 
 /**
- * The person's checks, newest first, with the one open marked and the button for a new one. A
- * check with a recommendation has a ready chip when it compares more than one option, an
- * evaluated chip when its card holds one real offer alone, or only an example chip while it rests
- * on examples, which nobody can take, so there is nothing to recommend yet. The archived checks
- * follow the live ones in their own group, folded until the person opens it or jumps to one of
- * them, or unfolded on load when every check is archived, so they neither mix with the live
- * checks nor fill the sidebar. A check the person has written to has a duplicate icon,
- * and when live an archive icon; one showing only the opening card has neither, since it has
- * nothing to copy or keep. An archived check has a restore icon. Archiving is the only way a
- * check leaves the live list: deleting one would delete its events and so shrink the dashboard's
- * past days. A live check
- * with offers awaiting the lender's answer has a yellow bubble counting them, which unfolds
- * under the check a list of links, one per offer, each opening the check on its conversation;
- * the list is gone with the bubble once no offer waits.
- * A check with a payment ceiling or a finances figure has a finances link on its months row, which
- * opens the check on its conversation with the finances line shown, and hides the line again on
- * a second tap; the open check has no such link while its term card takes an answer. A check's
- * item in the list is a container rather than one button so the finances link can sit inside it:
- * the select button holds the title, its click area stretches over the item, and it takes the
- * item's text as its name.
+ * The person's checks, newest first, with the one open marked, and a plus icon beside the heading
+ * that opens a new one. The pinned live checks always show (pinnedChecks); the others show too
+ * until the person folds them away with the chevron under the live checks, to shorten a long list,
+ * and the chevron appears only when there are others. A check with a recommendation has a ready
+ * chip when it compares more than one option, an evaluated chip when its card holds one real offer
+ * alone, or only an example chip while it rests on examples, which nobody can take, so there is
+ * nothing to recommend yet. The archived checks follow the live ones in their own group, folded
+ * until the person opens it or jumps to one of them, or unfolded on load when every check is
+ * archived, so they neither mix with the live checks nor fill the sidebar. A check the person has
+ * written to has a duplicate icon, and when live an archive icon; one showing only the opening
+ * card has neither, since it has nothing to copy or keep. While it also holds no finances it has a
+ * cancel icon that deletes it, unless it is the person's only check, which a new one would replace
+ * at once. An archived check has a restore icon. Archiving is the only way a used check leaves the
+ * live list: deleting one would delete its events and so shrink the dashboard's past days, while
+ * an unused check has no events. A live check with offers awaiting the lender's answer has a
+ * yellow bubble counting them, which unfolds under the check a list of links, one per offer, each
+ * opening the check on its conversation; the list is gone with the bubble once no offer waits. A
+ * check with a payment ceiling or a finances figure has a finances link on its months row, which
+ * opens the check on its conversation with the finances line shown, and hides the line again on a
+ * second tap; the open check has no such link while its term card takes an answer. A check's item
+ * in the list is a container rather than one button so the finances link can sit inside it: the
+ * select button holds the title, its click area stretches over the item, and it takes the item's
+ * text as its name.
  */
 export function ChecksList({
   checks,
   selectedId,
   onSelect,
   onCreate,
+  moreOpen,
+  onMoreToggle,
+  onCancel,
   archivedOpen,
   onArchivedToggle,
   onClone,
@@ -130,11 +155,13 @@ export function ChecksList({
   const [awaitingOpenId, setAwaitingOpenId] = useState<string | null>(null)
   const live = checks.filter((check) => !check.archived)
   const archived = checks.filter((check) => check.archived)
+  const pinned = pinnedChecks(live)
+  const folded = live.length - pinned.length
 
   /** One icon of a check's column, named for a screen reader and on hover by what it does. */
   const action = (
     icon: IconName,
-    kind: 'check-primary' | 'check-archive',
+    kind: 'check-primary' | 'check-archive' | 'check-cancel',
     label: (title: string) => string,
     run: () => void,
     check: CheckSummary,
@@ -165,7 +192,7 @@ export function ChecksList({
       ...(check.archived ? ['archived'] : []),
     ]
     return (
-      <li key={check.id}>
+      <li key={check.id} className="check-entry">
         <div className="check-row">
           <div className="check-item">
             <button
@@ -231,6 +258,15 @@ export function ChecksList({
             {!check.archived &&
               check.messages !== null &&
               action('archive', 'check-archive', archiveLabel, () => onArchive(check.id), check)}
+            {isUnused(check) &&
+              checks.length > 1 &&
+              action(
+                'close',
+                'check-cancel',
+                () => CANCEL_NEW_CHECK,
+                () => onCancel(check.id),
+                check,
+              )}
           </div>
         </div>
         {check.messages !== null && (
@@ -258,17 +294,33 @@ export function ChecksList({
 
   return (
     <nav className="checks-list" aria-label={CHECKS_HEADING}>
-      <h2 className="panel-title">{CHECKS_HEADING}</h2>
-      {/* An unused check is already a new one, and its own item opens it. */}
-      <button
-        type="button"
-        className="primary"
-        onClick={onCreate}
-        disabled={live.some(isUnused)}
-      >
-        {NEW_CHECK}
-      </button>
-      <ul>{live.map(item)}</ul>
+      <div className="checks-heading">
+        <h2 className="panel-title">{CHECKS_HEADING}</h2>
+        {/* An unused check is already a new one, and its own item opens it. */}
+        <button
+          type="button"
+          className="primary checks-new"
+          aria-label={NEW_CHECK}
+          title={NEW_CHECK}
+          onClick={onCreate}
+          disabled={live.some(isUnused)}
+        >
+          <Icon name="plus" />
+        </button>
+      </div>
+      <ul>{(moreOpen ? live : pinned).map(item)}</ul>
+      {folded > 0 && (
+        <button
+          type="button"
+          className="checks-more"
+          aria-expanded={moreOpen}
+          aria-label={moreOpen ? SHOW_FEWER_CHECKS : showMoreChecks(folded)}
+          title={moreOpen ? SHOW_FEWER_CHECKS : showMoreChecks(folded)}
+          onClick={() => onMoreToggle(!moreOpen)}
+        >
+          <Icon name={moreOpen ? 'chevronUp' : 'chevronDown'} />
+        </button>
+      )}
       {archived.length > 0 && (
         <details
           className="checks-archived"

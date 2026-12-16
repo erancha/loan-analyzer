@@ -37,7 +37,7 @@ that names no check of theirs, or no hash, as after sign-in, opens the newest li
 archived one only when every check is archived) and is rewritten to match. A person with no
 check, on a first visit or after deleting the last one, gets a new check created and opened, whose
 opening card says what a check does; if the creation fails, the page shows the error and a
-"+ בדיקה חדשה" button to try again.
+"פתיחת בדיקה חדשה" button to try again.
 
 The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/demo/`). Before the app
 renders, it replaces `fetch` and `EventSource` with a backend that replays one check's stored events
@@ -587,23 +587,23 @@ dropped.
 An entry in the checks list the person has sent a message to (the list's `started` flag) has a
 duplicate icon, which clones the check beside it, and when live an archive icon. A live check not
 yet started, which shows only its opening card and holds no finances, has neither, since it has
-nothing to copy or keep; it has a delete icon that removes it at once, and while one exists the
-list's button for a new check is disabled, since that check is already a new one, so unused
-checks do not pile up. An entry shows its loan as its title and, once confirmed, its term on a
-second line. A clone, from the icon or the clone offer, adds a handoff note to the source's
-conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to the copy; the source stays open. The
-clone offer's choice sends the copy its first line with the request that brought the offer ("לשכפל
-ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading it back from
-the copied conversation. Archived checks follow the live ones in a group of their own, folded until
-the person opens it, and an archived check is read-only, with a note closing its conversation.
-Archiving the open check opens the newest live check in its place, or a new check when none is left,
-so the open check is never one hidden in the folded group. An archived check has a restore icon and
-a delete icon, so a delete is a second step for any check that holds work. The archived check's
-delete icon first asks for confirmation beside the entry, with focus on the cancel button, because a
-delete cannot be undone. A confirmed delete calls `DELETE /api/checks/<id>` and refreshes the list.
-Deleting the open check opens the newest one left; with none left the page shows a centred card with
-the button for a new check. A delete during a reply is refused with a sentence asking to try again
-in a moment.
+nothing to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that deletes it at once through
+`DELETE /api/checks/<id>`, unless it is the person's only check, and while one exists the plus icon
+beside the list's heading, which opens a new check, is disabled, since that check is already a new
+one, so unused checks do not pile up. An entry shows its loan as its title and, once confirmed, its
+term on a second line. A clone, from the icon or the clone offer, adds a handoff note to the
+source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to the copy; the source stays
+open. The clone offer's choice sends the copy its first line with the request that brought the offer
+("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading it back
+from the copied conversation. Two kinds of live check are pinned, so they always show: the newest
+one the person has used, and a check not yet started. The other live checks show on every load, and
+a chevron under the live checks folds them away and shows them again. Folding them while the open
+check is one of them opens the first pinned check in its place. Archived checks follow the live ones
+in a group of their own, folded until the person opens it, and an archived check is read-only, with
+a note closing its conversation. Archiving the open check opens the newest live check in its place,
+or a new check when none is left, so the open check is never one hidden in the folded group. An
+archived check has a restore icon. A check the person has used is never deleted from the page, since
+its events feed the dashboard's past days; a check not yet started has no events.
 
 ## Serving
 

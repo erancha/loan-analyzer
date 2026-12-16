@@ -3,6 +3,7 @@ import {
   archiveCheck,
   cloneCheck,
   createCheck,
+  deleteCheck,
   getAccountData,
   restoreCheck,
   sendMessage,
@@ -12,13 +13,14 @@ import type { CheckSummary, MarketRates, User } from '../api/types.ts'
 import type { AwaitingFocus } from '../check/Chat.tsx'
 import { CheckPage } from '../check/CheckPage.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
-import { ChecksList, isUnused } from './ChecksList.tsx'
+import { ChecksList, isUnused, pinnedChecks } from './ChecksList.tsx'
 import { APP_TITLE } from '../copy.ts'
 import { useLatest } from '../latest.ts'
 import {
   ARCHIVE_WHILE_ANSWERING,
   NEW_CHECK,
   archiveFailed,
+  cancelFailed,
   cloneFailed,
   createFailed,
   loadFailed,
@@ -76,8 +78,10 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   // The awaiting offer whose card the open check brings into view: the list link that opened it.
   const [focusAwaiting, setFocusAwaiting] = useState<AwaitingFocus | null>(null)
   const focusRequests = useRef(0)
-  // Kept here because the checks list is rebuilt with the check page on every switch of checks.
+  // What the checks list unfolds: the archived checks, and the live checks that are not pinned.
+  // Kept here because the list is rebuilt with the check page on every switch of checks.
   const [archivedOpen, setArchivedOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(true)
   // Whether the open check shows its finances line; each check opens with it hidden.
   const [showFinances, setShowFinances] = useState(false)
   // Whether the open check's term card takes an answer; its finances link is hidden meanwhile.
@@ -188,6 +192,18 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     if (newestLive !== undefined) open(newestLive.id)
   }
 
+  // Folding the live checks that are not pinned would hide the open check when it is one of
+  // them, so the newest pinned check opens in its place.
+  function toggleMore(unfolded: boolean) {
+    if (checks === null || selected === null) {
+      throw new Error('the fold chevron renders only with checks, one of them open')
+    }
+    setMoreOpen(unfolded)
+    if (unfolded || selected.archived) return
+    const pinned = pinnedChecks(checks.filter((check) => !check.archived))
+    if (!pinned.includes(selected)) open(pinned[0].id)
+  }
+
   // An unused check is already a new one, so it is opened instead of adding another.
   async function create() {
     const unused = checks?.find(isUnused)
@@ -253,6 +269,17 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
   }
 
+  // The cancel icon of an unused check: with the check gone, the newest live check opens.
+  async function cancel(id: string) {
+    setCreateError(null)
+    try {
+      await deleteCheck(id)
+      await refresh()
+    } catch (error) {
+      setCreateError(cancelFailed(errorText(error)))
+    }
+  }
+
   async function restore(id: string) {
     setCreateError(null)
     try {
@@ -279,6 +306,9 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         selectedId={selectedId}
         onSelect={open}
         onCreate={() => void create()}
+        moreOpen={moreOpen}
+        onMoreToggle={toggleMore}
+        onCancel={(id) => void cancel(id)}
         archivedOpen={archivedOpen}
         onArchivedToggle={toggleArchived}
         onClone={(id) => void duplicate(id, null)}

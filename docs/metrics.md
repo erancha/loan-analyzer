@@ -160,7 +160,8 @@ Grafana's HTTP API after Grafana starts, and updates them on later deploys.
 ## Limits
 
 - A deleted check's events are deleted with it, so a past day's numbers would shrink. The page
-  therefore offers no way to delete a check; only the API's delete route does it.
+  therefore deletes only a check not yet started, which has no events; the API's delete route
+  deletes any.
 - A sign-in that takes no action stores no event, so "People" counts people who did something.
 - A clone made with `sql-helper.sh --clone` copies a person's events with their original times,
   so it counts as the target account's activity on those days.

@@ -9,6 +9,14 @@ const GLYPHS = {
       <path d="M3 18h18" />
     </>
   ),
+  plus: (
+    <>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </>
+  ),
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  chevronUp: <path d="m6 15 6-6 6 6" />,
   close: (
     <>
       <path d="M18 6 6 18" />

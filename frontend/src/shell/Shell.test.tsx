@@ -72,6 +72,7 @@ function stubApi(
       )
     }
     if (path === '/api/checks' && method === 'POST') return Promise.resolve(create())
+    if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
     if (/\/(archive|restore)$/.test(path) && method === 'POST') {
       return Promise.resolve(new Response(null, { status: 204 }))
     }
@@ -174,7 +175,7 @@ test('with an unused live check, the new-check button is disabled', async () => 
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/a/events']))
-  expect(screen.getByRole('button', { name: '+ בדיקה חדשה' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'פתיחת בדיקה חדשה' })).toBeDisabled()
 })
 
 test('lists checks with their loan title and recommendation chip; the newest opens', async () => {
@@ -465,7 +466,7 @@ test('a failing create is reported; its button tries again', async () => {
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   expect(await screen.findByRole('alert')).toHaveTextContent('לא הצלחנו לפתוח בדיקה חדשה: no room')
-  await user.click(screen.getByRole('button', { name: '+ בדיקה חדשה' }))
+  await user.click(screen.getByRole('button', { name: 'פתיחת בדיקה חדשה' }))
 
   const posts = () =>
     fetchStub.mock.calls.filter(([p, i]) => p === '/api/checks' && i?.method === 'POST')
@@ -489,7 +490,7 @@ test('a refresh answered late does not overwrite a newer list', async () => {
     jsonResponse(200, { checks, market_rates: MARKET_RATES })
   const a = summary('a', '2026-01-01T00:00:00Z')
   listAnswers[0](listed([a]))
-  const create = await screen.findByRole('button', { name: '+ בדיקה חדשה' })
+  const create = await screen.findByRole('button', { name: 'פתיחת בדיקה חדשה' })
   await user.click(create)
   await waitFor(() => expect(listAnswers).toHaveLength(2))
   await user.click(create)
@@ -566,7 +567,7 @@ test('archived checks are grouped under a collapsed section after the live ones'
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
-  const group = list.querySelector('details')!
+  const group = list.querySelector<HTMLDetailsElement>('details.checks-archived')!
   expect(group).not.toHaveAttribute('open')
   expect(within(group).getByText('בדיקות בארכיון (2)')).toBeInTheDocument()
   expect(within(group).getAllByRole('listitem', { hidden: true })).toHaveLength(2)
@@ -575,6 +576,77 @@ test('archived checks are grouped under a collapsed section after the live ones'
 
   await user.click(within(group).getByText('בדיקות בארכיון (2)'))
   expect(group).toHaveAttribute('open')
+})
+
+test('a chevron folds away the live checks after the newest; folding over the open check opens the newest', async () => {
+  window.history.replaceState(null, '', '#check=older')
+  stubApi([
+    [
+      summary('newest', '2026-03-01T00:00:00Z'),
+      summary('older', '2026-02-01T00:00:00Z'),
+      summary('oldest', '2026-01-01T00:00:00Z'),
+    ],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  const list = () => screen.getByRole('navigation', { name: 'הבדיקות שלי' })
+  await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/older/events']))
+  expect(within(list()).getAllByRole('listitem')).toHaveLength(3)
+
+  await user.click(within(list()).getByRole('button', { name: 'הצגת פחות בדיקות' }))
+  await waitFor(() => expect(openedStreams()).toContain('/api/checks/newest/events'))
+  await waitFor(() => expect(within(list()).getAllByRole('listitem')).toHaveLength(1))
+
+  await user.click(within(list()).getByRole('button', { name: 'הצגת 2 בדיקות נוספות' }))
+  expect(within(list()).getAllByRole('listitem')).toHaveLength(3)
+})
+
+test('a new check stays in view with the newest used check when the rest are folded away', async () => {
+  stubApi([
+    [
+      summary('empty', '2026-03-01T00:00:00Z', { messages: null }),
+      summary('used', '2026-02-01T00:00:00Z', { loan }),
+      summary('oldest', '2026-01-01T00:00:00Z'),
+    ],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  await user.click(within(list).getByRole('button', { name: 'הצגת פחות בדיקות' }))
+  const items = within(list).getAllByRole('listitem')
+  expect(items).toHaveLength(2)
+  expect(items[1]).toHaveTextContent(LOAN_TITLE)
+  expect(within(list).getByRole('button', { name: 'הצגת בדיקה נוספת' })).toBeInTheDocument()
+})
+
+test('the cancel icon deletes a new check and opens the newest check left', async () => {
+  const used = summary('used', '2026-02-01T00:00:00Z', { loan })
+  const fetchStub = stubApi([
+    [summary('empty', '2026-03-01T00:00:00Z', { messages: null }), used],
+    [used],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  await user.click(await screen.findByRole('button', { name: 'ביטול הבדיקה החדשה' }))
+
+  await waitFor(() => expect(window.location.hash).toBe('#check=used'))
+  expect(fetchStub).toHaveBeenCalledWith(
+    '/api/checks/empty',
+    expect.objectContaining({ method: 'DELETE' }),
+  )
+  expect(screen.queryByRole('button', { name: 'ביטול הבדיקה החדשה' })).not.toBeInTheDocument()
+})
+
+test('a new check that is the only check has no cancel icon', async () => {
+  stubApi([[summary('empty', '2026-03-01T00:00:00Z', { messages: null })]])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  expect(screen.queryByRole('button', { name: 'ביטול הבדיקה החדשה' })).not.toBeInTheDocument()
 })
 
 test('the archived group starts collapsed even when the open check is archived', async () => {
@@ -589,7 +661,7 @@ test('the archived group starts collapsed even when the open check is archived',
 
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/gone/events']))
-  expect(list.querySelector('details')).not.toHaveAttribute('open')
+  expect(list.querySelector<HTMLDetailsElement>('details.checks-archived')).not.toHaveAttribute('open')
 })
 
 test('the archived group starts unfolded when every check is archived', async () => {
@@ -602,7 +674,7 @@ test('the archived group starts unfolded when every check is archived', async ()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
-  expect(list.querySelector('details')).toHaveAttribute('open')
+  expect(list.querySelector<HTMLDetailsElement>('details.checks-archived')).toHaveAttribute('open')
 })
 
 test('a live check has an archive icon; archiving refreshes the list', async () => {
@@ -745,7 +817,7 @@ test('collapsing the archived group over the open check opens the newest live on
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   await openArchive(user)
   const archivedGroup = () =>
-    screen.getByRole('navigation', { name: 'הבדיקות שלי' }).querySelector('details')!
+    screen.getByRole('navigation', { name: 'הבדיקות שלי' }).querySelector<HTMLDetailsElement>('details.checks-archived')!
   await user.click(within(archivedGroup()).getByRole('button', { name: /^בדיקה חדשה/ }))
   await waitFor(() => expect(window.location.hash).toBe('#check=gone'))
 

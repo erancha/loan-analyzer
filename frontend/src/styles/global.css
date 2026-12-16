@@ -1841,6 +1841,50 @@ button.primary.looks-disabled,
   margin-block-start: 6px;
 }
 
+/* The live checks stand flush on the chevron that folds them. */
+.checks-list > ul {
+  margin-block-end: 0;
+}
+
+/* The chevron that shows or folds away the live checks past the pinned ones, centred under them. */
+.checks-more {
+  display: flex;
+  margin-inline: auto;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.checks-more:hover,
+.check-cancel:hover {
+  color: var(--ink);
+}
+
+/* Space under a check's dates, so they read as that check's and not the next one's. */
+.check-entry {
+  padding-block-end: 0.5rem;
+}
+
+/* The list's heading at one end of its row, and at the other the round plus icon that opens a new
+   check. */
+.checks-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.checks-heading .panel-title {
+  margin: 0;
+}
+
+button.checks-new {
+  display: flex;
+  padding: 6px;
+  border-radius: 50%;
+}
+
 .check-row {
   display: flex;
   gap: 4px;

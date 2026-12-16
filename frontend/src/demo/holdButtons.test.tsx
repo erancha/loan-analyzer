@@ -18,6 +18,13 @@ test('buttons of the label are disabled until released; other buttons are left a
   expect(screen.getByRole('button', { name: 'חדש' })).toBeEnabled()
 })
 
+test('an icon button is found by its aria-label', () => {
+  render(<button type="button" aria-label="חדש" />)
+  const release = holdButtons('חדש')
+  expect(screen.getByRole('button', { name: 'חדש' })).toBeDisabled()
+  release()
+})
+
 test('a button of the label the page adds while held is disabled too, and none after the release', async () => {
   const { rerender } = render(<p>רשימה</p>)
   const release = holdButtons('חדש')

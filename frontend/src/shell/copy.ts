@@ -7,7 +7,9 @@ export const MENU_LABEL = 'תפריט חשבון'
 /** Hover texts of the account menu: what each line reaches. */
 export const ACCOUNT_HINT = 'החשבון שאיתו התחברת'
 export const SIGN_OUT_HINT = 'יציאה מהחשבון'
-export const NEW_CHECK = '+ בדיקה חדשה'
+/** The name of the plus icon beside the checks list's heading, which opens a new check, and the
+ * text of the button a person with no check sees when creating one failed. */
+export const NEW_CHECK = 'פתיחת בדיקה חדשה'
 export const UNTITLED_CHECK = 'בדיקה חדשה'
 export const ARCHIVE_WHILE_ANSWERING =
   'אי אפשר להעביר בדיקה לארכיון בזמן שהעוזר עונה. נסו שוב בעוד רגע.'
@@ -33,6 +35,14 @@ export const TABS = [
 
 export const loadFailed = (message: string) => `לא הצלחנו לטעון את הבדיקות: ${message}`
 export const createFailed = (message: string) => `לא הצלחנו לפתוח בדיקה חדשה: ${message}`
+/** The names of the chevron under the live checks: it shows the checks folded away, by their
+ * count, or folds them again. */
+export const showMoreChecks = (count: number) =>
+  count === 1 ? 'הצגת בדיקה נוספת' : `הצגת ${count} בדיקות נוספות`
+export const SHOW_FEWER_CHECKS = 'הצגת פחות בדיקות'
+/** The name of the icon that removes a new check the person has done nothing in. */
+export const CANCEL_NEW_CHECK = 'ביטול הבדיקה החדשה'
+export const cancelFailed = (message: string) => `לא הצלחנו לבטל את הבדיקה החדשה: ${message}`
 export const ARCHIVED_GROUP = (count: number) => `בדיקות בארכיון (${count})`
 export const archiveLabel = (title: string) => `העברה לארכיון: ${title}`
 export const restoreLabel = (title: string) => `שחזור מהארכיון: ${title}`

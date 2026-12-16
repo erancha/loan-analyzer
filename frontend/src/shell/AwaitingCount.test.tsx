@@ -52,6 +52,9 @@ test('the open list closes with its title when the last awaiting offer is answer
       selectedId="c"
       onSelect={() => {}}
       onCreate={() => {}}
+      moreOpen
+      onMoreToggle={() => {}}
+      onCancel={() => {}}
       archivedOpen={false}
       onArchivedToggle={() => {}}
       onClone={() => {}}
