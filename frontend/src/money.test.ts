@@ -7,6 +7,8 @@ import {
   formatMonth,
   formatShekelRange,
   formatShekels,
+  formatDayOf,
+  formatMinute,
   formatTimestamp,
   exceeds,
   formatYearRange,
@@ -102,6 +104,13 @@ test('formatTimestamp gives the local day and time', () => {
   const at = new Date(2026, 10, 4, 9, 5, 7)
   expect(formatTimestamp(at.toISOString())).toBe('04.11.2026 09:05:07')
   expect(() => formatTimestamp('not a time')).toThrow(RangeError)
+})
+
+test('formatMinute and formatDayOf give the local time to the minute and its day', () => {
+  const at = new Date(2026, 10, 4, 9, 5, 7)
+  expect(formatMinute(at.toISOString())).toBe('04.11.2026 09:05')
+  expect(formatDayOf(at.toISOString())).toBe('04.11.2026')
+  expect(() => formatDayOf('not a time')).toThrow(RangeError)
 })
 
 test('exceeds compares decimal strings without rounding', () => {

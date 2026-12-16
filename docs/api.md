@@ -33,7 +33,8 @@ and in `Retry-After` ([Turns and the turn cap](architecture/agent.md#turns-and-t
 - `POST /api/checks` — creates an empty check and answers its id (201).
 - `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`,
   the person's checks, newest first, each with its loan, term, latest recommendation, awaiting
-  offers and whether it is archived or started; and `market_rates`, the same for every check:
+  offers, whether it is archived, and `messages`, the times of the person's first message and of
+  the latest message (null before the first); and `market_rates`, the same for every check:
   the engine's latest average bank rate on consumer loans (`average`), the rate over which a
   rate is above it (`above_from`), and the examples the offer form's empty rate boxes show: the
   average rounded down to half a percent (`fixed_example`), and the average less today's prime,

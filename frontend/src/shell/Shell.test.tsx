@@ -42,7 +42,7 @@ function summary(id: string, created_at: string, over: Partial<CheckSummary> = {
     compares_options: false,
     term_months: null,
     archived: false,
-    started: true,
+    messages: { first_at: created_at, last_at: created_at },
     has_finances: false,
     awaiting_offers: [],
     ...over,
@@ -167,7 +167,7 @@ test('with an unused live check, the new-check button is disabled', async () => 
   stubApi([
     [
       summary('a', '2026-01-01T00:00:00Z'),
-      summary('empty', '2026-02-01T00:00:00Z', { started: false }),
+      summary('empty', '2026-02-01T00:00:00Z', { messages: null }),
     ],
   ])
   window.history.replaceState(null, '', '#check=a')
@@ -200,6 +200,25 @@ test('lists checks with their loan title and recommendation chip; the newest ope
   expect(fresh.querySelector('[aria-current="true"]')).not.toBeNull()
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/new/events']))
   expect(window.location.hash).toBe('#check=new')
+})
+
+test('a check with messages shows the day of its first and the day and minute of its latest', async () => {
+  const first = new Date(2026, 11, 15, 18, 40)
+  const last = new Date(2026, 11, 16, 12, 52, 28)
+  stubApi([
+    [
+      summary('dated', '2026-03-01T00:00:00Z', {
+        messages: { first_at: first.toISOString(), last_at: last.toISOString() },
+      }),
+      summary('empty', '2026-02-01T00:00:00Z', { messages: null }),
+    ],
+  ])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  const dates = list.querySelectorAll('.check-dates')
+  expect(dates).toHaveLength(1)
+  expect(dates[0]).toHaveTextContent('15.12.2026 עד 16.12.2026 12:52')
 })
 
 test('picking a check opens its recommendation if it has one, else its chat', async () => {
@@ -271,6 +290,36 @@ test('a hash naming an unknown check falls back to the newest and rewrites the h
 
   await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/b/events']))
   expect(window.location.hash).toBe('#check=b')
+})
+
+test('the list orders checks by their latest message, newest first', async () => {
+  stubApi([
+    [
+      summary('created-later', '2026-03-01T00:00:00Z'),
+      summary('written-later', '2026-01-01T00:00:00Z', {
+        loan,
+        messages: { first_at: '2026-01-01T00:00:00Z', last_at: '2026-04-01T00:00:00Z' },
+      }),
+    ],
+  ])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('29,000')
+  await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/written-later/events']))
+})
+
+test('with no check in the hash the newest live check opens, past a newer archived one', async () => {
+  stubApi([
+    [
+      summary('live', '2026-01-01T00:00:00Z'),
+      summary('shelved', '2026-03-01T00:00:00Z', { archived: true }),
+    ],
+  ])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/live/events']))
+  expect(window.location.hash).toBe('#check=live')
 })
 
 test('the link under the reply that presents a recommendation shows the recommendation pane', async () => {
@@ -457,7 +506,7 @@ test('a refresh answered late does not overwrite a newer list', async () => {
 test('no check offers a delete icon: live, not yet started, or archived', async () => {
   stubApi([
     [
-      summary('empty', '2026-03-01T00:00:00Z', { started: false }),
+      summary('empty', '2026-03-01T00:00:00Z', { messages: null }),
       summary('live', '2026-02-01T00:00:00Z', { loan }),
       summary('old', '2026-01-01T00:00:00Z', { loan, ...ARCHIVED }),
     ],
@@ -590,7 +639,7 @@ test('a check with a confirmed term shows it under its title', async () => {
 })
 
 test('a check showing only the opening card has no duplicate or archive icon', async () => {
-  stubApi([[summary('empty', '2026-01-01T00:00:00Z', { started: false })]])
+  stubApi([[summary('empty', '2026-01-01T00:00:00Z', { messages: null })]])
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   expect(await screen.findByRole('button', { name: /^בדיקה חדשה/ })).toBeInTheDocument()

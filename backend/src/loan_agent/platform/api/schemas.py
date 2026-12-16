@@ -20,6 +20,7 @@ from loan_agent.domain.models import (
     ReadingKind,
 )
 from loan_agent.domain.models import Recommendation as DomainRecommendation
+from loan_agent.ports.repositories import MessageSpan
 
 
 class CreatedCheck(BaseModel):
@@ -56,6 +57,17 @@ class AwaitingSummary(BaseModel):
         return cls(id=offer.id, lender=offer.lender, monthly_payment=offer.monthly_payment)
 
 
+class MessageSpanView(BaseModel):
+    """When a check's conversation began and when it last moved, as the checks list dates it."""
+
+    first_at: datetime
+    last_at: datetime
+
+    @classmethod
+    def of(cls, span: MessageSpan) -> Self:
+        return cls(first_at=span.first_at, last_at=span.last_at)
+
+
 class CheckSummary(BaseModel):
     id: str
     created_at: datetime
@@ -70,8 +82,9 @@ class CheckSummary(BaseModel):
     is evaluated, not recommended. False without a recommendation."""
     archived: bool
     """Closed by the person; the check is read-only until restored."""
-    started: bool
-    """The person has sent the check a message; before that it shows only the opening card."""
+    messages: MessageSpanView | None
+    """None until the person sends the check a message; before that it shows only the opening
+    card."""
     has_finances: bool
     """The check holds a payment ceiling or a finances figure: something its finances line
     shows."""
@@ -85,7 +98,7 @@ class CheckSummary(BaseModel):
         recommendation: DomainRecommendation | None,
         recommends_examples_only: bool,
         compares_options: bool,
-        started: bool,
+        messages: MessageSpan | None,
         awaiting: list[AwaitingOffer],
     ) -> Self:
         return cls(
@@ -99,7 +112,7 @@ class CheckSummary(BaseModel):
             recommends_examples_only=recommends_examples_only,
             compares_options=compares_options,
             archived=check.archived_at is not None,
-            started=started,
+            messages=None if messages is None else MessageSpanView.of(messages),
             has_finances=check.payment_ceiling is not None or check.finances.has_figures(),
             awaiting_offers=[AwaitingSummary.of(offer) for offer in awaiting],
         )

@@ -207,10 +207,24 @@ export function formatDay(at: Date): string {
   )
 }
 
-/** An ISO time as the browser's local day and time, "02.11.2026 09:05:07". */
-export function formatTimestamp(iso: string): string {
+function momentOf(iso: string): Date {
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) throw new RangeError(`not a time: ${JSON.stringify(iso)}`)
-  const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map(twoDigits).join(':')
-  return `${formatDay(at)} ${time}`
+  return at
+}
+
+/** An ISO time as the browser's local day and time, "02.11.2026 09:05:07". */
+export function formatTimestamp(iso: string): string {
+  return `${formatMinute(iso)}:${twoDigits(momentOf(iso).getSeconds())}`
+}
+
+/** An ISO time as the browser's local day and time to the minute, "02.11.2026 09:05". */
+export function formatMinute(iso: string): string {
+  const at = momentOf(iso)
+  return `${formatDay(at)} ${[at.getHours(), at.getMinutes()].map(twoDigits).join(':')}`
+}
+
+/** An ISO time's day in the browser's time zone, "02.11.2026". */
+export function formatDayOf(iso: string): string {
+  return formatDay(momentOf(iso))
 }

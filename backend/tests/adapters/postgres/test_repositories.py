@@ -32,6 +32,7 @@ from loan_agent.domain.models import (
 )
 from loan_agent.platform.db import build_engine, session_factory
 from loan_agent.ports.model_calls import ModelCall, Usage
+from loan_agent.ports.repositories import MessageSpan
 
 T0 = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
 PERSON = "1001"
@@ -422,15 +423,21 @@ async def test_delete_keeps_the_recent_times_of_one_event_type_until_they_expire
     assert (await repos.events.count_since("keeper", "message.user", before))[0] == 1
 
 
-async def test_checks_with_lists_the_persons_checks_holding_that_event(repos: Repos) -> None:
+async def test_message_spans_date_the_persons_checks_that_hold_a_message_of_theirs(
+    repos: Repos,
+) -> None:
     for check_id, user_id in (("c-with-a", "with"), ("c-with-b", "with"), ("c-with-o", "other")):
         await repos.checks.add(make_check(check_id, user_id=user_id))
-    await repos.events.append("c-with-a", "message.user", {"text": "a"})
+    first = await repos.events.append("c-with-a", "message.user", {"text": "a"})
     await repos.events.append("c-with-a", "message.user", {"text": "b"})
-    await repos.events.append("c-with-b", "turn.status", {"status": "idle"})
-    await repos.events.append("c-with-o", "message.user", {"text": "c"})
+    last = await repos.events.append("c-with-a", "message.assistant", {"text": "c"})
+    await repos.events.append("c-with-a", "turn.status", {"status": "idle"})
+    await repos.events.append("c-with-b", "message.assistant", {"text": "d"})
+    await repos.events.append("c-with-o", "message.user", {"text": "e"})
 
-    assert await repos.events.checks_with("with", "message.user") == ["c-with-a"]
+    assert await repos.events.message_spans("with") == {
+        "c-with-a": MessageSpan(first.created_at, last.created_at)
+    }
 
 
 async def test_checks_whose_latest_matches_the_latest_event_of_that_type(repos: Repos) -> None:

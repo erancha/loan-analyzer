@@ -75,7 +75,7 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
             "recommends_examples_only": False,
             "compares_options": False,
             "archived": False,
-            "started": False,
+            "messages": None,
             "has_finances": False,
             "awaiting_offers": [],
         },
@@ -95,7 +95,7 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
             "recommends_examples_only": False,
             "compares_options": False,
             "archived": False,
-            "started": False,
+            "messages": None,
             "has_finances": True,
             "awaiting_offers": [],
         },
@@ -140,7 +140,7 @@ def test_list_says_whether_the_check_holds_a_ceiling_or_a_finances_figure(
     assert listed["has_finances"] is has_finances
 
 
-def test_a_check_is_started_once_the_person_sends_it_a_message(
+def test_a_check_dates_its_messages_once_the_person_sends_it_one(
     world: World, client: TestClient
 ) -> None:
     world.replies(AIMessage("שלום"))
@@ -149,11 +149,12 @@ def test_a_check_is_started_once_the_person_sends_it_a_message(
     client.post(f"/api/checks/{sent}/messages", json={"text": "שלום"})
     world.drain(client)
 
-    started = {
-        check["id"]: check["started"] for check in client.get("/api/account-data").json()["checks"]
+    messages = {
+        check["id"]: check["messages"] for check in client.get("/api/account-data").json()["checks"]
     }
 
-    assert started == {empty: False, sent: True}
+    assert messages[empty] is None
+    assert messages[sent]["first_at"] <= messages[sent]["last_at"]
 
 
 @pytest.mark.parametrize(

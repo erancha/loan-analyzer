@@ -33,7 +33,8 @@ the GitHub source.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
-that names no check of theirs opens the newest one and is rewritten to match. A person with no
+that names no check of theirs, or no hash, as after sign-in, opens the newest live check (an
+archived one only when every check is archived) and is rewritten to match. A person with no
 check, on a first visit or after deleting the last one, gets a new check created and opened, whose
 opening card says what a check does; if the creation fails, the page shows the error and a
 "+ בדיקה חדשה" button to try again.
@@ -552,13 +553,18 @@ recommendation: it removes the "דוגמאות" chip, and the card lists it by l
 loan, "<lender>: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה". A check whose only offers await
 shows, in place of a recommendation, "ההמלצה תופיע אחרי קבלת התשובה מהגוף המלווה."
 
-In the checks list (`shell/ChecksList.tsx`), a live check with awaiting offers has a yellow bubble
-with their count beside its clone and archive icons; its tooltip reads "הצעה אחת ממתינה לבירור
-מול הגוף המלווה", or the count of offers for more than one. The list carries each check's
-awaiting offers, oldest first, with their lender and payment. Clicking the bubble unfolds a list
-of links under the check, one per offer: the lender, then "· 969 ₪ בחודש" when a payment was
-given. A link opens the check on its conversation and brings that offer's readings card into
-view. Confirming the card removes the offer from the list, and the bubble goes with the last one.
+In the checks list (`shell/ChecksList.tsx`), a check the person has written to has its dates under
+its card, in the small grey type of the chat's times (`datesText` of `shell/copy.ts`): the day of
+their first message, "עד", and the day and minute of the latest message, as in "15.12.2026 עד
+16.12.2026 12:52". The list is ordered by that latest message, newest first, a check with no message
+taking its creation time, and "the newest check" on this page means the first in that order. A live
+check with awaiting offers has a yellow bubble with their count beside its clone and archive icons;
+its tooltip reads "הצעה אחת ממתינה לבירור מול הגוף המלווה", or the count of offers for more than
+one. The list carries each check's awaiting offers, oldest first, with their lender and payment.
+Clicking the bubble unfolds a list of links under the check, one per offer: the lender, then "· 969
+₪ בחודש" when a payment was given. A link opens the check on its conversation and brings that
+offer's readings card into view. Confirming the card removes the offer from the list, and the bubble
+goes with the last one.
 
 ## Refreshing the checks list
 

@@ -47,8 +47,9 @@ from loan_agent.domain.models import (
     Recommendation,
     TypeWord,
 )
+from loan_agent.ports.events import MESSAGE_ASSISTANT, MESSAGE_USER
 from loan_agent.ports.model_calls import ModelCall
-from loan_agent.ports.repositories import CheckIds, EventTimes, StoredEvent
+from loan_agent.ports.repositories import CheckIds, EventTimes, MessageSpan, StoredEvent
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -551,15 +552,21 @@ class PostgresCheckEventStore:
             created = [_utc(t) for t in times]
         return len(created), created
 
-    async def checks_with(self, user_id: str, type: str) -> CheckIds:
+    async def message_spans(self, user_id: str) -> dict[str, MessageSpan]:
+        first_at = func.min(CheckEventRow.created_at).filter(CheckEventRow.type == MESSAGE_USER)
         async with self._sessions() as session:
-            ids = await session.scalars(
-                select(CheckEventRow.check_id)
-                .where(CheckEventRow.user_id == user_id, CheckEventRow.type == type)
-                .distinct()
-                .order_by(CheckEventRow.check_id)
+            rows = await session.execute(
+                select(CheckEventRow.check_id, first_at, func.max(CheckEventRow.created_at))
+                .where(
+                    CheckEventRow.user_id == user_id,
+                    CheckEventRow.type.in_((MESSAGE_USER, MESSAGE_ASSISTANT)),
+                )
+                .group_by(CheckEventRow.check_id)
+                .having(first_at.is_not(None))
             )
-            return list(ids)
+            return {
+                check_id: MessageSpan(_utc(first), _utc(last)) for check_id, first, last in rows
+            }
 
     async def checks_whose_latest(self, type: str, data: Mapping[str, object]) -> CheckIds:
         latest = (

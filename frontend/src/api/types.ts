@@ -175,8 +175,9 @@ export interface CheckSummary {
   term_months: number | null
   /** Closed by the person; the check is read-only until restored. */
   archived: boolean
-  /** The person has sent the check a message; before that it shows only the opening card. */
-  started: boolean
+  /** When the person first wrote to the check and when its latest message came, theirs or the
+   * assistant's; null until the person writes, while the check shows only the opening card. */
+  messages: { first_at: string; last_at: string } | null
   /** The check holds a payment ceiling or a finances figure: something its finances line shows. */
   has_finances: boolean
   /** Offers waiting on the lender's answer, oldest first. */

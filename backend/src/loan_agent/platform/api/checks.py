@@ -56,7 +56,7 @@ from loan_agent.platform.api.schemas import (
 )
 from loan_agent.platform.dependencies import AppDeps, Deps, Runner, get_deps
 from loan_agent.ports.engine import EngineError
-from loan_agent.ports.events import MESSAGE_USER
+from loan_agent.ports.repositories import MessageSpan
 
 router = APIRouter(prefix="/api/checks")
 account_router = APIRouter(prefix="/api")
@@ -74,7 +74,7 @@ async def _recommends_examples_only(
     return True
 
 
-async def _summary(deps: AppDeps, check: Check, started: bool) -> CheckSummary:
+async def _summary(deps: AppDeps, check: Check, messages: MessageSpan | None) -> CheckSummary:
     recommendation = await deps.recommendations.latest(check.id)
     return CheckSummary.of(
         check,
@@ -86,7 +86,7 @@ async def _summary(deps: AppDeps, check: Check, started: bool) -> CheckSummary:
             recommendation.named_option_ids,
             check.term_months,
         ),
-        started,
+        messages,
         await deps.awaiting.list(check.id),
     )
 
@@ -106,11 +106,11 @@ async def create_check(user: CurrentUser, runner: Runner) -> CreatedCheck:
 @account_router.get("/account-data")
 async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
     """The checks newest first; the market rates as the engine holds them at the request."""
-    started = set(await deps.events.checks_with(user.id, MESSAGE_USER))
+    spans = await deps.events.message_spans(user.id)
     market = await deps.engine.market_series(1)
     return AccountData(
         checks=[
-            await _summary(deps, check, check.id in started)
+            await _summary(deps, check, spans.get(check.id))
             for check in await deps.checks.list(user.id)
         ],
         market_rates=MarketRates(

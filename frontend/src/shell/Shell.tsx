@@ -36,8 +36,13 @@ function hashedId(): string | null {
   return location.hash.startsWith(HASH_PREFIX) ? location.hash.slice(HASH_PREFIX.length) : null
 }
 
+/** When the check last moved: its latest message, or its creation while it has none. */
+function lastMovedAt(check: CheckSummary): number {
+  return Date.parse(check.messages === null ? check.created_at : check.messages.last_at)
+}
+
 function newestFirst(checks: CheckSummary[]): CheckSummary[] {
-  return [...checks].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  return [...checks].sort((a, b) => lastMovedAt(b) - lastMovedAt(a))
 }
 
 interface Props {
@@ -105,8 +110,15 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     void refresh()
   }, [refresh])
 
+  // With no check wanted, or one that is gone, the newest live check opens; an archived one only
+  // when every check is archived.
   const selected =
-    checks === null ? null : (checks.find((check) => check.id === wantedId) ?? checks[0] ?? null)
+    checks === null
+      ? null
+      : (checks.find((check) => check.id === wantedId) ??
+        checks.find((check) => !check.archived) ??
+        checks[0] ??
+        null)
 
   // A person with no check starts in a new one, whose opening card says what a check does; the
   // page has nothing else to show them. A failed creation leaves the button to try again.

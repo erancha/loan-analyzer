@@ -384,7 +384,7 @@ export function CheckPage({
   }
 
   const cardWidth = useCardWidth()
-  const fresh = !listed.started && state.messages.length === 0
+  const fresh = listed.messages === null && state.messages.length === 0
   const offersOpen = state.loan !== null && state.termMonths !== null
 
   return (

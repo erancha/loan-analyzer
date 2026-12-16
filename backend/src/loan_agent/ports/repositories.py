@@ -31,6 +31,16 @@ CheckIds = list[str]
 
 
 @dataclass(frozen=True)
+class MessageSpan:
+    """When a check's conversation began and when it last moved."""
+
+    first_at: datetime
+    """The person's first message."""
+    last_at: datetime
+    """The latest message, the person's or the assistant's."""
+
+
+@dataclass(frozen=True)
 class StoredEvent:
     seq: int
     """1-based, gapless within one check."""
@@ -150,8 +160,9 @@ class CheckEventStore(Protocol):
         all their checks, deleted ones included, with their times in ascending order."""
         ...
 
-    async def checks_with(self, user_id: str, type: str) -> CheckIds:
-        """Ids of the person's checks that hold an event of this type, copied ones included."""
+    async def message_spans(self, user_id: str) -> dict[str, MessageSpan]:
+        """The span of each of the person's checks that holds a message of theirs, by check id,
+        copied messages included."""
         ...
 
     async def checks_whose_latest(self, type: str, data: Mapping[str, object]) -> CheckIds:

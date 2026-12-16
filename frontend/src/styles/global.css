@@ -1848,6 +1848,14 @@ button.primary.looks-disabled,
   gap: 4px;
 }
 
+/* Under the check's card, as a message's time is under its bubble in the chat. */
+.check-dates {
+  margin: 2px 0 0;
+  color: var(--mute);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
 /* The row's icons stack in one column beside the check, so the check keeps the row's width.
    They spread over the row's height with half a gap at each end, so the icons of the whole list
    stand at near-even steps and no two of neighbouring checks touch. */
@@ -1949,7 +1957,12 @@ button.primary.looks-disabled,
   color: var(--ink);
 }
 
-/* Archived checks fold under their own heading after the live ones, muted to read as past. */
+/* Archived checks fold under their own heading after the live ones, muted to read as past and
+   set apart from them by padding, since a margin would merge with the list's. */
+.checks-archived {
+  padding-block-start: 1rem;
+}
+
 .checks-archived > summary {
   color: var(--mute);
   cursor: pointer;

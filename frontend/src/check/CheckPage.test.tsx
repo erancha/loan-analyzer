@@ -127,7 +127,7 @@ const NEW_CHECK: CheckSummary = {
   compares_options: false,
   term_months: null,
   archived: false,
-  started: true,
+  messages: { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' },
   has_finances: false,
   awaiting_offers: [],
 }
@@ -1008,7 +1008,7 @@ test('the lender not lending the loan amount drops the offer, then sends its lin
 })
 
 /** A new check as the checks list shows it: nobody has written to it yet. */
-const NOT_STARTED: CheckSummary = { ...NEW_CHECK, started: false }
+const NOT_STARTED: CheckSummary = { ...NEW_CHECK, messages: null }
 
 /** Fills the opening card with a car loan of 45,000 and presses המשך. */
 async function fillOpening() {

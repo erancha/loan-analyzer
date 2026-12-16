@@ -1,6 +1,6 @@
 /** Every Hebrew label and sentence of the signed-in shell: header, checks list and tabs. */
 import { monthlyPayment as monthlyPaymentText } from '../check/copy.ts'
-import { formatShekels } from '../money.ts'
+import { formatDayOf, formatMinute, formatShekels } from '../money.ts'
 
 export const SIGN_OUT = 'התנתקות'
 export const MENU_LABEL = 'תפריט חשבון'
@@ -15,6 +15,11 @@ export const RECOMMENDATION_READY = 'המלצה מוכנה'
 /** The chip of a check whose card holds one real offer alone, evaluated rather than ranked. */
 export const OFFER_EVALUATED = 'הצעה נבדקה'
 export const ARCHIVED = 'בארכיון'
+/** A check's dates in the list: the day of the person's first message, and the day and minute of
+ * the latest message. */
+export function datesText(firstAt: string, lastAt: string): string {
+  return `${formatDayOf(firstAt)} עד ${formatMinute(lastAt)}`
+}
 export const CHECKS_HEADING = 'הבדיקות שלי'
 /** The link on a check's months row that shows or hides its finances line above the chat. */
 export const FINANCES_LINK = 'פרטים כספיים'

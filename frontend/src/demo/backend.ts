@@ -183,7 +183,10 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
       recommendation !== undefined && comparesOptions(events.reduce(reduce, initialState)),
     term_months: term === undefined ? null : term.data.term_months,
     archived: false,
-    started: events.some((event) => event.type === 'message.user'),
+    // The recording holds no times, so a started check dates its messages by its creation.
+    messages: events.some((event) => event.type === 'message.user')
+      ? { first_at: createdAt, last_at: createdAt }
+      : null,
     has_finances:
       latestOf(events, 'ceiling.set') !== undefined ||
       (finances !== undefined &&

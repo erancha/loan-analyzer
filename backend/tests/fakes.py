@@ -56,7 +56,8 @@ from loan_agent.ports.engine import (
     ScenarioFigures,
     Simulation,
 )
-from loan_agent.ports.repositories import CheckIds, EventTimes, StoredEvent
+from loan_agent.ports.events import MESSAGE_ASSISTANT, MESSAGE_USER
+from loan_agent.ports.repositories import CheckIds, EventTimes, MessageSpan, StoredEvent
 
 PRIME_TRACK = {
     "principal": "80000",
@@ -443,13 +444,14 @@ class InMemoryCheckEventStore:
             ),
         ]
 
-    async def checks_with(self, user_id: str, type: str) -> CheckIds:
-        return sorted(
-            check_id
-            for check_id, log in self.rows.items()
-            if self._checks.rows[check_id].user_id == user_id
-            and any(event.type == type for event in log)
-        )
+    async def message_spans(self, user_id: str) -> dict[str, MessageSpan]:
+        spans = {}
+        for check_id, log in self.rows.items():
+            sent = [event.created_at for event in log if event.type == MESSAGE_USER]
+            if self._checks.rows[check_id].user_id == user_id and sent:
+                said = [event.created_at for event in log if event.type == MESSAGE_ASSISTANT]
+                spans[check_id] = MessageSpan(min(sent), max(sent + said))
+        return spans
 
     async def checks_whose_latest(self, type: str, data: Mapping[str, object]) -> CheckIds:
         latest = {}

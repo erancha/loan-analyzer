@@ -96,7 +96,7 @@ test('the demo lists the check with the loan and term the replay has set so far'
     recommendation: null,
     compares_options: false,
     archived: false,
-    started: false,
+    messages: null,
   })
 
   const played = createDemoBackend(recording, PACE, noEntry)
@@ -112,7 +112,7 @@ test('the demo lists the check with the loan and term the replay has set so far'
         checked: true,
       },
       compares_options: true,
-      started: true,
+      messages: { first_at: summary.created_at, last_at: summary.created_at },
     })
   })
 })
@@ -389,7 +389,7 @@ test('a replay that starts midway has played what was due, and fills a form from
     }, 1300)
     expect(backend.clock.elapsed()).toBe(1190)
     const [summary] = (await (await backend.fetch('/api/account-data')).json()).checks
-    expect(summary).toMatchObject({ loan: { amount: '29000' }, started: true })
+    expect(summary).toMatchObject({ loan: { amount: '29000' }, messages: { first_at: summary.created_at } })
 
     await vi.runAllTimersAsync()
     await backend.finished

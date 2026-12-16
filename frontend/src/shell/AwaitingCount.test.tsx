@@ -42,7 +42,7 @@ test('the open list closes with its title when the last awaiting offer is answer
     compares_options: false,
     term_months: null,
     archived: false,
-    started: true,
+    messages: { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' },
     has_finances: false,
     awaiting_offers,
   })

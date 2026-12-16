@@ -16,6 +16,7 @@ import {
   awaitingLabel,
   awaitingLink,
   cloneLabel,
+  datesText,
   restoreLabel,
 } from './copy.ts'
 import { Icon } from './Icon.tsx'
@@ -66,7 +67,7 @@ function titleOf(check: CheckSummary): string {
 
 /** A live check with no message and no finances: it shows the opening card and holds no work. */
 export function isUnused(check: CheckSummary): boolean {
-  return !check.archived && !check.started && !check.has_finances
+  return !check.archived && check.messages === null && !check.has_finances
 }
 
 interface Props {
@@ -223,15 +224,20 @@ export function ChecksList({
                 onToggle={() => setAwaitingOpenId(awaitingOpenId === check.id ? null : check.id)}
               />
             )}
-            {check.started &&
+            {check.messages !== null &&
               action('copy', 'check-primary', cloneLabel, () => onClone(check.id), check)}
             {check.archived &&
               action('restore', 'check-primary', restoreLabel, () => onRestore(check.id), check)}
             {!check.archived &&
-              check.started &&
+              check.messages !== null &&
               action('archive', 'check-archive', archiveLabel, () => onArchive(check.id), check)}
           </div>
         </div>
+        {check.messages !== null && (
+          <p className="check-dates">
+            {datesText(check.messages.first_at, check.messages.last_at)}
+          </p>
+        )}
         {awaitingOpenId === check.id && !check.archived && check.awaiting_offers.length > 0 && (
           <div className="check-awaiting-list">
             <p>{AWAITING_LIST_TITLE}</p>
