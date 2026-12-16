@@ -146,7 +146,17 @@ test('a suggested shorter term a near miss above the ceiling states the excess',
 })
 
 test('a term the person typed is said to be theirs', () => {
-  expect(termBasisLine({ kind: 'typed' }, '812.4')).toContain('שבחרת')
+  expect(termBasisLine({ kind: 'typed' }, '812.4')).toBe('זה החישוב למספר החודשים שבחרת.')
+  expect(termBasisLine({ kind: 'typed', ceiling_set: true }, '812.4')).toBe(
+    'זה החישוב למספר החודשים שבחרת.',
+  )
+})
+
+test('a typed term on a check with no ceiling says none is set and where to set one', () => {
+  expect(termBasisLine({ kind: 'typed', ceiling_set: false }, '812.4')).toBe(
+    'זה החישוב למספר החודשים שבחרת. לא נקבע החזר חודשי מרבי: אפשר לקבוע אותו בכל שלב,' +
+      ' בכפתור "החזר חודשי" או בצ\'אט למטה.',
+  )
 })
 
 test('a skipped question names its label', () => {

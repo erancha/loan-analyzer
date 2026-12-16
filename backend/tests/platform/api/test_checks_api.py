@@ -468,13 +468,14 @@ def test_a_confirmed_term_is_accepted_with_202_and_opens_the_offer_form(
 ) -> None:
     check_id = client.post("/api/checks").json()["id"]
     world.checks.rows[check_id] = replace(world.checks.rows[check_id], loan=LOAN, term_months=60)
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
 
     response = client.post(f"/api/checks/{check_id}/term-confirmation", json={"text": "אישור"})
     world.drain(client)
 
     assert response.status_code == 202
-    asked = world.events.rows[check_id][2]
-    assert (asked.type, asked.data["question"]["kind"]) == ("question.asked", "offer")
+    asked = [event for event in world.events.rows[check_id] if event.type == "question.asked"]
+    assert [event.data["question"]["kind"] for event in asked] == ["term", "offer"]
 
 
 def test_the_offer_form_has_no_skip_route(world: World, client: TestClient) -> None:

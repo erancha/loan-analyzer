@@ -506,6 +506,18 @@ class CheckTools:
         await self.save_term(proposed.term_months)
         return proposed.term_months
 
+    async def show_typed_term(self) -> bool:
+        """Shows the closed card of the check's saved term when the person typed it on the term
+        card rather than confirming the card's own term, so they see its first payment and, on a
+        check with no ceiling, that none is set. Returns whether it did."""
+        check = await self._check()
+        loan = _require_loan(check, "a typed term's card")
+        assert check.term_months is not None, "a confirmed term is saved before its line"
+        if check.term_months == await self._last_card_term():
+            return False
+        await self._show_term_card(*await self._explicit_term(check, loan, check.term_months))
+        return True
+
     async def _settle_named_term(self, check: Check, term_months: int) -> bool:
         """Shows the closed term card of a term the person names after confirming one, on a check
         that holds no option yet, so they see its first payment with no second confirmation.
@@ -656,7 +668,8 @@ class CheckTools:
             }
             return ProposedTerm(term_months, shorter.first_payment), basis
         first_payment = await self._first_payment(loan, term_months)
-        return ProposedTerm(term_months, first_payment), {"kind": "typed"}
+        basis = {"kind": "typed", "ceiling_set": check.payment_ceiling is not None}
+        return ProposedTerm(term_months, first_payment), basis
 
     async def suggested_shorter_term(self) -> int | None:
         """The shorter term _shorter_term finds for the check's recommended option; None without

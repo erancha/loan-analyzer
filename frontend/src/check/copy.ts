@@ -34,6 +34,9 @@ import {
 } from '../money.ts'
 import type { RateLevel } from './rateLevel.ts'
 
+/** The one name the page's text gives the chat box, wherever it sends the person to write. */
+const IN_CHAT_BELOW = "בצ'אט למטה"
+
 export const RATE_KIND = {
   fixed: 'ריבית קבועה',
   prime: 'מסלול פריים',
@@ -473,7 +476,7 @@ const FIELD_COPY: Record<QuestionField, { label: string; text: string; hint: str
   purpose: {
     label: 'מה רוצים לקנות?',
     text: 'מה רוצים לקנות?',
-    hint: 'להלוואה בלי מטרה מסוימת בוחרים "כללי". מטרה אחרת אפשר לכתוב בתיבה למטה.',
+    hint: `להלוואה בלי מטרה מסוימת בוחרים "כללי". מטרה אחרת אפשר לכתוב ${IN_CHAT_BELOW}.`,
   },
   amount: {
     label: 'כמה צריך ללוות?',
@@ -557,6 +560,11 @@ export function nearMiss(
   return basis.above !== undefined && basis.above !== null
 }
 
+const TYPED_TERM = 'זה החישוב למספר החודשים שבחרת.'
+/** On a typed term's card while the check has no ceiling: nothing limits the payment, and the
+ * ceiling chip, or a message in the chat, sets a limit at any point. */
+const noCeilingSet = () =>
+  `לא נקבע ${CEILING_LABEL}: אפשר לקבוע אותו בכל שלב, בכפתור "${CEILING_CHIP.label}" או ${IN_CHAT_BELOW}.`
 const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהכלי מחשב,`
 
 /**
@@ -566,7 +574,9 @@ const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה האר�
  * the lowest payment the loan allows, with no word of an amount nobody chose.
  */
 export function termBasisLine(basis: TermBasis, firstPayment: string): string | null {
-  if (basis.kind === 'typed') return 'זה החישוב למספר החודשים שבחרת.'
+  if (basis.kind === 'typed') {
+    return basis.ceiling_set === false ? `${TYPED_TERM} ${noCeilingSet()}` : TYPED_TERM
+  }
   if (basis.kind === 'shorter') {
     return (
       `במקום ${termText(basis.from_term_months)}. ההחזר יהיה` +
@@ -744,7 +754,7 @@ function statusNextStep(status: CheckStatus): string {
   }
   const another = status.real_offers === 0 ? '' : ' נוספת'
   return (
-    `לכשתהיה הצעה${another} מגורם מממן, אפשר לתאר אותה בתיבה למטה או ללחוץ על` +
+    `לכשתהיה הצעה${another} מגורם מממן, אפשר לתאר אותה ${IN_CHAT_BELOW} או ללחוץ על` +
     ` "${OFFER_SAMPLE.label}".`
   )
 }
@@ -781,7 +791,7 @@ export const OFFER_FORM_TITLE = 'פרטי הצעה מגורם מממן'
 /** The offer form's opening line: its lead, then the link that fills the chat box with a sample
  * offer in words. */
 export const OFFER_FORM_INTRO_LEAD = 'אפשר למלא כאן, או '
-export const OFFER_IN_WORDS_LINK = "לתאר במילים בצ'אט למטה"
+export const OFFER_IN_WORDS_LINK = `לתאר במילים ${IN_CHAT_BELOW}`
 /** An offer as lenders tend to quote it, by its amount, period and monthly payment with no
  * interest rate, each a blank for the person to fill in; the agent works the rate out of the
  * payment. */

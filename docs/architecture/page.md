@@ -301,10 +301,11 @@ months, leads with the term and its first payment ("84 חודשים · החזר 
 term was worked out from, and a line under the title adds what the title does not say: none for
 the first calculation, that the term is the shortest that fits the person's ceiling, that even
 84 months does not, the term a suggested shorter one replaces with its payment today and what it
-saves in total, or that the term is the one the person typed. On a near miss, the line adds how
-far the payment passes the ceiling and that confirming raises the ceiling to it; the card's
-maximum payment box starts at that payment, and confirming sends the term with it as the new
-ceiling. When the person
+saves in total, or that the term is the one the person typed, and, while the check has no
+ceiling, that no maximum payment is set and the "החזר חודשי" chip or a message in the chat sets
+one. On a near miss, the line adds how far the payment passes the ceiling and that confirming
+raises the ceiling to it; the card's maximum payment box starts at that payment, and confirming
+sends the term with it as the new ceiling. When the person
 named no ceiling and 84 months cannot meet the assumed payment, the title and line name no
 assumed amount, since the person never chose one: the line says 84 months is the longest term
 and gives the payment it starts at. A card stored before the basis was sent shows the title
@@ -332,7 +333,8 @@ name a payment asks in the chat, and the agent starts the help with the ceiling 
 - The check's own ceiling left as it is confirms the card's term, and the term box confirms the
   term typed. The page saves it (`PUT /api/checks/<id>/term`) and sends "אישור: 48 חודשים" to
   `POST /api/checks/<id>/term-confirmation`. A check with no offer is answered with the offer form
-  and no model call; for one with offers the model reads the term as set rather than judging the
+  and no model call, after the card of a typed term, which shows its first payment and which the
+  form closes; for one with offers the model reads the term as set rather than judging the
   line, and recommends on its offers.
 
 The terms card is a question of its own kind too: a table with the recommended option's own term

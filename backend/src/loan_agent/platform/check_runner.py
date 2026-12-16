@@ -22,8 +22,8 @@ Core building blocks:
   and the save, as a save_offer call of the model's with its result, and runs the turn, whose
   first model call presents the recommendation
 - CheckRunner.send_term_confirmation: records the line of a term the person confirmed; a check
-  with no option and no awaiting offer gets the offer form with no model call, any other a model
-  turn
+  with no option and no awaiting offer gets the offer form with no model call, after the card of
+  a term the person typed, any other a model turn
 - CheckRunner.send_unanswered: stores a line nothing answers (a skip of the ceiling question,
   the offer form's no-offer choice) as the person's message, with no model call and no reply
 - CheckRunner.message_status: how many counted messages the person has left, and when the next
@@ -166,6 +166,13 @@ OFFER_FORM_SHOWN = (
     "The screen showed the offer form with nothing filled in. The person's answer arrives as "
     "the next message: a complete offer in words that names its repayment method."
 )
+# What the model's conversation records of a term the person typed on the term card of a check
+# with no option yet.
+TYPED_TERM_SHOWN = (
+    "The screen showed the card of the {term_months} months the person typed, with its first "
+    "payment{no_ceiling}. " + OFFER_FORM_SHOWN
+)
+TYPED_TERM_NO_CEILING = " and a line saying the check has no payment ceiling"
 # What the model's conversation records of an option's repayment schedule; the rows stay out of it.
 SCHEDULE_SHOWN_NOTE = (
     "The screen showed the month-by-month repayment schedule of option {option_id} on today's "
@@ -445,7 +452,8 @@ class CheckRunner:
 
     async def send_term_confirmation(self, user: User, check_id: str, text: str) -> None:
         """The line of a term PUT /term saved. A check with no option, example or offer, and no
-        awaiting offer is answered with the offer form and no model call; any other runs a model
+        awaiting offer is answered with the offer form and no model call, after the card of the
+        term when the person typed one the term card did not show; any other runs a model
         turn, since its options were priced again at the term and its recommendation is of the
         previous one. It raises as send does, and counts toward the cap only as a model turn."""
         answer: _Answer = self._run
@@ -454,7 +462,7 @@ class CheckRunner:
             nonlocal answer
             if await holds_option(self._tool_deps, check_id):
                 return True
-            answer = self._answer_offer_sample
+            answer = self._answer_confirmed_term
             return False
 
         async def respond(user_id: str, check_id: str, text: str) -> None:
@@ -849,6 +857,20 @@ class CheckRunner:
             return AIMessage(OFFER_FORM_SHOWN)
 
         await self._answer_without_model(user_id, check_id, text, "offer sample", reply)
+
+    async def _answer_confirmed_term(self, user_id: str, check_id: str, text: str) -> None:
+        async def reply(tools: CheckTools) -> AIMessage:
+            typed = await tools.show_typed_term()
+            await tools.ask_offer(None, [], None)
+            if not typed:
+                return AIMessage(OFFER_FORM_SHOWN)
+            check = await self._checks.get(user_id, check_id)
+            no_ceiling = TYPED_TERM_NO_CEILING if check.payment_ceiling is None else ""
+            return AIMessage(
+                TYPED_TERM_SHOWN.format(term_months=check.term_months, no_ceiling=no_ceiling)
+            )
+
+        await self._answer_without_model(user_id, check_id, text, "confirmed term", reply)
 
     async def _answer_market(self, user_id: str, check_id: str, text: str) -> None:
         async def reply(tools: CheckTools) -> AIMessage:

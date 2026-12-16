@@ -237,7 +237,12 @@ export type TermBasis =
       above?: string | null
       saving: string
     }
-  | { kind: 'typed' }
+  | {
+      kind: 'typed'
+      /** Whether the check held a payment ceiling when the card was shown; absent on a card
+       * stored before it was sent. */
+      ceiling_set?: boolean
+    }
 
 /**
  * One term of the terms card, priced on the recommended option: the payment today, its highest at

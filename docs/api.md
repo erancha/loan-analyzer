@@ -75,8 +75,8 @@ does.
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
   on a check with options, a model turn.
 - `POST /api/checks/{check_id}/term-confirmation` — the line of a term saved through the term
-  route above; a check with no option and no awaiting offer gets the offer form, any other a
-  model turn.
+  route above; a check with no option and no awaiting offer gets the offer form, after the card
+  of a term the person typed, and any other a model turn.
 - `POST /api/checks/{check_id}/offer-sample` — the offer chip, answered with the offer form.
 - `POST /api/checks/{check_id}/unanswered` — a line nothing answers (a skip of the ceiling
   question, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the person's message

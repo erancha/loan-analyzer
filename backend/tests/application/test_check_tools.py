@@ -337,7 +337,10 @@ async def test_ask_term_shows_the_term_the_person_typed(world: World) -> None:
         {"principal": Decimal(100000), "term_months": 36},
     )
     (asked,) = world.events_of(QUESTION_ASKED)
-    assert isinstance(asked, dict) and asked["question"]["basis"] == {"kind": "typed"}
+    assert isinstance(asked, dict) and asked["question"]["basis"] == {
+        "kind": "typed",
+        "ceiling_set": False,
+    }
 
 
 async def test_the_term_the_last_card_showed_is_a_confirmation_not_a_new_card(
@@ -1220,7 +1223,10 @@ async def test_another_term_typed_after_a_suggestion_is_a_typed_one(world: World
     await world.tools.ask_term(36)
 
     (asked,) = world.events_of(QUESTION_ASKED)
-    assert isinstance(asked, dict) and asked["question"]["basis"] == {"kind": "typed"}
+    assert isinstance(asked, dict) and asked["question"]["basis"] == {
+        "kind": "typed",
+        "ceiling_set": True,
+    }
 
 
 async def test_an_offer_with_a_fixed_term_is_not_offered_a_shorter_one(world: World) -> None:

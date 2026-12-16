@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 from itertools import pairwise
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import structlog.testing
@@ -75,6 +75,8 @@ from loan_agent.platform.check_runner import (
     SHORTER_TERM_OFFERED,
     TERM_CONFIRMED_FOR_CEILING,
     TOOL_CALL_OUTCOME_UNKNOWN,
+    TYPED_TERM_NO_CEILING,
+    TYPED_TERM_SHOWN,
     CheckRunner,
     RetryRoute,
 )
@@ -1781,19 +1783,34 @@ async def test_an_offer_from_the_form_before_a_term_is_refused_and_records_nothi
 TERM_CONFIRMED = "אישור: 60 חודשים"
 
 
+async def opened_check(world: World, checks: CheckRunner) -> tuple[Check, int]:
+    """A check whose opening card was answered, so its last question is the term card, and the
+    number of events it holds."""
+    check = await checks.create(PERSON)
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(60000))
+    await checks.drain()
+    return check, len(await stored(world, check.id))
+
+
+async def card_term(world: World, check_id: str) -> int:
+    """The term the check's term card shows."""
+    (card,) = [data for type, data in await stored(world, check_id) if type == "question.asked"]
+    return cast(int, card["question"]["term_months"])
+
+
 async def test_a_confirmed_term_with_no_option_opens_the_offer_form_with_no_model_call(
     world: World,
 ) -> None:
     model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)
-    check = await checks.create(PERSON)
-    await world.checks.set_loan(check.id, LOAN)
-    await world.checks.set_term(check.id, 60)
+    check, opened = await opened_check(world, checks)
+    await world.checks.set_term(check.id, await card_term(world, check.id))
 
     await checks.send_term_confirmation(PERSON, check.id, TERM_CONFIRMED)
     await checks.drain()
 
-    events = await stored(world, check.id)
+    events = (await stored(world, check.id))[opened:]
     assert [type for type, _ in events] == [
         "message.user",
         "turn.status",
@@ -1803,6 +1820,43 @@ async def test_a_confirmed_term_with_no_option_opens_the_offer_form_with_no_mode
     question = events[2][1]["question"]
     assert (question["kind"], question["lender"], question["tracks"]) == ("offer", None, [])
     assert model.received == []
+
+
+async def test_a_typed_term_with_no_option_shows_its_card_before_the_offer_form(
+    world: World,
+) -> None:
+    """A term the term card did not show is priced on a card of its own, which says the check
+    has no ceiling, so the person sees its payment before the offer form."""
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check, opened = await opened_check(world, checks)
+    typed = await card_term(world, check.id) - 12
+    await world.checks.set_term(check.id, typed)
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+
+    await checks.send_term_confirmation(PERSON, check.id, "אישור: 36 חודשים")
+    await checks.drain()
+
+    events = (await stored(world, check.id))[opened:]
+    assert [type for type, _ in events] == [
+        "message.user",
+        "turn.status",
+        "question.asked",
+        "question.asked",
+        "turn.status",
+    ]
+    card = events[2][1]["question"]
+    assert (card["kind"], card["term_months"]) == ("term", typed)
+    assert card["basis"] == {"kind": "typed", "ceiling_set": False}
+    assert events[3][1]["question"]["kind"] == "offer"
+    assert model.received == []
+
+    await checks.send(PERSON, check.id, "מקס, פריים פלוס 1.5")
+    await checks.drain()
+    said = [m for m in model.received[0] if isinstance(m, AIMessage)]
+    assert said[-1].content == TYPED_TERM_SHOWN.format(
+        term_months=typed, no_ceiling=TYPED_TERM_NO_CEILING
+    )
 
 
 async def test_a_confirmed_term_with_examples_only_runs_the_model(world: World) -> None:
