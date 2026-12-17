@@ -1452,6 +1452,7 @@ export const SPOKEN = {
       : `אני רוצה הלוואה ל${purpose} בסך ${amount}.`,
   ceiling: (amount: string) => `אוכל להחזיר עד ${amount} בחודש.`,
   term: (term: string) => `מתאים לי: ${term}.`,
+  termWithoutCeiling: (term: string) => `מתאים לי: ${term}. אקבע החזר מרבי בהמשך.`,
   termWithCeiling: (term: string, amount: string) =>
     `מתאים לי: ${term}, עם החזר חודשי של עד ${amount}.`,
   purpose: (purpose: string) => `אני רוצה לקנות ${purpose}.`,

@@ -243,8 +243,10 @@ function ceilingReady(text: string): boolean {
  * as a reply shows them, and a form that works the term out from one of two figures, chosen
  * first. The maximum payment, chosen at the start and starting at the check's ceiling, confirms
  * the card's term when left as it is and asks for a card worked out from it when changed; the
- * button waits for an amount of CEILING_MIN_DIGITS digits. The term, starting at the card's,
- * confirms the term typed. A person who cannot name a payment asks in the conversation.
+ * button waits for an amount of CEILING_MIN_DIGITS digits once anything is typed. With the box
+ * empty the button turns the form to the term, so a person who names no maximum payment sees the
+ * term they are about to confirm. The term, starting at the card's, confirms the term typed. A
+ * person who cannot name a payment asks in the conversation.
  */
 function TermBubble({
   entry,
@@ -288,8 +290,14 @@ function TermBubble({
     return { line: answerLine(CEILING_LABEL, amountText(typed)), ceiling: typed }
   }
 
+  const noCeilingTyped = byCeiling && ceilingText.trim() === ''
+
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (noCeilingTyped) {
+      choose(false)
+      return
+    }
     let answer: Answer | string
     try {
       answer = built()
@@ -374,7 +382,7 @@ function TermBubble({
             <button
               type="submit"
               className="primary"
-              disabled={busy || (byCeiling && !ceilingReady(ceilingText))}
+              disabled={busy || (byCeiling && !noCeilingTyped && !ceilingReady(ceilingText))}
             >
               {ANSWER}
             </button>

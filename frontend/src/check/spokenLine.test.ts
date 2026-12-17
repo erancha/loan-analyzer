@@ -48,6 +48,20 @@ test('a confirmed term reads as agreeing to it, with any ceiling typed beside it
   )
 })
 
+test('a term confirmed on a card with no ceiling says the maximum payment comes later', () => {
+  const card = { kind: 'term', label: '', field: null, term_months: 84, first_payment: '1554.00' }
+  const later = 'מתאים לי: 84 חודשים. אקבע החזר מרבי בהמשך.'
+  const line = confirmedTermLine(84, null)
+  const asked = (basis: object) => ({ ...card, basis }) as Question
+  const assumed = { kind: 'first_payment_target', amount: '1000', fits: false }
+  expect(said(line, asked(assumed))).toBe(later)
+  expect(said(line, asked({ kind: 'typed', ceiling_set: false }))).toBe(later)
+  expect(said(line, asked({ kind: 'typed', ceiling_set: true }))).toBe('מתאים לי: 84 חודשים.')
+  expect(said(line, asked({ kind: 'ceiling', amount: '1600', fits: true }))).toBe(
+    'מתאים לי: 84 חודשים.',
+  )
+})
+
 test('an answered field reads as a sentence about the person', () => {
   expect(said(answerLine(fieldLabel('purpose'), 'רכב'))).toBe('אני רוצה לקנות רכב.')
   expect(said(answerLine(fieldLabel('amount'), amountText('45000')))).toBe(

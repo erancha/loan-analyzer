@@ -69,10 +69,22 @@ function shapeOf(line: string, holes: Record<string, [sample: string, pattern: s
   return new RegExp(`^${pattern}$`, 's')
 }
 
-/** One form line: its shape, and the sentence its holes' values make. */
+/** One form line: its shape, and the sentence its holes' values make; asked is the question above
+ * the line, for a sentence that depends on it. */
 interface Form {
   shape: RegExp
-  say: (holes: Record<string, string>) => string | null
+  say: (holes: Record<string, string>, asked: Question | null) => string | null
+}
+
+/** Whether the question is a term card shown while the check held no payment ceiling: one worked
+ * out from the analyzer's assumed payment, or one of a typed term that says so. A card stored
+ * without its basis counts as not known, so its confirmation keeps the plain sentence. */
+function isTermCardWithoutCeiling(question: Question | null): boolean {
+  if (question?.kind !== 'term' || question.basis === undefined) return false
+  const { basis } = question
+  return (
+    basis.kind === 'first_payment_target' || (basis.kind === 'typed' && basis.ceiling_set === false)
+  )
 }
 
 const FIELD_SENTENCE: Partial<Record<QuestionField, (value: string) => string>> = {
@@ -114,7 +126,10 @@ const FORMS: Form[] = [
   },
   {
     shape: shapeOf(confirmedTermLine(MONTHS, null), { months: [String(MONTHS), DIGITS] }),
-    say: ({ months }) => SPOKEN.term(termText(Number(months))),
+    say: ({ months }, asked) =>
+      (isTermCardWithoutCeiling(asked) ? SPOKEN.termWithoutCeiling : SPOKEN.term)(
+        termText(Number(months)),
+      ),
   },
   {
     shape: shapeOf(coveredLineOf(LENDER, SHEKELS, TEXT), {
@@ -190,8 +205,9 @@ function isFreeQuestion(question: Question): boolean {
 }
 
 /**
- * The sentence for a person's message; asked is the latest question above it in the chat, whose
- * answer line carries the question before the answer.
+ * The sentence for a person's message; asked is the latest question above it in the chat. An
+ * answer line to the agent's own question carries that question before the answer, and a
+ * confirmed term reads by the card it confirms.
  */
 export function spokenLine(text: string, asked: Question | null): string {
   const fixed = FIXED_LINES[text]
@@ -199,7 +215,7 @@ export function spokenLine(text: string, asked: Question | null): string {
   for (const form of FORMS) {
     const groups = form.shape.exec(text)?.groups
     if (groups === undefined) continue
-    const sentence = form.say(groups)
+    const sentence = form.say(groups, asked)
     if (sentence !== null) return sentence
   }
   // An answer to the agent's own question: the answer alone, since the question shows above it.

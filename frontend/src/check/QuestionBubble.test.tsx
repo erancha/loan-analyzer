@@ -594,11 +594,22 @@ it('the term card opens on the maximum payment, at the check\'s ceiling, with no
   expect(screen.queryByRole('button', { name: PAYMENT_PLANNING })).toBeNull()
 })
 
-it('confirm waits for a maximum payment of three digits', async () => {
+it('confirm with no maximum payment turns to the term, which the next confirm sends', async () => {
+  const user = userEvent.setup()
+  const onAnswer = renderTerm()
+  await confirm(user)
+  expect(onAnswer).not.toHaveBeenCalled()
+  expect(screen.getByRole('radio', { name: 'מספר חודשים' })).toBeChecked()
+  expect(termBox()).toHaveValue('60')
+  await confirm(user)
+  expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 60 חודשים', term: 60, ceiling: null })
+})
+
+it('confirm waits for a typed maximum payment to reach three digits', async () => {
   const user = userEvent.setup()
   renderTerm()
   const button = screen.getByRole('button', { name: 'אישור' })
-  expect(button).toBeDisabled()
+  expect(button).toBeEnabled()
   await user.type(ceilingBox(), '95')
   expect(button).toBeDisabled()
   await user.type(ceilingBox(), '0')

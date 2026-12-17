@@ -205,7 +205,9 @@ which is what the agent reads. The conversation shows it as the sentence the per
 model, recognises a line: each pattern comes from the composer in `check/copy.ts` that writes it,
 called with sample values, so the two cannot drift apart. A stored message keeps no mark of the form
 that sent it, so the line's shape identifies it, in old checks and in the demo's recording alike; an
-answer to the agent's own question shows as the answer alone, and anything typed shows as typed.
+answer to the agent's own question shows as the answer alone, and anything typed shows as typed. A
+term confirmed on a card shown while the check held no ceiling reads "מתאים לי: 84 חודשים. אקבע
+החזר מרבי בהמשך.", told from the question above the line.
 
 The figures belong to the check, so they come with its stream: each `finances.updated` carries both
 figures and the ceiling after the save, and the figures panel (`check/FinancesPanel.tsx`) renders
@@ -318,9 +320,11 @@ data.
 
 The form asks "לפי מה לחשב בפועל?" with two choices, the opening card's choice buttons, and shows
 only the field of the chosen one, so the person never gives two figures that disagree. The maximum
-payment is chosen when the card opens, its box starting at the check's ceiling or empty, and אישור
-waits for an amount of at least three digits. A ceiling derived from the finances shows its
-calculation beside the box while the box holds it: the lower of the engine's two caps, as
+payment is chosen when the card opens, its box starting at the check's ceiling or empty. With the
+box empty, אישור turns the form to "מספר חודשים" with the card's term in its box, and a second אישור
+confirms that term, so a person who names no maximum payment goes on without one; once anything is
+typed, אישור waits for an amount of at least three digits. A ceiling derived from the finances shows
+its calculation beside the box while the box holds it: the lower of the engine's two caps, as
 `finances.updated` carries them, such as "(50% מההפרש בין הכנסה של 10,000 ₪ להוצאות של 6,500 ₪)".
 Choosing "מספר חודשים" shows the term box instead, starting at the card's term. A person who cannot
 name a payment asks in the chat, and the agent starts the help with the ceiling from their words. On
