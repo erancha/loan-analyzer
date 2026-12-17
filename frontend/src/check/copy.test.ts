@@ -92,6 +92,14 @@ test('a term that fits nothing is not called a fit', () => {
       basis: { kind: 'ceiling', amount: '700', fits: false },
     }),
   ).toBe('84 חודשים · החזר מ-1,554 ₪')
+  expect(
+    questionLabel({
+      kind: 'term',
+      term_months: 60,
+      first_payment: '2022.6',
+      basis: { kind: 'typed', ceiling_set: false },
+    }),
+  ).toBe('60 חודשים · החזר (הנחת עבודה) 2,023 ₪')
 })
 
 test('with no payment from the person, the longest term states the lowest payment the loan allows', () => {
@@ -138,7 +146,7 @@ test('a suggested shorter term a near miss above the ceiling states the excess',
   } as const
   expect(
     questionLabel({ kind: 'term', term_months: 24, first_payment: '1804.53', basis }),
-  ).toBe('אפשר לקצר: 24 חודשים · החזר מ-1,805 ₪')
+  ).toBe('אפשר לקצר: 24 חודשים · החזר (הנחת עבודה) 1,805 ₪')
   expect(termBasisLine(basis, '1804.53')).toBe(
     'במקום 30 חודשים. ההחזר יהיה כ-1,805 ₪ בחודש לפי החישוב היום, והסכום הכולל להחזר' +
       ' יקטן ב-820 ₪. זה 5 ₪ מעל ההחזר החודשי המרבי שלך, והאישור יעדכן אותו ל-1,805 ₪.',

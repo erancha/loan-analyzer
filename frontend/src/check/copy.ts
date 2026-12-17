@@ -540,14 +540,17 @@ export const STAY_CHOICE = 'לעדכן את הבדיקה הזאת'
 
 const INITIAL_CALCULATION = 'הנחת עבודה ראשונית: '
 const SHORTER_TERM = 'אפשר לקצר: '
+const ASSUMED_PAYMENT = 'החזר (הנחת עבודה)'
 
 /**
  * The term question's card line. A term worked out from a payment leads with that payment, the
  * one figure most people come with, then the term; a term the person typed, or one that cannot
- * keep to the payment, leads with the term and its first payment. The card worked out from the
- * analyzer's own assumed payment is titled an initial calculation, and the card of a shorter
- * term the recommendation suggests is titled a possible shortening, so a card the person did not
- * ask for says what it is.
+ * keep to the payment, leads with the term and its first payment. That payment is marked a
+ * working assumption on the card of a typed term and of a suggested shorter one, where the
+ * person chose no payment; the first card's title says it of the whole line. The card worked
+ * out from the analyzer's own assumed payment is titled an initial calculation, and the card of
+ * a shorter term the recommendation suggests is titled a possible shortening, so a card the
+ * person did not ask for says what it is.
  */
 export function termLine(termMonths: number, firstPayment: string, basis?: TermBasis): string {
   const term = termText(termMonths)
@@ -556,7 +559,9 @@ export function termLine(termMonths: number, firstPayment: string, basis?: TermB
     basis.kind !== 'typed' &&
     (basis.kind === 'shorter' ? !nearMiss(basis) : basis.fits)
       ? `החזר עד ${formatShekels(basis.amount)} · ${term}`
-      : `${term} · החזר מ-${formatShekels(firstPayment)}`
+      : basis?.kind === 'typed' || basis?.kind === 'shorter'
+        ? `${term} · ${ASSUMED_PAYMENT} ${formatShekels(firstPayment)}`
+        : `${term} · החזר מ-${formatShekels(firstPayment)}`
   if (basis?.kind === 'first_payment_target') return `${INITIAL_CALCULATION}${line}`
   return basis?.kind === 'shorter' ? `${SHORTER_TERM}${line}` : line
 }

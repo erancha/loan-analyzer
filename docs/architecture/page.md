@@ -300,23 +300,25 @@ shows only the text.
 The term card is a question of its own kind, a calculation the person tunes. Its title leads with
 the payment a term was worked out from, the figure most people come with, then the term ("החזר עד
 1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at 84
-months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). It is titled "הנחת
-עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and "אפשר
-לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the term was
-worked out from, and a line under the title adds what the title does not say: none for the first
-calculation, that the term is the shortest that fits the person's ceiling, that even 84 months does
-not, the term a suggested shorter one replaces with its payment today and what it saves in total, or
-that the term is the one the person typed, and, while the check has no ceiling, that no maximum
-payment is set and the "החזר חודשי" chip or a message in the chat sets one. On a near miss, the line
-adds how far the payment passes the ceiling and that confirming raises the ceiling to it; the card's
-maximum payment box starts at that payment, and confirming sends the term with it as the new
-ceiling. When the person named no ceiling and 84 months cannot meet the assumed payment, the title
-and line name no assumed amount, since the person never chose one: the line says 84 months is the
-longest term and gives the payment it starts at. A card stored before the basis was sent shows the
-title alone. Beside its אישור button, where the person looks before confirming, a short note says
-the figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9% (בנק
-ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's market
-data.
+months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). On the card of a
+term the person typed, and of a suggested shorter term, the payment is marked a working assumption,
+since the person chose no payment there ("60 חודשים · החזר (הנחת עבודה) 2,023 ₪"). It is titled
+"הנחת עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and
+"אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
+term was worked out from, and a line under the title adds what the title does not say: none for the
+first calculation, that the term is the shortest that fits the person's ceiling, that even 84 months
+does not, the term a suggested shorter one replaces with its payment today and what it saves in
+total, or that the term is the one the person typed, and, while the check has no ceiling, that no
+maximum payment is set and the "החזר חודשי" chip or a message in the chat sets one. On a near miss,
+the line adds how far the payment passes the ceiling and that confirming raises the ceiling to it;
+the card's maximum payment box starts at that payment, and confirming sends the term with it as the
+new ceiling. When the person named no ceiling and 84 months cannot meet the assumed payment, the
+title and line name no assumed amount, since the person never chose one: the line says 84 months is
+the longest term and gives the payment it starts at. A card stored before the basis was sent shows
+the title alone. Beside its אישור button, where the person looks before confirming, a short note
+says the figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9%
+(בנק ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's
+market data.
 
 The form asks "לפי מה לחשב בפועל?" with two choices, the opening card's choice buttons, and shows
 only the field of the chosen one, so the person never gives two figures that disagree. The maximum

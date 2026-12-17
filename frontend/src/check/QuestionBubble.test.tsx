@@ -458,7 +458,7 @@ it('the term card colours its values as a reply does', () => {
 
 it('only the card of the assumed payment is titled a first calculation', () => {
   const { rerender } = render(termCard({ kind: 'typed' }))
-  expect(screen.getByText(wholeText(TERM_LINE))).toBeInTheDocument()
+  expect(screen.getByText(wholeText('60 חודשים · החזר (הנחת עבודה) 812 ₪'))).toBeInTheDocument()
   rerender(termCard({ kind: 'ceiling', amount: '2000', fits: true }))
   expect(screen.getByText(wholeText('החזר עד 2,000 ₪ · 60 חודשים'))).toBeInTheDocument()
 })
