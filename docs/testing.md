@@ -470,8 +470,8 @@ one row and which stay. `check/MarketChart.test.tsx` proves the charts' labelled
 printed values, `check/CardResizer.test.tsx` the card's width, its limits and that the browser keeps
 it for the next visit, and `check/rateLevel.test.ts` the level of a rate against the average.
 `shell/useMessageStatusRefresh.test.ts` proves when the message status is asked for again,
-`latest.test.ts` that an answer older than one already applied is refused, and `demoFlash.test.ts`
-that the demo link flashes long on a first visit, short on the second and then not at all.
+`latest.test.ts` that an answer older than one already applied is refused, and `firstVisit.test.ts`
+that a browser's first visit is told from its later ones, once per page load.
 
 **By hand.** jsdom has no layout, so the three columns and the tabs are checked in a browser after
 `./scripts/deploy.sh`, at laptop and at phone width.

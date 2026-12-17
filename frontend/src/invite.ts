@@ -1,9 +1,12 @@
-import { INVITE_MESSAGE } from './copy.ts'
+import { DEMO_PATH, INVITE_MESSAGE } from './copy.ts'
 
 /** The wa.me composer with the invite filled in, leaving only the pick of a contact or group.
- * An empty line separates the paragraphs. The page's own address closes the message right under
- * the line that leads into it, so the invite names whichever deployment sent it. */
+ * An empty line separates the two paragraphs, and each ends on its own address right under the
+ * line that leads into it: the page's, then the demo's, so a reader who wants the demo taps
+ * straight into it. Both are of whichever deployment sent the invite. */
 export function whatsAppInviteUrl(): string {
-  const message = `${INVITE_MESSAGE.join('\n\n')}\n${window.location.origin}`
+  const { origin } = window.location
+  const message =
+    `${INVITE_MESSAGE.site}\n${origin}\n\n${INVITE_MESSAGE.demo}\n${origin}${DEMO_PATH}`
   return `https://wa.me/?text=${encodeURIComponent(message)}`
 }

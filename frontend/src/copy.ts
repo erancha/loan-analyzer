@@ -10,14 +10,12 @@ export const CHECKING_SESSION = 'בודקים מי מחובר…'
 export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסיה, חברות אשראי, או גורמים אחרים'
 /** What the analyzer does with a person's offers, in the words the pitch and the invite share. */
 const COMPARES_EXPLAINS_RECOMMENDS = 'משווה ביניהן, מסביר וממליץ'
-/** The signed-out pitch's opening lines; **marked** words show in bold. The first names the
- * question the analyzer answers, which a loan calculator's payment table does not; the second
- * says it is a conversation that needs no financial knowledge. */
-export const LANDING_LEAD = [
-  `**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** העוזר ${COMPARES_EXPLAINS_RECOMMENDS}.`,
-  "**הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:** העוזר שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
-    ' בדרך.',
-]
+/** The signed-out pitch's opening line; **marked** words show in bold. It names the question
+ * the analyzer answers, which a loan calculator's payment table does not. It is the one line
+ * above the steps, so the card stays short enough for a phone's first screen to reach the demo
+ * link at its end. */
+export const LANDING_LEAD =
+  `**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** העוזר ${COMPARES_EXPLAINS_RECOMMENDS}.`
 /** The detail that names where real offers come from, and that example loans need none; the
  * lender words of the offers step open the details at it, so the step itself stays one line of
  * what to do. It flashes whenever the details open. */
@@ -44,8 +42,11 @@ export const LANDING_STEPS: LandingStep[] = [
   },
 ]
 
-/** What the "more" toggle adds under the pitch; **marked** words show in bold. */
+/** What the "more" toggle adds under the pitch; **marked** words show in bold. The first says
+ * it is a conversation that needs no financial knowledge. */
 export const LANDING_DETAILS = [
+  "**הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:** העוזר שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
+    ' בדרך.',
   'החישובים נשענים על **נתונים אמיתיים** שמתעדכנים כל יום: **הריבית הממוצעת על הלוואות שמפרסם' +
     ' בנק ישראל**, **ריבית הפריים** הנגזרת מריבית בנק ישראל, והמדד.',
   LANDING_SOURCES_DETAIL,
@@ -60,17 +61,26 @@ export const versionLine = (version: string, commitDate: string) =>
 /** How long the recorded check on demo.html replays at 1×, to the nearest ten seconds; a test
  * holds it to the recording. */
 export const DEMO_SECONDS = 150
+/** The speed the demo starts at: twice the recording's pace, so a visitor about to sign in gives
+ * it half the time. Its playback bar switches to 1×. */
+export const DEMO_START_RATE = 2
+/** The recorded check replayed in the real page, built beside it from demo.html. */
+export const DEMO_PATH = '/demo.html'
 /** How far the demo's playback bar jumps back or ahead. */
 export const DEMO_JUMP_SECONDS = 10
-/** The landing page's link to the demo, with its length, so a visitor knows what a click costs. */
-export const DEMO_LINK = `הדגמה (${DEMO_SECONDS} שניות)`
+/** The landing card's link to the demo: the bare word, so it shares a phone's line with the
+ * sign-in question. */
+export const DEMO_LINK = 'הדגמה'
 /** The marks before the demo and invite links; the demo's is the one the invite message gives
  * it. */
 export const DEMO_MARK = '▶️'
 export const INVITE_MARK = '💬'
-/** The demo link's tooltip, which only a computer shows: it recommends a computer, where the chat
- * and the card show side by side. */
-export const DEMO_HINT = 'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב'
+/** The demo link's tooltip, which only a computer shows. Its first line states the demo's length
+ * at the speed it starts at, and recommends a computer, where the chat and the card show side by
+ * side; its second says why the demo's clock counts to twice that. */
+export const DEMO_HINT =
+  `שיחה מוקלטת של ${DEMO_SECONDS / DEMO_START_RATE} שניות, מהשאלה הראשונה ועד ההמלצה; מומלץ` +
+  ' לראות במסך מחשב\nההדגמה מתחילה במהירות כפולה, והשעון שלה סופר במהירות רגילה'
 /** The banner over the replayed check on demo.html. */
 export const DEMO_BANNER = 'הדגמה מוקלטת'
 /** The demo's playback bar: pause and resume, the restart, the jumps back and ahead, and the
@@ -91,14 +101,15 @@ export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדג�
 export const DEMO_ENTER = 'נכנסים לניתוח הלוואות'
 export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
-/** The invite message's paragraphs, in the voice of the friend who sends it: who it is for and
- * how it works, then the demo, which needs no sign-in. The page's own address follows the last
- * one. */
-export const INVITE_MESSAGE = [
-  'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית' +
-    ` ${COMPARES_EXPLAINS_RECOMMENDS}.`,
-  '🎁 השימוש בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:',
-]
+/** The invite message's two paragraphs, in the voice of the friend who sends it. site says who
+ * the analyzer is for and how it works, and the page's own address follows it; demo leads into
+ * the demo's address, which needs no sign-in. */
+export const INVITE_MESSAGE = {
+  site:
+    'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית' +
+    ` ${COMPARES_EXPLAINS_RECOMMENDS}. 🎁 השימוש בחינם:`,
+  demo: `${DEMO_MARK} יש גם הדגמה קצרה, בלי להירשם:`,
+}
 export const SOURCE_LINK = 'קוד המקור ב-GitHub'
 
 export const SIGN_IN = 'התחברות עם Google'

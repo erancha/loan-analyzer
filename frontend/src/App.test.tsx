@@ -243,7 +243,7 @@ test('signed out names the tagline and the build under the title', async () => {
   expect(screen.getByText('מבוסס בינה מלאכותית')).toBeInTheDocument()
 })
 
-test('signed out leads with the question and the chat, then says it lends nothing', async () => {
+test('signed out leads with the question alone, then says it lends nothing', async () => {
   stubApi(signedOut)
   render(<App />)
   await screen.findByRole('button', { name: SIGN_IN })
@@ -253,13 +253,14 @@ test('signed out leads with the question and the chat, then says it lends nothin
   expect(question.parentElement).toHaveTextContent(
     'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? העוזר משווה ביניהן, מסביר וממליץ.',
   )
+  // The sentence about the chat waits in the details, so the card is short on a phone.
+  expect(screen.queryByText("הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:")).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'יותר' }))
   const chat = screen.getByText("הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:")
-  expect(chat.tagName).toBe('STRONG')
-  expect(chat.parentElement).toHaveTextContent(
+  expect(chat.closest('li')).toHaveTextContent(
     "הכל בצ'אט, במילים שלכם, בלי ידע מוקדם: העוזר שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
       ' בדרך.',
   )
-  expect(question.compareDocumentPosition(chat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   const offersStep = screen.getAllByRole('listitem')[1]
   expect(offersStep).toHaveTextContent(
     /מזינים הצעות שקיבלתם מגורמים מממנים: במילים שלכם או בטופס\. העוזר לא נותן הלוואות ולא פונה לאף גורם מממן\.$/,
@@ -289,25 +290,29 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   render(<App />)
   await screen.findByRole('button', { name: SIGN_IN })
 
-  const demo = screen.getByRole('link', { name: 'הדגמה (150 שניות)' })
+  const demo = screen.getByRole('link', { name: 'הדגמה' })
   expect(demo).toHaveAttribute('href', '/demo.html')
+  // Inside the card, on the line of the sign-in question, where a phone's first screen shows it.
+  const signInQuestion = screen.getByRole('button', { name: 'למה להתחבר עם Google?' })
+  expect(demo.parentElement).toBe(signInQuestion.parentElement)
   // The demo's tab keeps its tie to this one, so its link into the analyzer can return here.
   expect(demo).toHaveAttribute('rel', 'opener')
   expect(demo).toHaveAttribute(
     'title',
-    'שיחה מוקלטת, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב',
+    'שיחה מוקלטת של 75 שניות, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב\n' +
+      'ההדגמה מתחילה במהירות כפולה, והשעון שלה סופר במהירות רגילה',
   )
   const invite = new URL(
     screen.getByRole('link', { name: 'הזמנת חברים ב-WhatsApp' }).getAttribute('href') as string,
   )
   expect(`${invite.origin}${invite.pathname}`).toBe('https://wa.me/')
   const message = invite.searchParams.get('text') as string
-  // An empty line between paragraphs; the address sits right under the line that leads into it.
+  // An empty line between paragraphs; each address sits right under the line that leads into it.
   const paragraphs = message.split('\n\n')
   expect(paragraphs).toEqual([
     "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית" +
-      ' משווה ביניהן, מסביר וממליץ.',
-    `🎁 השימוש בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:\n${window.location.origin}`,
+      ` משווה ביניהן, מסביר וממליץ. 🎁 השימוש בחינם:\n${window.location.origin}`,
+    `▶️ יש גם הדגמה קצרה, בלי להירשם:\n${window.location.origin}/demo.html`,
   ])
   expect(screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })).toHaveAttribute(
     'href',

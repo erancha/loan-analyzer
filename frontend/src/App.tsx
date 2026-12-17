@@ -1,7 +1,7 @@
 import { SignInButton } from './auth/SignInButton.tsx'
 import { useSession } from './auth/useSession.ts'
 import { CHECKING_SESSION, serverUnreachable } from './copy.ts'
-import { Landing } from './Landing.tsx'
+import { DemoLink, Landing } from './Landing.tsx'
 import { Shell } from './shell/Shell.tsx'
 
 document.documentElement.lang = 'he'
@@ -31,7 +31,7 @@ export function App() {
     case 'signed-out':
       return (
         <Landing pitch>
-          <SignInButton refusal={session.refusal} />
+          <SignInButton refusal={session.refusal} beside={<DemoLink />} />
         </Landing>
       )
     case 'signed-in':

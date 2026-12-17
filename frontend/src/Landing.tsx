@@ -8,6 +8,7 @@ import {
   DEMO_HINT,
   DEMO_LINK,
   DEMO_MARK,
+  DEMO_PATH,
   INVITE_LINK,
   INVITE_MARK,
   LANDING_DETAILS,
@@ -19,11 +20,9 @@ import {
   SOURCE_LINK,
   versionLine,
 } from './copy.ts'
-import { demoFlashClass } from './demoFlash.ts'
+import { isFirstVisit } from './firstVisit.ts'
 import { whatsAppInviteUrl } from './invite.ts'
 
-// The recorded check replayed in the real page, built beside it from demo.html.
-const DEMO_PATH = '/demo.html'
 const SOURCE_URL = 'https://github.com/erancha/loan-analyzer'
 const SOURCES_DETAIL_ID = 'offer-sources'
 
@@ -58,11 +57,31 @@ function LinkMark({ mark }: { mark: string }) {
 }
 
 /**
+ * The link to the demo. It sits inside the card, on the line under the sign-in button, so a
+ * phone's first screen shows it, and it flashes on every load of the page.
+ */
+export function DemoLink() {
+  return (
+    // The demo is this site's own page: its tab keeps the tie to this one, so the demo's link
+    // into the analyzer can return here.
+    <a
+      href={DEMO_PATH}
+      className="demo-link landing-flash"
+      target="_blank"
+      rel="opener"
+      title={DEMO_HINT}
+    >
+      <LinkMark mark={DEMO_MARK} />
+      {DEMO_LINK}
+    </a>
+  )
+}
+
+/**
  * The screens before sign-in: one card in the middle of the page, under the tab's icon, the
  * product name, the tagline and the line naming the running build. Signed out, the card pitches
  * the product over the sign-in button, with a toggle that adds the details, and links under the
- * card open the demo, invite a friend or open the source; the other states show only their own
- * line.
+ * card invite a friend or open the source; the other states show only their own line.
  */
 export function Landing({ pitch = false, children }: { pitch?: boolean; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false)
@@ -79,7 +98,7 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
     if (toggle?.getAttribute('aria-expanded') === 'false') setExpanded(false)
   }
   return (
-    <main className="landing">
+    <main className={isFirstVisit() ? 'landing landing-first-visit' : 'landing'}>
       <div className="landing-card" onClick={foldOnExplain}>
         <h1 className="app-heading">
           {/* The same file as the tab's icon, so the two cannot drift apart; decorative. */}
@@ -90,11 +109,7 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
         <p className="app-version">{versionLine(__APP_VERSION__, __APP_COMMIT_DATE__)}</p>
         {pitch && (
           <>
-            {LANDING_LEAD.map((line) => (
-              <p key={line} className="landing-pitch">
-                {withBold(line)}
-              </p>
-            ))}
+            <p className="landing-pitch">{withBold(LANDING_LEAD)}</p>
             <ol className="landing-steps">
               {LANDING_STEPS.map((step) => (
                 <li key={step.title}>
@@ -132,7 +147,7 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
             )}
             <button
               type="button"
-              className="landing-more landing-flash"
+              className="landing-more"
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >
@@ -144,18 +159,6 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
       </div>
       {pitch && (
         <footer className="landing-links">
-          {/* The demo is this site's own page: its tab keeps the tie to this one, so the demo's
-              link into the analyzer can return here. */}
-          <a
-            href={DEMO_PATH}
-            className={`landing-flash ${demoFlashClass() ?? ''}`}
-            target="_blank"
-            rel="opener"
-            title={DEMO_HINT}
-          >
-            <LinkMark mark={DEMO_MARK} />
-            {DEMO_LINK}
-          </a>
           <a href={whatsAppInviteUrl()} target="_blank" rel="noreferrer">
             <LinkMark mark={INVITE_MARK} />
             {INVITE_LINK}

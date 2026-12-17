@@ -26,9 +26,17 @@ green panel, a ✕ on the toggle's line closes it, and its last link marks that 
 help page in a new tab. Under the name a line gives the build: its version, which is the release tag
 the checkout descends from (`vMAJOR.MINOR`) and the commits since it, and its last commit's date.
 `scripts/lib/build-info.sh` reads both from git and the image build receives them as build
-arguments, since its context has no `.git`. Under the card, one line of links opens the demo, whose
-label states its length in seconds and whose tooltip says it is a recorded check best seen on a
-computer; a WhatsApp invite carrying the page's own address; and the GitHub source.
+arguments, since its context has no `.git`. The demo's link, "הדגמה", sits inside the card, on the
+line that asks why to sign in with Google, so a phone's first screen shows it: at the line's end on
+a phone, right after the question on a wider screen; it gives way to the ✕ while that explanation is
+open. Two elements flash when the page opens, in an order the visit decides (`firstVisit.ts` keeps
+in the browser whether it has opened the page before): on a first visit the demo link flashes twice
+after 5 seconds and the sign-in button once after 9; on a later visit the button flashes once after
+3 seconds and the demo link once after 6. The demo link's tooltip states the demo's length in
+seconds at the speed it starts at, says it is a recorded check best seen on a computer, and adds
+that the demo starts at double speed while its clock counts at normal speed. Under the card, one
+line of links holds a WhatsApp invite, carrying the page's own address and then the demo's, and the
+GitHub source.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
@@ -42,18 +50,19 @@ The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/dem
 renders, it replaces `fetch` and `EventSource` with a backend that replays one check's stored events
 on a demo clock (`demo/clock.ts`). A bar under the header (`demo/DemoControls.tsx`) lets the visitor
 pause and resume the clock, restart the replay, jump ten seconds back or ahead, play at 1× or 2×,
-and see the time played of the whole replay; the clock carries a wait in progress across a pause or
-a change of speed. An event waits the full pause only when it adds to the conversation, as the
-page's own reducer decides; one that only updates the card or the page's state waits a short one. A
-tap on the conversation's surface, or the space bar, also pauses and resumes it, with a sign in the
-conversation's middle for a moment; a tap on a button, a link or a box does what it does. It types
-each reply out as deltas, since the server stores replies whole. Before each message the person
-sent, it types the value key by key into its box, where it stays a moment: an answer in its
-question's box, any other message in the chat's composer. It answers the checks list from the events
-played so far. A recorded clone names the last event it shares with its source, and the demo
-rebuilds the source from those shared events and its clone note: once the replay passes the clone,
-the list shows both, and the source opens on its whole conversation. `sql-helper.sh --demo-check
-<id>` writes the recording from the stack's database.
+and see the time played of the whole replay. The replay starts at 2× (`DEMO_START_RATE` of
+`copy.ts`), so a first-time visitor gives it half its length; the clock carries a wait in progress
+across a pause or a change of speed. An event waits the full pause only when it adds to the
+conversation, as the page's own reducer decides; one that only updates the card or the page's state
+waits a short one. A tap on the conversation's surface, or the space bar, also pauses and resumes
+it, with a sign in the conversation's middle for a moment; a tap on a button, a link or a box does
+what it does. It types each reply out as deltas, since the server stores replies whole. Before each
+message the person sent, it types the value key by key into its box, where it stays a moment: an
+answer in its question's box, any other message in the chat's composer. It answers the checks list
+from the events played so far. A recorded clone names the last event it shares with its source, and
+the demo rebuilds the source from those shared events and its clone note: once the replay passes the
+clone, the list shows both, and the source opens on its whole conversation. `sql-helper.sh
+--demo-check <id>` writes the recording from the stack's database.
 
 A visitor may click anything in the demo, and no server is there to carry an action out. Every
 request but a read counts as the visitor's action: the demo's banner (`demo/DemoBanner.tsx`) then

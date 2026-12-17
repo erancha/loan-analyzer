@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { withBold } from '../check/emphasis.tsx'
 import {
   NEW_TAB,
@@ -18,14 +19,17 @@ const GOOGLE_HELP_URL = 'https://support.google.com/accounts/answer/12921417'
  * is safe for a visitor who does not know this site, ending with a link to Google's own account
  * of it. The sign-in button owns whether it is open, since it frames itself while it is. A close
  * button at the end of the toggle's line closes it too, and the link marks that it opens a new tab,
- * so it is not taken for the way out.
+ * so it is not taken for the way out. While it is closed, the end of the toggle's line holds
+ * beside, what its owner places there.
  */
 export function SignInReasons({
   open,
   onOpenChange,
+  beside,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  beside?: ReactNode
 }) {
   const toggle = useRef<HTMLButtonElement>(null)
   const text = useRef<HTMLDivElement>(null)
@@ -45,6 +49,7 @@ export function SignInReasons({
         >
           {SIGN_IN_WHY}
         </button>
+        {!open && beside}
         {open && (
           <button
             type="button"
