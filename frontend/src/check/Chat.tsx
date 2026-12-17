@@ -21,7 +21,6 @@ import {
   SAMPLES_CHIP,
   SEND_BUTTON,
   SHORTER_TERMS_CHIP,
-  REPLY_HEADINGS,
   RETURN_STATUS_TITLE,
   TO_CARD,
   capNotice,
@@ -513,15 +512,12 @@ export function Chat({
     onOpen: optionId === null ? onShowCard : () => onShowOption(optionId),
   }))
 
-  // Any later reply may name the recommendation by its heading, as the reply after a simulation
-  // does to point at the worst period's figures: there the heading alone leads into the card.
-  const headingLinks = cardLinks.filter((link) => REPLY_HEADINGS.includes(link.phrase))
-
   const leadsIntoCard = (text: string) => cardLinks.some((link) => text.includes(link.phrase))
 
-  /** An entry's bubble or card with the time it was said under it. The reply that presented the
-   * recommendation leads into the card from its own words, or, when it has none of those words,
-   * from a link under it to the card's table. */
+  /** An entry's bubble or card with the time it was said under it. Every reply leads into the
+   * card from its own words, so a later answer points at the card's figures rather than repeats
+   * them; the reply that presented the recommendation, when it has none of those words, leads
+   * there from a link under it to the card's table. */
   function renderEntry({ entry, index }: PlacedEntry) {
     return (
       <>
@@ -594,7 +590,7 @@ export function Chat({
               ? withValues(
                   withLastMonth(entry.text, today),
                   undefined,
-                  entry.id === cardReplyId ? cardLinks : headingLinks,
+                  cardLinks,
                 )
               : spokenLine(entry.text, askedBefore(entries, index))}
             {!entry.complete && <span className="caret" aria-hidden="true" />}

@@ -96,7 +96,9 @@ also opened, since on a wide screen it sits low on the card beside the chat. A r
 these phrases carries one link under its bubble instead, "השוואת המספרים בכרטיס: למה המספרים
 האלה", to the table.
 
-In any later reply the heading alone leads to the preferred option's card. The reply after a
+Every other reply leads into the card by the same phrases, so an answer to a later question
+points at the card's figures in place of repeating them; only the link under the bubble belongs
+to the recommendation's reply alone. The reply after a
 simulation "like the last n years" uses it to point at the worst period's figures on the card
 ("בכרטיס, ליד ההמלצה שלי, מסומן מה שהיה קורה בתקופה הגרועה ביותר."), with no numbers in the
 chat.

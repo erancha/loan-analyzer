@@ -223,7 +223,7 @@ test("the recommendation reply's own words lead into the card, in place of the l
   expect(screen.queryByRole('button', { name: TO_CARD })).toBeNull()
 })
 
-test('a later reply leads into the card by the heading alone', async () => {
+test('a later reply leads into the card from its own words too', async () => {
   const onShowCard = vi.fn()
   const onShowOption = vi.fn()
   const messages: ChatMessage[] = [
@@ -251,9 +251,11 @@ test('a later reply leads into the card by the heading alone', async () => {
   )
   const user = userEvent.setup()
   await user.click(screen.getAllByRole('button', { name: 'ההמלצה שלי' })[1])
+  await user.click(screen.getByRole('button', { name: 'בסך הכול' }))
 
   expect(onShowOption).toHaveBeenCalledExactlyOnceWith('fixed-36')
-  expect(screen.queryByRole('button', { name: 'בסך הכול' })).toBeNull()
+  expect(onShowCard).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('button', { name: TO_CARD })).toBeNull()
 })
 
 test('a status says what the check holds and the next step, with the way to the card', async () => {
