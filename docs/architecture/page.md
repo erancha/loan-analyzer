@@ -516,7 +516,11 @@ the check's term.
 
 **The fold.** "למה המספרים האלה" is open when the card first renders and the person may close it.
 It holds a table of total cost today and the range across history for each listed option, and
-the assumptions. Each total today is an underlined link to that option's repayment schedule: a
+the assumptions. A range reads "108,763 עד 119,225 ₪", with the word rather than a dash, which
+beside a number reads as a minus sign. The heading of the range column carries a hint on hover:
+a range may start under the total today, because today's figure assumes the index rises 2% a year
+and prime stays where it is, while some past periods had a smaller rise or a falling prime.
+Each total today is an underlined link to that option's repayment schedule: a
 click sends "אפשר לראות את לוח הסילוקין של <track>, <lender>?" (with "(דוגמא)" for an example) to
 `POST /api/checks/{check_id}/schedule`, and the server answers with the schedule entry, with no
 model call and no counted message. On a narrow screen an accepted click shows the chat pane, where

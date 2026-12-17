@@ -10,6 +10,7 @@ import {
   NEXT_STEP_TITLE,
   NO_RANGE,
   OFFER_DETAILS,
+  RANGE_HINT,
   REASONING_LEAD,
   TO_SCHEDULE,
   TOTALS_HEADINGS,
@@ -101,7 +102,9 @@ function Fold({ fold, options, onShowSchedule }: FoldProps) {
           <tr>
             <th scope="col">{TOTALS_HEADINGS.option}</th>
             <th scope="col">{TOTALS_HEADINGS.today}</th>
-            <th scope="col">{TOTALS_HEADINGS.range}</th>
+            <th scope="col" className="hinted" title={RANGE_HINT}>
+              {TOTALS_HEADINGS.range}
+            </th>
           </tr>
         </thead>
         <tbody>

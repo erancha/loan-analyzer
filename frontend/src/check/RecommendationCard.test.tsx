@@ -16,7 +16,14 @@ import {
 import { buildCard } from './card.ts'
 import { initialState, reduce } from './events.ts'
 import { RecommendationCard } from './RecommendationCard.tsx'
-import { AWAITING_ONLY, EMPTY_CARD, EXAMPLES_NOTE, TO_SCHEDULE, awaitingNote } from './copy.ts'
+import {
+  AWAITING_ONLY,
+  EMPTY_CARD,
+  EXAMPLES_NOTE,
+  RANGE_HINT,
+  TO_SCHEDULE,
+  awaitingNote,
+} from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
 function modelOf(...events: CheckEvent[]) {
@@ -179,9 +186,13 @@ test('the fold is open and lists totals; it can be closed', async () => {
     .toBeInTheDocument()
   expect(within(fold).getByRole('columnheader', { name: 'טווח בתרחישים' })).toBeInTheDocument()
   expect(rows[1]).toContain('32,547 ₪')
-  expect(rows[1]).toContain('32,432–34,026 ₪')
+  expect(rows[1]).toContain('32,432 עד 34,026 ₪')
   expect(rows[1]).not.toContain('תקופות מהעבר')
-  expect(within(fold).getByTitle('לפי 85 תקופות מהעבר')).toHaveTextContent('32,432–34,026 ₪')
+  expect(within(fold).getByTitle('לפי 85 תקופות מהעבר')).toHaveTextContent('32,432 עד 34,026 ₪')
+  expect(within(fold).getByRole('columnheader', { name: 'טווח בתרחישים' })).toHaveAttribute(
+    'title',
+    RANGE_HINT,
+  )
   expect(rows[2]).toContain('32,667 ₪—')
   const rowHeaders = within(fold).getAllByRole('rowheader')
   expect(rowHeaders[0]).toHaveTextContent('לפי ריבית ממוצעת בבנקים')

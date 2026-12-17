@@ -1232,6 +1232,11 @@ button.primary.looks-disabled,
   background: none;
   color: inherit;
   font: inherit;
+}
+
+/* Words that say more on hover: a dotted line under them, as under a term with a definition. */
+.ask-words,
+.hinted {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: help;

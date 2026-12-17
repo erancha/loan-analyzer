@@ -48,7 +48,7 @@ const PRIME_CARD = {
   method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: false, exact: false },
   balloon: null,
   totalToday: '32,547 ₪',
-  totalRange: { range: '32,432–34,026 ₪', basis: 'לפי 85 תקופות מהעבר' },
+  totalRange: { range: '32,432 עד 34,026 ₪', basis: 'לפי 85 תקופות מהעבר' },
   price: null,
 }
 

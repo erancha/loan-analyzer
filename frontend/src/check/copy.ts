@@ -277,6 +277,14 @@ export const HISTORY_LINE =
   `${TOTALS_HEADINGS.range}: סך התשלומים אם הריבית והמדד ישתנו כמו בכל אחת מהתקופות באורך ` +
   'ההלוואה בעשר השנים האחרונות, מהזולה ועד היקרה'
 
+/**
+ * The hint on the range column's heading: why a range may start under the total in today's terms.
+ * The 2% is the engine's DEFAULT_CPI_PER_YEAR, in mcp-server/src/loan_engine/domain/assumptions.py.
+ */
+export const RANGE_HINT =
+  'הטווח יכול להתחיל מתחת לסכום בתנאי היום: חישוב היום מניח שהמדד עולה 2% בשנה ושהפריים קבוע, ' +
+  'ובחלק מהתקופות בעבר המדד עלה פחות מזה או שהפריים ירד'
+
 /** In the range column, for an option whose total cannot change. */
 export const NO_RANGE = '—'
 

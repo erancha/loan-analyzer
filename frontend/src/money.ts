@@ -149,9 +149,12 @@ export function formatShekels(amount: string, opts: { approx?: boolean } = {}): 
   return `${opts.approx === true ? '~' : ''}${formatAmount(amount)} ₪`
 }
 
-/** Two amounts as one range with a single shekel sign, e.g. "32,432–34,026 ₪". */
+/**
+ * Two amounts as one range with a single shekel sign, e.g. "32,432 עד 34,026 ₪". The word, not a
+ * dash, joins them: beside a number a dash reads as a minus sign.
+ */
 export function formatShekelRange(low: string, high: string): string {
-  return `${formatAmount(low)}–${formatAmount(high)} ₪`
+  return `${formatAmount(low)} עד ${formatAmount(high)} ₪`
 }
 
 /**

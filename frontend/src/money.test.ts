@@ -73,8 +73,8 @@ test('dates', () => {
 })
 
 test('formatShekelRange rounds each end and shows one shekel sign', () => {
-  expect(formatShekelRange('32432.14', '34025.57')).toBe('32,432–34,026 ₪')
-  expect(formatShekelRange('999.5', '1000')).toBe('1,000–1,000 ₪')
+  expect(formatShekelRange('32432.14', '34025.57')).toBe('32,432 עד 34,026 ₪')
+  expect(formatShekelRange('999.5', '1000')).toBe('1,000 עד 1,000 ₪')
 })
 
 test('formatDate', () => {
