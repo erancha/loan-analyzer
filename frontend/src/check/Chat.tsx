@@ -123,9 +123,9 @@ interface Props {
   onOpenCheck: (id: string) => void
   /** Saves an awaiting offer by the reading the person confirmed on its card. */
   onConfirmReading: (awaitingId: string, reading: Reading) => Promise<void>
-  /** The lender's answer to an offer quoted for less than the check's loan, given on its card. */
-  /** The lender's answer on the loan amount for an offer and its other tracks: the readings it
-   * lends the loan amount by, the offer's first; null when it does not lend it. */
+  /** The lender's answer, given on an offer's card, on covering the check's loan amount or term,
+   * for the offer and its other tracks: the readings it covers them by, the offer's first; null
+   * when it does not cover them. */
   onAnswerAmount: (
     offer: AwaitingOffer,
     covers: boolean,
@@ -311,8 +311,8 @@ export function Chat({
     announcement = lastEntry.leadIn === null ? text : `${lastEntry.leadIn} ${text}`
   }
   const locked = running || sending
-  // Typed text always reaches the model, so the box locks once no message is left; the chips and
-  // cards code answers cost none and stay usable.
+  // Typed text reaches the model, but for a few fixed sentences, so the box locks once no message
+  // is left; the chips and cards code answers cost none and stay usable.
   const noMessageLeft = messageStatus !== null && messageStatus.left === 0
   const boxLocked = locked || noMessageLeft
   const archived = isArchived({ messages: entries })

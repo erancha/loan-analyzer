@@ -1,4 +1,4 @@
-"""The ranges of a loan the engine prices; a principal, term or rate outside them is refused."""
+"""The ranges of a loan and of a scenario the engine prices; a value outside them is refused."""
 
 from loan_engine.domain.assumptions import PRIME_MARGIN
 
@@ -17,5 +17,6 @@ MIN_CPI_PER_YEAR = -5
 MAX_CPI_PER_YEAR = 20
 MIN_PRIME_PER_YEAR = -5
 MAX_PRIME_PER_YEAR = 5
-# A movement "as in the last N years" looks back at most the ten years of history the engine keeps.
+# A movement "as in the last N years" looks back at most ten years, the span the historical replay
+# reads (HISTORY_MONTHS).
 MAX_LIKE_LAST_YEARS = 10

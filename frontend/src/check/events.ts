@@ -8,8 +8,9 @@
  * `turn.step`, live too, names a model call of the running turn and the tools it chose.
  *
  * An offer the person described becomes an entry of the conversation: a readings card while its
- * loan type, or the loan amount of an offer quoted for less, waits on the lender, or the reply
- * for an offer identified or not recognized at all.
+ * loan type waits on the lender, or the lender's answer on lending the check's amount or term
+ * when the offer was quoted for another, or the reply for an offer identified or not recognized
+ * at all.
  *
  * A `schedule.shown` becomes an entry holding an option's repayment schedule as the event
  * stored it, so a later reprice or removal of the option leaves the table as it was shown.
@@ -17,6 +18,10 @@
  * A `status.shown` becomes a status entry that holds the check as the state held it at that
  * event, and the state records where the conversation last resumed after a quiet period, for
  * the status a returning person sees.
+ *
+ * - reduce: applies one event to the state; initialState is the state before any
+ * - the selectors beside it read the state for the page: the open question, the status of a
+ *   returning person, the alert of a recommendation above its ceiling, the terms cards on offer
  */
 import type {
   AwaitingOffer,
@@ -50,7 +55,7 @@ export interface ChatMessage {
   at?: string
 }
 
-/** A question the model asked; the page renders it as an input until the user answers. */
+/** A question the agent asked; the page renders it as an input until the user answers. */
 export interface QuestionEntry {
   id: string
   role: 'question'
@@ -61,7 +66,7 @@ export interface QuestionEntry {
   at?: string
 }
 
-/** A market chart the model showed; it sits in the conversation where it was shown. */
+/** A market chart the agent showed; it sits in the conversation where it was shown. */
 export interface ChartEntry {
   id: string
   role: 'chart'

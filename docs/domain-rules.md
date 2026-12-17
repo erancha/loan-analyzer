@@ -168,9 +168,9 @@ the usual 60 months, as a bridging loan does.
 The payment ceiling is the only figure the engine derives from the person's finances, and it is
 optional: a person may state a ceiling instead, or give none. `domain/affordability.py` holds the
 formula, and an import-linter contract keeps the loan arithmetic (`policy`, `history`,
-`schedule`) from importing it. It takes two monthly figures: net fixed income, which includes
-the variable income that arrives even in a weak month, and fixed expenses, which include the
-payments on existing loans. The ceiling is the lower of two caps, never below 0:
+`schedule`, `readings`) from importing it. It takes two monthly figures: net fixed income, which
+includes the variable income that arrives even in a weak month, and fixed expenses, which include
+the payments on existing loans. The ceiling is the lower of two caps, never below 0:
 
 - 30% of the net fixed income: the share of income a single loan payment may take.
 - 50% of the net fixed income minus the fixed expenses: half of what remains after the fixed
@@ -378,10 +378,10 @@ when the person asks for them again. A real offer of a smaller amount than the n
 its lender's answer on the new amount, with the reading it was saved by as its one reading. A real
 offer of a larger amount is saved again on the new amount at the same terms. The tracks of one
 lender's offer await one answer: the lender answers for its whole offer, so a yes or a no on one
-of them settles every awaiting track of the same lender and quoted amount whose reading is known,
-and the page shows them on one card. An offer keeps one id
-through all of this, awaiting or saved, so the id the agent learned for it stays valid. A
-recommendation is made for a term too, so a new term withdraws it. An offer whose lender allows
+of them settles every awaiting track of the same lender, quoted amount and quoted term whose
+reading is known, and the page shows them on one card. An offer keeps one id through all of
+this, awaiting or saved, so the id the agent learned for it stays valid. A recommendation is
+made for a term too, so a new term withdraws it. An offer whose lender allows
 the new term is priced again at it; any other offer (a fixed term, a longest term below the new
 one) leaves the options and awaits its lender's answer on the new term, as an offer of a smaller
 amount does; and an example of another term is not recommended.

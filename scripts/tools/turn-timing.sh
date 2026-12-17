@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Time the agent's turns on one fixed scenario, run several times against the local stack with the
-# real model, and check that each run reaches the same recommendations. The logic is in
+# real model, and check the facts of each recommendation a run reaches. The logic is in
 # turn_timing.py beside this script.
 #
 #   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers]
@@ -39,13 +39,14 @@
 #   -h, --help    show this help
 #
 # Each run prints every turn's time, each model call's seconds and reasoning tokens, and any
-# request the provider refused, such as a 429 over a rate limit, which its client retries inside
-# the call's seconds include. It also checks the facts: every saved option runs for the check's
-# term, one option is saved per track of each offer the check holds, the card is made for the
-# check's ceiling, and each recommendation prefers the cheapest option in total among those that
-# fit the ceiling. In five-offers, the Bank ABGD offer that passes the ceiling must end its turn
-# with the card of longer terms, and an offer that never waited on its lender is reported in place
-# of its answer. A summary gives each turn's median and slowest time across the runs.
+# request the provider refused, such as a 429 over a rate limit: the provider's client retries it
+# inside the model call, so the call's seconds include it. It also checks the facts: every saved
+# option runs for the check's term, one option is saved per track of each offer the check holds,
+# the card is made for the check's ceiling, and each recommendation prefers the cheapest option in
+# total among those that fit the ceiling. In five-offers, the Bank ABGD offer that passes the
+# ceiling must end its turn with the card of longer terms, and an offer that never waited on its
+# lender is reported in place of its answer. A summary gives each turn's median and slowest time
+# across the runs.
 #
 # The script starts an agent of its own on this machine, at 127.0.0.1:8111, on the Compose stack's
 # database and engine, so the stack must be up (./scripts/deploy.sh). That agent verifies sign-ins

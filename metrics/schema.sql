@@ -2,9 +2,9 @@
 -- model's calls.
 --
 -- metrics holds regular views that compute each metric of docs/metrics.md per round trip, per
--- check and per person, and the model's spend per call. The role metrics_reader, which the administrator's Grafana data source
--- signs in as, reads them and the metrics_public views and nothing else, so no message text is
--- within its reach.
+-- check and per person, and the model's spend per call, with the two functions the alert rules
+-- read. The role metrics_reader, which the administrator's Grafana data source signs in as, reads
+-- them and the metrics_public views and nothing else, so no message text is within its reach.
 --
 -- metrics_public holds what names no person and no check, built on the metrics views: totals
 -- per hour, and the response time of each AI round trip with its hour. The role metrics_guest,
@@ -325,9 +325,9 @@ BEGIN
 END
 $$;
 
--- Any query a dashboard sends runs as one of these roles, the public's included, so a slow
--- query ends after five seconds and a role holds at most five of the database's connections.
--- Each data source opens at most four.
+-- Any query a dashboard or an alert rule sends runs as one of these roles, the public's included,
+-- so a slow query ends after five seconds and a role holds at most five of the database's
+-- connections. Each data source opens at most four.
 ALTER ROLE metrics_reader CONNECTION LIMIT 5;
 ALTER ROLE metrics_reader SET statement_timeout = '5s';
 ALTER ROLE metrics_guest CONNECTION LIMIT 5;

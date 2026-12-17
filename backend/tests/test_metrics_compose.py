@@ -1,7 +1,9 @@
-"""Checks how docker-compose.metrics.yml wires Grafana: a Compose project of its own that joins
-the loan analyzer's network, publishes on the loopback interface, holds its dashboard in its
-image, and admits a viewer without sign-in to the public organization alone, on this machine as
-on the EC2 instance."""
+"""Checks how docker-compose.metrics.yml wires Grafana and Prometheus: a Compose project of its
+own that joins the loan analyzer's network, publishes Grafana on the loopback interface and
+Prometheus nowhere, and holds the dashboard, the alert rules with their thresholds and
+Prometheus's settings in its images. Grafana sends alert email as the account of the settings and
+admits a viewer without sign-in to the public organization alone, on this machine as on the EC2
+instance."""
 
 import importlib.util
 import re

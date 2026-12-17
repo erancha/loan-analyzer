@@ -1,62 +1,32 @@
-"""The agent's own tools for one check: the calls the model makes to save the loan, its term, its
-payment ceiling and the person's finances, and to ask the person a question, with the
-recommendation code makes from them.
+"""The agent's own tools for one check: what the model calls to save the loan, its term, its
+payment ceiling, the person's finances and the offers they received, and to put a question, a
+chart or a table on the person's screen, with the recommendation code makes from what is saved.
 
 - ToolDeps: the ports, the clock and the id generator the tools act through
-- CheckTools: set_loan (a new amount withdraws the recommendation and every option of another
-  amount, and a real offer awaits its lender again or is saved anew at it, under the same id),
-  set_term (a new term withdraws the recommendation, prices at it the offers whose lender allows
-  it and holds every other offer for its lender's answer, through save_term, which the page's
-  term confirmation also calls), set_ceiling,
-  update_finances, save_examples (the engine's example tracks for the check's term, all in one
-  step, refused once the check holds a real offer of its loan amount or an awaiting offer),
-  save_offer (each track of a real offer as an option of its own, removing the check's examples
-  and the saved offers it corrects), save_form_offer (an offer the page's form sent as fields,
-  saved as save_offer saves it, with no model call) and choose_option (the option the person
-  chose, recommended while it fits the ceiling), each returning a compact key: value summary for
-  the model and emitting an event for the page; ask, ask_term, ask_offer and compare_terms (the
-  recommended option priced at its term and the next terms in the direction the person asked),
-  emitting a question for the page and returning ASKED_RESULT, after which the turn ends;
-  show_chart, emitting a market series for the page; show_status, emitting the point at which
-  the page shows where the check stands and returning STATUS_ON_SCREEN, after which the turn
-  ends; show_scenario, emitting every option of the check's term priced on the scenario the
-  person named beside its total in today's calculation, as one table; schedule_table, an
-  option's month-by-month repayment schedule from the simulation its total was saved with, with no
-  engine call, which the runner shows for the page's click on that total; suggested_shorter_term,
-  the shorter term at which the recommended option still fits the ceiling, or passes it by a
-  near miss; longer_terms_due, the recommended offer whose payment passes the ceiling while it
-  fits at a longer term its lender allows, which the runner answers with the terms card;
-  confirm_term_for_ceiling, showing and saving the term the check's ceiling decides
+- CheckTools: the tools, and the saves code makes on the check without a model call. A save
+  returns a compact key: value summary for the model and emits an event for the page; a question
+  emits it and returns ASKED_RESULT, after which the turn ends. A new loan amount or term
+  withdraws the recommendation, and each real offer follows it: one its lender's quote covers is
+  priced again, and any other waits for its lender's answer, so the options compared are always
+  of one amount and one term
 - recommendation_due and recommend: whether the person's card no longer describes the check, and
-  code's recommendation that brings it up to date, with no model call: the person's choice while
-  it fits the ceiling, else the cheapest in total of the options of the loan amount and term that
-  fit it, the next cheapest that fits as the alternative, and the card's sentence of why by the
-  case of the rule; when none fits, the lowest payment today, with the remedy to offer
-- holds_option: whether a check holds an option or an offer awaiting its lender
-- scenario_offer_next: the movement no scenario table since the latest saved option named, which
-  the runner offers as a form after a turn that showed a table
-- scenario_outcome: which option a scenario table found cheapest in total and how clearly, with
-  no figure, which the scenario's result and the turn state give the model
+  the recommendation that brings it up to date with no model call: the person's choice while it
+  fits the ceiling, else the cheapest in total of the options that fit it, else the lowest
+  payment today, with the remedy to offer
 - Reading an offer described in words: read_offer prices its readings with the engine and, by
-  offer_reading's decision, saves the one its payment fits, keeps it awaiting the lender with
-  the readings its card shows, or reports its type unrecognized; an offer whose quote does not
-  cover the check (less than its loan, a fixed term other than its term, a longest term below
-  it) is never saved by its reading, but awaits the lender's answer on lending the loan amount
-  for the check's term on the same terms, so every option compared runs for one term;
-  confirm_reading saves the reading the person chose on the card, and answer_amount
-  (answer_offer_amount for the model) saves the offer at the loan amount and term or drops it,
-  with the other tracks of its lender's offer awaiting the same answer;
-  READING_ON_SCREEN and DROPPED_ON_SCREEN are the results that tell the model the screen already
-  showed the outcome
+  offer_reading's decision, saves the one its payment fits, keeps it awaiting its lender with
+  the readings its card shows, or reports its type unrecognized; confirm_reading and
+  answer_amount settle an awaiting offer by the person's choice and by its lender's answer
+- holds_option, scenario_offer_next, scenario_outcome: what the runner and the turn state read
+  of a check: whether it holds an option or an awaiting offer, the movement no scenario table
+  named yet, and the option a scenario table found cheapest
 - ToolError: a refusal whose message tells the model what is wrong and what to do next
 - ENGLISH_WORD, english_words: what marks text the person would see as not Hebrew, and the
   English words of a reply that the person did not write themselves
-- price_text, track_text: an option's interest cost and its rate today against the market, and
-  its single track's rate and linkage, which the save and recommendation results and the turn
-  state give the model; a recommendation whose card holds one option alone also tells the model
-  to evaluate it rather than recommend it
-- summary, finances_figures, shekels: the key: value text the model reads, the finances' part
-  of it, and an amount as the person reads it
+- summary, finances_figures, shekels, price_text, track_text: the key: value text the model
+  reads, and an option's price and track as that text states them
+- READING_ON_SCREEN, STATUS_ON_SCREEN, DROPPED_ON_SCREEN: the results that tell the model the
+  screen already showed the outcome
 """
 
 import re
@@ -185,7 +155,6 @@ _OFFERS_AWAIT_THE_AMOUNT = (
     "screen: say in one line that the check is now on the new amount"
 )
 
-# A lender's offer is for the term it quoted, so another term waits on its answer.
 _LONGER_TERMS_FOLLOW = (
     "The preferred offer's lender allows up to {longest} months: after your reply the screen "
     "shows a card that prices this offer at the longer terms, each against the ceiling, and the "
@@ -201,6 +170,7 @@ _FALLING_PAYMENT = (
     "state it with no ask, and call set_ceiling only once the person chooses it."
 )
 
+# A lender's offer is for the term it quoted, so another term waits on its answer.
 _OFFERS_AWAIT_THE_TERM = (
     "these real offers were quoted for another term, so each left the options and now waits on "
     "the person's screen, which asks whether its lender lends for the new term on the same "
@@ -419,10 +389,11 @@ class CheckTools:
         return summary({**data, "next_step": next_step})
 
     async def _awaiting_of(self, offer: Option) -> AwaitingOffer:
-        """The real offer as one awaiting its lender's answer on a larger loan amount, under the
-        same id: its one reading is the track it was saved with, at the amount the lender
-        quoted, so a yes saves that track at the new amount and a no drops it. The engine gives
-        the reading's total rate and the prime it adds up from, which the card shows."""
+        """The real offer as one awaiting its lender's answer on a larger loan amount or another
+        term, under the same id: its one reading is the track it was saved with, at the amount
+        and term the lender quoted, so a yes saves that track at the check's and a no drops it.
+        The engine gives the reading's total rate and the prime it adds up from, which the card
+        shows."""
         (track,) = cast(list[Mapping[str, object]], offer.loan["tracks"])
         prime = track["rate_kind"] == "prime"
         kind: ReadingKind = (
@@ -1310,9 +1281,9 @@ class CheckTools:
         example already saved is kept in place of the new one, since the model does not choose
         the examples, and so is an offer already saved that a confirmed reading amounts to.
         Returns each option's id, figures and comparisons with the options of its term, an
-        example's after its track. option_id names
-        the one loan's option when it continues an offer the check knew by that id, so the
-        model's id for an offer holds through its waits; new options get new ids."""
+        example's after its track. option_id names the one loan's option when it continues an
+        offer the check knew by that id, so the model's id for an offer holds through its waits;
+        new options get new ids."""
         assert option_id is None or len(loans) == 1, "an id names one option"
         tool = "save_offer" if source == "offer" else "save_examples"
         _require_named_lender(lender)
@@ -2130,9 +2101,8 @@ def _no_other_term(direction: TermDirection, current: int, longest: int) -> str:
 
 def _all_above_ceiling(ceiling: Decimal | None, nearest: int) -> str:
     """The refusal of a shorter-term comparison whose every compared term passes the ceiling by
-    more than a near miss.
-    It names the nearest of them, the longest: the terms between it and the current one are not
-    priced, so the refusal says nothing about them."""
+    more than a near miss. It names the nearest of them, the longest: the terms between it and
+    the current one are not priced, so the refusal says nothing about them."""
     assert ceiling is not None, "only the ceiling leaves out a shorter term the engine prices"
     return (
         f"at {nearest} months, the nearest shorter term the comparison prices, the payment today "

@@ -1,5 +1,6 @@
 """How the scripts select the metrics stack: --metrics is its own target, never the preview's,
-its settings are named when blank, and no dump carries the metrics schema."""
+its settings are named when blank, its database passwords reach Postgres only as verifiers, and
+no dump carries the metrics schema."""
 
 import subprocess
 from pathlib import Path

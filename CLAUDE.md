@@ -30,8 +30,9 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   `sql-helper.sh --demo-check <id>` writes its recording.
 - The layer rules are enforced by `lint-imports` from each `pyproject.toml`: `loan_engine` is
   `service → market → domain`, with `domain` importing no framework but pydantic; `loan_agent`
-  is `platform → application → ports → domain`, with `adapters` implementing the ports, and
-  only `application/agent_graph.py` may import `langgraph` and `langchain_core`.
+  is `platform → application → ports → domain`, with `adapters` implementing the ports; of the
+  inner layers (`domain`, `ports`, `application`), only `application/agent_graph.py` may import
+  `langgraph` and `langchain_core`.
 - Money is `Decimal`, never `float`; the page formats it from decimal strings in `money.ts`,
   never through a JS number.
 - The MCP SDK is 2.x in the engine (`from mcp.server import MCPServer`, `from mcp import

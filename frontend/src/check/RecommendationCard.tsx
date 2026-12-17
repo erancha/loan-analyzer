@@ -145,10 +145,10 @@ function Fold({ fold, options, onShowSchedule }: FoldProps) {
 
 /**
  * The recommendation card: the decision with its ceiling check, the options grouped by the latest
- * recommendation, a note per offer still awaiting its lender, the model's reasoning and the fold
- * with the figures behind them. While every option is an example, a flashing next step says where
- * to bring real offers from. A check holding only awaiting offers shows a line saying the
- * recommendation follows the lender's answer.
+ * recommendation, a note per offer still awaiting its lender, the sentence on why the preferred
+ * option is recommended and the fold with the figures behind them. While every option is an
+ * example, a flashing next step says where to bring real offers from. A check holding only
+ * awaiting offers shows a line saying the recommendation follows the lender's answer.
  */
 export function RecommendationCard({
   model,

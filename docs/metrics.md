@@ -1,13 +1,12 @@
 # Metrics
 
 This document details the metrics dashboard that [Architecture](architecture.md#the-dashboard)
-summarizes: what each panel counts and from which events, the request metrics Prometheus holds,
-the views that compute the rest, what the public sees, the alerts Grafana emails the owner, the
-limits of the numbers, and where the dashboard answers. How the stack is
-deployed and removed is in [Development & deployment](development.md#the-metrics-stack); why it is
-a stack of its own is in [ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md), why
-the request metrics are in Prometheus in
-[ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md).
+summarizes: what each panel counts and from which events, the request metrics Prometheus holds, the
+views that compute the rest, what the public sees, the alerts Grafana emails the owner, the limits
+of the numbers, and where the dashboard answers. How the stack is deployed and removed is in
+[Development & deployment](development.md#the-metrics-stack); why it is a stack of its own is in
+[ADR 0017](adr/0017-the-dashboard-is-a-guest-stack-over-views.md), why the request metrics are in
+Prometheus in [ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md).
 
 **Contents:** [The metrics](#the-metrics) · [Requests](#requests) · [The views](#the-views) ·
 [The public dashboard](#the-public-dashboard) · [Alerts](#alerts) · [Limits](#limits) ·
@@ -16,21 +15,20 @@ the request metrics are in Prometheus in
 ## The metrics
 
 Every metric comes from `check_events`, the event log every check keeps
-([Events](architecture/agent.md#events)), except whether an early round trip involved the AI,
-which LangGraph's checkpoints tell (below), and the model's cost, which comes from `model_calls`,
-one row per answered model call with the dollars it cost at the model's listed prices then. A
-check cloned in the app is a check like any other: it opens when it is cloned and has the steps of
-its source. The events it copied (`copied`) are no round trips and no one's activity, so what was
-done once is counted once. A day is a day in Israel,
-and every panel counts the whole days the chosen range touches, so panels side by side cover the
-same span; the default range is the last 14 days, today included, and the range menu offers whole
-days only, from today alone to the last 5 years. A chart over time has one bar per hour on a range
-of one day, per day up to a month, per week (from Sunday) up to six months, per month up to two
-years and per quarter beyond, and a bar for each of them, with or without activity; its title names
-which. An open dashboard
-refreshes every 30 seconds, and its menu offers 30 seconds, 1, 5 or 10 minutes; Grafana refuses any
-refresh shorter than 30 seconds, an address that asks for one included, since every refresh runs
-each panel's query on the loan analyzer's database.
+([Events](architecture/agent.md#events)), except whether an early round trip involved the AI, which
+LangGraph's checkpoints tell (below), and the model's cost, which comes from `model_calls`, one row
+per answered model call with the dollars it cost at the model's listed prices then. A check cloned
+in the app is a check like any other: it opens when it is cloned and has the steps of its source.
+The events it copied (`copied`) are no round trips and no one's activity, so what was done once is
+counted once. A day is a day in Israel, and every panel counts the whole days the chosen range
+touches, so panels side by side cover the same span; the default range is the last 14 days, today
+included, and the range menu offers whole days only, from today alone to the last 5 years. A chart
+over time has one bar per hour on a range of one day, per day up to a month, per week (from Sunday)
+up to six months, per month up to two years and per quarter beyond, and a bar for each of them, with
+or without activity; its title names which. An open dashboard refreshes every 30 seconds, and its
+menu offers 30 seconds, 1, 5 or 10 minutes; Grafana refuses any refresh shorter than 30 seconds, an
+address that asks for one included, since every refresh runs each panel's query on the loan
+analyzer's database.
 
 A **round trip** is one exchange: everything from a person's action, a typed message or an answer
 on a card, until the app has finished responding and waits for the person again, however many
@@ -127,26 +125,24 @@ nothing and are current on every read. The metrics deploy applies it each time i
   day, hour and response time; a median over a range cannot be built from the hours' medians.
 
 The public views are built on the others, so each definition is written once. No view holds a
-message's text. The data source of the dashboard the site's administrator signs in to reads as
-the Postgres role `metrics_reader`, which reads both schemas and no table;
-`backend/tests/metrics/` checks each definition on seeded events.
+message's text. The data source of the dashboard the site's administrator signs in to reads as the
+Postgres role `metrics_reader`, which reads both schemas and no table; `backend/tests/metrics/`
+checks each definition on seeded events.
 
 ## The public dashboard
 
 The site's administrator shows the dashboard live without showing who used the app. The public
-dashboard opens with the checks (opened over time, Checks opened, Examples requested and Checks
-with beside the chart), then shows the round trips (over time, and the three counts in one
-panel) and the response times (over time, median, slowest). The People
-counts, Failed AI round trips, the model's cost, Unfinished checks stopped at and the Checks table
-are the administrator's alone.
+dashboard opens with the checks (opened over time, Checks opened, Examples requested and Checks with
+beside the chart), then shows the round trips (over time, and the three counts in one panel) and the
+response times (over time, median, slowest). The People counts, Failed AI round trips, the model's
+cost, Unfinished checks stopped at and the Checks table are the administrator's alone.
 
 A viewer of a Grafana organization can send any query to its data sources, so hiding panels alone
 would protect nothing. The public dashboard lives in a Grafana organization of its own, `Public`,
 whose one data source signs in as `metrics_guest`, which reads only `metrics_public`: totals per
-hour, and each AI round trip's hour and response time, none of which names a person or a check. On
-a day with one active person, those rows describe the hours of that person's day, without naming
-them. A
-visitor needs no credentials, on this machine as on the EC2 instance: Grafana admits anyone,
+hour, and each AI round trip's hour and response time, none of which names a person or a check. On a
+day with one active person, those rows describe the hours of that person's day, without naming them.
+A visitor needs no credentials, on this machine as on the EC2 instance: Grafana admits anyone,
 read-only, to this organization alone, so whatever a visitor asks for, the database answers only
 what `metrics_guest` may read. Each organization opens on its own dashboard.
 
@@ -205,7 +201,7 @@ no environment value inside a rule's query.
 - **On this machine**: `http://localhost:8103` after `./scripts/deploy.sh --metrics`.
 - **On the EC2 instance**: the CloudFront address `./scripts/deploy.sh --ec2 --metrics` prints.
 
-At either address a visitor sees the public dashboard with no credentials. The site's
-administrator signs in, through Grafana's sign-in link (`/login`), as `admin` with
-`METRICS_ADMIN_PASSWORD` of `secrets.sh`, sees the administrator's dashboard at
-`/d/loan-analyzer`, and switches between the two organizations in Grafana's menu.
+At either address a visitor sees the public dashboard with no credentials. The site's administrator
+signs in, through Grafana's sign-in link (`/login`), as `admin` with `METRICS_ADMIN_PASSWORD` of
+`secrets.sh`, sees the administrator's dashboard at `/d/loan-analyzer`, and switches between the two
+organizations in Grafana's menu.

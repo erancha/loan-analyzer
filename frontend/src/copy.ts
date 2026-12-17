@@ -1,4 +1,5 @@
-/** The Hebrew of the page outside a check: sign-in, session states and failed API calls. */
+/** The Hebrew of the page outside a check: the landing page's pitch, links and sign-in, the demo's
+ * banner and playback bar, the invite message, session states and failed API calls. */
 
 export const APP_TITLE = 'ניתוח הלוואות'
 /** The line under the title: what sets the analyzer apart from a loan calculator. */
@@ -63,7 +64,8 @@ export const DEMO_SECONDS = 150
 export const DEMO_JUMP_SECONDS = 10
 /** The landing page's link to the demo, with its length, so a visitor knows what a click costs. */
 export const DEMO_LINK = `הדגמה (${DEMO_SECONDS} שניות)`
-/** The marks before the demo and invite links, the same as the invite message's own. */
+/** The marks before the demo and invite links; the demo's is the one the invite message gives
+ * it. */
 export const DEMO_MARK = '▶️'
 export const INVITE_MARK = '💬'
 /** The demo link's tooltip, which only a computer shows: it recommends a computer, where the chat

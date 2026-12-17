@@ -1,3 +1,7 @@
+/* The styles of the signed-in page and of demo.html: the colour tokens with their dark values,
+   the conversation with its cards, forms and tables, the recommendation card, the shell's header,
+   panes and checks list, the market chart, and the demo's banner, playback bar and signs. The
+   landing page's rules are landing.css, imported here so each entry loads them with these. */
 @import "./landing.css";
 
 :root {

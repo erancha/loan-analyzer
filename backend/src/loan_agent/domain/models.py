@@ -1,13 +1,15 @@
 """Framework-free types of the loan agent: people, finances, loans, checks, options, offers that
 await their lender's answer, and recommendations.
 
-- User, and the VerifiedToken that names them
+- User, the VerifiedToken that names them, and MessageStatus, their standing against the
+  message cap
 - Finances (partial until the person has told both figures), LoanRequest
 - Check, which holds the loan, the term, the payment ceiling and the finances
 - Option with its OptionFigures and their OptionPrice, Recommendation, and compares_options:
   whether a recommendation's card ranks more than one option
-- Reading, one loan an offer of open type may mean; AwaitingOffer, an offer whose type awaits
-  the lender's answer, with its readings
+- Reading, one loan an offer of open type may mean; AwaitingOffer, an offer that awaits its
+  lender's answer, with its readings; quote_covers, whether what a lender quoted covers the
+  check's loan amount and term
 
 Money is Decimal. Datetimes are timezone-aware UTC.
 """

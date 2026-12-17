@@ -117,7 +117,7 @@ migration run on the real host first ([ADR 0013](adr/0013-a-preview-runs-beside-
 
 ## The dashboard
 
-Grafana shows the panels [Metrics](metrics.md) defines: use per day from views over the agent's
+Grafana shows the panels [Metrics](metrics.md) defines: use over time from views over the agent's
 tables, and latency and errors per route from Prometheus
 ([ADR 0018](adr/0018-request-metrics-in-prometheus-through-opentelemetry.md)). It emails the
 owner on spend and on slow answers ([Alerts](metrics.md#alerts)). Its own Compose project, and on
@@ -128,9 +128,8 @@ EC2 one more guest, it goes up and down without touching the loan analyzer
 
 Every table, its keys and what it holds are in [Data model](data-model.md).
 
-- **Postgres** (the `db` service, volume `db-data`) holds the agent's tables beside LangGraph's
-  checkpoint tables ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)), and the
-  metrics views.
+- **Postgres** (the `db` service, volume `db-data`) holds the agent's tables, the metrics views and
+  LangGraph's checkpoint tables ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)).
 - **Market data** is one JSON file in the engine's `engine-data` volume.
 - **The page** keeps only browser conveniences, in `sessionStorage` and `localStorage`.
 
@@ -146,8 +145,6 @@ Each Python package is in layers whose imports point inwards
 - `frontend/` — the page: `src/` with `api/`, `auth/`, `shell/`, `check/` and `demo/`, and its
   Vitest tests beside the components.
 - `metrics/` — the dashboard: the views' SQL, and Grafana's and Prometheus's images and settings.
-- `scripts/` — the operational scripts and `common.sh`, which they share ([Development &
-  deployment](development.md#deployment-scripts-scripts)).
-- `docs/` — this document, the topic documents, `architecture/` for the agent and the page, and
-  `adr/`.
+- `scripts/` — the scripts ([Development & deployment](development.md#deployment-scripts-scripts)).
+- `docs/` — this document, the topic documents, `architecture/` (the agent, the page) and `adr/`.
 - `.github/workflows/` — the CI workflow that runs every target of `scripts/test.sh`.

@@ -39,8 +39,8 @@ sequenceDiagram
 3. The agent answers with the token as an HttpOnly, `SameSite=Strict` cookie named
    `loan_analyzer_id_token` that lasts until the token expires. There is no server-side session:
    every protected route verifies the cookie again, and the browser's event-stream object, which
-   cannot send headers, sends it too. After it expires the next request answers 401 and the page asks the person to
-   sign in again.
+   cannot send headers, sends it too. After it expires the next request answers 401 and the page
+   asks the person to sign in again.
 4. The account's `sub` claim is the user id. Another person's check answers 404, never 403, so
    the API does not reveal that it exists.
 

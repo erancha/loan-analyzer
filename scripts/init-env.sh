@@ -12,9 +12,10 @@
 # stack's three passwords 32 each, all from openssl, and the agent's database URL is written from
 # the ports and database names of scripts/lib/stack-params.sh. LLM_API_KEY of secrets.sh, and
 # LLM_MODEL and GOOGLE_CLIENT_ID of params.sh, stay blank for you to fill in (docs/sign-in.md for
-# the last). Each file is readable by its owner only. If a written value fails its check, the
-# files stay as they were. Then run ./scripts/deploy.sh; MCP Inspector's bearer token field takes
-# the token (README).
+# the last), and so do the optional settings, such as the alert email's (SMTP_USER and EMAIL_TO of
+# params.sh, SMTP_PASS of secrets.sh). Each file is readable by its owner only. If a written value
+# fails its check, the files stay as they were. Then run ./scripts/deploy.sh; MCP Inspector's
+# bearer token field takes the token (README).
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh

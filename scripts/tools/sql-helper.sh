@@ -31,10 +31,11 @@
 #   ./scripts/tools/sql-helper.sh --ec2 --preview --copy-live
 #                                                    replace the preview's database with a copy
 #                                                    of production's (read only there), then run
-#                                                    the preview's schema migration on it and
-#                                                    print the revision before and after: a
-#                                                    rehearsal of production's next upgrade;
-#                                                    asks to type the database's name
+#                                                    the preview's schema migration on it, print
+#                                                    the revision before and after and restart
+#                                                    the preview's agent: a rehearsal of
+#                                                    production's next upgrade; asks to type the
+#                                                    database's name
 #   ./scripts/tools/sql-helper.sh --copy-live        replace this machine's database with a copy
 #                                                    of production's on the EC2 instance (read
 #                                                    only there; the dump streams over SSH, no

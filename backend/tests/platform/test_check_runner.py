@@ -1,11 +1,12 @@
 """The runner runs one turn per check at a time within the person's message cap, streams the
 reply's text live, stores the complete reply, and reports a failed turn without losing the check.
-It answers the opening card, a ceiling typed on the term card, a confirmed term with no option
-and the offer and market samples without calling the model, stores a skipped question with no
-reply, saves a confirmed reading or an amount answer before any message, and saves an offer from
-the form before its turn. It ends a model turn with the shorter-term card, the next scenario form
-or the ceiling question when one is due, reruns the previous message on the stronger model when a
-listed person sends the retry phrase, and clones, archives, restores and deletes a check."""
+It answers the opening card, a ceiling typed on the term card, a confirmed term with no option,
+the offer and market samples, the repayment methods question and a request for an option's
+schedule without calling the model, stores a skipped question with no reply, saves a confirmed
+reading or an amount answer before any message, and saves an offer from the form before its turn.
+It ends a model turn with the shorter-term card, the next scenario form or the ceiling question
+when one is due, reruns the previous message on the stronger model when a listed person sends the
+retry phrase, and clones, archives, restores and deletes a check."""
 
 import asyncio
 from collections.abc import AsyncIterator, Mapping

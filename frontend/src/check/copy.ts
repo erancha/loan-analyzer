@@ -973,7 +973,8 @@ export const SCENARIO_HEADINGS = {
 /** In place of a scenario figure equal to today's, with the words a screen reader says. */
 export const SCENARIO_SAME = { mark: '↔️', label: 'ללא שינוי' } as const
 
-/** The scenario form of each movement: its title, its box's label and the line's subject. */
+/** The scenario form of each movement: its title, its opening line, its box's label and the
+ * line's subject. */
 export const SCENARIO_FORM: Record<
   ScenarioMovement,
   { title: string; intro: string; label: string; subject: string }
@@ -1245,7 +1246,7 @@ export function identificationText(
   ].join(' ')
 }
 
-/** The loan of an offer saved before the check's loan grew past the amount it was quoted for. */
+/** The loan of an offer saved before the check's loan or term moved past its quote. */
 export const heldOfferText = (reading: Reading, prime: string, rateAsOf: string) =>
   readingSentences('ההצעה היא', reading, prime, rateAsOf).join(' ')
 

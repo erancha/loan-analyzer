@@ -33,9 +33,11 @@ OPTION_SAVED = "option.saved"
 # A check's examples go once it holds a real offer or an offer awaiting its lender, with a
 # recommendation that names one.
 EXAMPLES_REMOVED = "examples.removed"
-# A new loan amount or term withdrew what no longer holds: the options of another amount, and the
-# recommendation of another amount or term. A corrected offer also sends it for the offer it
-# replaces, with a recommendation that names it.
+# What no longer holds left the check's options: on a new loan amount the options of another
+# amount, on a new term the offers held for their lenders' answer on it, and with either the
+# recommendation made for the previous one. A corrected offer also sends it for the offer it
+# replaces, and an offer saved with a longest term below the check's for itself, each with a
+# recommendation that names it.
 OPTIONS_REMOVED = "options.removed"
 RECOMMENDATION_PRESENTED = "recommendation.presented"
 # An offer that awaits its lender's answer, on its type or, when its quote does not cover the

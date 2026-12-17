@@ -20,7 +20,9 @@
 #                                and the site's administrator signs in as admin. It creates or
 #                                updates the metrics schemas of views in the loan analyzer's
 #                                database, which must be running, and recreates none of the loan
-#                                analyzer's containers
+#                                analyzer's containers. Grafana emails its alerts (spend, slow
+#                                answers) once SMTP_USER and EMAIL_TO of params.sh and SMTP_PASS
+#                                of secrets.sh are filled in
 #   ./scripts/deploy.sh --ec2 --metrics
 #                                the same beside production on the EC2 instance, as the guest
 #                                stack loan-analyzer-metrics with its own CloudFront address
@@ -167,7 +169,7 @@ deploy_metrics_ec2() {
   use_metrics_ec2
 
   prepare_ec2_host
-  # The image is built on this machine's Docker daemon, so the instance's is opened for this
+  # The images are built on this machine's Docker daemon, so the instance's is opened for this
   # check alone, and closed again when the subshell ends.
   ( open_ec2_docker
     require_app_stack "./scripts/deploy.sh --ec2" )

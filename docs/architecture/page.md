@@ -23,13 +23,12 @@ fragment ([sign-in.md](../sign-in.md)). Under the button, "למה להתחבר �
 unfamiliar site: Google approves the sign-in and passes only an identity, and the visitor can
 disconnect the analyzer at any time. While it is open, the button and the explanation share a pale
 green panel, a ✕ on the toggle's line closes it, and its last link marks that it opens Google's own
-help page in a new tab. Under the name a line gives the build: its
-version, which is the release tag the checkout descends from (`vMAJOR.MINOR`) and the commits since
-it, and its last commit's date. `scripts/lib/build-info.sh` reads both from git and the image
-build receives them as build arguments, since its context has no `.git`. Under the card, one
-line of links opens the demo, whose label states its length in seconds and whose tooltip says it
-is a recorded check best seen on a computer; a WhatsApp invite carrying the page's own address; and
-the GitHub source.
+help page in a new tab. Under the name a line gives the build: its version, which is the release tag
+the checkout descends from (`vMAJOR.MINOR`) and the commits since it, and its last commit's date.
+`scripts/lib/build-info.sh` reads both from git and the image build receives them as build
+arguments, since its context has no `.git`. Under the card, one line of links opens the demo, whose
+label states its length in seconds and whose tooltip says it is a recorded check best seen on a
+computer; a WhatsApp invite carrying the page's own address; and the GitHub source.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
@@ -42,18 +41,19 @@ opening card says what a check does; if the creation fails, the page shows the e
 The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/demo/`). Before the app
 renders, it replaces `fetch` and `EventSource` with a backend that replays one check's stored events
 on a demo clock (`demo/clock.ts`). A bar under the header (`demo/DemoControls.tsx`) lets the visitor
-pause and resume the clock, play at 1× or 2× (it starts at 2×), and see the time played of the whole
-replay; the clock carries a wait in progress across a pause or a change of speed. An event waits the
-full pause only when it adds to the conversation, as the page's own reducer decides; one that only
-updates the card or the page's state waits a short one. A tap on the conversation's surface, or the
-space bar, also pauses and resumes it, with a sign in the conversation's middle for a moment; a tap
-on a button, a link or a box does what it does. It types each reply out as deltas, since the server
-stores replies whole. Before each message the person typed, it shows the typed value in its box for
-a second: an answer in its question's box, any other message in the chat's composer. It answers the
-checks list from the events played so far. A recorded clone names the last event it shares with its
-source, and the demo rebuilds the source from those shared events and its clone note: once the
-replay passes the clone, the list shows both, and the source opens on its whole conversation.
-`sql-helper.sh --demo-check <id>` writes the recording from the stack's database.
+pause and resume the clock, restart the replay, jump ten seconds back or ahead, play at 1× or 2×,
+and see the time played of the whole replay; the clock carries a wait in progress across a pause or
+a change of speed. An event waits the full pause only when it adds to the conversation, as the
+page's own reducer decides; one that only updates the card or the page's state waits a short one. A
+tap on the conversation's surface, or the space bar, also pauses and resumes it, with a sign in the
+conversation's middle for a moment; a tap on a button, a link or a box does what it does. It types
+each reply out as deltas, since the server stores replies whole. Before each message the person
+sent, it types the value key by key into its box, where it stays a moment: an answer in its
+question's box, any other message in the chat's composer. It answers the checks list from the events
+played so far. A recorded clone names the last event it shares with its source, and the demo
+rebuilds the source from those shared events and its clone note: once the replay passes the clone,
+the list shows both, and the source opens on its whole conversation. `sql-helper.sh --demo-check
+<id>` writes the recording from the stack's database.
 
 A visitor may click anything in the demo, and no server is there to carry an action out. Every
 request but a read counts as the visitor's action: the demo's banner (`demo/DemoBanner.tsx`) then
@@ -142,56 +142,52 @@ flowchart LR
   F -.->|"saved"| L
 ```
 
-The page asks for the session first. With a session it loads the account's data in one request
-(`GET /api/account-data`): the checks list, newest first, of which it opens one, and the market
-rates every check's offers are set against. `useCheckEvents` opens one event stream
-(`/api/checks/<id>/events`) for the open check and closes it when another check opens. The
-stream replays the check's stored events and then
-continues live; the browser reconnects by itself and the agent replays only what followed. The
-reducer (`check/events.ts`) folds each event into one state: the messages, the options by id, the
-latest recommendation, the loan, the confirmed term, the ceiling with its source, the check's two
-finances figures, the offers awaiting their lender, and whether a turn is running. A
-`question.asked` event becomes a question entry in the messages, and a `chart.shown` event a chart
-entry, which `check/MarketChart.tsx` draws as steps (the prime, with its first, highest and latest
-values printed) or as bars around zero (the CPI's monthly change), over a grid labelled at every
-round value and at each January, with a hidden table of the values for screen readers. A
-`scenario.shown` event
-becomes a scenario entry, which `check/ScenarioTable.tsx` draws as a table titled with the scenario
-("אם המדד יעלה 5% בשנה והפריים לא ישתנה"), one row per option named as its card names it, an
-example marked "דוגמא", with its highest payment and its total, each today and then on the
-scenario. A scenario figure is red when
-higher than today's, green when lower, and only "↔️" when it rounds to the same shekel. Amounts
-never wrap; below 900px an option is named by its source alone, on one line cut with "…", with the
-full track in the cell's title. A real offer's lender chip in the table is a button: a tap shows
-the recommendation pane, scrolls that offer's card into view and outlines it for a moment
-(`revealOption` in `check/RecommendationCard.tsx`); when the card does not show that offer, the
-pane opens as it is. A `scenario.recalled` event, stored when a scenario is asked for again while
-its table holds the same rows, becomes a link entry (`check/ScenarioLink.tsx`): one line saying
-the simulation is already in the conversation, with the link "לטבלת הסימולציה", which scrolls to
-the latest table of that scenario and outlines it for a moment. A question of kind `scenario` is
-the form `check/ScenarioForm.tsx` draws:
-one box for the yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה".
-A `schedule.shown` event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an
-option's repayment schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the
-title (a real offer's chip opens its card, as in a scenario table), and a row per month: payment,
-interest, principal and balance. A linked track's interest column is headed "ריבית והצמדה", since
-it holds the CPI's rise too. The figures are to the agora, the one place the page shows agorot: in
-whole shekels the rows would visibly miss their total. Every column aligns right, so the decimal
-points line up under the headings. A one-time fee has its own row above the totals row, "סה״כ
-ל-48 חודשים", whose payments total is the total the person clicked; a monthly fee is a note under
-the table. The table scrolls inside a box of about 18rem with its heading and totals row in view,
-so a second option's schedule below it stays readable; a heavy rule and a shadow above the totals
-row show the months scrolling beneath it.
-The `offer.*` events add an entry for an offer or mark its card settled, as [offers described in
-words](#offers-described-in-words) describes. The question is live while it is the last entry and no
-turn runs. Only the person's next message closes it; a running turn hides its controls until the
-turn ends. A closed question stays in the conversation as text. Stored events carry a sequence
-number and are applied once; a partial reply (`message.delta`) carries the whole reply so far and is
-dropped when its complete message has already arrived, and `message.retracted` removes a partial
-reply the assistant is rewriting. The conversation and the card both render from that state. A 401
-on any call returns the page to sign-in. The browser retries a dropped stream by itself but closes
-it for good on a response it will not retry; the page treats any such close, a 401 among them, as
-signed out.
+The page asks for the session first. With a session it loads the account's data in one request (`GET
+/api/account-data`): the checks list, newest first, of which it opens one, and the market rates
+every check's offers are set against. `useCheckEvents` opens one event stream
+(`/api/checks/<id>/events`) for the open check and closes it when another check opens. The stream
+replays the check's stored events and then continues live; the browser reconnects by itself and the
+agent replays only what followed. The reducer (`check/events.ts`) folds each event into one state:
+the messages, the options by id, the latest recommendation, the loan, the confirmed term, the
+ceiling with its source, the check's two finances figures, the offers awaiting their lender, and
+whether a turn is running. A `question.asked` event becomes a question entry in the messages, and a
+`chart.shown` event a chart entry, which `check/MarketChart.tsx` draws as steps (the prime, with its
+first, highest and latest values printed) or as bars around zero (the CPI's monthly change), over a
+grid labelled at every round value and at each January, with a hidden table of the values for screen
+readers. A `scenario.shown` event becomes a scenario entry, which `check/ScenarioTable.tsx` draws as
+a table titled with the scenario ("אם המדד יעלה 5% בשנה והפריים לא ישתנה"), one row per option named
+as its card names it, an example marked "דוגמא", with its highest payment and its total, each today
+and then on the scenario. A scenario figure is red when higher than today's, green when lower, and
+only "↔️" when it rounds to the same shekel. Amounts never wrap; below 900px an option is named by
+its source alone, on one line cut with "…", with the full track in the cell's title. A real offer's
+lender chip in the table is a button: a tap shows the recommendation pane, scrolls that offer's card
+into view and outlines it for a moment (`revealOption` in `check/RecommendationCard.tsx`); when the
+card does not show that offer, the pane opens as it is. A `scenario.recalled` event, stored when a
+scenario is asked for again while its table holds the same rows, becomes a link entry
+(`check/ScenarioLink.tsx`): one line saying the simulation is already in the conversation, with the
+link "לטבלת הסימולציה", which scrolls to the latest table of that scenario and outlines it for a
+moment. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws: one box for the
+yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה". A `schedule.shown`
+event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an option's repayment
+schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the title (a real offer's
+chip opens its card, as in a scenario table), and a row per month: payment, interest, principal and
+balance. A linked track's interest column is headed "ריבית והצמדה", since it holds the CPI's rise
+too. The figures are to the agora, the one place the page shows agorot: in whole shekels the rows
+would visibly miss their total. Every column aligns right, so the decimal points line up under the
+headings. A one-time fee has its own row above the totals row, "סה״כ ל-48 חודשים", whose payments
+total is the total the person clicked; a monthly fee is a note under the table. The table scrolls
+inside a box of about 18rem with its heading and totals row in view, so a second option's schedule
+below it stays readable; a heavy rule and a shadow above the totals row show the months scrolling
+beneath it. The `offer.*` events add an entry for an offer or mark its card settled, as [offers
+described in words](#offers-described-in-words) describes. The question is live while it is the last
+entry and no turn runs. Only the person's next message closes it; a running turn hides its controls
+until the turn ends. A closed question stays in the conversation as text. Stored events carry a
+sequence number and are applied once; a partial reply (`message.delta`) carries the whole reply so
+far and is dropped when its complete message has already arrived, and `message.retracted` removes a
+partial reply the assistant is rewriting. The conversation and the card both render from that state.
+A 401 on any call returns the page to sign-in. The browser retries a dropped stream by itself but
+closes it for good on a response it will not retry; the page treats any such close, a 401 among
+them, as signed out.
 
 A form sends a labelled line in the person's name ("רכב: הלוואה בסך 45,000 ₪", "אישור: 48 חודשים"),
 which is what the agent reads. The conversation shows it as the sentence the person could have typed
@@ -201,16 +197,15 @@ called with sample values, so the two cannot drift apart. A stored message keeps
 that sent it, so the line's shape identifies it, in old checks and in the demo's recording alike; an
 answer to the agent's own question shows as the answer alone, and anything typed shows as typed.
 
-The figures belong to the check, so they come with its stream: each `finances.updated` carries
-both figures and the ceiling after the save, and the figures panel (`check/FinancesPanel.tsx`)
-renders from the reducer's state. It shows net fixed income and fixed expenses, each with its
-hint, and the check's ceiling with its source when there is one. It starts closed, and only the
-person opens it, so the conversation keeps the focus. A figure is saved when its field loses
-focus, and a value equal to the stored one sends nothing. The save is
-`PUT /api/checks/<id>/finances`, then the page posts "עודכן: <label> <value>" as the person's
-own message, so the agent explains the ceiling the figures give. A refused save shows its message
-under the field and sends nothing. While a turn runs, or once the check is archived, the fields
-show but take no edit.
+The figures belong to the check, so they come with its stream: each `finances.updated` carries both
+figures and the ceiling after the save, and the figures panel (`check/FinancesPanel.tsx`) renders
+from the reducer's state. It shows net fixed income and fixed expenses, each with its hint, and the
+check's ceiling with its source when there is one. It starts closed, and only the person opens it,
+so the conversation keeps the focus. A figure is saved when its field loses focus, and a value equal
+to the stored one sends nothing. The save is `PUT /api/checks/<id>/finances`, then the page posts
+"עודכן: <label> <value>" as the person's own message, so the agent explains the ceiling the figures
+give. A refused save shows its message under the field and sends nothing. While a turn runs, or once
+the check is archived, the fields show but take no edit.
 
 ## The opening card and the chips
 
@@ -218,21 +213,20 @@ A check the person has not started, with nothing in its conversation, shows only
 (`check/OpeningCard.tsx`), titled "פרטי ההלוואה": no chat box and no chips. In the account's only
 check, a grey line under the title says that the card settles what the loan is for and how much it
 is, and that the next steps compare real offers or learn from sample ones; a person who has another
-check has read it. The card has two panels, one per thing the person
-decides. The first asks for the goal, one tap among רכב, שיפוץ and כללי. The second, with המשך under
-it, shows once a goal is chosen and stays. It asks for the amount, through a switch between "סכום
-ההלוואה" (one box) and "מחיר והון עצמי" (two boxes, with the loan they leave shown under them), with
-the boxes under the switch they belong to. Each choice is a button as wide as its share of the row,
-filled when chosen; its radio input stays in the page, out of sight, for the keyboard and screen
-readers. An amount box groups its digits by thousands as the person types
-(`check/GroupedAmountInput.tsx`), keeping the caret after the digit it followed. The card is as wide
-as the chat allows, up to 26rem. המשך is enabled only while the amount is valid: own capital that
-covers the price is marked as it is typed, and an amount outside 10,000 to 10,000,000 ₪ once the
-person leaves its boxes. A valid card goes once to `POST /api/checks/<id>/opening` with the goal,
-the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and
-answers with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any
-other failure shows the page's notice. Once the check has events, the conversation and its chat box
-take the card's place.
+check has read it. The card has two panels, one per thing the person decides. The first asks for the
+goal, one tap among רכב, שיפוץ and כללי. The second, with המשך under it, shows once a goal is chosen
+and stays. It asks for the amount, through a switch between "סכום ההלוואה" (one box) and "מחיר והון
+עצמי" (two boxes, with the loan they leave shown under them), with the boxes under the switch they
+belong to. Each choice is a button as wide as its share of the row, filled when chosen; its radio
+input stays in the page, out of sight, for the keyboard and screen readers. An amount box groups its
+digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the caret after
+the digit it followed. The card is as wide as the chat allows, up to 26rem. המשך is enabled only
+while the amount is valid: own capital that covers the price is marked as it is typed, and an amount
+outside 10,000 to 10,000,000 ₪ once the person leaves its boxes. A valid card goes once to `POST
+/api/checks/<id>/opening` with the goal, the amount as a decimal string and the line "רכב: הלוואה
+בסך 45,000 ₪"; the agent saves the loan and answers with the term card. A refused loan shows the
+card's own Hebrew line and keeps the card; any other failure shows the page's notice. Once the check
+has events, the conversation and its chat box take the card's place.
 
 The chat box is two rows tall when empty and grows with its text up to five, so a chip's
 sentence shows whole on a phone; a longer text scrolls inside it.
@@ -253,9 +247,9 @@ makes that button's choice:
   example or an offer that leaves its term open (`termComparisons` in `check/events.ts`): the
   first while a term above 6 months remains, the second below the longest term the option's
   lender allows. The sentence goes to the model, which answers with the terms card.
-- "קיבלתי הצעה", once the check has a loan and a term: a tap sends "קיבלתי הצעה להלוואה מגוף
-  מלווה" to `POST /api/checks/<id>/offer-sample`, answered with the empty offer form and no model
-  call. The same sentence typed by hand goes the same way; any other wording goes to the model.
+- "קיבלתי הצעה", once the check has a loan and a term: a tap sends "קיבלתי הצעה להלוואה מגורם מממן"
+  to `POST /api/checks/<id>/offer-sample`, answered with the empty offer form and no model call. The
+  same sentence typed by hand goes the same way; any other wording goes to the model.
 - "סימולציה", once the check holds an option, example or offer: its sentence asks the model for
   a scenario table of every option of the check's term, with the CPI and prime moving as over the
   last two years. The sentence names what the check holds (`optionsKind` of `check/events.ts`):
@@ -266,15 +260,14 @@ makes that button's choice:
 - "דוגמאות", while the check has a loan, a term, no option, example or offer, and no awaiting
   offer: its sentence goes to the model, which prices the example tracks.
 
-On the recommendation card the recommended option is labelled "מועדפת" and its alternative
-"חלופה", and only when the card shows more than one option: a label ranks options against each
-other, and one option alone is evaluated, not recommended. The preferred option's card has the
-accent frame in both cases, and the reasoning under the options opens with "למה המועדפת:" only
-when the options are labelled. In the checks list, a check with a
-recommendation has a green chip: "המלצה מוכנה" when the recommendation compares more than one
-option, "הצעה נבדקה" when its card holds one real offer alone; or only the "דוגמא" chip while
-the recommendation rests on examples, which nobody can take. Both follow one rule,
-`comparesOptions` in `check/card.ts`, which the server mirrors as the checks list's
+On the recommendation card the recommended option is labelled "מועדפת" and its alternative "חלופה",
+and only when the card shows more than one option: a label ranks options against each other, and one
+option alone is evaluated, not recommended. The preferred option's card has the accent frame in both
+cases, and the reasoning under the options opens with "למה המועדפת:" only when the options are
+labelled. In the checks list, a check with a recommendation has a green chip: "המלצה מוכנה" when the
+recommendation compares more than one option, "הצעה נבדקה" when its card holds one real offer alone;
+or only the "דוגמא" chip while the recommendation rests on examples, which nobody can take. Both
+follow one rule, `comparesOptions` in `check/card.ts`, which the server mirrors as the checks list's
 `compares_options` and the demo backend computes from the replayed events.
 
 ## The question bubble
@@ -295,22 +288,21 @@ shows only the text.
 The term card is a question of its own kind, a calculation the person tunes. Its title leads with
 the payment a term was worked out from, the figure most people come with, then the term ("החזר עד
 1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at 84
-months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). It is titled
-"הנחת עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and
-"אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
-term was worked out from, and a line under the title adds what the title does not say: none for
-the first calculation, that the term is the shortest that fits the person's ceiling, that even
-84 months does not, the term a suggested shorter one replaces with its payment today and what it
-saves in total, or that the term is the one the person typed, and, while the check has no
-ceiling, that no maximum payment is set and the "החזר חודשי" chip or a message in the chat sets
-one. On a near miss, the line adds how far the payment passes the ceiling and that confirming
-raises the ceiling to it; the card's maximum payment box starts at that payment, and confirming
-sends the term with it as the new ceiling. When the person
-named no ceiling and 84 months cannot meet the assumed payment, the title and line name no
-assumed amount, since the person never chose one: the line says 84 months is the longest term
-and gives the payment it starts at. A card stored before the basis was sent shows the title
-alone. Beside its אישור button, where the person looks before confirming, a short note says the
-figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9% (בנק
+months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). It is titled "הנחת
+עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and "אפשר
+לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the term was
+worked out from, and a line under the title adds what the title does not say: none for the first
+calculation, that the term is the shortest that fits the person's ceiling, that even 84 months does
+not, the term a suggested shorter one replaces with its payment today and what it saves in total, or
+that the term is the one the person typed, and, while the check has no ceiling, that no maximum
+payment is set and the "החזר חודשי" chip or a message in the chat sets one. On a near miss, the line
+adds how far the payment passes the ceiling and that confirming raises the ceiling to it; the card's
+maximum payment box starts at that payment, and confirming sends the term with it as the new
+ceiling. When the person named no ceiling and 84 months cannot meet the assumed payment, the title
+and line name no assumed amount, since the person never chose one: the line says 84 months is the
+longest term and gives the payment it starts at. A card stored before the basis was sent shows the
+title alone. Beside its אישור button, where the person looks before confirming, a short note says
+the figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9% (בנק
 ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's market
 data.
 
@@ -354,33 +346,33 @@ The offer form (`check/OfferForm.tsx`), titled "פרטי הצעה מגורם מ�
 while it is open, as its last message: once the person sends an offer from it or any other message,
 it leaves the conversation (`withoutClosedOfferForms` of `check/events.ts`), since an offer sent is
 the person's own line and an empty form is opened again with the offer chip. A message other than
-the form's own (typed, a chip's, a link's on the card) closes the form, so once it is accepted
-the notice above the chat box says "טופס ההצעה נסגר" and what opens one again: the offer chip, or,
-when the form held a lender, a percentage, a period or a repayment method the person picked, what
-it held as an offer in words (`offerDraft` of `check/copy.ts`), quoted for the person to copy into
-the chat box; the method the form opens with is left out, since nobody chose it. The form's own
-"ביטול" and "אין לי עדיין הצעה" show no notice. The form opens with a line
-saying the offer may be filled in there or described in words in the chat. The line's "לתאר במילים
-בצ'אט למטה" is a link that fills the chat box, as a chip does, with a sample offer quoted the way
-lenders tend to quote one, by its amount, period and monthly payment with no rate, each a blank for
-the person to fill in before sending ([Offers described in words](#offers-described-in-words)). It
-asks for the lender, up to four tracks, each a margin over or under prime or a fixed rate, linked
-to the CPI or not, and the longest term the lender allows. It refuses what the engine does not price: a period
-outside 6 to 84 months, a margin over prime above 20, one under prime above 1.5, or a fixed rate
-above 30%. An empty box shows an example of what goes in it. A rate box's example follows the
-market, from the `market_rates` of `GET /api/account-data`: the average bank rate rounded down to
-half a percent for fixed interest (7.9% gives 7.5), and that average less today's prime, rounded
-down the same way, for a margin over prime; a margin under prime shows 0.5. המשך sends the offer's
-fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the server saves
-the fields with no model call, so the model reads the line only as part of the conversation. In the
-line, the lender's name follows its own label ("הגוף המלווה: מקס"), and the agent refuses "גוף
-מלווה" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה" button answers the form
-with that line, which `POST /api/checks/<id>/unanswered` stores with no reply. The line closes the
-form, the chips return, and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 4
-seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered,
-and while it shows, a tap on the "קיבלתי הצעה" chip does the same. Where "דוגמאות" is not offered, a
-"ביטול" button stands in its place: it answers the form with that line, stored the same way, so a
-person who opened the form by mistake can close it.
+the form's own (typed, a chip's, a link's on the card) closes the form, so once it is accepted the
+notice above the chat box says "טופס ההצעה נסגר" and what opens one again: the offer chip, or, when
+the form held a lender, a percentage, a period or a repayment method the person picked, what it held
+as an offer in words (`offerDraft` of `check/copy.ts`), quoted for the person to copy into the chat
+box; the method the form opens with is left out, since nobody chose it. The form's own "ביטול" and
+"אין לי עדיין הצעה" show no notice. The form opens with a line saying the offer may be filled in
+there or described in words in the chat. The line's "לתאר במילים בצ'אט למטה" is a link that fills
+the chat box, as a chip does, with a sample offer quoted the way lenders tend to quote one, by its
+amount, period and monthly payment with no rate, each a blank for the person to fill in before
+sending ([Offers described in words](#offers-described-in-words)). It asks for the lender, up to
+four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and the
+longest term the lender allows. It refuses what the engine does not price: a period outside 6 to 84
+months, a margin over prime above 20, one under prime above 1.5, or a fixed rate above 30%. An empty
+box shows an example of what goes in it. A rate box's example follows the market, from the
+`market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a percent for
+fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down the same way, for
+a margin over prime; a margin under prime shows 0.5. המשך sends the offer's fields beside the worded
+line the chat shows (`offerLine` of `check/copy.ts`), and the server saves the fields with no model
+call, so the model reads the line only as part of the conversation. In the line, the lender's name
+follows its own label ("הגורם המממן: מקס"), and the agent refuses "גורם מממן" and its like as a
+name. The form has no skip. Its "אין לי עדיין הצעה" button answers the form with that line, which
+`POST /api/checks/<id>/unanswered` stores with no reply. The line closes the form, the chips return,
+and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 4 seconds, so the person
+decides which way to go. The button shows only while "דוגמאות" is offered, and while it shows, a tap
+on the "קיבלתי הצעה" chip does the same. Where "דוגמאות" is not offered, a "ביטול" button stands in
+its place: it answers the form with that line, stored the same way, so a person who opened the form
+by mistake can close it.
 
 A form the person opened with the chip and declined leaves three stored entries that changed
 nothing in the check: the chip's sentence, the form and the "אין לי עדיין הצעה" or "ביטול"
@@ -458,10 +450,10 @@ running or an archived check only locks it, and its question can still be copied
 from the new likely reading. An offer that waits again after its card was answered, as one a
 shortened term moves out of the comparison does, gets a new card at the conversation's end, which
 the checks list's link scrolls to; the answered card stays where it stands, as history. A settled
-card shows the reading its `offer.settled` carries in place
-of its choices and of the advice to check the type with the lender; that reading may be one the card
-never offered, when a later detail identified the offer. A card whose `offer.dropped` arrived says
-"ההצעה של מקס לא מכסה את ההלוואה של 45,000 ₪, ולכן היא לא נכנסת להשוואה." in place of its questions.
+card shows the reading its `offer.settled` carries in place of its choices and of the advice to
+check the type with the lender; that reading may be one the card never offered, when a later detail
+identified the offer. A card whose `offer.dropped` arrived says "ההצעה של מקס לא מכסה את ההלוואה של
+45,000 ₪, ולכן היא לא נכנסת להשוואה." in place of its questions.
 
 ## The card
 
@@ -502,15 +494,15 @@ throws, so a card never shows a quietly wrong figure. An error boundary around t
 while the conversation and the figures panel keep working.
 
 **Options after the latest recommendation.** The reducer keeps the ids of options saved after the
-latest recommendation that it does not name. The card lists the recommended and alternative
-options first. The remaining options form one group, real offers before samples and each
-cheapest in total first, titled "הצעות חדשות, עוד לא נכללו בהמלצה"
-when every one of them was saved after the latest recommendation and "אפשרויות נוספות" when any
-is older. Before any recommendation every option sits in that group under "האפשרויות שנבדקו", and
-the card has no decision sentence. The group leaves out a sample made for a term other than the
-check's confirmed one: after the term changes, in the check or in its clone, the old samples
-measure nothing the person is deciding. So does a real offer saved for another term, since
-payments over different terms do not compare. The decision sentence names the check's term.
+latest recommendation that it does not name. The card lists the recommended and alternative options
+first. The remaining options form one group, real offers before samples and each cheapest in total
+first, titled "הצעות חדשות, עוד לא נכללו בהמלצה" when every one of them was saved after the latest
+recommendation and "אפשרויות נוספות" when any is older. Before any recommendation every option sits
+in that group under "האפשרויות שנבדקו", and the card has no decision sentence. The group leaves out
+a sample made for a term other than the check's confirmed one: after the term changes, in the check
+or in its clone, the old samples measure nothing the person is deciding. So does a real offer saved
+for another term, since payments over different terms do not compare. The decision sentence names
+the check's term.
 
 **The fold.** "למה המספרים האלה" is open when the card first renders and the person may close it.
 It holds a table of total cost today and the range across history for each listed option, and
@@ -533,14 +525,14 @@ time alone for today, "tomorrow" with the time, or the date and time when it is 
 cap counts a rolling window. The chat box is locked then, because typed text always reaches the
 model; the chips and cards code answers stay usable. The demo page has no cap and no line.
 
-The page asks for the status again after each send the server accepts or refuses over the cap
-(429), when the time the line names passes, and when the tab is shown again
-(`shell/useMessageStatusRefresh.ts`), so a message sent from another tab or one that left the
-window shows. A 429 keeps the typed text and shows no notice of its own, since the status line
-says it. Any other refusal shows its message; a 409, a turn
-already running, shows nothing. A message the page shows is Hebrew: a server-given detail text
-passes through, while an English validation list or an answer without a detail becomes a Hebrew
-sentence of the page's own, and the English is logged with `console.error`.
+The page asks for the status again after each send the server accepts or refuses over the cap (429),
+when the time the line names passes, and when the tab is shown again
+(`shell/useMessageStatusRefresh.ts`), so a message sent from another tab or one that left the window
+shows. A 429 keeps the typed text and shows no notice of its own, since the status line says it. Any
+other refusal shows its message; a 409, a turn already running, shows nothing. A message the page
+shows is Hebrew: a server-given detail text passes through, while an English validation list or an
+answer without a detail becomes a Hebrew sentence of the page's own, and the English is logged with
+`console.error`.
 
 **A reply cut short.** A reply still streaming when its turn goes idle was never stored, so the
 reducer drops it, as a reload would. A screen reader hears each reply once, when it is complete:
@@ -555,7 +547,7 @@ An offer that awaits its lender's answer counts as a real offer everywhere on th
 recommendation: it removes the "דוגמאות" chip, and the card lists it by lender under the options,
 "<lender>: ממתינה לבירור סוג ההלוואה, לא נכללת בהשוואה", or, for an offer quoted for less than the
 loan, "<lender>: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה". A check whose only offers await
-shows, in place of a recommendation, "ההמלצה תופיע אחרי קבלת התשובה מהגוף המלווה."
+shows, in place of a recommendation, "ההמלצה תופיע אחרי קבלת התשובה מהגורם המממן."
 
 In the checks list (`shell/ChecksList.tsx`), a check the person has written to has its dates under
 its card, in the small grey type of the chat's times (`datesText` of `shell/copy.ts`): the day of
@@ -563,7 +555,7 @@ their first message, "עד", and the day and minute of the latest message, as in
 16.12.2026 12:52". The list is ordered by that latest message, newest first, a check with no message
 taking its creation time, and "the newest check" on this page means the first in that order. A live
 check with awaiting offers has a yellow bubble with their count beside its clone and archive icons;
-its tooltip reads "הצעה אחת ממתינה לבירור מול הגוף המלווה", or the count of offers for more than
+its tooltip reads "הצעה אחת ממתינה לבירור מול הגורם המממן", or the count of offers for more than
 one. The list carries each check's awaiting offers, oldest first, with their lender and payment.
 Clicking the bubble unfolds a list of links under the check, one per offer: the lender, then "· 969
 ₪ בחודש" when a payment was given. A link opens the check on its conversation and brings that
@@ -618,16 +610,15 @@ first load after a deploy runs the new build; the other files carry a content ha
 names, so a cached copy is never stale. The page and the API share one origin, which the sign-in
 cookie needs ([sign-in.md](../sign-in.md)).
 
-`backend/Dockerfile` has a Node stage that installs the lockfile and runs the build, and copies
-the result into the agent image at `/app/frontend`, where `ENV AGENT_FRONTEND_DIST` points. The
-stage runs on the build machine's own processor even when the image is built for the instance's,
-since its output is static files and an emulated type check takes minutes;
-compose does not pass the key from the settings files, so a host path there cannot replace the
-image's copy. An agent started on the host sets it in `scripts/lib/stack-params.sh` to
-`frontend/dist`, or leaves it unset to serve the API only.
+`backend/Dockerfile` has a Node stage that installs the lockfile and runs the build, and copies the
+result into the agent image at `/app/frontend`, where `ENV AGENT_FRONTEND_DIST` points. The stage
+runs on the build machine's own processor even when the image is built for the instance's, since its
+output is static files and an emulated type check takes minutes; compose does not pass the key from
+the settings files, so a host path there cannot replace the image's copy. An agent started on the
+host sets it in `scripts/lib/stack-params.sh` to `frontend/dist`, or leaves it unset to serve the
+API only.
 
 In development `npm run dev` in `frontend/` starts Vite, which proxies `/api` to the agent at
-`http://localhost:8101` (`frontend/vite.config.ts`). The page is then at
-`http://localhost:5173`, which Google sign-in needs as a second authorized redirect URI
-(`http://localhost:5173/`)
+`http://localhost:8101` (`frontend/vite.config.ts`). The page is then at `http://localhost:5173`,
+which Google sign-in needs as a second authorized redirect URI (`http://localhost:5173/`)
 ([sign-in.md](../sign-in.md)).

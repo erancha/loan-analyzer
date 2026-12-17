@@ -70,7 +70,7 @@ function identifiedReading(offer: AwaitingOffer): Reading {
 }
 
 /** How an identified offer reads: by the payment it quoted, or, quoting none, by the reading it
- * was saved with before the check's loan grew past its amount. */
+ * was saved with before the check's loan or term moved past its quote. */
 function awaitingIdentifiedText(offer: AwaitingOffer): string {
   const reading = identifiedReading(offer)
   return offer.monthly_payment === null
@@ -99,15 +99,14 @@ function rateFlag(offer: AwaitingOffer, market: MarketRates): ReactNode {
  * The card of an offer that waits on its lender: what its payment is worth as a rate, each rate
  * above the bank average in that level's colour with one flag saying so in words, what the
  * lender's words suggest, the question to put to the lender, and the readings the answer may
- * confirm, the likely one chosen. An offer quoted for less than the check's loan also asks the
- * lender for the loan amount on the same terms, answered yes or no; one whose reading is
- * identified shows that reading in place of the choices. Answering hands the chosen reading to
- * the page; a settled card shows the reading the offer was saved by, which may be one it never
- * offered, and a dropped card says the offer does not cover the loan, each in place of the
+ * confirm, the likely one chosen. An offer whose quote does not cover the check's loan amount or
+ * term also asks the lender to cover it on the same terms, answered yes or no; one whose reading
+ * is identified shows that reading in place of the choices. Answering hands the chosen reading
+ * to the page; a settled card shows the reading the offer was saved by, which may be one it
+ * never offered, and a dropped card says the offer does not cover the loan, each in place of the
  * questions. The other tracks of the same offer, awaiting the same answer, show on the same
- * card, and its answer settles them all. On a phone the question shows folded to two lines,
- * with a button that opens it and
- * folds it back.
+ * card, and its answer settles them all. On a phone the question shows folded to two lines, with
+ * a button that opens it and folds it back.
  */
 export function ReadingsCard({
   entry,

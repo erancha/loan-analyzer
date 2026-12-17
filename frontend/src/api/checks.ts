@@ -130,9 +130,9 @@ export function confirmReading(id: string, awaitingId: string, kind: ReadingKind
   return apiPut(`/api/checks/${id}/awaiting-offers/${awaitingId}`, { reading: kind })
 }
 
-/** The lender's answer to an offer quoted for less than the check's loan: whether it lends the
- * loan amount on the same terms, with the reading the person chose; the offer is saved at the
- * loan amount, or dropped. */
+/** The lender's answer to an offer whose quote does not cover the check's loan amount or term:
+ * whether it lends them on the same terms, with the reading the person chose; the offer is saved
+ * at them, or dropped. */
 export function answerAmount(
   id: string,
   awaitingId: string,

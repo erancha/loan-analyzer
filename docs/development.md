@@ -43,13 +43,15 @@ it first on every run, and stops with a list of every setting it needs that is s
 - `params.sh` — this deployment's own settings that are no secret: `LLM_MODEL`,
   `GOOGLE_CLIENT_ID` ([Sign-in](sign-in.md) sets up the Google client), the per-person
   message limits, the retry model with the people allowed it (`LLM_RETRY_MODEL`,
-  `LLM_RETRY_EMAILS`), the license contact, and the alert email's sending account and recipient
-  (`SMTP_USER`, `EMAIL_TO`; [Alerts](metrics.md#alerts)).
+  `LLM_RETRY_EMAILS`), the license contact, the alert email's sending account and recipient
+  (`SMTP_USER`, `EMAIL_TO`; [Alerts](metrics.md#alerts)), and `EC2_HOST_STACK`, which makes the
+  stack a guest on another repo's instance ([The EC2 stack](#the-ec2-stack)).
 - `aws-config.sh` — the access key pair and region of the AWS account `deploy.sh --ec2`
   deploys to; a machine that deploys only locally leaves it unfilled.
 
 Every other setting is committed in [stack-params.sh](../scripts/lib/stack-params.sh): the
-ports, the database name and the addresses built from them. The agent refuses to start while
+ports, the database name, the addresses built from them, the alerts' thresholds and mail server,
+and the EC2 stack's name and instance type. The agent refuses to start while
 `LLM_MODEL`, `GOOGLE_CLIENT_ID` or `LLM_API_KEY` is blank. An edit to `stack-params.sh`,
 `params.sh` or `secrets.sh` takes a `deploy.sh` run.
 
@@ -132,7 +134,7 @@ Docker runs the stack; `deploy.sh` and `docker-helper.sh` stop when it is not re
   dependency list) and [`turn-timing.sh`](../scripts/tools/turn-timing.sh) (runs one fixed
   scenario several times against the local stack with the real model, through an agent of its
   own that signs in with a test key, and prints each turn's time, each model call's seconds and
-  reasoning, and whether each recommendation is the right one).
+  reasoning tokens, and whether each recommendation is the right one).
   [`tools/README.md`](../scripts/tools/README.md) lists them.
 
 `scripts/common.sh` holds what the scripts share: the repo paths, the help printer, the loader
@@ -232,10 +234,11 @@ project `loan-analyzer-metrics`) joined to the loan analyzer's network
 stopping or deleting it recreates no container of the loan analyzer, which must be running.
 
 - `./scripts/deploy.sh --metrics` applies `metrics/schema.sql` to the running database (the
-  views and the two roles, with their passwords from `secrets.sh`), builds Grafana's image with
-  the dashboard inside, starts it and waits until it is healthy (a first start creates Grafana's
-  own database, about a minute here), sets the admin password, and creates the public
-  organization with its dashboard. The dashboard answers at `http://localhost:8103`.
+  views and the two roles, with their passwords from `secrets.sh`), builds Grafana's image, with
+  the dashboard and the alert rules inside, and Prometheus's, starts both and waits until they
+  are healthy (a first start creates Grafana's own database, about a minute here), sets the
+  admin password, and creates the public organization with its dashboard. The dashboard answers
+  at `http://localhost:8103`.
 - `./scripts/deploy.sh --ec2 --metrics` does the same on the EC2 instance as the guest stack
   `loan-analyzer-metrics` (`DEPLOY_METRICS` of `stack-params.sh`), with its own CloudFront
   address. Grafana runs under a 512 MB limit and uses about 250 MB of its own; Prometheus runs

@@ -20,8 +20,9 @@ AWS_CONFIG_FILE="$ROOT/scripts/lib/aws-config.sh"
 # The Compose files of the target: docker-compose.yml alone on this machine; use_ec2 of
 # lib/ec2.sh adds the instance's override.
 COMPOSE_FILES=("$ROOT/docker-compose.yml")
-# The metrics stack (deploy.sh --metrics): Grafana in a Compose project of its own, and the
-# schemas of views it reads in the loan analyzer's database, with the roles it signs in as.
+# The metrics stack (deploy.sh --metrics): Grafana and Prometheus in a Compose project of their
+# own, and the schemas of views Grafana reads in the loan analyzer's database, with the roles it
+# signs in as.
 METRICS_COMPOSE_FILES=("$ROOT/docker-compose.metrics.yml")
 # Its override on the EC2 instance.
 METRICS_EC2_COMPOSE_FILE="$ROOT/docker-compose.metrics.ec2.yml"

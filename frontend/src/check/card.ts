@@ -1,11 +1,15 @@
 /**
  * Maps a check's stored engine results to the recommendation card the page renders.
  *
- * Every number on the card is read from an option's stored figures and simulation, or from the
- * recommendation's loan amount; none comes from the model's text. A real offer also shows its
- * price: the interest it costs at today's terms and its rate today against the market.
- * comparesOptions says whether the card ranks more than one option, the one rule behind both
- * the card's labels and the checks list's chip.
+ * Every number on the card is read from an option's stored figures and simulation, from the
+ * recommendation's loan amount or from the check's ceiling; none comes from the model's text. A
+ * real offer also shows its price: the interest it costs at today's terms and its rate today
+ * against the market.
+ *
+ * - buildCard: the card's model from the check's state
+ * - optionName: an option's track and lender, as its card and the conversation's tables name it
+ * - comparesOptions: whether the card ranks more than one option, the rule behind the card's
+ *   labels; the demo answers the checks list's chip by it, where the server applies its own
  */
 import type { OptionData, OptionSaved, RecommendationPresented, Track } from '../api/types.ts'
 import {
@@ -64,7 +68,6 @@ export interface OptionCard {
   track: string
   /** A real offer's lender with its offer date; an example's generic lender. */
   lender: string
-  /** A real offer whose lender allows less than the check's term, priced at its maximum. */
   isExample: boolean
   paymentToday: string
   /** When the payment today, the one the card shows, passes the check's ceiling: the line that

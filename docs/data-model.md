@@ -45,11 +45,11 @@ Each table, with its primary key and its index:
   without a foreign key, so deleting the check or resetting the person keeps the spend. It is the
   one record of the model's cost: `docker-helper.sh --costs` and the dashboard read it.
 
-The metrics dashboard reads two schemas of regular views over `check_events` and `model_calls`,
-which store nothing and are created by its deploy, not by the migration: `metrics` (per round
-trip, per check, per person, the model's calls, read by the role `metrics_reader`) and
-`metrics_public` (totals per day, read by `metrics_reader` and `metrics_guest`). Neither role
-reads any table.
+The metrics dashboard reads two schemas of regular views over `check_events`, `model_calls` and
+LangGraph's `checkpoints`, which store nothing and are created by its deploy, not by the
+migration: `metrics` (per round trip, per check, per person, the model's calls, read by the role
+`metrics_reader`) and `metrics_public` (totals per hour and each AI round trip's response time,
+read by `metrics_reader` and `metrics_guest`). Neither role reads any table.
 [Metrics](metrics.md#the-views) lists the views.
 
 ## Market data

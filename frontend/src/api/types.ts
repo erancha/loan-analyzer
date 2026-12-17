@@ -223,8 +223,7 @@ export type QuestionField =
  * longest term does not; or a shorter term the recommendation suggests, at which its preferred
  * option still fits the ceiling (amount), with the term it shortens, the payment there
  * (worst_payment, the key stored cards carry for it), any small excess over the ceiling and what
- * it saves in total; or the term the
- * person typed.
+ * it saves in total; or the term the person typed.
  */
 export type TermBasis =
   | { kind: 'first_payment_target' | 'ceiling'; amount: string; fits: boolean }
@@ -260,10 +259,9 @@ export interface TermRow {
 /**
  * A field the page asks for, free text with optional choices, the offer to clone the check, which
  * the page words itself, the term to confirm with the first payment it gives, the recommended
- * option priced at its term and at the next terms shorter or longer, or a lender's offer
- * to fill in, with what the person already said about it. A stored
- * question of the first two kinds may carry no `offer_clone`: the log keeps each question as the
- * app version that asked it wrote it.
+ * option priced at its term and at the next terms shorter or longer, or a lender's offer to fill
+ * in, with what the person already said about it. A stored question of the first two kinds may
+ * carry no `offer_clone`: the log keeps each question as the app version that asked it wrote it.
  */
 export type Question =
   | {

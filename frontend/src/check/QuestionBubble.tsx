@@ -170,7 +170,7 @@ function MoneyBox(props: {
 }
 
 /**
- * A question the model asked, as an assistant bubble: the lead-in, the label and, while live, a
+ * A question the agent asked, as an assistant bubble: the lead-in, the label and, while live, a
  * control fitted to the question. The term card confirms or changes the calculated term, the
  * terms card chooses among the recommendation's term and the terms beside it, the offer form
  * takes a lender's offer and the scenario form a movement to simulate; every other question is a

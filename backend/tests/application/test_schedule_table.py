@@ -1,3 +1,7 @@
+"""The schedule table of a saved option follows the engine's rows: each principal is the fall of
+the balance, a linked track's indexation lands in the interest, the fees stay out of the interest,
+and the totals are the option's stored figures, so a simulation of another total is refused."""
+
 from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal

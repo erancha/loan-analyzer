@@ -30,13 +30,13 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   and its amount, typed or worked out from a price less the money put in. A terms card proposes
   a term with its first payment (with a stated monthly limit, the shortest term that fits it;
   otherwise the shortest term whose first payment is under 1,000 ₪, up to 84 months), and the
-  person confirms or changes it. The offer form follows. An offer entered
-  there is saved as it is; one described in words is read back in the analyzer's terms
-  ("prime + 6.45%, which is 11.2% today"). When its words fit several loans and its payment
-  does not tell them apart, the person sees each and the exact question to ask the lender, and
-  the offer waits for that answer, out of the comparison, while other offers are entered. Three
-  example tracks, fixed and prime as most lenders offer and a pension fund's fixed loan linked to
-  the CPI, are priced only on request, before any offer exists.
+  person confirms or changes it. The offer form follows. An offer entered there is saved as it
+  is; one described in words is read back in the analyzer's terms ("prime + 6.45%, which is
+  11.2% today"). When its words fit several loans and its payment does not tell them apart, the
+  person sees each and the exact question to ask the lender, and the offer waits for that
+  answer, out of the comparison, while other offers are entered. Three example tracks, fixed and
+  prime as most lenders offer and a pension fund's fixed loan linked to the CPI, are priced only
+  on request, before any offer exists.
 - **An optional payment ceiling**: the person may state the highest monthly payment that suits
   them, or ask for help, and the engine derives one from their net income and fixed expenses.
   These figures belong to the check and show as one line above its conversation once given. A
@@ -54,8 +54,8 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   can pay; with one, code recommends the cheapest option whose payment today fits it, and the
   assistant offers a longer term or names the largest loan that fits. The worst case informs and
   decides nothing: an option that passes the ceiling only in the worst past window fits, with
-  that payment shown beside it; the
-  "קיצור תקופה" and "הארכת תקופה" chips compare the term with two shorter or longer ones.
+  that payment shown beside it; the "קיצור תקופה" and "הארכת תקופה" chips compare the term with
+  two shorter or longer ones.
 - **Market data**: refreshed daily from public sources: the Bank of Israel rate and its average
   rate on new consumer loans, and the consumer price index of the Central Bureau of Statistics
   (CBS).
@@ -135,7 +135,7 @@ walk-through and the tests.
 ## Scripts
 
 - `init-env.sh` — creates the gitignored settings files under `scripts/lib/`, with a generated
-  bearer token and database password; `deploy.sh` runs it first
+  bearer token and generated passwords; `deploy.sh` runs it first
 - `test.sh` — the checks and tests of the engine, the agent and the page
 - `deploy.sh` — builds and starts Postgres, the engine and the agent in Docker; `--ec2` does it
   on one EC2 instance behind CloudFront, `--ec2 --preview` runs the working tree beside it, and
@@ -162,15 +162,16 @@ Each script's header comment is its full documentation, and `--help` prints it.
 - [Data model](docs/data-model.md) — every table, its keys and indexes, and the other stores
 - [Market data](docs/market-data.md) — the published series and what happens when one is down
 - [Sign-in](docs/sign-in.md) — how sign-in works and how to set up the Google side
-- [Metrics](docs/metrics.md) — what each panel of the dashboard counts, the views behind it and
-  what the public sees
+- [Metrics](docs/metrics.md) — what each panel of the dashboard counts, the views behind it,
+  what the public sees and the alerts emailed to the owner
 - [Development & deployment](docs/development.md) — the settings files, the tests, the
   scripts, the addresses and MCP Inspector
 - [Testing](docs/testing.md) — what each test layer proves
 - [Decisions](docs/adr/) — one record per founding decision: the engine, the worst case, the
   agent, storage, sign-in, the model setting, Compose, the page, EC2, the loan-first flow,
-  reading a vague offer in code, the instance shared by several repos, the preview, who may sign
-  in, the recommendation chosen in code, and the dashboard as a stack of its own
+  reading a vague offer in code, the instance shared by several repos, the preview, which repo
+  hosts the instance, who may sign in, the recommendation chosen in code, the dashboard as a
+  stack of its own, and request metrics in Prometheus
 
 ## License
 

@@ -356,9 +356,9 @@ export function CheckPage({
     await deliver(() => sendMessage(checkId, confirmedReadingLine(reading)))
   }
 
-  /** The lender's answer on the loan amount of an offer quoted for less: the offer is saved at
-   * the loan amount or dropped, with every other track of it, then sent as its line naming each
-   * track's reading; a refused answer propagates to the card. */
+  /** The lender's answer on covering the check's loan amount or term, for an offer whose quote
+   * does not: the offer is saved for the check or dropped, with every other track of it, then
+   * sent as its line naming each track's reading; a refused answer propagates to the card. */
   async function answerOfferAmount(
     offer: AwaitingOffer,
     covers: boolean,

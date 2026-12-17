@@ -84,7 +84,8 @@ class TrackOutcome:
 
 
 def simulate(track: Track, history: MarketHistory) -> TrackOutcome:
-    """Price the track on the base path and on every window starting in the last HISTORY_MONTHS.
+    """Price the track on the base path and on every window of its term that lies within the last
+    HISTORY_MONTHS months.
 
     Worst is the window with the highest peak recurring payment, the earliest one on a tie; the
     balloon each window clears in its last month is reported beside it, not counted in the peak.

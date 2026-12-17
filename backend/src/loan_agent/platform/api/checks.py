@@ -167,9 +167,9 @@ async def save_check_finances(
 async def send_term_ceiling(
     check_id: str, body: TermCeiling, user: CurrentUser, runner: Runner
 ) -> None:
-    """A ceiling typed on the term card: saved as stated, and a term card for it follows on the
-    event stream, or the confirmation of the card's term when it still stands for the ceiling,
-    with no model call; the errors are a message's."""
+    """A ceiling typed on the term card: saved as stated, and the term card for it follows on
+    the event stream with its term saved. A check with no option and no awaiting offer then gets
+    the offer form with no model call, any other a model turn. The errors are a message's."""
     await runner.send_term_ceiling(user, check_id, body.text, body.payment_ceiling)
 
 
@@ -274,8 +274,8 @@ async def send_term_confirmation(
     check_id: str, body: Message, user: CurrentUser, runner: Runner
 ) -> None:
     """The line of a term PUT /term saved; a check with no option and no awaiting offer gets the
-    offer form on the event stream with no model call, any other a model turn. The errors are a
-    message's."""
+    offer form on the event stream with no model call, after the card of a term the person
+    typed, any other a model turn. The errors are a message's."""
     await runner.send_term_confirmation(user, check_id, body.text)
 
 

@@ -58,8 +58,11 @@ that leaves the check with a recommendation and no payment ceiling ends with the
 asked once per check by the runner rather than left to the model, so the person meets it after the
 first recommendation. The person's own change to the loan amount or term of a recommendation that
 leaves the new one above the ceiling ends the turn with the ceiling question too, its box filled
-with the new highest payment, once per change. A turn that ends on a question of the model's or
-on an offer's reading leaves these to a later turn, since the person answers that first.
+with the new highest payment, once per change. A model turn that recommended an offer above the
+ceiling, which fits it at a longer term its lender allows, ends with the terms card that prices
+the offer at the longer terms, once per offer and term. A turn that ends on a question of the
+model's or on an offer's reading leaves these to a later turn, since the person answers that
+first.
 
 A turn streams the model's text to open pages as live message.delta events, each carrying the
 whole text of its message so far, so a page that joins mid-reply catches up from the next one.
@@ -435,9 +438,9 @@ class CheckRunner:
         """An offer the page's form sent as fields beside its line: the offer is saved before the
         line is stored, so the model never reads it back from the line, and code recommends before
         the turn's first call. The model's conversation records the save as the model's own
-        save_offer call with its result, so the model sees the offer saved as when it
-        saves a typed one. It reaches the model, so it is counted. It raises as send does, and
-        ToolError for an offer save_offer refuses; nothing is recorded then."""
+        save_offer call with its result, so the model sees the offer saved as when it saves a
+        typed one. It reaches the model, so it is counted. It raises as send does, and ToolError
+        for an offer save_offer refuses; nothing is recorded then."""
         tools = CheckTools(user.id, check_id, self._tool_deps)
         recorded: list[AIMessage | ToolMessage] = []
 

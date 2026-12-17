@@ -13,9 +13,10 @@ route under `/api/checks`, and `GET /api/account-data`, needs the session cookie
 `POST /api/auth/session` sets, and acts only on the signed-in person's checks;
 [Sign-in](sign-in.md#how-it-works) has the cookie's lifetime and the 401 that ends it. The check
 routes share their errors: 404 for a check, or an awaiting offer, the person does not hold; 409
-while the check runs a turn, or on an archived check; 422 naming the figure, or what the engine or
-a tool refused; 429 over the message cap, with the time of the next allowed message in the body
-and in `Retry-After` ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
+while the check runs a turn, on an archived check, and for a restore of a check that is open; 422
+naming the figure, or what the engine or a tool refused; 429 over the message cap, with the time
+of the next allowed message in the body and in `Retry-After`
+([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
 
 ### Sign-in
 
@@ -32,9 +33,11 @@ and in `Retry-After` ([Turns and the turn cap](architecture/agent.md#turns-and-t
 
 - `POST /api/checks` — creates an empty check and answers its id (201).
 - `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`,
-  the person's checks, newest first, each with its loan, term, latest recommendation, awaiting
-  offers, whether it is archived, and `messages`, the times of the person's first message and of
-  the latest message (null before the first); and `market_rates`, the same for every check:
+  the person's checks, newest first, each with its loan, term, latest recommendation (with
+  whether it names only examples and whether it ranks more than one option), awaiting offers,
+  whether it is archived, whether it holds a ceiling or a finances figure, and `messages`, the
+  times of the person's first message and of the latest message (null before the first); and
+  `market_rates`, the same for every check:
   the engine's latest average bank rate on consumer loans (`average`), the rate over which a
   rate is above it (`above_from`), and the examples the offer form's empty rate boxes show: the
   average rounded down to half a percent (`fixed_example`), and the average less today's prime,
@@ -59,21 +62,20 @@ and in `Retry-After` ([Turns and the turn cap](architecture/agent.md#turns-and-t
 ### Messages and cards
 
 Each of these takes the line the person sends as `text`, stores it and answers 202; the reply
-arrives on the event stream. Only a message, and a term confirmation on some checks, reach the
-model, and only those count under the cap; [Tools](architecture/agent.md#tools) has what each
-does.
+arrives on the event stream. Only a message, and a term confirmation or a term ceiling on a check
+that holds an option or an awaiting offer, reach the model, and only those count under the cap;
+[Tools](architecture/agent.md#tools) has what each does.
 
 - `POST /api/checks/{check_id}/messages` — a message the model answers: `text` the person typed,
   or `offer` from the offer form (`line`, `lender`, `tracks` of `rate_kind`, `rate` and
   `cpi_linked`, `max_term_months`, and `method`, `spitzer` or `equal_principal`, which repays
-  every track), never both. An offer is saved before its line is stored, so
-  the model starts from presenting the recommendation; 422 with the reason when it cannot be
-  saved.
+  every track), never both. An offer is saved before its line is stored, so the model starts
+  from presenting the recommendation; 422 with the reason when it cannot be saved.
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose` and `amount`, saved as the
   loan before the line is stored.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
-  on a check with options, a model turn.
+  on a check that holds an option or an awaiting offer, a model turn.
 - `POST /api/checks/{check_id}/term-confirmation` — the line of a term saved through the term
   route above; a check with no option and no awaiting offer gets the offer form, after the card
   of a term the person typed, and any other a model turn.
@@ -122,17 +124,18 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
 - `market_series` — today's prime and, for the latest months, the prime and the CPI's monthly
   change, with the Bank of Israel's latest average rate on new consumer loans, its month, and the
   rate over which a rate is above that average.
-- `propose_term` — the shortest term, in 6-month steps, at which both suggested tracks' first
-  payment is below a limit, else 84 months, with that first payment.
+- `propose_term` — the shortest term, in 6-month steps, at which the first payment of both
+  unlinked suggested tracks is below a limit, else 84 months, with the higher of the two first
+  payments at that term.
 - `propose_offer_term` — the same search for one real offer, up to the longest term it allows.
-- `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which every
-  suggested track's highest payment in today's calculation is at or below a ceiling, or with
-  `any_track` at least one;
-  null when none is.
+- `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which the highest
+  payment of both unlinked suggested tracks in today's calculation is at or below a ceiling, or
+  with `any_track` that of at least one; null when none is.
 - `shortest_comfortable_offer_term` — the same search for one real offer, up to the longest term it
-  allows.
+  allows, which it answers, marked as not fitting, when no term fits.
 - `largest_comfortable_loan` — the largest loan, in whole thousands of shekels, on which at least
-  one suggested track fits a ceiling at a given term, by the same payment; null when none does.
+  one unlinked suggested track fits a ceiling at a given term, by the same payment; null when none
+  does.
 - `assess_affordability` — the payment ceiling from net fixed income and fixed expenses, with the
   two caps it is the lower of and reason codes.
 - `offer_readings` — the one-track loans an offer may mean, from the number it states or from its
@@ -142,6 +145,7 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
 The model calls `simulate_loan` and `market_series`; the agent's own check code calls the
 rest, `offer_readings` among them, so the examples, the term card, the ceiling, the reading of
 a vague offer, the recommendation and its remedies come from code rather than from the model's
-choice of tool ([architecture/agent.md](architecture/agent.md#tools)).
+choice of tool ([architecture/agent.md](architecture/agent.md#tools)). The agent calls every
+tool but `propose_term`: its term card searches with `shortest_comfortable_term`.
 
 **Resources:** `rates://boi/history`, `rates://cpi/history` and `rates://current`.

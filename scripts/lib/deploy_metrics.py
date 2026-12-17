@@ -2,12 +2,12 @@
 
 The public dashboard is the administrator's dashboard reduced to the panels of PUBLIC_PANELS. It
 lives in a Grafana organization of its own, whose one data source signs in to Postgres as
-metrics_guest, the role that reads only the metrics_public views (per-day totals and each AI round
-trip's response time, naming no person and no check); a visitor sees it with no credentials. Each
-organization opens on its own dashboard. Grafana refuses to start when a provisioning file names
-an organization that does not exist yet, so the organization, its data source and its dashboard are
-made through Grafana's HTTP API after it starts; every step finds what an earlier deploy made and
-updates it, so the deploy can run again.
+metrics_guest, the role that reads only the metrics_public views (per-hour totals and each AI
+round trip's response time, naming no person and no check); a visitor sees it with no
+credentials. Each organization opens on its own dashboard. Grafana refuses to start when a
+provisioning file names an organization that does not exist yet, so the organization, its data
+source and its dashboard are made through Grafana's HTTP API after it starts; every step finds
+what an earlier deploy made and updates it, so the deploy can run again.
 
 Building blocks:
 - public_dashboard: the reduction of the administrator's dashboard, its panels moved up to the top

@@ -255,9 +255,9 @@ function fillSteps(fill: Fill, firstWaitMs: number, pace: Pace): Step[] {
  * of the person (what the recording holds between one turn's end and the next turn's start), what
  * they filled in, typed key by key, stays a moment before it is sent; a send that fills nothing
  * waits a moment too. Each tap, and each send whose button is known, follows the sign of a tap
- * on its control by a moment. Once the last event has played, the recommended offer is opened from its
- * reply. Whether an event adds to the conversation is what the page's own reducer makes of it, so
- * the replay and the page agree.
+ * on its control by a moment. Once the last event has played, the recommended offer is opened
+ * from its reply. Whether an event adds to the conversation is what the page's own reducer makes
+ * of it, so the replay and the page agree.
  */
 function stepsOf(recording: Recording, pace: Pace): Step[] {
   const steps: Step[] = []
