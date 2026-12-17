@@ -1,15 +1,28 @@
 /**
- * The agent API's routes for checks, one function per route: the account's data, a check's
- * lifecycle (create, clone, archive, restore, delete), the sends of the person's messages and
- * of a request for an option's repayment schedule, and the saves of a term, finances and an
- * awaiting offer's answer.
+ * The agent API's routes for checks, one function per route: the account's data, the archived
+ * checks, a check's lifecycle (create, clone, archive, restore, delete), the sends of the
+ * person's messages and of a request for an option's repayment schedule, and the saves of a
+ * term, finances and an awaiting offer's answer.
  */
 import { apiDelete, apiGet, apiPost, apiPut } from './client.ts'
-import type { AccountData, CheckView, Finances, FormOffer, ReadingKind } from './types.ts'
+import type {
+  AccountData,
+  CheckSummary,
+  CheckView,
+  Finances,
+  FormOffer,
+  ReadingKind,
+} from './types.ts'
 
-/** The person's checks and the market rates every check's offers are set against. */
+/** The person's live checks, the count of their archived ones, and the market rates every
+ * check's offers are set against. */
 export function getAccountData(): Promise<AccountData> {
   return apiGet('/api/account-data')
+}
+
+/** The person's archived checks, newest first. */
+export function getArchivedChecks(): Promise<CheckSummary[]> {
+  return apiGet('/api/archived-checks')
 }
 
 export function createCheck(): Promise<{ id: string }> {

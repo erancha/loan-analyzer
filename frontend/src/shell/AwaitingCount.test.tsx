@@ -49,6 +49,7 @@ test('the open list closes with its title when the last awaiting offer is answer
   const list = (awaiting_offers: CheckSummary['awaiting_offers']) => (
     <ChecksList
       checks={[check(awaiting_offers)]}
+      archivedCount={0}
       selectedId="c"
       onSelect={() => {}}
       onCreate={() => {}}

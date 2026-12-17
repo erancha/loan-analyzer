@@ -32,16 +32,19 @@ of the next allowed message in the body and in `Retry-After`
 ### Checks
 
 - `POST /api/checks` — creates an empty check and answers its id (201).
-- `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`,
-  the person's checks, newest first, each with its loan, term, latest recommendation (with
-  whether it names only examples and whether it ranks more than one option), awaiting offers,
-  whether it is archived, whether it holds a ceiling or a finances figure, and `messages`, the
-  times of the person's first message and of the latest message (null before the first); and
-  `market_rates`, the same for every check:
-  the engine's latest average bank rate on consumer loans (`average`), the rate over which a
-  rate is above it (`above_from`), and the examples the offer form's empty rate boxes show: the
-  average rounded down to half a percent (`fixed_example`), and the average less today's prime,
-  rounded down the same way and half a percent at least (`prime_margin_example`).
+- `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`, the
+  person's live checks, newest first, each with its loan, term, latest recommendation (with whether
+  it names only examples and whether it ranks more than one option), awaiting offers, whether it is
+  archived, whether it holds a ceiling or a finances figure, and `messages`, the times of the
+  person's first message and of the latest message (null before the first); `archived_count`, how
+  many archived checks the person holds; and `market_rates`, the same for every check: the engine's
+  latest average bank rate on consumer loans (`average`), the rate over which a rate is above it
+  (`above_from`), and the examples the offer form's empty rate boxes show: the average rounded down
+  to half a percent (`fixed_example`), and the average less today's prime, rounded down the same way
+  and half a percent at least (`prime_margin_example`).
+- `GET /api/archived-checks` — the person's archived checks, newest first, each as in `checks`
+  above. The page asks for them when it shows them (the archived group unfolded, an archived
+  check opened, or no live check), so its load does not pay for checks kept folded away.
 - `GET /api/checks/{check_id}` — one check with its finances, options and recommendation.
 - `POST /api/checks/{check_id}/clone` — copies an idle check, its conversation and all it
   produced into a new check, and answers the copy's id (201).

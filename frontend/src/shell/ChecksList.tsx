@@ -84,7 +84,10 @@ export function pinnedChecks(live: CheckSummary[]): CheckSummary[] {
 }
 
 interface Props {
+  /** The live checks, and the archived ones once they are fetched. */
   checks: CheckSummary[]
+  /** How many archived checks the person holds, fetched or not. */
+  archivedCount: number
   selectedId: string | null
   onSelect: (id: string) => void
   onCreate: () => void
@@ -117,16 +120,17 @@ interface Props {
  * alone, or only an example chip while it rests on examples, which nobody can take, so there is
  * nothing to recommend yet. The archived checks follow the live ones in their own group, folded
  * until the person opens it or jumps to one of them, or unfolded on load when every check is
- * archived, so they neither mix with the live checks nor fill the sidebar. A check the person has
- * written to has a duplicate icon, and when live an archive icon; one showing only the opening
- * card has neither, since it has nothing to copy or keep. While it also holds no finances it has a
- * cancel icon that deletes it, unless it is the person's only check, which a new one would replace
- * at once. An archived check has a restore icon. Archiving is the only way a used check leaves the
- * live list: deleting one would delete its events and so shrink the dashboard's past days, while
- * an unused check has no events. A live check with offers awaiting the lender's answer has a
- * yellow bubble counting them, which unfolds under the check a list of links, one per offer, each
- * opening the check on its conversation; the list is gone with the bubble once no offer waits. A
- * check with a payment ceiling or a finances figure has a finances link on its months row, which
+ * archived, so they neither mix with the live checks nor fill the sidebar. The group's heading
+ * counts them from archivedCount, since its items arrive only once the group is shown. A check the
+ * person has written to has a duplicate icon, and when live an archive icon; one showing only the
+ * opening card has neither, since it has nothing to copy or keep. While it also holds no finances
+ * it has a cancel icon that deletes it, unless it is the person's only check, which a new one would
+ * replace at once. An archived check has a restore icon. Archiving is the only way a used check
+ * leaves the live list: deleting one would delete its events and so shrink the dashboard's past
+ * days, while an unused check has no events. A live check with offers awaiting the lender's answer
+ * has a yellow bubble counting them, which unfolds under the check a list of links, one per offer,
+ * each opening the check on its conversation; the list is gone with the bubble once no offer waits.
+ * A check with a payment ceiling or a finances figure has a finances link on its months row, which
  * opens the check on its conversation with the finances line shown, and hides the line again on a
  * second tap; the open check has no such link while its term card takes an answer. A check's item
  * in the list is a container rather than one button so the finances link can sit inside it: the
@@ -135,6 +139,7 @@ interface Props {
  */
 export function ChecksList({
   checks,
+  archivedCount,
   selectedId,
   onSelect,
   onCreate,
@@ -259,7 +264,7 @@ export function ChecksList({
               check.messages !== null &&
               action('archive', 'check-archive', archiveLabel, () => onArchive(check.id), check)}
             {isUnused(check) &&
-              checks.length > 1 &&
+              live.length + archivedCount > 1 &&
               action(
                 'close',
                 'check-cancel',
@@ -321,13 +326,13 @@ export function ChecksList({
           <Icon name={moreOpen ? 'chevronUp' : 'chevronDown'} />
         </button>
       )}
-      {archived.length > 0 && (
+      {archivedCount > 0 && (
         <details
           className="checks-archived"
           open={archivedOpen}
           onToggle={(event) => onArchivedToggle(event.currentTarget.open)}
         >
-          <summary>{ARCHIVED_GROUP(archived.length)}</summary>
+          <summary>{ARCHIVED_GROUP(archivedCount)}</summary>
           <ul>{archived.map(item)}</ul>
         </details>
       )}

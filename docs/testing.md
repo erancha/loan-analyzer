@@ -405,8 +405,9 @@ closed, with what it held when it held anything, while the form's cancel shows n
 **Shell and sign-in.** `Shell.test.tsx` proves the header and sign-out, that a person with no check
 gets one created and opened, and that a failed creation offers its button again, the list's titles,
 terms and markers (the ready chip only for a recommendation that compares options, "הצעה נבדקה" for
-one offer alone, the example chip for examples), the archived checks folded in their own group
-(unfolded on load when every check is archived), the order by latest message, the dates line of a
+one offer alone, the example chip for examples), the archived checks counted in their own folded
+group and fetched once when it first unfolds, never on a load that opens a live check (the group is
+unfolded on load when every check is archived), the order by latest message, the dates line of a
 check with messages (the day of the first and the day and minute of the latest), cloning from the
 list, the archive icon of a live check, the absence of both the duplicate and archive icons on a
 check not yet started, that no check has a delete icon, the cancel icon that deletes a check not yet

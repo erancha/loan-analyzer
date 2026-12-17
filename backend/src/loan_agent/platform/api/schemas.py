@@ -162,7 +162,9 @@ class MarketRates(BaseModel):
 
 class AccountData(BaseModel):
     checks: list[CheckSummary]
-    """Newest first."""
+    """The live checks, newest first."""
+    archived_count: int
+    """How many archived checks the person holds; the page fetches them when it shows them."""
     market_rates: MarketRates
 
 

@@ -3,7 +3,9 @@ check's panel, and send a message that starts a turn.
 
 Core building blocks:
 - account_router: GET /api/account-data, what the page loads once the person is signed in: their
-  checks, and the market rates every check's offers are set against
+  live checks, how many archived ones they hold, and the market rates every check's offers are
+  set against; GET /api/archived-checks, the archived checks, which the page asks for when it
+  shows them
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
   /archive and /restore, POST /api/checks/{id}/messages, /market-sample, /methods-question,
   /offer-sample, /schedule, /term-ceiling, /opening, /term-confirmation and /unanswered, PUT
@@ -20,6 +22,7 @@ Core building blocks:
 """
 
 import math
+from collections.abc import Sequence
 from decimal import ROUND_FLOOR, Decimal
 
 from fastapi import APIRouter, FastAPI, Request, status
@@ -105,14 +108,14 @@ async def create_check(user: CurrentUser, runner: Runner) -> CreatedCheck:
 
 @account_router.get("/account-data")
 async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
-    """The checks newest first; the market rates as the engine holds them at the request."""
-    spans = await deps.events.message_spans(user.id)
+    """The live checks newest first, with the count of the archived ones, which archived_checks
+    serves; the market rates as the engine holds them at the request."""
+    held = await deps.checks.list(user.id)
+    live = [check for check in held if check.archived_at is None]
     market = await deps.engine.market_series(1)
     return AccountData(
-        checks=[
-            await _summary(deps, check, spans.get(check.id))
-            for check in await deps.checks.list(user.id)
-        ],
+        checks=await _summaries(deps, user.id, live),
+        archived_count=len(held) - len(live),
         market_rates=MarketRates(
             average=market.consumer_rate,
             above_from=market.above_consumer_rate_from,
@@ -122,6 +125,21 @@ async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
             ),
         ),
     )
+
+
+@account_router.get("/archived-checks")
+async def archived_checks(user: CurrentUser, deps: Deps) -> list[CheckSummary]:
+    """The archived checks newest first. They are apart from account_data so the page's load
+    does not pay for checks the person keeps folded away."""
+    held = await deps.checks.list(user.id)
+    return await _summaries(
+        deps, user.id, [check for check in held if check.archived_at is not None]
+    )
+
+
+async def _summaries(deps: AppDeps, user_id: str, checks: Sequence[Check]) -> list[CheckSummary]:
+    spans = await deps.events.message_spans(user_id)
+    return [await _summary(deps, check, spans.get(check.id)) for check in checks]
 
 
 _HALF_PERCENT = Decimal("0.5")

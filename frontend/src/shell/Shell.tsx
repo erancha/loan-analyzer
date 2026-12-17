@@ -5,6 +5,7 @@ import {
   createCheck,
   deleteCheck,
   getAccountData,
+  getArchivedChecks,
   restoreCheck,
   sendMessage,
 } from '../api/checks.ts'
@@ -62,13 +63,21 @@ interface Props {
  */
 export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   useMessageStatusRefresh(user.messages, onMessagesChanged)
+  // The live checks, and the archived ones once archivedShown has asked for them.
   const [checks, setChecks] = useState<CheckSummary[] | null>(null)
+  const [archivedCount, setArchivedCount] = useState(0)
   // Arrives with the checks, so it is set whenever a check is open.
   const [marketRates, setMarketRates] = useState<MarketRates | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const [wantedId, setWantedId] = useState(hashedId)
+  // The wanted check as refresh reads it, to tell whether that check is live. It is set before
+  // a refresh whose answer decides on a check the state does not name yet.
+  const wantedRef = useRef(wantedId)
+  // Whether a refresh also brings the archived checks. It turns on, and stays on, the first time
+  // the page shows them: the group unfolded, a wanted check that is not live, or no live check.
+  const archivedShown = useRef(false)
   const [pane, setPane] = useState<Pane>('chat')
   // Whether the open check holds an option or an offer awaiting its lender; until it does, its
   // recommendation pane has nothing to show, so its tab is disabled.
@@ -91,17 +100,27 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const latest = useLatest()
   const refresh = useCallback(() => {
     const request = latest.begin()
-    return getAccountData().then(
-      ({ checks: fetched, market_rates }) => {
+    const load = async () => {
+      const { checks: live, archived_count, market_rates } = await getAccountData()
+      const wanted = wantedRef.current
+      const wantedIsLive = wanted === null || live.some((check) => check.id === wanted)
+      if (archived_count > 0 && (live.length === 0 || !wantedIsLive)) archivedShown.current = true
+      const archived =
+        archivedShown.current && archived_count > 0 ? await getArchivedChecks() : []
+      return { live, archived, archived_count, market_rates }
+    }
+    return load().then(
+      ({ live, archived, archived_count, market_rates }) => {
         if (!latest.accept(request)) return
         setMarketRates(market_rates)
         // On the page's load the archived group starts folded, unless it holds every check: a
         // folded group would then show the person an empty list.
         if (!listedOnce.current) {
           listedOnce.current = true
-          if (fetched.length > 0 && fetched.every((check) => check.archived)) setArchivedOpen(true)
+          if (live.length === 0 && archived_count > 0) setArchivedOpen(true)
         }
-        setChecks(newestFirst(fetched))
+        setChecks(newestFirst([...live, ...archived]))
+        setArchivedCount(archived_count)
         setLoadError(null)
       },
       (error: unknown) => {
@@ -131,6 +150,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     if (!noChecks) return
     void createCheck().then(
       ({ id }) => {
+        wantedRef.current = id
         setWantedId(id)
         setPane('chat')
         return refresh()
@@ -147,6 +167,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   }, [selectedId])
 
   function select(id: string, opening: Pane) {
+    wantedRef.current = id
     setWantedId(id)
     setCreateError(null)
     setPane(opening)
@@ -181,12 +202,17 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   }
 
   // Folding the archived group would hide the open check when it is archived, so the newest
-  // live check opens in its place; with no live check, the archived one stays open.
+  // live check opens in its place; with no live check, the archived one stays open. The first
+  // unfolding fetches the archived checks, which fill the open group when they arrive.
   function toggleArchived(unfolded: boolean) {
     if (checks === null || selected === null) {
       throw new Error('the archived group renders only with checks, one of them open')
     }
     setArchivedOpen(unfolded)
+    if (unfolded && !archivedShown.current) {
+      archivedShown.current = true
+      void refresh()
+    }
     if (unfolded || !selected.archived) return
     const newestLive = checks.find((check) => !check.archived)
     if (newestLive !== undefined) open(newestLive.id)
@@ -213,6 +239,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
     try {
       const { id } = await createCheck()
+      wantedRef.current = id
       await refresh()
       select(id, 'chat')
     } catch (error) {
@@ -221,6 +248,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   }
 
   async function openCheck(id: string) {
+    wantedRef.current = id
     await refresh()
     select(id, 'chat')
   }
@@ -244,7 +272,9 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   }
 
   // The archived group may be folded, so archiving the open check opens another in its place:
-  // the newest live one, or a new check when none is left.
+  // the newest live one, or a new check when none is left. The other check opens before the
+  // refresh, which would take a wanted check that is no longer live as a reason to fetch the
+  // archived ones.
   async function archive(id: string) {
     setCreateError(null)
     try {
@@ -258,8 +288,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         await create()
         return
       }
-      await refresh()
       open(newestLive.id)
+      await refresh()
     } catch (error) {
       setCreateError(
         error instanceof ApiException && error.status === 409
@@ -269,11 +299,17 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
   }
 
-  // The cancel icon of an unused check: with the check gone, the newest live check opens.
+  // The cancel icon of an unused check: with the check gone, the newest live check opens. A
+  // deleted check stops being the wanted one, so the refresh does not look for it among the
+  // archived.
   async function cancel(id: string) {
     setCreateError(null)
     try {
       await deleteCheck(id)
+      if (wantedRef.current === id) {
+        wantedRef.current = null
+        setWantedId(null)
+      }
       await refresh()
     } catch (error) {
       setCreateError(cancelFailed(errorText(error)))
@@ -303,6 +339,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     checks === null ? null : (
       <ChecksList
         checks={checks}
+        archivedCount={archivedCount}
         selectedId={selectedId}
         onSelect={open}
         onCreate={() => void create()}
@@ -355,7 +392,10 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             onOpenCheck={(id) => void openCheck(id)}
             focusAwaiting={focusAwaiting}
             showFinances={showFinances}
-            firstCheck={checks?.length === 1}
+            firstCheck={
+              checks !== null &&
+              checks.filter((check) => !check.archived).length + archivedCount === 1
+            }
             onTermCardLive={setTermCardLive}
             onCardReady={setCardReady}
             onShowCard={() => setPane('card')}

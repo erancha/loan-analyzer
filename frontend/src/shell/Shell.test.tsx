@@ -55,7 +55,9 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
 }
 
-/** Stubs fetch: the checks list answers from `lists` in turn (the last repeats). */
+/** Stubs fetch: the account's data answers from `lists` in turn (the last repeats), as the list's
+ * live checks and the count of its archived ones; the archived checks answer from the list the
+ * account's data served last. */
 function stubApi(
   lists: Array<CheckSummary[] | Response>,
   create: () => Response = () => jsonResponse(201, { id: 'new' }),
@@ -68,8 +70,17 @@ function stubApi(
       return Promise.resolve(
         next instanceof Response
           ? next
-          : jsonResponse(200, { checks: next, market_rates: MARKET_RATES }),
+          : jsonResponse(200, {
+              checks: next.filter((check) => !check.archived),
+              archived_count: next.filter((check) => check.archived).length,
+              market_rates: MARKET_RATES,
+            }),
       )
+    }
+    if (path === '/api/archived-checks' && method === 'GET') {
+      const last = lists[Math.min(served, lists.length) - 1]
+      if (last instanceof Response) throw new Error('the archived checks follow a served list')
+      return Promise.resolve(jsonResponse(200, last.filter((check) => check.archived)))
     }
     if (path === '/api/checks' && method === 'POST') return Promise.resolve(create())
     if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
@@ -555,8 +566,8 @@ test('an archived check is grouped and marked archived only, not ready', async (
   expect(within(list).queryByText('המלצה מוכנה')).not.toBeInTheDocument()
 })
 
-test('archived checks are grouped under a collapsed section after the live ones', async () => {
-  stubApi([
+test('archived checks are counted in a collapsed section and fetched when it first unfolds', async () => {
+  const fetchStub = stubApi([
     [
       summary('live', '2026-03-01T00:00:00Z'),
       summary('gone-1', '2026-02-01T00:00:00Z', { archived: true }),
@@ -570,12 +581,34 @@ test('archived checks are grouped under a collapsed section after the live ones'
   const group = list.querySelector<HTMLDetailsElement>('details.checks-archived')!
   expect(group).not.toHaveAttribute('open')
   expect(within(group).getByText('בדיקות בארכיון (2)')).toBeInTheDocument()
-  expect(within(group).getAllByRole('listitem', { hidden: true })).toHaveLength(2)
+  expect(within(group).queryAllByRole('listitem', { hidden: true })).toHaveLength(0)
   const live = within(list).getAllByRole('listitem').filter((item) => !group.contains(item))
   expect(live).toHaveLength(1)
+  const archivedRequests = () =>
+    fetchStub.mock.calls.filter(([path]) => path === '/api/archived-checks').length
+  expect(archivedRequests()).toBe(0)
 
   await user.click(within(group).getByText('בדיקות בארכיון (2)'))
   expect(group).toHaveAttribute('open')
+  await waitFor(() => expect(within(group).getAllByRole('listitem')).toHaveLength(2))
+
+  await user.click(within(group).getByText('בדיקות בארכיון (2)'))
+  await user.click(within(group).getByText('בדיקות בארכיון (2)'))
+  expect(group).toHaveAttribute('open')
+  expect(archivedRequests()).toBe(1)
+})
+
+test('a page that loads on live checks never asks for the archived ones', async () => {
+  const fetchStub = stubApi([
+    [
+      summary('live', '2026-03-01T00:00:00Z'),
+      summary('gone', '2026-02-01T00:00:00Z', { archived: true }),
+    ],
+  ])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  await waitFor(() => expect(openedStreams()).toEqual(['/api/checks/live/events']))
+  expect(fetchStub.mock.calls.map(([path]) => path)).toEqual(['/api/account-data'])
 })
 
 test('a chevron folds away the live checks after the newest; folding over the open check opens the newest', async () => {

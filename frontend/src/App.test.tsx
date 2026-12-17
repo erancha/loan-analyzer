@@ -31,7 +31,8 @@ function stubApi(routes: Record<string, () => Response>) {
 
 // A person with no check gets one created; the list stays empty, so no check page opens.
 const noChecks = {
-  'GET /api/account-data': () => jsonResponse(200, { checks: [], market_rates: MARKET_RATES }),
+  'GET /api/account-data': () =>
+    jsonResponse(200, { checks: [], archived_count: 0, market_rates: MARKET_RATES }),
   'POST /api/checks': () => jsonResponse(201, { id: 'new' }),
 }
 

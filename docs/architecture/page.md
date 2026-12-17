@@ -153,27 +153,30 @@ flowchart LR
 ```
 
 The page asks for the session first. With a session it loads the account's data in one request (`GET
-/api/account-data`): the checks list, newest first, of which it opens one, and the market rates
-every check's offers are set against. `useCheckEvents` opens one event stream
-(`/api/checks/<id>/events`) for the open check and closes it when another check opens. The stream
-replays the check's stored events and then continues live; the browser reconnects by itself and the
-agent replays only what followed. The reducer (`check/events.ts`) folds each event into one state:
-the messages, the options by id, the latest recommendation, the loan, the confirmed term, the
-ceiling with its source, the check's two finances figures, the offers awaiting their lender, and
-whether a turn is running. A `question.asked` event becomes a question entry in the messages, and a
-`chart.shown` event a chart entry, which `check/MarketChart.tsx` draws as steps (the prime, with its
-first, highest and latest values printed) or as bars around zero (the CPI's monthly change), over a
-grid labelled at every round value and at each January, with a hidden table of the values for screen
-readers. A `scenario.shown` event becomes a scenario entry, which `check/ScenarioTable.tsx` draws as
-a table titled with the scenario ("אם המדד יעלה 5% בשנה והפריים לא ישתנה"), one row per option named
-as its card names it, an example marked "דוגמא", with its highest payment and its total, each today
-and then on the scenario. A scenario figure is red when higher than today's, green when lower, and
-only "↔️" when it rounds to the same shekel. Amounts never wrap; below 900px an option is named by
-its source alone, on one line cut with "…", with the full track in the cell's title. A real offer's
-lender chip in the table is a button: a tap shows the recommendation pane, scrolls that offer's card
-into view and outlines it for a moment (`revealOption` in `check/RecommendationCard.tsx`); when the
-card does not show that offer, the pane opens as it is. A `scenario.recalled` event, stored when a
-scenario is asked for again while its table holds the same rows, becomes a link entry
+/api/account-data`): the live checks, newest first, of which it opens one, the count of the archived
+checks, and the market rates every check's offers are set against. The archived checks come from a
+request of their own (`GET /api/archived-checks`), made the first time the page shows them and with
+every refresh of the list after that, so a load does not pay for checks kept folded away.
+`useCheckEvents` opens one event stream (`/api/checks/<id>/events`) for the open check and closes it
+when another check opens. The stream replays the check's stored events and then continues live; the
+browser reconnects by itself and the agent replays only what followed. The reducer
+(`check/events.ts`) folds each event into one state: the messages, the options by id, the latest
+recommendation, the loan, the confirmed term, the ceiling with its source, the check's two finances
+figures, the offers awaiting their lender, and whether a turn is running. A `question.asked` event
+becomes a question entry in the messages, and a `chart.shown` event a chart entry, which
+`check/MarketChart.tsx` draws as steps (the prime, with its first, highest and latest values
+printed) or as bars around zero (the CPI's monthly change), over a grid labelled at every round
+value and at each January, with a hidden table of the values for screen readers. A `scenario.shown`
+event becomes a scenario entry, which `check/ScenarioTable.tsx` draws as a table titled with the
+scenario ("אם המדד יעלה 5% בשנה והפריים לא ישתנה"), one row per option named as its card names it,
+an example marked "דוגמא", with its highest payment and its total, each today and then on the
+scenario. A scenario figure is red when higher than today's, green when lower, and only "↔️" when it
+rounds to the same shekel. Amounts never wrap; below 900px an option is named by its source alone,
+on one line cut with "…", with the full track in the cell's title. A real offer's lender chip in the
+table is a button: a tap shows the recommendation pane, scrolls that offer's card into view and
+outlines it for a moment (`revealOption` in `check/RecommendationCard.tsx`); when the card does not
+show that offer, the pane opens as it is. A `scenario.recalled` event, stored when a scenario is
+asked for again while its table holds the same rows, becomes a link entry
 (`check/ScenarioLink.tsx`): one line saying the simulation is already in the conversation, with the
 link "לטבלת הסימולציה", which scrolls to the latest table of that scenario and outlines it for a
 moment. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws: one box for the
@@ -615,11 +618,13 @@ from the copied conversation. Two kinds of live check are pinned, so they always
 one the person has used, and a check not yet started. The other live checks show on every load, and
 a chevron under the live checks folds them away and shows them again. Folding them while the open
 check is one of them opens the first pinned check in its place. Archived checks follow the live ones
-in a group of their own, folded until the person opens it, and an archived check is read-only, with
-a note closing its conversation. Archiving the open check opens the newest live check in its place,
-or a new check when none is left, so the open check is never one hidden in the folded group. An
-archived check has a restore icon. A check the person has used is never deleted from the page, since
-its events feed the dashboard's past days; a check not yet started has no events.
+in a group of their own, folded until the person opens it. The group's heading counts them from the
+load's `archived_count`, and its items are fetched when it first unfolds, when the check the address
+names is not a live one, or when the person has no live check. An archived check is read-only,
+with a note closing its conversation. Archiving the open check opens the newest live check in its
+place, or a new check when none is left, so the open check is never one hidden in the folded group.
+An archived check has a restore icon. A check the person has used is never deleted from the page,
+since its events feed the dashboard's past days; a check not yet started has no events.
 
 ## Serving
 

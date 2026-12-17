@@ -391,8 +391,10 @@ export interface MarketRates {
 
 /** What the page loads for a signed-in person. */
 export interface AccountData {
-  /** Newest first. */
+  /** The live checks, newest first. */
   checks: CheckSummary[]
+  /** How many archived checks the person holds; getArchivedChecks brings them. */
+  archived_count: number
   market_rates: MarketRates
 }
 

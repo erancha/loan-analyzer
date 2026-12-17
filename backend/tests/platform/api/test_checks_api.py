@@ -742,13 +742,17 @@ def test_archive_and_restore_answer_204(world: World, client: TestClient) -> Non
     seed_recommended_check(world)
 
     assert client.post("/api/checks/c-rec/archive").status_code == 204
-    (listed,) = client.get("/api/account-data").json()["checks"]
-    assert listed["archived"] is True
+    loaded = client.get("/api/account-data").json()
+    assert (loaded["checks"], loaded["archived_count"]) == ([], 1)
+    (listed,) = client.get("/api/archived-checks").json()
+    assert (listed["id"], listed["archived"]) == ("c-rec", True)
     assert client.post("/api/checks/c-rec/archive").status_code == 409
 
     assert client.post("/api/checks/c-rec/restore").status_code == 204
-    (listed,) = client.get("/api/account-data").json()["checks"]
-    assert listed["archived"] is False
+    loaded = client.get("/api/account-data").json()
+    (listed,) = loaded["checks"]
+    assert (listed["archived"], loaded["archived_count"]) == (False, 0)
+    assert client.get("/api/archived-checks").json() == []
     assert client.post("/api/checks/c-rec/restore").status_code == 409
 
 
