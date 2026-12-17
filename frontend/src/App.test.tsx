@@ -251,18 +251,18 @@ test('signed out leads with the question and the chat, then says it lends nothin
   const question = screen.getByText('קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?')
   expect(question.tagName).toBe('STRONG')
   expect(question.parentElement).toHaveTextContent(
-    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? הכלי משווה ביניהן, מסביר וממליץ.',
+    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? העוזר משווה ביניהן, מסביר וממליץ.',
   )
   const chat = screen.getByText("הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:")
   expect(chat.tagName).toBe('STRONG')
   expect(chat.parentElement).toHaveTextContent(
-    "הכל בצ'אט, במילים שלכם, בלי ידע מוקדם: הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
+    "הכל בצ'אט, במילים שלכם, בלי ידע מוקדם: העוזר שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
       ' בדרך.',
   )
   expect(question.compareDocumentPosition(chat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   const offersStep = screen.getAllByRole('listitem')[1]
   expect(offersStep).toHaveTextContent(
-    /מזינים הצעות שקיבלתם מגורמים מממנים: במילים שלכם או בטופס\. הכלי לא נותן הלוואות ולא פונה לאף גורם מממן\.$/,
+    /מזינים הצעות שקיבלתם מגורמים מממנים: במילים שלכם או בטופס\. העוזר לא נותן הלוואות ולא פונה לאף גורם מממן\.$/,
   )
   expect(within(offersStep).getByRole('link', { name: 'גורמים מממנים' }).closest('strong')).toBeNull()
 })
@@ -305,9 +305,9 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   // An empty line between paragraphs; the address sits right under the line that leads into it.
   const paragraphs = message.split('\n\n')
   expect(paragraphs).toEqual([
-    "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, וכלי מבוסס בינה מלאכותית" +
+    "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית" +
       ' משווה ביניהן, מסביר וממליץ.',
-    `🎁 הכלי בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:\n${window.location.origin}`,
+    `🎁 השימוש בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:\n${window.location.origin}`,
   ])
   expect(screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })).toHaveAttribute(
     'href',

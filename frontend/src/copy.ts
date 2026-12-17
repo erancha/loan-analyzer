@@ -14,8 +14,8 @@ const COMPARES_EXPLAINS_RECOMMENDS = 'משווה ביניהן, מסביר וממ
  * question the analyzer answers, which a loan calculator's payment table does not; the second
  * says it is a conversation that needs no financial knowledge. */
 export const LANDING_LEAD = [
-  `**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** הכלי ${COMPARES_EXPLAINS_RECOMMENDS}.`,
-  "**הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:** הכלי שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
+  `**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** העוזר ${COMPARES_EXPLAINS_RECOMMENDS}.`,
+  "**הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:** העוזר שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
     ' בדרך.',
 ]
 /** The detail that names where real offers come from, and that example loans need none; the
@@ -36,7 +36,7 @@ export const LANDING_STEPS: LandingStep[] = [
   {
     title: 'מזינים הצעות שקיבלתם',
     tail: { text: 'מגורמים מממנים', link: 'גורמים מממנים' },
-    text: 'במילים שלכם או בטופס. הכלי לא נותן הלוואות ולא פונה לאף גורם מממן.',
+    text: 'במילים שלכם או בטופס. העוזר לא נותן הלוואות ולא פונה לאף גורם מממן.',
   },
   {
     title: 'רואים את המחיר האמיתי של כל הצעה',
@@ -95,9 +95,9 @@ export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
  * how it works, then the demo, which needs no sign-in. The page's own address follows the last
  * one. */
 export const INVITE_MESSAGE = [
-  'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, וכלי מבוסס בינה מלאכותית' +
+  'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית' +
     ` ${COMPARES_EXPLAINS_RECOMMENDS}.`,
-  '🎁 הכלי בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:',
+  '🎁 השימוש בחינם, ויש גם ▶️ הדגמה קצרה, בלי להירשם:',
 ]
 export const SOURCE_LINK = 'קוד המקור ב-GitHub'
 

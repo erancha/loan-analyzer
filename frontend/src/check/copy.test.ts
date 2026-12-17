@@ -106,7 +106,7 @@ test('with no payment from the person, the longest term states the lowest paymen
   // The first payment the analyzer aims at is its own starting point, never the person's, so
   // the card that cannot meet it says what the longest term gives and names no assumed amount.
   expect(termBasisLine({ kind: 'first_payment_target', amount: '1000', fits: false }, '1553.64')).toBe(
-    '84 חודשים היא התקופה הארוכה ביותר שהכלי מחשב, וההחזר בה מתחיל בכ-1,554 ₪.',
+    '84 חודשים היא התקופה הארוכה ביותר שהעוזר מחשב, וההחזר בה מתחיל בכ-1,554 ₪.',
   )
   expect(
     questionLabel({

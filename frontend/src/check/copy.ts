@@ -578,7 +578,7 @@ const TYPED_TERM = 'זה החישוב למספר החודשים שבחרת.'
  * ceiling chip, or a message in the chat, sets a limit at any point. */
 const noCeilingSet = () =>
   `לא נקבע ${CEILING_LABEL}: אפשר לקבוע אותו בכל שלב, בכפתור "${CEILING_CHIP.label}" או ${IN_CHAT_BELOW}.`
-const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהכלי מחשב,`
+const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהעוזר מחשב,`
 
 /**
  * The term card's line under its title: what the title alone does not say, or null when it says
@@ -604,7 +604,7 @@ export function termBasisLine(basis: TermBasis, firstPayment: string): string | 
   if (basis.kind === 'first_payment_target') {
     return basis.fits
       ? null
-      : `${termText(TERM_MAX_MONTHS)} היא התקופה הארוכה ביותר שהכלי מחשב, וההחזר בה מתחיל` +
+      : `${termText(TERM_MAX_MONTHS)} היא התקופה הארוכה ביותר שהעוזר מחשב, וההחזר בה מתחיל` +
           ` בכ-${formatShekels(firstPayment)}.`
   }
   return basis.fits
