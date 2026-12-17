@@ -964,6 +964,36 @@ test('a time stands on the line of its entry\'s link; a status shows when it cam
   expect(times).toEqual(['19.11.2026 11:28:10', '19.11.2026 11:28:10', '17.12.2026 08:00:00'])
 })
 
+test('a table the reply wrote renders as a table, its amounts marked like the rest', () => {
+  const text = [
+    '**בנק הפועלים זול יותר:** בכל החישובים.',
+    '',
+    '| הצעה | הטוב ביותר | הנחות היום |',
+    '|---|---:|---:|',
+    '| בנק הפועלים | 108,763 ₪ | 113,424 ₪ |',
+    '| בנק לאומי | 121,658 ₪ | 121,658 ₪ |',
+    '',
+    'אלה סכומים כוללים להחזר.',
+  ].join('\n')
+  renderChat({ messages: [exchange[0], { ...exchange[1], text }] })
+
+  const table = screen.getByRole('table')
+  expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+    'הצעה',
+    'הטוב ביותר',
+    'הנחות היום',
+  ])
+  const rows = within(table).getAllByRole('row')
+  expect(rows).toHaveLength(3)
+  expect(rows[2]).toHaveTextContent('בנק לאומי121,658 ₪121,658 ₪')
+  expect(within(table).getByText('108,763 ₪')).toHaveClass('reply-value')
+
+  const bubble = table.closest('.bubble')
+  expect(bubble).not.toHaveTextContent('|')
+  expect(bubble).toHaveTextContent('בכל החישובים.')
+  expect(bubble).toHaveTextContent('אלה סכומים כוללים להחזר.')
+})
+
 test('a readings card stays answerable after later messages', () => {
   renderChat({
     messages: [

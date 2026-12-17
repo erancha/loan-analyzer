@@ -97,6 +97,12 @@ these phrases carries one link under its bubble instead, "השוואת המספ�
 האלה", to the table. The link stands on the line that says when the reply was said
 (`BubbleFoot`), so that time is always right under its bubble.
 
+A reply is plain text with its line breaks kept. The page reads two marks in it
+(`check/emphasis.tsx`): a span between double asterisks shows in bold, and a Markdown table (a
+heading line, a line of dashes, then rows) shows as a table that scrolls sideways where the
+bubble is narrower than it. Amounts, percentages and numbers of months show in the accent
+colour, inside a table too.
+
 Every other reply leads into the card by the same phrases, so an answer to a later question
 points at the card's figures in place of repeating them; only the link under the bubble belongs
 to the recommendation's reply alone. The reply after a

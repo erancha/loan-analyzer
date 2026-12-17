@@ -45,6 +45,58 @@ export function withBold(
   })
 }
 
+/** A table of a reply: its heading cells, then the cells of each row. */
+interface ReplyTable {
+  head: string[]
+  rows: string[][]
+}
+
+/** A line of a Markdown table, "| a | b |"; under the headings, a line of dashes and colons. */
+const TABLE_ROW = /^\s*\|.*\|\s*$/
+const TABLE_RULE = /^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/
+
+function cellsOf(line: string): string[] {
+  return line
+    .trim()
+    .slice(1, -1)
+    .split('|')
+    .map((cell) => cell.trim())
+}
+
+/**
+ * A reply's text cut into its runs of plain text and its tables, in order. A table is a heading
+ * line, a line of dashes under it and the rows that follow, as Markdown writes one; the empty
+ * lines around it are dropped, since the table's own margin sets it apart.
+ */
+function tablesIn(text: string): (string | ReplyTable)[] {
+  const lines = text.split('\n')
+  const blocks: (string | ReplyTable)[] = []
+  let plain: string[] = []
+  const closePlain = () => {
+    if (plain.length > 0) blocks.push(plain.join('\n'))
+    plain = []
+  }
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]
+    const ruled = index + 1 < lines.length && TABLE_RULE.test(lines[index + 1])
+    if (!TABLE_ROW.test(line) || !ruled) {
+      const underTable = plain.length === 0 && blocks.length > 0
+      if (line !== '' || !underTable) plain.push(line)
+      continue
+    }
+    while (plain.at(-1) === '') plain.pop()
+    closePlain()
+    const table: ReplyTable = { head: cellsOf(line), rows: [] }
+    for (index += 2; index < lines.length && TABLE_ROW.test(lines[index]); index++) {
+      table.rows.push(cellsOf(lines[index]))
+    }
+    index -= 1
+    blocks.push(table)
+  }
+  closePlain()
+  return blocks
+}
+
 /** Words of a reply that lead somewhere: the phrase as the reply writes it, what the link says
  * it opens, and what a tap on it does. */
 export interface ReplyLink {
@@ -66,6 +118,8 @@ function escaped(phrase: string): string {
  *
  * links turns the first appearance of each phrase into a link; a phrase the text lacks is left
  * out, and of two phrases that overlap the longer one is linked.
+ *
+ * A table the reply wrote in Markdown renders as a table, its cells marked the same way.
  */
 export function withValues(
   text: string,
@@ -85,11 +139,10 @@ export function withValues(
         </span>
       )
     })
-  if (links.length === 0) return withBold(text, values)
   const byLength = [...links].sort((a, b) => b.phrase.length - a.phrase.length)
   const phrases = new RegExp(`(${byLength.map((link) => escaped(link.phrase)).join('|')})`, 'g')
   const linked = new Set<string>()
-  return withBold(text, (run) =>
+  const linkedRun = (run: string) =>
     run.split(phrases).map((part, index) => {
       const first = index % 2 === 1 && !linked.has(part)
       const link = first ? links.find((l) => l.phrase === part) : undefined
@@ -106,6 +159,36 @@ export function withValues(
           {part}
         </button>
       )
-    }),
+    })
+  const marked = (run: string) => withBold(run, links.length === 0 ? values : linkedRun)
+  const blocks = tablesIn(text)
+  if (blocks.every((block) => typeof block === 'string')) return marked(text)
+  return blocks.map((block, index) =>
+    typeof block === 'string' ? (
+      <Fragment key={index}>{marked(block)}</Fragment>
+    ) : (
+      <div key={index} className="reply-table">
+        <table>
+          <thead>
+            <tr>
+              {block.head.map((cell, column) => (
+                <th key={column} scope="col">
+                  {marked(cell)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {block.rows.map((row, line) => (
+              <tr key={line}>
+                {row.map((cell, column) => (
+                  <td key={column}>{marked(cell)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ),
   )
 }

@@ -576,7 +576,7 @@ export function Chat({
         ) : entry.role === 'unrecognized' ? (
           <UnrecognizedBubble />
         ) : (
-          <p id={messageBubbleId(entry.id)} className={`bubble bubble-${entry.role}`}>
+          <div id={messageBubbleId(entry.id)} className={`bubble bubble-${entry.role}`}>
             {entry.role === 'assistant'
               ? withValues(
                   withLastMonth(entry.text, today),
@@ -585,7 +585,7 @@ export function Chat({
                 )
               : spokenLine(entry.text, askedBefore(entries, index))}
             {!entry.complete && <span className="caret" aria-hidden="true" />}
-          </p>
+          </div>
         )}
         {(entry.role === 'question' || isOfferReply(entry)) && (
           <BubbleFoot at={entry.at} side="assistant" />

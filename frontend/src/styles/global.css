@@ -141,6 +141,29 @@ body {
   margin-bottom: 0.5lh;
 }
 
+/* A table the model wrote in a reply. It scrolls sideways where the bubble is narrower than its
+   columns, and each cell stays on one line so an amount keeps its shekel sign. */
+.reply-table {
+  margin-block: 0.5lh;
+  overflow-x: auto;
+}
+
+.reply-table table {
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.reply-table th,
+.reply-table td {
+  padding: 2px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+
+.reply-table :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+
 .reply-value {
   color: var(--accent);
   font-weight: 600;
