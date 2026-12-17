@@ -1,10 +1,11 @@
 """Records each check event in the durable log, then fans it out to the check's live subscribers;
-live-only events skip the log."""
+live-only events skip the log. HeldEventSink keeps a save's events back until its caller places
+them in the log."""
 
 from collections.abc import Mapping
 from typing import Any
 
-from loan_agent.ports.events import EventBus
+from loan_agent.ports.events import EventBus, EventSink
 from loan_agent.ports.repositories import CheckEventStore
 
 
@@ -22,14 +23,13 @@ class CheckEventSink:
         self._store = store
         self._bus = bus
 
-    async def emit(self, check_id: str, type: str, data: Mapping[str, object]) -> int:
+    async def emit(self, check_id: str, type: str, data: Mapping[str, object]) -> None:
         """Persists before publishing, so a subscriber never sees an event the log does not hold;
         the published event carries its seq, so a page that replayed the log can skip it, and
         the time the log stamped it with."""
         stored = await self._store.append(check_id, type, data)
         timed = {"seq": stored.seq, "at": stored.created_at}
         await self._bus.publish(check_channel(check_id), _wire(type, data) | timed)
-        return stored.seq
 
     async def publish_live(self, check_id: str, type: str, data: Mapping[str, object]) -> None:
         await self._bus.publish(check_channel(check_id), _wire(type, data))
@@ -45,6 +45,40 @@ class CheckEventSink:
         events = await self._store.list(check_id, 0)
         start = max((i for i, event in enumerate(events) if event.type == after), default=-1)
         return [event.data for event in events[start + 1 :] if event.type == type]
+
+
+class HeldEventSink:
+    """An EventSink that keeps the events emitted through it until release, which emits them in
+    order through the sink it wraps. A save made in the person's name runs on it, so the events
+    of the save follow the person's message in the log, as the conversation shows them.
+
+    Reads and live-only events go straight to the wrapped sink, so code that runs on a held sink
+    must not read back an event it emitted."""
+
+    def __init__(self, sink: EventSink) -> None:
+        self._sink = sink
+        # Each held event as emit's arguments: check ID, type, data.
+        self._held: list[tuple[str, str, Mapping[str, object]]] = []
+
+    async def emit(self, check_id: str, type: str, data: Mapping[str, object]) -> None:
+        self._held.append((check_id, type, data))
+
+    async def release(self) -> None:
+        held, self._held = self._held, []
+        for check_id, type, data in held:
+            await self._sink.emit(check_id, type, data)
+
+    async def publish_live(self, check_id: str, type: str, data: Mapping[str, object]) -> None:
+        await self._sink.publish_live(check_id, type, data)
+
+    async def latest(self, check_id: str, type: str) -> Mapping[str, object] | None:
+        return await self._sink.latest(check_id, type)
+
+    async def all_of(self, check_id: str, type: str) -> list[Mapping[str, object]]:
+        return await self._sink.all_of(check_id, type)
+
+    async def since(self, check_id: str, type: str, after: str) -> list[Mapping[str, object]]:
+        return await self._sink.since(check_id, type, after)
 
 
 def _wire(type: str, data: Mapping[str, object]) -> dict[str, Any]:

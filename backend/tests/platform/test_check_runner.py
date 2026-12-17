@@ -1730,7 +1730,7 @@ async def test_an_offer_from_the_form_is_saved_before_the_turn_and_never_read_by
         84,
     )
     types = [type for type, _ in await stored(world, check.id)]
-    assert types.index("option.saved") < types.index("message.user")
+    assert types.index("message.user") < types.index("option.saved") < types.index("turn.status")
     assert model.tool_choices == [None]
     person, saving, saved, recommending, recommended = model.received[0][-5:]
     assert isinstance(person, HumanMessage) and person.content == OFFER_LINE
@@ -1745,6 +1745,23 @@ async def test_an_offer_from_the_form_is_saved_before_the_turn_and_never_read_by
     assert "track 1" in str(saved.content)
     assert [call["name"] for call in recommending.tool_calls] == [RECOMMEND]
     assert "preferred_option_id: option-1" in str(recommended.content)
+
+
+async def test_the_card_of_a_form_offer_that_waits_for_its_lender_follows_the_persons_message(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage(REPLY)]))
+    check = await checks.create(PERSON)
+    tools = CheckTools(PERSON.id, check.id, world.deps)
+    await tools.set_loan(None, "80000")
+    await tools.set_term(84)
+    world.engine.simulations = [PRIME_SIMULATION] * 6
+
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 60, "spitzer")
+    await checks.drain()
+
+    types = [type for type, _ in await stored(world, check.id)]
+    assert types.index("message.user") < types.index("offer.awaiting")
 
 
 async def test_an_offer_from_the_form_is_saved_with_the_repayment_method_the_form_asked_for(

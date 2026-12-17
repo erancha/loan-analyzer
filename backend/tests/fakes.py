@@ -603,9 +603,8 @@ class RecordingSink:
         self.events: list[RecordedEvent] = []
         self.live: list[RecordedEvent] = []
 
-    async def emit(self, check_id: str, type: str, data: Mapping[str, object]) -> int:
+    async def emit(self, check_id: str, type: str, data: Mapping[str, object]) -> None:
         self.events.append(RecordedEvent(check_id, type, data))
-        return len(self.events)
 
     async def publish_live(self, check_id: str, type: str, data: Mapping[str, object]) -> None:
         self.live.append(RecordedEvent(check_id, type, data))

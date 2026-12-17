@@ -78,7 +78,7 @@ next turn continues from there.
 import asyncio
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from typing import cast
@@ -107,6 +107,7 @@ from loan_agent.application.check_tools import (
     holds_option,
     scenario_offer_next,
 )
+from loan_agent.application.event_sink import HeldEventSink
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
 from loan_agent.application.methods_answer import METHODS_ANSWER
@@ -437,11 +438,14 @@ class CheckRunner:
     ) -> None:
         """An offer the page's form sent as fields beside its line: the offer is saved before the
         line is stored, so the model never reads it back from the line, and code recommends before
-        the turn's first call. The model's conversation records the save as the model's own
+        the turn's first call. The events of the save are held and stored after the line, so the
+        card of an offer that waits for its lender follows the person's message in the
+        conversation. The model's conversation records the save as the model's own
         save_offer call with its result, so the model sees the offer saved as when it saves a
         typed one. It reaches the model, so it is counted. It raises as send does, and ToolError
         for an offer save_offer refuses; nothing is recorded then."""
-        tools = CheckTools(user.id, check_id, self._tool_deps)
+        held = HeldEventSink(self._tool_deps.sink)
+        tools = CheckTools(user.id, check_id, replace(self._tool_deps, sink=held))
         recorded: list[AIMessage | ToolMessage] = []
 
         async def save() -> None:
@@ -451,7 +455,7 @@ class CheckRunner:
         async def answer(user_id: str, check_id: str, text: str) -> None:
             await self._run_on(self._graph, user_id, check_id, text, recorded)
 
-        await self._start(user, check_id, text, answer, reaches_model=True, before=save)
+        await self._start(user, check_id, text, answer, reaches_model=True, before=save, held=held)
 
     async def send_term_confirmation(self, user: User, check_id: str, text: str) -> None:
         """The line of a term PUT /term saved. A check with no option, example or offer, and no
@@ -652,11 +656,13 @@ class CheckRunner:
         *,
         reaches_model: bool | Callable[[], Awaitable[bool]],
         before: Callable[[], Awaitable[None]] | None = None,
+        held: HeldEventSink | None = None,
     ) -> None:
         """Records the message and runs answer as the check's turn in the background. A message
         that reaches the model, as given or as the check's state decides when asked, needs one
         left under the cap and is counted. before runs once the guards pass and before the
-        message is stored, so a refusal of its records nothing."""
+        message is stored, so a refusal of its records nothing; the events it emitted through
+        held are stored right after the message."""
         async with self._send_lock:
             await self._idle_open_check(user, check_id)
             counted = reaches_model if isinstance(reaches_model, bool) else await reaches_model()
@@ -665,6 +671,8 @@ class CheckRunner:
             if before is not None:
                 await before()
             await self._sink.emit(check_id, MESSAGE_USER, {"text": text})
+            if held is not None:
+                await held.release()
             if counted:
                 await self._sink.emit(check_id, MESSAGE_COUNTED, {})
             await self._sink.emit(check_id, TURN_STATUS, RUNNING)

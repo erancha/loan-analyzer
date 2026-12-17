@@ -69,8 +69,8 @@ CHECK_CLONED = "check.cloned"
 
 @runtime_checkable
 class EventSink(Protocol):
-    async def emit(self, check_id: str, type: str, data: Mapping[str, object]) -> int:
-        """Stores the event, then publishes it; returns its sequence number within the check."""
+    async def emit(self, check_id: str, type: str, data: Mapping[str, object]) -> None:
+        """Stores the event, then publishes it."""
         ...
 
     async def publish_live(self, check_id: str, type: str, data: Mapping[str, object]) -> None:

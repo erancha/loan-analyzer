@@ -70,7 +70,9 @@ that holds an option or an awaiting offer, reach the model, and only those count
   or `offer` from the offer form (`line`, `lender`, `tracks` of `rate_kind`, `rate` and
   `cpi_linked`, `max_term_months`, and `method`, `spitzer` or `equal_principal`, which repays
   every track), never both. An offer is saved before its line is stored, so the model starts
-  from presenting the recommendation; 422 with the reason when it cannot be saved.
+  from presenting the recommendation, and the save's events follow the line in the check's
+  events, so the card of an offer that waits for its lender shows under the person's message; 422
+  with the reason when it cannot be saved.
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose` and `amount`, saved as the
   loan before the line is stored.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
