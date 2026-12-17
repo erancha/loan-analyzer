@@ -939,6 +939,31 @@ test('a message and a question show when they were said; one without a time show
   expect(times[0]).toHaveAttribute('datetime', at)
 })
 
+test('a time stands on the line of its entry\'s link; a status shows when it came up', () => {
+  const at = new Date(2026, 10, 19, 11, 28, 10).toISOString()
+  const shownAt = new Date(2026, 11, 17, 8, 0, 0).toISOString()
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  render(
+    <Chat
+      {...props}
+      messages={[
+        exchange[0],
+        { ...exchange[1], at },
+        { id: 's-9', role: 'status', status: statusPrime, at },
+      ]}
+      cardReplyId={exchange[1].id}
+      returnStatus={{ status: statusPrime, at: shownAt, afterId: 's-9' }}
+    />,
+  )
+
+  const link = screen.getByRole('button', { name: TO_CARD })
+  expect(link.parentElement).toHaveClass('bubble-foot')
+  expect(link.parentElement).toHaveTextContent('19.11.2026 11:28:10')
+
+  const times = [...document.querySelectorAll('time.bubble-time')].map((time) => time.textContent)
+  expect(times).toEqual(['19.11.2026 11:28:10', '19.11.2026 11:28:10', '17.12.2026 08:00:00'])
+})
+
 test('a readings card stays answerable after later messages', () => {
   renderChat({
     messages: [

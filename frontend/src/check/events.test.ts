@@ -217,6 +217,7 @@ test('a check opened after a quiet period shows its status as it stands', () => 
   const state = play(QUIET_CHECK)
   expect(returnStatus(state, new Date('2026-12-01T20:00:00Z'))).toEqual({
     status: statusPrime,
+    at: '2026-12-01T20:00:00.000Z',
     afterId: null,
   })
 })
@@ -229,7 +230,11 @@ test('the status of a return stays where the conversation resumed, for that visi
     at(userMessage(9, 'אין לי עדיין הצעה'), '2026-12-01T20:00:30Z'),
     at(withSeq(termSet, 10), '2026-12-01T20:00:31Z'),
   ])
-  expect(returnStatus(resumed, openedAt)).toEqual({ status: statusPrime, afterId: 'm1' })
+  expect(returnStatus(resumed, openedAt)).toEqual({
+    status: statusPrime,
+    at: openedAt.toISOString(),
+    afterId: 'm1',
+  })
 
   expect(returnStatus(resumed, new Date('2026-12-01T21:00:00Z'))).toBeNull()
 })

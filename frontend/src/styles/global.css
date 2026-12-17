@@ -872,6 +872,18 @@ fieldset.field.changed {
 
 /* An entry's time sits under its bubble, on the bubble's side, small enough not to compete; its
    digits and separators read left to right inside the right-to-left page. */
+/* The line under an entry: its link centred while the line has room, and its time at the end of
+   the entry's side, which keeps its full width on a narrow screen. */
+.bubble-foot {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  align-items: baseline;
+}
+
+.bubble-foot .to-card {
+  grid-column: 2;
+}
+
 .bubble-time {
   margin-block-start: 2px;
   color: var(--mute);
@@ -880,11 +892,13 @@ fieldset.field.changed {
 }
 
 .bubble-time-user {
-  align-self: flex-start;
+  grid-column: 1;
+  justify-self: start;
 }
 
 .bubble-time-assistant {
-  align-self: flex-end;
+  grid-column: 3;
+  justify-self: end;
 }
 
 .chat-failure {

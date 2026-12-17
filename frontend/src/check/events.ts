@@ -95,6 +95,7 @@ export interface StatusEntry {
   id: string
   role: 'status'
   status: CheckStatus
+  at?: string
 }
 
 /** Every option priced on a future the person named; it sits where the model showed it. */
@@ -492,7 +493,7 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
         ...state,
         messages: [
           ...state.messages,
-          { id: `s-${event.seq}`, role: 'status', status: statusOf(state) },
+          { id: `s-${event.seq}`, role: 'status', status: statusOf(state), at: event.at },
         ],
       }
     case 'chart.shown':
@@ -791,6 +792,8 @@ export function ceilingAlert(state: CheckState): CeilingAlert | null {
 /** The status of a check where a quiet period ended, with the entry it sits under. */
 export interface ReturnStatus {
   status: CheckStatus
+  /** When the person opened the check and the status came up. */
+  at: string
   /** The last entry before the quiet period ended; null when the conversation held none. */
   afterId: string | null
 }
@@ -819,11 +822,19 @@ export function returnStatus(state: CheckState, openedAt: Date): ReturnStatus | 
   const quiet = openedAt.getTime() - new Date(lastEventAt).getTime() >= RETURN_QUIET_MS
   if (quiet) {
     if (state.turn === 'running' || !statusFits(state)) return null
-    return { status: statusOf(state), afterId: settledIdBefore(state, state.messages.length) }
+    return {
+      status: statusOf(state),
+      at: openedAt.toISOString(),
+      afterId: settledIdBefore(state, state.messages.length),
+    }
   }
   if (resumed === null) return null
   if (new Date(resumed.at).getTime() < openedAt.getTime() - CLOCK_SLACK_MS) return null
-  return { status: resumed.status, afterId: settledIdBefore(state, resumed.after) }
+  return {
+    status: resumed.status,
+    at: openedAt.toISOString(),
+    afterId: settledIdBefore(state, resumed.after),
+  }
 }
 
 /** The check's status as the state holds it: the one composer behind a status the person asked

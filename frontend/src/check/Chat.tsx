@@ -31,6 +31,7 @@ import {
 } from './copy.ts'
 import type { CardPhrase } from './copy.ts'
 import { ArchiveNote } from './ArchiveNote.tsx'
+import { BubbleFoot } from './BubbleFoot.tsx'
 import { CloneNote } from './CloneNote.tsx'
 import { isArchived, isMessage } from './events.ts'
 import type {
@@ -45,7 +46,6 @@ import type {
   UnrecognizedEntry,
 } from './events.ts'
 import { Icon } from '../shell/Icon.tsx'
-import { formatTimestamp } from '../money.ts'
 import { withValues } from './emphasis.tsx'
 import type { ReplyLink } from './emphasis.tsx'
 import { MarketChart } from './MarketChart.tsx'
@@ -205,16 +205,6 @@ function isOfferReply(entry: ChatEntry): entry is OfferReply {
 
 /** The chips a phone's width holds on one line; the row never wraps to a second. */
 const CHIPS_PER_LINE = 5
-
-/** When an entry was said, under its bubble on the bubble's side. */
-function EntryTime({ at, side }: { at: string | undefined; side: 'user' | 'assistant' }) {
-  if (at === undefined) return null
-  return (
-    <time className={`bubble-time bubble-time-${side}`} dateTime={at}>
-      {formatTimestamp(at)}
-    </time>
-  )
-}
 
 /**
  * The person's standing against the message cap. While a message is left: the count, emphasized
@@ -541,6 +531,7 @@ export function Chat({
         ) : entry.role === 'status' ? (
           <StatusBubble
             status={entry.status}
+            at={entry.at}
             title={null}
             cardShown={cardShown}
             onShowCardPane={onShowCardPane}
@@ -596,15 +587,18 @@ export function Chat({
             {!entry.complete && <span className="caret" aria-hidden="true" />}
           </p>
         )}
-        {entry.id === cardReplyId && isMessage(entry) && !leadsIntoCard(entry.text) && (
-          <button type="button" className="underline-link to-card" onClick={onShowCard}>
-            {TO_CARD}
-          </button>
-        )}
         {(entry.role === 'question' || isOfferReply(entry)) && (
-          <EntryTime at={entry.at} side="assistant" />
+          <BubbleFoot at={entry.at} side="assistant" />
         )}
-        {isMessage(entry) && <EntryTime at={entry.at} side={entry.role} />}
+        {isMessage(entry) && (
+          <BubbleFoot at={entry.at} side={entry.role}>
+            {entry.id === cardReplyId && !leadsIntoCard(entry.text) && (
+              <button type="button" className="underline-link to-card" onClick={onShowCard}>
+                {TO_CARD}
+              </button>
+            )}
+          </BubbleFoot>
+        )}
       </>
     )
   }
@@ -615,6 +609,7 @@ export function Chat({
     <li key="return-status" className="chat-turn">
       <StatusBubble
         status={returnStatus.status}
+        at={returnStatus.at}
         title={RETURN_STATUS_TITLE}
         cardShown={cardShown}
         onShowCardPane={onShowCardPane}

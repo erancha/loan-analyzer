@@ -94,7 +94,8 @@ card, a lender's name to that lender's offer, and the words "בסך הכול" to
 there are tabs, then scrolls its target into view and highlights it for a moment; the table is
 also opened, since on a wide screen it sits low on the card beside the chat. A reply with none of
 these phrases carries one link under its bubble instead, "השוואת המספרים בכרטיס: למה המספרים
-האלה", to the table.
+האלה", to the table. The link stands on the line that says when the reply was said
+(`BubbleFoot`), so that time is always right under its bubble.
 
 Every other reply leads into the card by the same phrases, so an answer to a later question
 points at the card's figures in place of repeating them; only the link under the bubble belongs
@@ -116,7 +117,8 @@ link "לכרטיס ההמלצה" switches to the "המלצה" pane; it shows onl
 screen shows the card beside the chat. A status asked for again with only the person's messages
 since the one before replaces it (`withoutSupersededStatuses`), so asking several times in a row
 leaves one status. A status has a light amber background, on return and when asked for alike,
-which sets the page's own report apart from the replies the model writes.
+which sets the page's own report apart from the replies the model writes. Under it stands the
+time it came up: when the person asked, or when they opened the check on a return.
 
 A check opened 6 hours or more after its latest stored event shows the same status, composed by
 the same function, under the line "איפה עצרנו:" (`returnStatus`). Nothing is stored and no model
