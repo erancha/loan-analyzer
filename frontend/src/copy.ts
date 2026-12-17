@@ -3,7 +3,7 @@
 
 export const APP_TITLE = 'ניתוח הלוואות'
 /** The line under the title: what sets the analyzer apart from a loan calculator. */
-export const APP_TAGLINE = 'מבוסס בינה מלאכותית'
+export const APP_TAGLINE = 'עוזר מבוסס בינה מלאכותית'
 export const CHECKING_SESSION = 'בודקים מי מחובר…'
 /** Where real offers can come from; the one place the page and its card name them. The system
  * prompt carries the same list, and a backend test holds the two equal. */

@@ -240,7 +240,7 @@ test('signed out names the tagline and the build under the title', async () => {
 
   expect(screen.getByText(/^גירסה \d+\.\d+\.\d+, \d{2}\/\d{2}\/\d{4}$/)).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'ניתוח הלוואות' })).toBeInTheDocument()
-  expect(screen.getByText('מבוסס בינה מלאכותית')).toBeInTheDocument()
+  expect(screen.getByText('עוזר מבוסס בינה מלאכותית')).toBeInTheDocument()
 })
 
 test('signed out leads with the question alone, then says it lends nothing', async () => {
