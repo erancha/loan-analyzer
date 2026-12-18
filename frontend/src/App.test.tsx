@@ -263,7 +263,7 @@ test('signed out leads with the question alone, then says it lends nothing', asy
   )
   const offersStep = screen.getAllByRole('listitem')[1]
   expect(offersStep).toHaveTextContent(
-    /מזינים הצעות שקיבלתם מגורמים מממנים: במילים שלכם או בטופס\. העוזר לא נותן הלוואות ולא פונה לאף גורם מממן\.$/,
+    /מזינים הצעות שקיבלתם מגורמים מממנים: בצ'אט או בטופס\. העוזר לא נותן הלוואות ולא פונה לאף גורם מממן\.$/,
   )
   expect(within(offersStep).getByRole('link', { name: 'גורמים מממנים' }).closest('strong')).toBeNull()
 })
