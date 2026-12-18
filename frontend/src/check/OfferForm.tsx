@@ -22,7 +22,7 @@ import {
   OFFER_MAX_TRACKS,
   OFFER_METHOD_CHOICE,
   OFFER_METHOD_LABEL,
-  OFFER_MONTHS_INVALID,
+  offerMonthsInvalid,
   OFFER_MONTHS_LABEL,
   OFFER_REMOVE_TRACK,
   OFFER_TRACK_REPEATED,
@@ -36,7 +36,6 @@ import {
   questionText,
   NO_OFFER_YET,
   OFFER_CANCEL,
-  TERM_MAX_MONTHS,
   TERM_MIN_MONTHS,
 } from './copy.ts'
 import { ChoiceBox } from './ChoiceBox.tsx'
@@ -119,11 +118,11 @@ function repeatsAnEarlierRow(rows: Row[], rates: (string | null)[], index: numbe
 }
 
 /** The whole number of months in a box; null when it is none an offer can allow. */
-function typedMonths(text: string): number | null {
+function typedMonths(text: string, maxMonths: number): number | null {
   const months = text.trim()
   if (!/^\d+$/.test(months)) return null
   const count = Number(months)
-  return count >= TERM_MIN_MONTHS && count <= TERM_MAX_MONTHS ? count : null
+  return count >= TERM_MIN_MONTHS && count <= maxMonths ? count : null
 }
 
 /** What an empty rate box shows: a rate near the market's for the row's kind of interest. */
@@ -137,6 +136,8 @@ interface Props {
   question: Extract<Question, { kind: 'offer' }>
   /** The rates an empty rate box shows as its example. */
   market: MarketRates
+  /** The longest term the check's loan may run, which bounds the longest term of an offer. */
+  maxTermMonths: number
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused send. */
   onAnswer: (answer: Answer) => Promise<boolean>
   /** Answers the form with a line nothing replies to, which closes it. */
@@ -173,6 +174,7 @@ export function OfferForm({
   entry,
   question,
   market,
+  maxTermMonths,
   onAnswer,
   onSkip,
   onNoOffer,
@@ -199,7 +201,7 @@ export function OfferForm({
   const named = lender.trim()
   const rates = rows.map((row) => typedRate(row.kind, row.rate))
   const repeated = rows.map((_row, index) => repeatsAnEarlierRow(rows, rates, index))
-  const period = typedMonths(months)
+  const period = typedMonths(months, maxTermMonths)
   // Another track is the next step only once the last one has its percentage.
   const lastRowTyped = rows[rows.length - 1].rate.trim() !== ''
   const refused =
@@ -370,7 +372,9 @@ export function OfferForm({
             onChange={(event) => setMonths(event.target.value)}
           />
         </span>
-        {tried && period === null && <p className="field-error">{OFFER_MONTHS_INVALID}</p>}
+        {tried && period === null && (
+          <p className="field-error">{offerMonthsInvalid(maxTermMonths)}</p>
+        )}
 
         {tried && refused && <p className="field-error">{OFFER_FIX_ABOVE}</p>}
         {rejection !== null && <p className="field-error">{rejection}</p>}

@@ -1589,7 +1589,7 @@ async def test_a_ceiling_on_the_term_card_settles_the_term_and_shows_the_offer_f
     checks = runner(world, model)
     check = await checks.create(PERSON)
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
-    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(60000))
+    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(60000), mortgage=False)
     await checks.drain()
     opened = len(await stored(world, check.id))
     world.engine.comfortable_terms = 72
@@ -1653,7 +1653,7 @@ async def test_the_opening_card_saves_the_loan_and_shows_the_term_card_with_no_m
     check = await checks.create(PERSON)
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
 
-    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000))
+    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000), mortgage=False)
     await checks.drain()
 
     saved = await world.checks.get(PERSON.id, check.id)
@@ -1666,7 +1666,7 @@ async def test_the_opening_card_saves_the_loan_and_shows_the_term_card_with_no_m
         "question.asked",
         "turn.status",
     ]
-    assert events[0][1] == {"purpose": "רכב", "amount": "45000"}
+    assert events[0][1] == {"purpose": "רכב", "amount": "45000", "mortgage": False}
     assert events[1][1] == {"text": OPENING}
     assert (events[2][1], events[4][1]) == ({"status": "running"}, {"status": "idle"})
     assert events[3][1]["question"]["kind"] == "term"
@@ -1686,7 +1686,7 @@ async def test_a_refused_opening_records_nothing(world: World) -> None:
     check = await checks.create(PERSON)
 
     with pytest.raises(ToolError, match="principal below 10000"):
-        await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(500))
+        await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(500), mortgage=False)
     await checks.drain()
 
     assert (await world.checks.get(PERSON.id, check.id)).loan is None
@@ -1699,7 +1699,7 @@ async def test_an_opening_on_a_check_that_has_a_loan_is_refused(world: World) ->
     await world.checks.set_loan(check.id, LOAN)
 
     with pytest.raises(ToolError, match="already"):
-        await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000))
+        await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000), mortgage=False)
 
     assert (await world.checks.get(PERSON.id, check.id)).loan == LOAN
     assert await stored(world, check.id) == []
@@ -1806,7 +1806,7 @@ async def opened_check(world: World, checks: CheckRunner) -> tuple[Check, int]:
     number of events it holds."""
     check = await checks.create(PERSON)
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
-    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(60000))
+    await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(60000), mortgage=False)
     await checks.drain()
     return check, len(await stored(world, check.id))
 
@@ -2009,9 +2009,11 @@ async def test_the_two_replies_cost_no_message_and_keep_the_send_guards(
     with pytest.raises(CheckArchivedError):
         await checks.send_term_confirmation(PERSON, check.id, TERM_CONFIRMED)
     with pytest.raises(CheckArchivedError):
-        await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000))
+        await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000), mortgage=False)
     with pytest.raises(CheckNotFoundError):
-        await checks.send_opening(OTHER_PERSON, fresh.id, OPENING, "רכב", Decimal(45000))
+        await checks.send_opening(
+            OTHER_PERSON, fresh.id, OPENING, "רכב", Decimal(45000), mortgage=False
+        )
 
 
 async def test_a_retry_never_reruns_an_earlier_retry_phrase(world: World) -> None:

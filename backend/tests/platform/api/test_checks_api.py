@@ -65,6 +65,12 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
         "fixed_example": "7.5",
         "prime_margin_example": "3",
     }
+    assert response.json()["mortgage_market_rates"] == {
+        "average": "4.62",
+        "above_from": "4.87",
+        "fixed_example": "4.5",
+        "prime_margin_example": "0.5",
+    }
     assert response.json()["checks"] == [
         {
             "id": "c-new",
@@ -82,7 +88,7 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
         {
             "id": "c-rec",
             "created_at": "2026-10-27T09:00:00Z",
-            "loan": {"purpose": "רכב משפחתי", "amount": "120000"},
+            "loan": {"purpose": "רכב משפחתי", "amount": "120000", "mortgage": False},
             "term_months": 60,
             "recommendation": {
                 "preferred_option_id": "o1",
@@ -226,7 +232,7 @@ def test_get_shows_the_loan_figures_options_and_the_recommendation(
     assert response.status_code == 200
     body = response.json()
     assert body["id"] == "c-rec"
-    assert body["loan"] == {"purpose": "רכב משפחתי", "amount": "120000"}
+    assert body["loan"] == {"purpose": "רכב משפחתי", "amount": "120000", "mortgage": False}
     assert (body["term_months"], body["payment_ceiling"], body["ceiling_source"]) == (
         60,
         "4700.00",
@@ -348,7 +354,12 @@ def test_the_offer_sample_is_accepted_with_202_and_answered_without_the_model(
     ]
 
 
-OPENING = {"text": "רכב: הלוואה בסך 45,000 ₪", "purpose": "רכב", "amount": "45000"}
+OPENING = {
+    "text": "רכב: הלוואה בסך 45,000 ₪",
+    "purpose": "רכב",
+    "amount": "45000",
+    "mortgage": False,
+}
 
 
 def test_the_opening_is_accepted_with_202_and_saves_the_loan(
@@ -367,6 +378,20 @@ def test_the_opening_is_accepted_with_202_and_saves_the_loan(
         "message.user",
         "turn.status",
     ]
+
+
+def test_an_opening_marked_a_mortgage_saves_the_loan_as_one(
+    world: World, client: TestClient
+) -> None:
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    check_id = client.post("/api/checks").json()["id"]
+
+    response = client.post(f"/api/checks/{check_id}/opening", json={**OPENING, "mortgage": True})
+    world.drain(client)
+
+    assert response.status_code == 202
+    assert world.checks.rows[check_id].loan == LoanRequest("רכב", Decimal(45000), mortgage=True)
+    assert client.get(f"/api/checks/{check_id}").json()["loan"]["mortgage"] is True
 
 
 def test_a_refused_opening_is_422_with_the_reason(world: World, client: TestClient) -> None:

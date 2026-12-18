@@ -55,6 +55,7 @@ import {
   recommendationReplyId,
   returnStatus,
   ceilingAlert,
+  isMortgage,
   termComparisons,
   withoutClosedOfferForms,
   withoutSupersededStatuses,
@@ -63,7 +64,7 @@ import { currentSchedule, lenderGap, type CheckState } from './events.ts'
 import type {
   AwaitingOffer,
   CheckSummary,
-  MarketRates,
+  MarketRatesByKind,
   MessageStatus,
   Reading,
 } from '../api/types.ts'
@@ -124,7 +125,7 @@ interface Props {
   checkId: string
   /** The check as the checks list shows it. */
   listed: CheckSummary
-  marketRates: MarketRates
+  marketRates: MarketRatesByKind
   sidebar: ReactNode
   /** Which pane a narrow screen shows; wide screens show all three. */
   activePane: 'chat' | 'card' | 'side'
@@ -378,9 +379,9 @@ export function CheckPage({
 
   /** The opening card's loan; resolves true when it was sent, and a refused one rejects to the
    * card. */
-  function submitOpening(purpose: string, amount: string): Promise<boolean> {
-    const text = openingLine(purpose, amount)
-    return deliver(() => sendOpening(checkId, text, purpose, amount), isRefusal)
+  function submitOpening(purpose: string, amount: string, mortgage: boolean): Promise<boolean> {
+    const text = openingLine(purpose, amount, mortgage)
+    return deliver(() => sendOpening(checkId, text, purpose, amount, mortgage), isRefusal)
   }
 
   const cardWidth = useCardWidth()
@@ -427,8 +428,11 @@ export function CheckPage({
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}
             loanAmount={state.loan === null ? null : state.loan.amount}
+            mortgage={isMortgage(state)}
             termMonths={state.termMonths}
-            marketRates={marketRates}
+            marketRates={
+              isMortgage(state) ? marketRates.mortgage_market_rates : marketRates.market_rates
+            }
             cardReplyId={recommendationReplyId(state)}
             cardPhrases={state.recommendation === null ? [] : cardPhrases(state.recommendation)}
             onShowCard={() => {

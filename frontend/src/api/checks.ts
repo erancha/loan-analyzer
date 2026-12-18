@@ -115,15 +115,16 @@ export function saveFinances(checkId: string, update: Partial<Finances>): Promis
   return apiPut(`/api/checks/${checkId}/finances`, update)
 }
 
-/** The opening card's loan: the purpose and amount are saved and the line is the person's message;
- * refused with 422 when the loan is. */
+/** The opening card's loan: the purpose, the amount and whether it is a track of a mortgage are
+ * saved and the line is the person's message; refused with 422 when the loan is. */
 export function sendOpening(
   id: string,
   text: string,
   purpose: string,
   amount: string,
+  mortgage: boolean,
 ): Promise<void> {
-  return apiPost(`/api/checks/${id}/opening`, { text, purpose, amount })
+  return apiPost(`/api/checks/${id}/opening`, { text, purpose, amount, mortgage })
 }
 
 /** A line nothing answers (a skip of the ceiling question, the offer form's no-offer choice), as

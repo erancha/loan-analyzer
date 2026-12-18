@@ -7,12 +7,14 @@ import {
   optionFixed36,
   optionOfferFixed,
   optionPrime36,
+  primeTrack,
   offerAwaiting,
   awaitingAvis,
   awaitingMaxShort,
   recommendationPrime,
 } from '../test/fixtures.ts'
 import { buildCard, comparesOptions, optionName } from './card.ts'
+import { NO_WORST_CASE_FOR_MORTGAGE } from './copy.ts'
 import { initialState, reduce } from './events.ts'
 
 // The loan starts the month after the card is shown: shown in 11/2026, 36 months run to 11/2029.
@@ -45,6 +47,7 @@ const PRIME_CARD = {
     amount: '~955 ₪',
     bigJump: false,
   },
+  noWorstCase: null,
   method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: false, exact: false },
   balloon: null,
   totalToday: '32,547 ₪',
@@ -62,6 +65,7 @@ const FIXED_CARD = {
   paymentToday: '907 ₪',
   aboveCeiling: null,
   worst: null,
+  noWorstCase: null,
   method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: true, exact: true },
   balloon: null,
   totalToday: '32,667 ₪',
@@ -130,6 +134,7 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
       paymentToday: '890 ₪',
       aboveCeiling: null,
       worst: null,
+      noWorstCase: null,
       method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: true, exact: true },
       balloon: null,
       totalToday: '32,040 ₪',
@@ -189,6 +194,34 @@ describe("a real offer's price", () => {
       rate: '4% מעל המדד',
       rateLevel: 'usual',
     })
+  })
+
+  test('a mortgage track reads against the average of mortgage tracks of its kind', () => {
+    const average = { market_rate: '3.29', market_rate_month: '2026-08-01' }
+    const linked = offerAt(
+      { rate_today: '3.6', against_market: 'above', ...average },
+      { annual_rate: '3.6', cpi_linked: true, mortgage: true },
+    )
+    expect(priceOf(linked)?.rate).toBe(
+      '3.6% מעל המדד — מעל הריבית הממוצעת בבנקים למשכנתא בריבית קבועה צמודה למדד, ' +
+        'כ-3.29% (נכון ל-08/2026)',
+    )
+    const unlinked = offerAt(
+      { rate_today: '4.2', against_market: 'below', market_rate: '4.62' },
+      { mortgage: true },
+    )
+    expect(priceOf(unlinked)?.rate).toBe(
+      '4.2% היום — מתחת לריבית הממוצעת בבנקים למשכנתא בריבית קבועה לא צמודה, ' +
+        'כ-4.62% (נכון ל-08/2026)',
+    )
+  })
+
+  test('a mortgage prime track, which has no published average, shows its rate alone', () => {
+    const prime = offerAt(
+      { rate_today: '5.1', against_market: null, market_rate: null, market_rate_month: null },
+      { mortgage: true },
+    )
+    expect(priceOf(prime)).toMatchObject({ rate: '5.1% היום', rateLevel: 'usual' })
   })
 
   test('an offer stored before the engine priced rates shows its interest cost only', () => {
@@ -276,6 +309,17 @@ test('balloon option shows the balloon line with the amber chip', () => {
   expect(option.worst).toMatchObject({
     text: 'עד ~688 ₪ אם הריבית תעלה כמו ב-2022–2025',
   })
+})
+
+test('a mortgage track on prime says it has no worst period, and a fixed one says nothing', () => {
+  const marked = (track: Track) => ({
+    ...optionOfferFixed,
+    data: { ...optionOfferFixed.data, loan: { tracks: [{ ...track, mortgage: true }] } },
+  })
+  const [onPrime] = buildCard(stateOf(marked(primeTrack))).others!.options
+  expect(onPrime).toMatchObject({ worst: null, noWorstCase: NO_WORST_CASE_FOR_MORTGAGE })
+  const [fixed] = buildCard(stateOf(marked(optionOfferFixed.data.loan.tracks[0]))).others!.options
+  expect(fixed.noWorstCase).toBeNull()
 })
 
 describe('a CPI-linked fixed track', () => {

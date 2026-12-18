@@ -103,11 +103,15 @@ const TRACK_NUMBER = /\s*\(\d+\)\s*/
 // confirmation before a reading's, whose hole takes anything after "אישור:".
 const FORMS: Form[] = [
   {
-    shape: shapeOf(openingLine(TEXT, AMOUNT), {
+    shape: shapeOf(openingLine(TEXT, AMOUNT, false), {
       purpose: [TEXT, ANY],
       amount: [SHEKELS, SHEKEL_FIGURE],
     }),
     say: ({ purpose, amount }) => SPOKEN.opening(purpose, amount),
+  },
+  {
+    shape: shapeOf(openingLine(TEXT, AMOUNT, true), { amount: [SHEKELS, SHEKEL_FIGURE] }),
+    say: ({ amount }) => SPOKEN.mortgageOpening(amount),
   },
   {
     shape: shapeOf(answerLine(CEILING_LABEL, SHEKELS), { amount: [SHEKELS, SHEKEL_FIGURE] }),

@@ -5,7 +5,10 @@ from loan_engine.domain.assumptions import PRIME_MARGIN
 MIN_PRINCIPAL = 10000
 MAX_PRINCIPAL = 10000000
 MIN_TERM = 6
+# A consumer loan runs for MAX_TERM months at most, and a track of a mortgage for
+# MAX_MORTGAGE_TERM.
 MAX_TERM = 84
+MAX_MORTGAGE_TERM = 360
 MIN_ANNUAL_RATE = 0
 MAX_ANNUAL_RATE = 30
 # Prime is the Bank of Israel rate plus PRIME_MARGIN, so the lowest spread brings a prime track's

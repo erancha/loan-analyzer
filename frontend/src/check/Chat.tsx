@@ -18,7 +18,7 @@ import {
   NO_OFFER_YET,
   OFFER_IN_WORDS_SAMPLE,
   OFFER_SAMPLE,
-  SAMPLES_CHIP,
+  samplesChipOf,
   SEND_BUTTON,
   SHORTER_TERMS_CHIP,
   RETURN_STATUS_TITLE,
@@ -27,6 +27,7 @@ import {
   cloneLine,
   declinedFormsLine,
   messagesLeft,
+  termMaxMonths,
   withLastMonth,
 } from './copy.ts'
 import type { CardPhrase } from './copy.ts'
@@ -158,6 +159,8 @@ interface Props {
   /** The card a new check opens with; while it is given, the chat shows it alone, with no input
    * and no chips. */
   opening: ReactNode | null
+  /** The check's loan is a track of a mortgage: its terms run longer, and it is named as one. */
+  mortgage: boolean
   /** The check has a loan and a term, so real offers can be brought. */
   offersOpen: boolean
   /** The check has a loan, a term, no option and no awaiting offer, so its examples can be
@@ -267,6 +270,7 @@ export function Chat({
   termMonths,
   marketRates,
   opening,
+  mortgage,
   offersOpen,
   samplesOffered,
   scenarioSample,
@@ -322,7 +326,8 @@ export function Chat({
   ]
   // The examples teach and analyze nothing of the person's own, so their chip closes the row,
   // after every chip that does.
-  const examplesChips = stepsOffered && samplesOffered ? [SAMPLES_CHIP] : []
+  const examplesChip = samplesChipOf(mortgage)
+  const examplesChips = stepsOffered && samplesOffered ? [examplesChip] : []
   // The market chip is the one to give way on a full line: the person can still ask for market
   // data in the chat.
   const marketChips =
@@ -519,6 +524,7 @@ export function Chat({
             ceiling={ceiling}
             ceilingFormula={ceilingFormula}
             marketRates={marketRates}
+            maxTermMonths={termMaxMonths(mortgage)}
             onAnswer={onAnswer}
             onSkip={onSkip}
             onNoOffer={samplesOffered ? declineOfferForm : null}
@@ -533,6 +539,7 @@ export function Chat({
             status={entry.status}
             at={entry.at}
             title={null}
+            mortgage={mortgage}
             cardShown={cardShown}
             onShowCardPane={onShowCardPane}
           />
@@ -611,6 +618,7 @@ export function Chat({
         status={returnStatus.status}
         at={returnStatus.at}
         title={RETURN_STATUS_TITLE}
+        mortgage={mortgage}
         cardShown={cardShown}
         onShowCardPane={onShowCardPane}
       />
@@ -675,7 +683,11 @@ export function Chat({
             <button
               key={sample.label}
               ref={
-                sample === SAMPLES_CHIP ? samplesChip : sample === OFFER_SAMPLE ? offerChip : undefined
+                sample === examplesChip
+                  ? samplesChip
+                  : sample === OFFER_SAMPLE
+                    ? offerChip
+                    : undefined
               }
               type="button"
               className="sample-chip"

@@ -1,6 +1,8 @@
 """Input models of the loan engine, which double as the MCP tool schemas.
 
-- Track: one slice of a loan with its own rate, term and repayment method
+- Track: one slice of a loan with its own rate, term and repayment method; a track of a mortgage
+  is marked as one
+- max_term(): the longest term of a consumer loan's track or of a mortgage's
 - Loan: one or more tracks borrowed together
 - Profile: the borrower's monthly income and fixed expenses
 - Scenario: a future the person names, as a yearly CPI rise and a yearly prime rise;
@@ -17,6 +19,7 @@ from loan_engine.domain.limits import (
     MAX_ANNUAL_RATE,
     MAX_CPI_PER_YEAR,
     MAX_LIKE_LAST_YEARS,
+    MAX_MORTGAGE_TERM,
     MAX_PRIME_PER_YEAR,
     MAX_PRIME_SPREAD,
     MAX_PRINCIPAL,
@@ -33,13 +36,17 @@ RateKind = Literal["fixed", "prime"]
 Method = Literal["spitzer", "equal_principal", "balloon"]
 
 
+def max_term(mortgage: bool) -> int:
+    return MAX_MORTGAGE_TERM if mortgage else MAX_TERM
+
+
 class _Model(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class Track(_Model):
     principal: Decimal = Field(gt=0, le=MAX_PRINCIPAL)
-    term_months: int = Field(ge=MIN_TERM, le=MAX_TERM)
+    term_months: int = Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM)
     rate_kind: RateKind
     annual_rate: Decimal | None = Field(
         default=None,
@@ -58,6 +65,21 @@ class Track(_Model):
     balloon_amount: Decimal = Field(default=Decimal(0), ge=0)
     one_time_fee: Decimal = Field(default=Decimal(0), ge=0)
     monthly_fee: Decimal = Field(default=Decimal(0), ge=0)
+    mortgage: bool = Field(
+        default=False,
+        description=f"True for a track of a mortgage: it may run up to {MAX_MORTGAGE_TERM} "
+        f"months where a consumer loan's stops at {MAX_TERM}, it is priced with no replay of "
+        "history, and its rate is compared with the average of mortgage tracks of its kind",
+    )
+
+    @model_validator(mode="after")
+    def _check_term(self) -> Self:
+        # The field's own bound refuses a mortgage track past MAX_MORTGAGE_TERM.
+        if not self.mortgage and self.term_months > MAX_TERM:
+            raise ValueError(
+                f"term_months is {self.term_months}, must be at most {MAX_TERM} for a consumer loan"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_rate_fields(self) -> Self:

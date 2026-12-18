@@ -13,8 +13,8 @@ BOI_RATE_FLOOR = Decimal(0)
 INCOME_SHARE_CAP = Decimal("0.30")
 DISPOSABLE_SHARE_CAP = Decimal("0.50")
 
-# An unlinked rate within SIMILAR_RATE_POINTS percentage points of the average consumer rate is
-# similar to it; further off it is above or below.
+# A rate within SIMILAR_RATE_POINTS percentage points of the published average it is compared
+# with is similar to it; further off it is above or below.
 SIMILAR_RATE_POINTS = Decimal("0.25")
 
 # A suggested term is searched in steps of TERM_STEP months.

@@ -16,10 +16,13 @@ the last good copy on disk.
 | Bank of Israel rate, `MNT_RIB_BOI_D` | Bank of Israel | `.../BOI.STATISTICS/BR/1.0/MNT_RIB_BOI_D?startperiod=YYYY-MM-DD&format=csv` | daily, from 1994-01-27 |
 | Consumer price index (CPI), code `120010` | Central Bureau of Statistics (CBS) | `https://api.cbs.gov.il/index/data/price?id=120010&format=json&download=false&startPeriod=MM-YYYY&PageSize=1000` | monthly, from 1994-01 |
 | Average rate on new household consumer loans, `BNK_99010_LR_BIR_1893` | Bank of Israel | `.../BOI.STATISTICS/BIR/1.0/BNK_99010_LR_BIR_1893?startperiod=YYYY-MM-DD&format=csv` | monthly, from 2016-01 |
+| Average rate on new housing loans at a fixed unlinked rate, `BNK_99034_LR_BIR_MRTG_467` | Bank of Israel | `.../BOI.STATISTICS/BIR_MRTG_99/1.0/BNK_99034_LR_BIR_MRTG_467?startperiod=YYYY-MM-DD&format=csv` | monthly |
+| Average rate on new housing loans at a fixed rate linked to the CPI, `BNK_99034_LR_BIR_MRTG_1492` | Bank of Israel | the same request with `BNK_99034_LR_BIR_MRTG_1492` | monthly |
 
 The Bank of Israel base URL is `https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow`.
 The consumer-loan series excludes overdrafts and housing-secured credit and mixes fixed and
-variable rates.
+variable rates. The housing-loan dataflow serves no average for a variable unlinked rate, the
+prime track of a mortgage, so the engine holds none.
 
 ## Request quirks
 
@@ -33,7 +36,7 @@ variable rates.
 ## Parsing
 
 - Bank of Israel CSV: `TIME_PERIOD` and `OBS_VALUE`. The rate series has a `YYYY-MM-DD` period,
-  the consumer-loan series `YYYY-MM`, read as the first of that month.
+  the consumer-loan and housing-loan series `YYYY-MM`, read as the first of that month.
 - CPI: the monthly change is the published `percent` divided by 100, as a fraction. Index levels
   are not used, because they restart at each base change (for example 108.4 in 2024-12 on the 2022
   base and 101.5 in 2025-01 on the 2024 base); `percent` is the change within one base.
@@ -55,10 +58,13 @@ variable rates.
   (fetched from 24 months before today, as only the latest value is used).
   `consumer_month_prime` is the prime rate of that month: the Bank of Israel rate in effect on its
   first day plus 1.5.
+- `mortgage_fixed_rate` and `mortgage_linked_rate` are the latest points of the two housing-loan
+  series, fetched over the same 24 months, and `mortgage_rate_month` their month. The two come
+  from one publication, so latest points of different months fail the build.
 
 ## Refresh and fallback
 
-`refresh(store, client)` fetches all three series, builds the history and saves it; when it runs
+`refresh(store, client)` fetches all five series, builds the history and saves it; when it runs
 is in [Workers' responsibilities and flows](workers.md#_refresh_daily).
 
 If any fetch fails (an HTTP error, or a response that does not parse) or the series do not align
@@ -67,7 +73,8 @@ data dates of the stored history, and returns the stored history. With nothing s
 `MarketDataUnavailableError` naming the failed series, so startup fails rather than running
 without data.
 
-Every history carries its data dates (`rate_as_of`, `cpi_as_of`, `consumer_rate_month`), so each
+Every history carries its data dates (`rate_as_of`, `cpi_as_of`, `consumer_rate_month`,
+`mortgage_rate_month`), so each
 result can show how old its inputs are.
 
 ## Storage

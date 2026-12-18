@@ -24,8 +24,8 @@ copies its source's awaiting offers with its options and recommendation, and
 
 Each table, with its primary key and its index:
 
-- `checks` (`id`; `user_id`) — the check's loan, term, ceiling with its source, finances, and when
-  it was archived.
+- `checks` (`id`; `user_id`) — the check's loan (its purpose, its amount and whether it is a track
+  of a mortgage), term, ceiling with its source, finances, and when it was archived.
 - `candidate_loans` (`check_id`, `id`; `check_id`) — one priced track of a check, a real offer
   or an example, which the code calls an option: its loan, source, lender, offer date, longest
   term and the engine's figures.

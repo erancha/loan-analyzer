@@ -408,7 +408,13 @@ export function createDemoBackend(
   const routes: Record<string, () => Response> = {
     'GET /api/auth/me': () => json(DEMO_USER),
     'GET /api/account-data': () =>
-      json({ checks: checks(), archived_count: 0, market_rates: MARKET_RATES }),
+      json({
+        checks: checks(),
+        archived_count: 0,
+        market_rates: MARKET_RATES,
+        // The demo's check is a consumer loan's, so a mortgage's rates are never read.
+        mortgage_market_rates: MARKET_RATES,
+      }),
     ...Object.fromEntries(
       TURN_ROUTES.map((route) => [`POST /api/checks/${DEMO_CHECK_ID}/${route}`, accepted]),
     ),

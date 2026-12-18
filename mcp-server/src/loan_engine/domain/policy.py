@@ -1,17 +1,21 @@
 """Typical tracks and the terms and loan sizes at which they fit a payment ceiling.
 
 - lender_tracks(): fixed and prime tracks, both unlinked, priced from the published average bank
-  rate: what most consumer lenders offer
-- suggest_tracks(): those two and a pension fund's fixed track linked to the CPI
+  rate: what most consumer lenders offer; for a mortgage, one fixed unlinked track at the
+  published average of such mortgage tracks
+- suggest_tracks(): the lender tracks and a fixed track linked to the CPI: a pension fund's, or
+  for a mortgage one at the published average of such mortgage tracks
 - shortest_comfortable_term(): the shortest term at which the lender tracks fit the ceiling
 - shortest_comfortable_offer_term(): the same search for one real offer, up to its longest term
 - proposed_term(), proposed_offer_term(): the shortest term whose first payment is under a limit
 - largest_comfortable_loan(): the largest loan on which a track fits the ceiling at a given term
-- rate_against_market(): whether an unlinked track's rate today is above, similar to or below
-  the published average rate on consumer loans
+- market_average(): the published average rate a track's rate is shown beside
+- rate_against_market(): whether a track's rate today is above, similar to or below that average
 """
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
@@ -22,22 +26,39 @@ from loan_engine.domain.assumptions import (
     TERM_STEP,
 )
 from loan_engine.domain.history import MarketHistory, rate_today, simulate
-from loan_engine.domain.limits import MAX_PRINCIPAL, MAX_TERM, MIN_PRINCIPAL
-from loan_engine.domain.models import Track
+from loan_engine.domain.limits import MAX_PRINCIPAL, MIN_PRINCIPAL
+from loan_engine.domain.models import Track, max_term
 
-_TERMS = range(TERM_STEP, MAX_TERM + 1, TERM_STEP)
+
+def _terms(mortgage: bool) -> range:
+    return range(TERM_STEP, max_term(mortgage) + 1, TERM_STEP)
+
 
 RateAgainstMarket = Literal["above", "similar", "below"]
 
 
-def lender_tracks(principal: Decimal, term_months: int, history: MarketHistory) -> list[Track]:
-    """Unlinked tracks only: no published series covers CPI-linked consumer loans."""
+@dataclass(frozen=True)
+class MarketAverage:
+    """A published average annual percent on new loans, with its month."""
+
+    rate: Decimal
+    month: date
+
+
+def lender_tracks(
+    principal: Decimal, term_months: int, history: MarketHistory, *, mortgage: bool = False
+) -> list[Track]:
+    """Unlinked tracks only: no published series covers CPI-linked consumer loans. A mortgage
+    gets the fixed track alone, since no average is published for a mortgage's prime track."""
     common = {
         "principal": principal,
         "term_months": term_months,
         "cpi_linked": False,
         "method": "spitzer",
+        "mortgage": mortgage,
     }
+    if mortgage:
+        return [Track(rate_kind="fixed", annual_rate=history.mortgage_fixed_rate, **common)]  # type: ignore[arg-type]
     return [
         Track(rate_kind="fixed", annual_rate=history.consumer_rate, **common),  # type: ignore[arg-type]
         Track(
@@ -48,25 +69,43 @@ def lender_tracks(principal: Decimal, term_months: int, history: MarketHistory) 
     ]
 
 
-def suggest_tracks(principal: Decimal, term_months: int, history: MarketHistory) -> list[Track]:
-    """The lender tracks, then a pension fund's loan to its member: fixed, linked to the CPI."""
-    pension = Track(
+def suggest_tracks(
+    principal: Decimal, term_months: int, history: MarketHistory, *, mortgage: bool = False
+) -> list[Track]:
+    """The lender tracks, then a fixed track linked to the CPI: a pension fund's loan to its
+    member, or for a mortgage a track at the published average of such mortgage tracks."""
+    linked = Track(
         principal=principal,
         term_months=term_months,
         rate_kind="fixed",
-        annual_rate=PENSION_FUND_RATE,
+        annual_rate=history.mortgage_linked_rate if mortgage else PENSION_FUND_RATE,
         cpi_linked=True,
         method="spitzer",
+        mortgage=mortgage,
     )
-    return [*lender_tracks(principal, term_months, history), pension]
+    return [*lender_tracks(principal, term_months, history, mortgage=mortgage), linked]
+
+
+def market_average(track: Track, history: MarketHistory) -> MarketAverage | None:
+    """The average on consumer loans for a consumer loan's track, and for a mortgage's fixed
+    track the average of mortgage tracks linked as it is; None for a mortgage's prime track,
+    whose average is not published."""
+    if not track.mortgage:
+        return MarketAverage(history.consumer_rate, history.consumer_rate_month)
+    if track.rate_kind == "prime":
+        return None
+    rate = history.mortgage_linked_rate if track.cpi_linked else history.mortgage_fixed_rate
+    return MarketAverage(rate, history.mortgage_rate_month)
 
 
 def rate_against_market(track: Track, history: MarketHistory) -> RateAgainstMarket | None:
-    """None for a CPI-linked track: its rate is on top of the CPI, so setting it against the
-    unlinked average would compare unlike rates."""
-    if track.cpi_linked:
+    """None for a track with no average, and for a consumer loan's CPI-linked track: its rate is
+    on top of the CPI, so setting it against the unlinked consumer average would compare unlike
+    rates. A mortgage's linked track is set against the average of linked tracks."""
+    average = market_average(track, history)
+    if average is None or (track.cpi_linked and not track.mortgage):
         return None
-    gap = rate_today(track, history) - history.consumer_rate
+    gap = rate_today(track, history) - average.rate
     if abs(gap) <= SIMILAR_RATE_POINTS:
         return "similar"
     return "above" if gap > 0 else "below"
@@ -78,13 +117,14 @@ def shortest_comfortable_term(
     history: MarketHistory,
     *,
     any_track: bool = False,
+    mortgage: bool = False,
 ) -> int | None:
-    """The shortest term, in TERM_STEP-month steps up to MAX_TERM, at which every lender
+    """The shortest term, in TERM_STEP-month steps up to max_term(mortgage), at which every lender
     track's highest recurring payment in today's calculation stays within the payment ceiling, or
     with any_track at least one track's does; None when no term does."""
     return _first_term(
-        _TERMS,
-        lambda term: lender_tracks(principal, term, history),
+        _terms(mortgage),
+        lambda term: lender_tracks(principal, term, history, mortgage=mortgage),
         _within_ceiling(payment_ceiling, history, any_track=any_track),
     )
 
@@ -101,15 +141,17 @@ def shortest_comfortable_offer_term(
     )
 
 
-def proposed_term(principal: Decimal, payment_limit: Decimal, history: MarketHistory) -> int:
-    """The shortest term, in TERM_STEP-month steps up to MAX_TERM, at which every lender
-    track's first payment is below the limit; MAX_TERM when none is."""
+def proposed_term(
+    principal: Decimal, payment_limit: Decimal, history: MarketHistory, *, mortgage: bool = False
+) -> int:
+    """The shortest term, in TERM_STEP-month steps up to max_term(mortgage), at which every
+    lender track's first payment is below the limit; that longest term when none is."""
     term = _first_term(
-        _TERMS,
-        lambda term: lender_tracks(principal, term, history),
+        _terms(mortgage),
+        lambda term: lender_tracks(principal, term, history, mortgage=mortgage),
         _first_payments_below(payment_limit, history),
     )
-    return MAX_TERM if term is None else term
+    return max_term(mortgage) if term is None else term
 
 
 def proposed_offer_term(offer: Track, payment_limit: Decimal, history: MarketHistory) -> int:
@@ -122,14 +164,15 @@ def proposed_offer_term(offer: Track, payment_limit: Decimal, history: MarketHis
 
 
 def largest_comfortable_loan(
-    payment_ceiling: Decimal, term_months: int, history: MarketHistory
+    payment_ceiling: Decimal, term_months: int, history: MarketHistory, *, mortgage: bool = False
 ) -> Decimal | None:
     """The largest loan, in whole LOAN_STEP shekels up to MAX_PRINCIPAL, for which at least one
     lender track over term_months stays within the payment ceiling; None when even
     MIN_PRINCIPAL does not."""
 
     def best_peak(principal: Decimal) -> Decimal:
-        return min(_peak_payments(lender_tracks(principal, term_months, history), history))
+        tracks = lender_tracks(principal, term_months, history, mortgage=mortgage)
+        return min(_peak_payments(tracks, history))
 
     # A lender track carries no fee, so its payment grows in proportion to the principal and
     # the peak at MIN_PRINCIPAL places the answer; the loop absorbs the rounding of payments.

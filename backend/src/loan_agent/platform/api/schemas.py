@@ -7,7 +7,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from loan_agent.application.check_tools import MAX_TERM, MIN_TERM
+from loan_agent.application.check_tools import MAX_MORTGAGE_TERM, MIN_TERM
 from loan_agent.domain.models import (
     AwaitingOffer,
     CeilingSource,
@@ -145,10 +145,12 @@ class OptionView(BaseModel):
 
 
 class MarketRates(BaseModel):
-    """What the page sets an offer's rates against, the same for every check."""
+    """What the page sets an offer's rates against, the same for every check of one kind, a
+    consumer loan's or a mortgage track's."""
 
     average: Decimal
-    """The Bank of Israel's latest average rate on new consumer loans, annual percent."""
+    """The Bank of Israel's latest average rate, annual percent: on new consumer loans, or on
+    new housing loans at a fixed unlinked rate."""
     above_from: Decimal
     """The annual percent over which the engine calls a rate above the average, not similar to
     it."""
@@ -166,6 +168,9 @@ class AccountData(BaseModel):
     archived_count: int
     """How many archived checks the person holds; the page fetches them when it shows them."""
     market_rates: MarketRates
+    """For a consumer loan's check."""
+    mortgage_market_rates: MarketRates
+    """For a mortgage track's check."""
 
 
 class CheckView(BaseModel):
@@ -230,7 +235,8 @@ class FormOffer(BaseModel):
     lender: str = Field(min_length=1)
     tracks: list[FormTrack] = Field(min_length=1)
     method: FormMethod
-    max_term_months: int = Field(ge=MIN_TERM, le=MAX_TERM)
+    max_term_months: int = Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM)
+    """Within the longest term of any check; the check's own longest term is the tools' to hold."""
 
 
 class ChatMessage(BaseModel):
@@ -250,10 +256,12 @@ class ChatMessage(BaseModel):
 
 
 class Opening(Message):
-    """The opening card's goal and amount, with the line that tells them."""
+    """The opening card's goal and amount, and whether the loan is a track of a mortgage, with
+    the line that tells them."""
 
     purpose: str = Field(min_length=1)
     amount: Decimal = Field(gt=0)
+    mortgage: bool
 
 
 class Schedule(Message):
@@ -272,7 +280,8 @@ class TermCeiling(Message):
 class TermConfirmation(BaseModel):
     """The term confirmed on the term card, with the payment ceiling typed beside it, if any."""
 
-    term_months: int = Field(ge=MIN_TERM, le=MAX_TERM)
+    term_months: int = Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM)
+    """Within the longest term of any check; save_term refuses one past the check's own."""
     payment_ceiling: Decimal | None = Field(default=None, gt=0)
 
 

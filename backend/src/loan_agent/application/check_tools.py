@@ -99,13 +99,21 @@ _CHART_SERIES: tuple[str, ...] = get_args(ChartSeries)
 ScenarioMovement = Literal["prime", "cpi"]
 _SCENARIO_MOVEMENTS: tuple[ScenarioMovement, ...] = get_args(ScenarioMovement)
 
-# The engine's shortest and longest terms (MIN_TERM and MAX_TERM of the engine's limits), which
-# the agent cannot import; the engine refuses a term outside them. TERM_STEP is the step of the
-# engine's term searches (TERM_STEP of its assumptions): lenders quote terms in whole half-years,
-# so a comparison of terms moves by it too.
+# The engine's shortest term and its longest ones, of a consumer loan and of a mortgage track
+# (MIN_TERM, MAX_TERM and MAX_MORTGAGE_TERM of the engine's limits), which the agent cannot
+# import; the engine refuses a term outside them. TERM_STEP is the step of the engine's term
+# searches (TERM_STEP of its assumptions): lenders quote terms in whole half-years, so a
+# comparison of terms moves by it too.
 MIN_TERM = 6
 MAX_TERM = 84
+MAX_MORTGAGE_TERM = 360
 TERM_STEP = 6
+
+
+def max_term(loan: LoanRequest) -> int:
+    """The longest term the engine prices the check's loan at."""
+    return MAX_MORTGAGE_TERM if loan.mortgage else MAX_TERM
+
 
 TermDirection = Literal["shorter", "longer"]
 
@@ -315,11 +323,18 @@ class CheckTools:
         self._deps = deps
 
     async def set_loan(
-        self, purpose: str | None, amount: object, payment_ceiling: object | None = None
+        self,
+        purpose: str | None,
+        amount: object,
+        payment_ceiling: object | None = None,
+        *,
+        mortgage: bool | None = None,
     ) -> str:
         """Saves the loan, and the payment ceiling as stated when the person named one with it,
         so a ceiling in the message that states the loan is saved before the term card proposes
-        a term. Everything is checked before anything is saved.
+        a term. Everything is checked before anything is saved. mortgage is given by the opening
+        card alone; left out, the loan stays what the check holds, a consumer loan when it holds
+        none.
 
         A recommendation and an option hold for the loan amount they were made for, so a new
         amount withdraws the recommendation of another and removes every option of another:
@@ -329,12 +344,15 @@ class CheckTools:
         offer quoted for more."""
         if purpose is not None and not purpose.strip():
             raise ToolError("purpose is empty; omit it when the person named no purpose")
+        current = (await self._check()).loan
+        if mortgage is None:
+            mortgage = current is not None and current.mortgage
         try:
-            loan = LoanRequest(purpose, _amount("amount", amount))
+            loan = LoanRequest(purpose, _amount("amount", amount), mortgage)
         except LoanError as error:
             raise ToolError(f"{error}; ask the person for the correct amount") from None
         ceiling = None if payment_ceiling is None else _ceiling(payment_ceiling)
-        await self._require_priced(loan.amount)
+        await self._require_priced(loan)
         others = [
             option
             for option in await self._deps.options.list(self._check_id)
@@ -401,9 +419,10 @@ class CheckTools:
         )
         rate = Decimal(str(track["prime_spread" if prime else "annual_rate"]))
         term_months = cast(int, track["term_months"])
+        loan = _require_loan(await self._check(), "the offer")
         try:
             priced = await self._deps.engine.offer_readings(
-                offer.principal, term_months, rate, None, prime_total=False
+                offer.principal, term_months, rate, None, prime_total=False, mortgage=loan.mortgage
             )
         except EngineError as error:
             raise ToolError(f"The engine refused the saved offer {offer.id}: {error}") from None
@@ -434,11 +453,11 @@ class CheckTools:
             created_at=self._deps.clock(),
         )
 
-    async def _require_priced(self, amount: Decimal) -> None:
+    async def _require_priced(self, loan: LoanRequest) -> None:
         """The engine alone knows the principal limits it prices; asking it for the example
         tracks of the amount refuses an amount outside them, naming the limit."""
         try:
-            await self._deps.engine.suggest(amount, MAX_TERM)
+            await self._deps.engine.suggest(loan.amount, MAX_TERM, mortgage=loan.mortgage)
         except EngineError as error:
             raise ToolError(
                 f"The engine refused the amount: {error}; tell the person the range this "
@@ -450,20 +469,20 @@ class CheckTools:
         term's first payment. The question's basis tells the card where the term comes from: the
         assumption the proposed term rests on, the shorter term the recommendation suggested,
         with what it saves, or a term the person typed."""
+        check = await self._check()
+        loan = _require_loan(check, "ask_term")
         if term_months is not None:
-            _require_term(term_months)
+            _require_term(term_months, loan)
             if term_months == await self._last_card_term():
                 raise ToolError(
                     f"The last term card already showed {term_months} months, so the person's "
                     f"answer confirms it: call set_term with {term_months}"
                 )
-        check = await self._check()
-        loan = _require_loan(check, "ask_term")
         if term_months is None:
             proposed, basis = await self._proposed_term(check, loan)
         else:
             proposed, basis = await self._explicit_term(check, loan, term_months)
-        await self._show_term_card(proposed, basis)
+        await self._show_term_card(loan, proposed, basis)
         return ASKED_RESULT
 
     async def confirm_term_for_ceiling(self) -> int:
@@ -473,7 +492,7 @@ class CheckTools:
         loan = _require_loan(check, "a term for the ceiling")
         assert check.payment_ceiling is not None, "a term for the ceiling needs a ceiling"
         proposed, basis = await self._proposed_term(check, loan)
-        await self._show_term_card(proposed, basis)
+        await self._show_term_card(loan, proposed, basis)
         await self.save_term(proposed.term_months)
         return proposed.term_months
 
@@ -486,7 +505,7 @@ class CheckTools:
         assert check.term_months is not None, "a confirmed term is saved before its line"
         if check.term_months == await self._last_card_term():
             return False
-        await self._show_term_card(*await self._explicit_term(check, loan, check.term_months))
+        await self._show_term_card(loan, *await self._explicit_term(check, loan, check.term_months))
         return True
 
     async def _settle_named_term(self, check: Check, term_months: int) -> bool:
@@ -496,14 +515,17 @@ class CheckTools:
         if check.term_months is None or await holds_option(self._deps, self._check_id):
             return False
         loan = _require_loan(check, "set_term")
-        await self._show_term_card(*await self._explicit_term(check, loan, term_months))
+        await self._show_term_card(loan, *await self._explicit_term(check, loan, term_months))
         return True
 
-    async def _show_term_card(self, proposed: ProposedTerm, basis: Mapping[str, object]) -> None:
+    async def _show_term_card(
+        self, loan: LoanRequest, proposed: ProposedTerm, basis: Mapping[str, object]
+    ) -> None:
         """Puts the term card for the proposed term and its basis on the person's screen. A card
-        priced on the lender examples names the market rate it was worked out at, so it never
-        reads as an offer; the shorter term the recommendation suggests is priced on the
-        recommended option itself, so its card names none."""
+        priced on the lender examples names the market rate it was worked out at, the average on
+        consumer loans or on a mortgage's fixed unlinked tracks, so it never reads as an offer;
+        the shorter term the recommendation suggests is priced on the recommended option itself,
+        so its card names none."""
         question: dict[str, object] = {
             "kind": "term",
             "term_months": proposed.term_months,
@@ -512,9 +534,15 @@ class CheckTools:
         }
         if basis["kind"] != "shorter":
             market = await self._deps.engine.market_series(1)
+            rate, month = (
+                (market.mortgage_fixed_rate, market.mortgage_rate_month)
+                if loan.mortgage
+                else (market.consumer_rate, market.consumer_rate_month)
+            )
             question["market"] = {
-                "rate": str(market.consumer_rate),
-                "month": market.consumer_rate_month.isoformat(),
+                "rate": str(rate),
+                "month": month.isoformat(),
+                "mortgage": loan.mortgage,
             }
         await self._deps.sink.emit(
             self._check_id, QUESTION_ASKED, {"question": question, "lead_in": None}
@@ -563,7 +591,7 @@ class CheckTools:
         more than a near miss is left out; a longer one stops at the longest term the option's
         lender allows."""
         check = await self._check()
-        _require_loan(check, "compare_terms")
+        loan = _require_loan(check, "compare_terms")
         if check.term_months is None:
             raise ToolError(
                 "the check has no term yet; show the term card with ask_term without term_months"
@@ -582,7 +610,7 @@ class CheckTools:
             )
         (track,) = cast(list[Mapping[str, object]], preferred.loan["tracks"])
         current = cast(int, track["term_months"])
-        longest = MAX_TERM if preferred.max_term_months is None else preferred.max_term_months
+        longest = max_term(loan) if preferred.max_term_months is None else preferred.max_term_months
         ceiling = check.payment_ceiling
         terms = _compared_terms(current, direction, longest)
         if not terms:
@@ -699,8 +727,8 @@ class CheckTools:
         term."""
         known = check.payment_ceiling
         ceiling = FIRST_PAYMENT_TARGET if known is None else known
-        found = await self._comfortable_term(loan.amount, ceiling, any_track=False)
-        term = MAX_TERM if found is None else found
+        found = await self._comfortable_term(loan, ceiling, any_track=False)
+        term = max_term(loan) if found is None else found
         proposed = ProposedTerm(term, await self._first_payment(loan, term))
         if known is None:
             return proposed, _term_basis("first_payment_target", ceiling, found is not None)
@@ -708,26 +736,27 @@ class CheckTools:
 
     async def _first_payment(self, loan: LoanRequest, term_months: int) -> Decimal:
         """The higher first payment of the lender examples, as the engine's term proposal gives."""
-        examples = await self._lender_examples(loan.amount, term_months)
+        examples = await self._lender_examples(loan, term_months)
         return max(figures.first_payment for _, figures in examples)
 
     async def _lender_examples(
-        self, amount: Decimal, term_months: int
+        self, loan: LoanRequest, term_months: int
     ) -> list[tuple[Mapping[str, object], OptionFigures]]:
         """The engine's unlinked example tracks of the loan at the term, each with its simulated
         figures. They are what most lenders offer, so the engine's term and loan searches use
-        them alone; the linked pension fund example is priced at the check's term."""
+        them alone; the linked example is priced at the check's term."""
         engine = self._deps.engine
         examples = []
-        for track in await engine.suggest(amount, term_months):
+        for track in await engine.suggest(loan.amount, term_months, mortgage=loan.mortgage):
             if not track["cpi_linked"]:
                 simulation = await engine.simulate({"tracks": [track]})
                 examples.append((track, simulation.figures))
         return examples
 
     async def set_term(self, term_months: int) -> str:
-        _require_term(term_months)
-        settled = await self._settle_named_term(await self._check(), term_months)
+        check = await self._check()
+        _require_term(term_months, _require_loan(check, "set_term"))
+        settled = await self._settle_named_term(check, term_months)
         try:
             repriced, awaiting = await self.save_term(term_months)
         except EngineError as error:
@@ -752,9 +781,8 @@ class CheckTools:
         written, so an engine refusal saves nothing. Returns the ids of the offers priced again
         and of those now awaiting. The page's term confirmation saves through here too. A
         recommendation is made for a term, so a new term withdraws it."""
-        _require_term(term_months)
         check = await self._check()
-        _require_loan(check, "set_term")
+        _require_term(term_months, _require_loan(check, "set_term"))
         repriced = []
         awaiting = []
         for option in await self._deps.options.list(self._check_id):
@@ -856,7 +884,8 @@ class CheckTools:
         Once the check holds a real offer of its loan amount, or an offer awaiting its lender, an
         example illustrates nothing the person is deciding, so they are refused."""
         check = await self._check()
-        amount = _require_loan(check, "save_examples").amount
+        loan = _require_loan(check, "save_examples")
+        amount = loan.amount
         if check.term_months is None:
             raise ToolError(
                 "the check has no term yet, and the examples are priced for its term; show the "
@@ -868,7 +897,9 @@ class CheckTools:
         ) or await self._deps.awaiting.list(self._check_id):
             raise ToolError(_EXAMPLES_REFUSED)
         try:
-            tracks = await self._deps.engine.suggest(amount, check.term_months)
+            tracks = await self._deps.engine.suggest(
+                amount, check.term_months, mortgage=loan.mortgage
+            )
         except EngineError as error:
             raise ToolError(
                 f"The engine refused to suggest the examples: {error}; no example was saved"
@@ -1016,6 +1047,7 @@ class CheckTools:
                 quote.stated_rate,
                 quote.monthly_payment,
                 prime_total="prime" in quote.type_words,
+                mortgage=loan.mortgage,
             )
         except EngineError as error:
             raise ToolError(
@@ -1294,7 +1326,7 @@ class CheckTools:
         replaced = _replaced_offers(held, replaces)
         kept = [option for option in held if option not in replaced]
         priced: list[tuple[Option, Simulation]] = []
-        for index, loan in enumerate(loans):
+        for index, loan in enumerate(_as_the_checks_loan(loans, requested)):
             where = f"tracks[{index}]: " if source == "offer" else f"example {index + 1}: "
             try:
                 simulation = await self._deps.engine.simulate(loan)
@@ -1859,18 +1891,18 @@ class CheckTools:
     ) -> str:
         """What the model offers the person when no saved option for the term fits the ceiling.
         A check with real offers is measured by its offers alone. Without one, in order: the
-        shortest term up to MAX_TERM at which a lender example fits, naming the tracks that do;
-        the largest loan that fits at the confirmed term, or at MAX_TERM when the person
-        confirmed none; that no loan fits."""
+        shortest term up to the loan's longest at which a lender example fits, naming the tracks
+        that do; the largest loan that fits at the confirmed term, or at the longest term when
+        the person confirmed none; that no loan fits."""
         offers = [option for option in options if option.source == "offer"]
         if offers:
             return await self._offer_remedy(offers, ceiling)
-        term = await self._comfortable_term(loan.amount, ceiling, any_track=True)
+        term = await self._comfortable_term(loan, ceiling, any_track=True)
         if term is not None:
             tracks = [
                 f"the {track['rate_kind']} track, with a highest monthly payment of "
                 f"{figures.peak_payment},"
-                for track, figures in await self._lender_examples(loan.amount, term)
+                for track, figures in await self._lender_examples(loan, term)
                 if figures.peak_payment <= ceiling
             ]
             assert tracks, "the engine's term search found a term at which a lender example fits"
@@ -1879,11 +1911,12 @@ class CheckTools:
                 "term once, and once they choose it call set_term, save that option and "
                 f"recommend again. {_PERSON_DECIDES}"
             )
-        confirmed = MAX_TERM if check.term_months is None else check.term_months
-        largest = await self._largest_loan(ceiling, confirmed)
+        longest = max_term(loan)
+        confirmed = longest if check.term_months is None else check.term_months
+        largest = await self._largest_loan(loan, ceiling, confirmed)
         if largest is not None:
             return (
-                f"no term up to {MAX_TERM} months fits a loan of {loan.amount}; the largest loan "
+                f"no term up to {longest} months fits a loan of {loan.amount}; the largest loan "
                 f"that fits at {confirmed} months is {largest}. Tell the person and ask whether to "
                 f"borrow less or put in more own capital. {_PERSON_DECIDES}"
             )
@@ -1896,16 +1929,20 @@ class CheckTools:
     # room for a payment give, fits no loan at any term.
 
     async def _comfortable_term(
-        self, amount: Decimal, ceiling: Decimal, *, any_track: bool
+        self, loan: LoanRequest, ceiling: Decimal, *, any_track: bool
     ) -> int | None:
         if ceiling == 0:
             return None
-        return await self._deps.engine.comfortable_term(amount, ceiling, any_track=any_track)
+        return await self._deps.engine.comfortable_term(
+            loan.amount, ceiling, any_track=any_track, mortgage=loan.mortgage
+        )
 
-    async def _largest_loan(self, ceiling: Decimal, term_months: int) -> Decimal | None:
+    async def _largest_loan(
+        self, loan: LoanRequest, ceiling: Decimal, term_months: int
+    ) -> Decimal | None:
         if ceiling == 0:
             return None
-        return await self._deps.engine.largest_loan(ceiling, term_months)
+        return await self._deps.engine.largest_loan(ceiling, term_months, mortgage=loan.mortgage)
 
     async def _offer_remedy(self, offers: list[Option], ceiling: Decimal) -> str:
         """The shortest term, within what each offer allows, at which an offer that leaves its
@@ -2140,12 +2177,33 @@ def _asked(amount: Decimal, term_months: int | None) -> str:
     return f"{amount}" if term_months is None else f"{amount} over {term_months} months"
 
 
-def _require_term(term_months: int) -> None:
-    if not MIN_TERM <= term_months <= MAX_TERM:
+def _require_term(term_months: int, loan: LoanRequest) -> None:
+    longest = max_term(loan)
+    if not MIN_TERM <= term_months <= longest:
         raise ToolError(
-            f"term_months must be between {MIN_TERM} and {MAX_TERM}, the terms the analyzer "
-            f"prices, not {term_months}; ask the person for a term in that range"
+            f"term_months must be between {MIN_TERM} and {longest}, the terms the analyzer "
+            f"prices for this loan, not {term_months}; ask the person for a term in that range"
         )
+
+
+def _as_the_checks_loan(
+    loans: Sequence[Mapping[str, object]], requested: LoanRequest
+) -> Sequence[Mapping[str, object]]:
+    """The loans as the engine prices them for the check: every track of a mortgage check is
+    marked a mortgage track, so each price of it, at any term, takes a mortgage's limits. A
+    consumer loan's tracks stay as given, the engine's default."""
+    if not requested.mortgage:
+        return loans
+    return [
+        {
+            **loan,
+            "tracks": [
+                {**track, "mortgage": True}
+                for track in cast(list[Mapping[str, object]], loan["tracks"])
+            ],
+        }
+        for loan in loans
+    ]
 
 
 def _known_fields(check: Check) -> dict[str, object]:
@@ -2234,7 +2292,8 @@ def track_text(option: Option) -> str:
 def price_text(option: Option) -> str:
     """What the option costs over its principal at today's terms and, when the engine priced its
     rate, the rate today against the market, so the model states the price without computing
-    it. A linked rate is on top of the CPI, so it is not set against the unlinked average."""
+    it. A linked rate is on top of the CPI, so a consumer loan's is not set against the unlinked
+    average, and a mortgage's is set against the average of linked mortgage tracks."""
     tracks = cast(list[Mapping[str, object]], option.loan["tracks"])
     linked = any(track["cpi_linked"] for track in tracks)
     cost = f"interest_cost {shekels(option.interest_cost)} on {shekels(option.principal)}"
@@ -2243,16 +2302,20 @@ def price_text(option: Option) -> str:
     price = option.summary.price
     if price is None:
         return cost
+    mortgage = is_mortgage(option)
+    rate = f"rate_today {price.rate_today}%" + (" on top of the CPI" if linked else "")
     if price.against_market is None:
-        rate = (
-            f"rate_today {price.rate_today}% on top of the CPI, not comparable with the unlinked "
-            "average"
+        rate += (
+            ", with no published average for a mortgage's prime track"
+            if mortgage
+            else ", not comparable with the unlinked average"
         )
     else:
-        rate = (
-            f"rate_today {price.rate_today}%, {_AGAINST_MARKET[price.against_market]} the "
-            f"average bank rate on consumer loans of {price.market_rate}% as of "
-            f"{price.market_rate_month:%Y-%m}"
+        assert price.market_rate_month is not None, "a compared rate has its average"
+        kind = "mortgage tracks of this kind" if mortgage else "consumer loans"
+        rate += (
+            f", {_AGAINST_MARKET[price.against_market]} the average bank rate on {kind} of "
+            f"{price.market_rate}% as of {price.market_rate_month:%Y-%m}"
         )
     return f"{cost}; {rate}"
 
@@ -2518,18 +2581,33 @@ _WORST_CASE_FIGURES = (
 )
 
 
+def is_mortgage(option: Option) -> bool:
+    """Whether the option's track is a mortgage track. A track that does not say is a consumer
+    loan's, by the engine's default: _as_the_checks_loan marks a mortgage check's tracks alone."""
+    (track,) = cast(list[Mapping[str, object]], option.loan["tracks"])
+    return "mortgage" in track and track["mortgage"] is True
+
+
+# What the model reads in place of a mortgage track's worst period.
+NO_WORST_CASE = "none: a mortgage track is not priced over past periods, so name no worst case"
+
+
 def _money_figures(option: Option) -> dict[str, object]:
     """The option's figures but its price, with every amount rounded to the shekel, as the person
     reads them; those figures' amounts are all money, while the price holds rates. A payment
-    that never changes has no worst period in history: in place of its empty
-    _WORST_CASE_FIGURES the result says so, so the model has no period to write about."""
+    that never changes has no worst period in history, and a mortgage track is priced with
+    none: in place of the empty _WORST_CASE_FIGURES the result says which, so the model has no
+    period to write about."""
     figures = asdict(option.summary)
     del figures["price"]
-    steady = option.summary.worst_peak_payment is None
+    unpriced = option.summary.worst_peak_payment is None
     told: dict[str, object] = {}
     for key, value in figures.items():
-        if steady and key in _WORST_CASE_FIGURES:
-            told["payment_changes"] = "never"
+        if unpriced and key in _WORST_CASE_FIGURES:
+            if is_mortgage(option):
+                told["worst_case"] = NO_WORST_CASE
+            else:
+                told["payment_changes"] = "never"
         else:
             told[key] = shekels(value) if isinstance(value, Decimal) else value
     return told

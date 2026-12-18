@@ -17,6 +17,7 @@ import type {
   ScenarioMovement,
   ScenarioShown,
   TermBasis,
+  TermMarket,
   Track,
   TypeWord,
 } from '../api/types.ts'
@@ -75,8 +76,8 @@ export const LABEL_ALTERNATIVE = 'חלופה'
  * its sentence has no lead. */
 export const REASONING_LEAD = `למה ה${LABEL_PREFERRED}:`
 
-/** An example's lender, named generically by where its rate comes from: the bank average for
- * the unlinked ones, the terms a pension fund publishes for its members for the CPI-linked one. */
+/** An example's lender, named generically by where its rate comes from: the bank average, or
+ * for a loan's CPI-linked example the terms a pension fund publishes for its members. */
 export const EXAMPLE_LENDER = {
   bankAverage: 'לפי ריבית ממוצעת בבנקים',
   pensionFund: 'לפי תנאים שקרן פנסיה מפרסמת לעמיתיה',
@@ -117,6 +118,11 @@ export const ASK_METHODS = 'הסבר את ההבדל בין שפיצר לבין 
 /** The link in the tooltip that sends that question. */
 export const ASK_METHODS_LINK = 'מה ההבדל בין שפיצר לקרן שווה? לשאול בשיחה'
 
+/** On the card of a mortgage track whose payment the prime rate or the index moves, where a
+ * loan's card has the chip of its worst period. */
+export const NO_WORST_CASE_FOR_MORTGAGE =
+  'במסלול במשכנתא ההחזר מחושב לפי הנתונים של היום בלבד, בלי חישוב של התקופה הגרועה בעבר.'
+
 /** What would have to happen again for the payment to reach its worst level. */
 export function chipText(
   amount: string,
@@ -142,22 +148,30 @@ const AGAINST_MARKET = {
   below: 'מתחת לריבית הממוצעת',
 } as const satisfies Record<NonNullable<OptionPrice['against_market']>, string>
 
-/** An unlinked offer's rate today against the bank average on consumer loans, with its month. */
+/** An offer's rate today against the bank average of its kind, with its month: on consumer
+ * loans, or for a mortgage's fixed track on mortgage tracks linked as it is. */
 export function rateAgainstMarketLine(
   rate: string,
   against: keyof typeof AGAINST_MARKET,
   marketRate: string,
   month: string,
+  track: { mortgage: boolean; cpiLinked: boolean },
 ): string {
-  return (
-    `${rate}% היום — ${AGAINST_MARKET[against]} בבנקים להלוואה צרכנית, ` +
-    `כ-${marketRate}% (נכון ל-${month})`
-  )
+  const kind = !track.mortgage
+    ? 'להלוואה צרכנית'
+    : `למשכנתא בריבית קבועה ${track.cpiLinked ? 'צמודה למדד' : 'לא צמודה'}`
+  const today = track.cpiLinked ? rateOverIndexLine(rate) : rateTodayLine(rate)
+  return `${today} — ${AGAINST_MARKET[against]} בבנקים ${kind}, כ-${marketRate}% (נכון ל-${month})`
 }
 
 /** A linked offer's rate, which is on top of the CPI. */
 export function rateOverIndexLine(rate: string): string {
   return `${rate}% מעל המדד`
+}
+
+/** An unlinked offer's rate, where no average is published to set it against. */
+export function rateTodayLine(rate: string): string {
+  return `${rate}% היום`
 }
 
 export function balloonLine(amount: string): string {
@@ -207,9 +221,17 @@ export function aboveCeilingText(peak: string, ceiling: string): string {
   return `מעל התקרה שלך: ${formatShekels(peak)} מול ${formatShekels(ceiling)}`
 }
 
-/** A check's title in the checks list: its purpose, or the general label, and its amount. */
+/** What a check's loan is called: a loan, or a track of a mortgage. */
+export function loanNoun(mortgage: boolean): string {
+  return mortgage ? 'מסלול במשכנתא' : 'הלוואה'
+}
+
+/** A check's title in the checks list: its purpose, or the general label, and its amount; a
+ * mortgage check is of one track, so its title says track where a loan's says loan. */
 export function checkTitle(loan: LoanRequest): string {
-  return `${loan.purpose ?? GENERAL_PURPOSE} - הלוואה בסך ${formatAmount(loan.amount)}₪`
+  const amount = `בסך ${formatAmount(loan.amount)}₪`
+  if (loan.mortgage) return `${MORTGAGE_PURPOSE} - מסלול ${amount}`
+  return `${loan.purpose ?? GENERAL_PURPOSE} - ${loanNoun(false)} ${amount}`
 }
 
 export const OTHERS_TITLE = {
@@ -423,16 +445,34 @@ export function sendFailed(message: string): string {
 }
 
 /** The purpose a loan without one is titled by; also the last purpose choice. */
-export const GENERAL_PURPOSE = 'כללי'
-export const PURPOSE_CHOICES = ['רכב', 'שיפוץ', GENERAL_PURPOSE]
+export const GENERAL_PURPOSE = 'אחר'
+/** The goals a stored check may hold for a loan with no goal of its own: the general goal, and
+ * 'כללי', which checks opened under that word keep. */
+const GENERAL_PURPOSES = [GENERAL_PURPOSE, 'כללי']
+export const PURPOSE_CHOICES = ['רכב', GENERAL_PURPOSE]
+/** The goal that makes the check one of a track of a mortgage. */
+export const MORTGAGE_PURPOSE = 'משכנתא'
+/** The hover tooltip of a goal on the opening card that has one: what the general goal covers,
+ * and that a mortgage is checked one track at a time. */
+export const OPENING_PURPOSE_HINTS: Record<string, string> = {
+  [GENERAL_PURPOSE]: 'חו"ל, שיפוץ, חתונה וכיו"ב',
+  [MORTGAGE_PURPOSE]: 'מסלול אחד במשכנתא (בדרך כלל אחד מכמה מסלולים באותה משכנתא)',
+}
+/** The goals on the opening card. */
+export const OPENING_PURPOSE_CHOICES = [...PURPOSE_CHOICES, MORTGAGE_PURPOSE]
 export const SKIP = 'דילוג'
 export const ANSWER = 'אישור'
 export const CONTINUE = 'המשך'
 
 export const TERM_MIN_MONTHS = 6
-export const TERM_MAX_MONTHS = 84
+const LOAN_TERM_MAX_MONTHS = 84
+const MORTGAGE_TERM_MAX_MONTHS = 360
+/** The longest term the analyzer prices: a loan's, or a mortgage track's. */
+export function termMaxMonths(mortgage: boolean): number {
+  return mortgage ? MORTGAGE_TERM_MAX_MONTHS : LOAN_TERM_MAX_MONTHS
+}
 export const TERM_BOX_LABEL = 'מספר חודשים'
-export const TERM_BOX_PLACEHOLDER = `${TERM_MIN_MONTHS}–${TERM_MAX_MONTHS}`
+export const termBoxPlaceholder = (maxMonths: number) => `${TERM_MIN_MONTHS}–${maxMonths}`
 /** The term card's choice of what to work the term out from, a maximum payment or a term. */
 export const CALCULATE_BY = 'לפי מה לחשב בפועל?'
 /** The fewest digits of a maximum payment the term card accepts: 100 ₪ and up. */
@@ -445,8 +485,8 @@ export function confirmedTermLine(months: number, ceiling: string | null): strin
   const term = `אישור: ${termText(months)}`
   return ceiling === null ? term : `${term}, ${CEILING_LABEL}: ${amountText(ceiling)}`
 }
-export const TERM_OUT_OF_RANGE =
-  `אפשר להקליד מספר חודשים שלם בין ${TERM_MIN_MONTHS} ל-${TERM_MAX_MONTHS}`
+export const termOutOfRange = (maxMonths: number) =>
+  `אפשר להקליד מספר חודשים שלם בין ${TERM_MIN_MONTHS} ל-${maxMonths}`
 
 /**
  * The person's message for an answered question; the agent's prompt quotes this form. A label
@@ -484,7 +524,7 @@ const FIELD_COPY: Record<QuestionField, { label: string; text: string; hint: str
   purpose: {
     label: 'מה רוצים לקנות?',
     text: 'מה רוצים לקנות?',
-    hint: `להלוואה בלי מטרה מסוימת בוחרים "כללי". מטרה אחרת אפשר לכתוב ${IN_CHAT_BELOW}.`,
+    hint: `למטרה שאינה רכב בוחרים "${GENERAL_PURPOSE}", או כותבים אותה ${IN_CHAT_BELOW}.`,
   },
   amount: {
     label: 'כמה צריך ללוות?',
@@ -578,7 +618,8 @@ const TYPED_TERM = 'זה החישוב למספר החודשים שבחרת.'
  * ceiling chip, or a message in the chat, sets a limit at any point. */
 const noCeilingSet = () =>
   `לא נקבע ${CEILING_LABEL}: אפשר לקבוע אותו בכל שלב, בכפתור "${CEILING_CHIP.label}" או ${IN_CHAT_BELOW}.`
-const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה הארוכה ביותר שהעוזר מחשב,`
+const longestTerm = (maxMonths: number) =>
+  `גם ב-${termText(maxMonths)}, התקופה הארוכה ביותר שהעוזר מחשב,`
 
 /**
  * The term card's line under its title: what the title alone does not say, or null when it says
@@ -586,7 +627,11 @@ const LONGEST_TERM = `גם ב-${termText(TERM_MAX_MONTHS)}, התקופה האר�
  * point, so a loan that cannot meet it even at the longest term is told what that term gives,
  * the lowest payment the loan allows, with no word of an amount nobody chose.
  */
-export function termBasisLine(basis: TermBasis, firstPayment: string): string | null {
+export function termBasisLine(
+  basis: TermBasis,
+  firstPayment: string,
+  maxMonths: number,
+): string | null {
   if (basis.kind === 'typed') {
     return basis.ceiling_set === false ? `${TYPED_TERM} ${noCeilingSet()}` : TYPED_TERM
   }
@@ -604,12 +649,12 @@ export function termBasisLine(basis: TermBasis, firstPayment: string): string | 
   if (basis.kind === 'first_payment_target') {
     return basis.fits
       ? null
-      : `${termText(TERM_MAX_MONTHS)} היא התקופה הארוכה ביותר שהעוזר מחשב, וההחזר בה מתחיל` +
+      : `${termText(maxMonths)} היא התקופה הארוכה ביותר שהעוזר מחשב, וההחזר בה מתחיל` +
           ` בכ-${formatShekels(firstPayment)}.`
   }
   return basis.fits
     ? 'לפי ההחזר המרבי שלך, זה מספר החודשים הקצר ביותר שמתאים.'
-    : `${LONGEST_TERM} ההחזר עולה על ההחזר החודשי המרבי שלך,` +
+    : `${longestTerm(maxMonths)} ההחזר עולה על ההחזר החודשי המרבי שלך,` +
         ` ${formatShekels(basis.amount)}.`
 }
 
@@ -781,8 +826,10 @@ function statusNextStep(status: CheckStatus): string {
 export function statusLines(
   status: CheckStatus,
   recommended: { track: string; lender: string } | null,
+  mortgage: boolean,
 ): string[] {
-  const loan = `הבדיקה הנוכחית היא של הלוואה בסך ${formatShekels(status.loan_amount)}`
+  const noun = loanNoun(mortgage)
+  const loan = `הבדיקה הנוכחית היא של ${noun} בסך ${formatShekels(status.loan_amount)}`
   const offers = statusOffers(status.real_offers, status.awaiting_offers)
   const held =
     status.term_months === null
@@ -862,7 +909,8 @@ export const OFFER_LENDER_MISSING = 'חסר שם הגורם המממן'
 export const offerRateInvalid = (kind: OfferKind) => `צריך אחוז בין 0 ל-${OFFER_MAX_RATE[kind]}`
 export const OFFER_FIX_ABOVE = 'צריך לתקן את המסומן למעלה'
 export const OFFER_TRACK_REPEATED = 'המסלול הזה כבר מופיע למעלה'
-export const OFFER_MONTHS_INVALID = `צריך מספר חודשים שלם בין ${TERM_MIN_MONTHS} ל-${TERM_MAX_MONTHS}`
+export const offerMonthsInvalid = (maxMonths: number) =>
+  `צריך מספר חודשים שלם בין ${TERM_MIN_MONTHS} ל-${maxMonths}`
 
 /** A track of the offer form once valid: `rate` is an unsigned decimal string. */
 export interface OfferTrack {
@@ -956,7 +1004,7 @@ export function offerDraft(
  * quoted for the person to copy into the chat box.
  */
 export function offerFormClosed(held: string | null): string {
-  const reopen = 'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם'
+  const reopen = 'טופס ההצעה הפתוח נסגר. אפשר לפתוח אותו שוב עם'
   return held === null ? `${reopen} "${OFFER_SAMPLE.label}".` : `${reopen} "${held}"`
 }
 
@@ -1128,26 +1176,42 @@ export function openingLoanLine(amount: string): string {
 }
 
 /** The person's message for the opening card; the agent's prompt quotes this form. */
-export function openingLine(purpose: string, amount: string): string {
-  return `${purpose}: הלוואה בסך ${formatShekels(amount)}`
+export function openingLine(purpose: string, amount: string, mortgage: boolean): string {
+  const loan = `${loanNoun(mortgage)} בסך ${formatShekels(amount)}`
+  return mortgage ? loan : `${purpose}: ${loan}`
 }
 
 /** Beside the term card's confirm button: its figures are a calculation, not an offer. The
  * first words are set apart in bold, so they are what the eye catches. */
 export const NOT_AN_OFFER = 'לא הצעה:'
-export function termMarketLine(rate: string, month: string): string {
-  return `חישוב לפי הריבית הממוצעת להלוואות, ${rate}% (בנק ישראל, ${formatMonth(month)})`
+export function termMarketLine(market: TermMarket): string {
+  const kind = market.mortgage === true ? 'למשכנתאות בריבית קבועה לא צמודה' : 'להלוואות'
+  return (
+    `חישוב לפי הריבית הממוצעת ${kind}, ${market.rate}% ` +
+    `(בנק ישראל, ${formatMonth(market.month)})`
+  )
 }
 
 /** The control for a person who cannot name a comfortable payment, a button on the ceiling
  * question; sent as their message, as it is, it starts the help with the ceiling. */
 export const PAYMENT_PLANNING = 'תכנון ההחזר'
-/** The chip that asks the model for example loans of the check's amount and term. */
-export const SAMPLES_CHIP = {
-  label: 'דוגמאות',
-  text:
-    'אפשר לראות דוגמאות להלוואה כזו? פריים, ריבית קבועה לא צמודה, וריבית קבועה צמודה למדד כמו' +
-    ' בהלוואה מקרן פנסיה או השתלמות',
+const SAMPLES_LABEL = 'דוגמאות'
+/** The chip that asks the model for example loans of the check's amount and term, naming the
+ * examples a loan gets and the ones a track of a mortgage gets. */
+const SAMPLES_CHIPS = {
+  loan: {
+    label: SAMPLES_LABEL,
+    text:
+      'אפשר לראות דוגמאות להלוואה כזו? פריים, ריבית קבועה לא צמודה, וריבית קבועה צמודה למדד כמו' +
+      ' בהלוואה מקרן פנסיה או השתלמות',
+  },
+  mortgage: {
+    label: SAMPLES_LABEL,
+    text: 'אפשר לראות דוגמאות למסלול כזה? ריבית קבועה לא צמודה, וריבית קבועה צמודה למדד',
+  },
+}
+export function samplesChipOf(mortgage: boolean): { label: string; text: string } {
+  return mortgage ? SAMPLES_CHIPS.mortgage : SAMPLES_CHIPS.loan
 }
 
 /** The offer form's button for a person with no offer yet, and the line it answers the form with:
@@ -1452,9 +1516,10 @@ const TRACK_COUNT: Record<number, string> = { 2: 'בשני', 3: 'בשלושה', 
  */
 export const SPOKEN = {
   opening: (purpose: string, amount: string) =>
-    purpose === GENERAL_PURPOSE
-      ? `אני רוצה הלוואה כללית בסך ${amount}.`
+    GENERAL_PURPOSES.includes(purpose)
+      ? `אני רוצה הלוואה בסך ${amount}.`
       : `אני רוצה הלוואה ל${purpose} בסך ${amount}.`,
+  mortgageOpening: (amount: string) => `אני רוצה מסלול במשכנתא בסך ${amount}.`,
   ceiling: (amount: string) => `אוכל להחזיר עד ${amount} בחודש.`,
   term: (term: string) => `מתאים לי: ${term}.`,
   termWithoutCeiling: (term: string) => `מתאים לי: ${term}. אקבע החזר מרבי בהמשך.`,

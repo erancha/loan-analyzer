@@ -135,6 +135,7 @@ export function OptionCardView({ option, onAskMethods }: Props) {
             : option.worst.text}
         </span>
       )}
+      {option.noWorstCase !== null && <p className="option-price">{option.noWorstCase}</p>}
       {option.balloon !== null && <p className="option-balloon">{option.balloon}</p>}
     </article>
   )

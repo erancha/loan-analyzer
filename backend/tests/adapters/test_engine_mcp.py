@@ -97,20 +97,28 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
 
     @server.tool()
     def suggest_tracks(
-        principal: Annotated[Decimal, Field(ge=10000, le=500000)], term_months: int
+        principal: Annotated[Decimal, Field(ge=10000, le=500000)],
+        term_months: int,
+        mortgage: bool,
     ) -> CallToolResult:
-        calls.append(("suggest_tracks", {"principal": str(principal), "term_months": term_months}))
+        calls.append(
+            (
+                "suggest_tracks",
+                {"principal": str(principal), "term_months": term_months, "mortgage": mortgage},
+            )
+        )
         suggestions = _fixture("suggest_tracks")
         return _result(suggestions, json.dumps(suggestions))
 
     @server.tool()
     def shortest_comfortable_term(
-        principal: str, payment_ceiling: str, any_track: bool = False
+        principal: str, payment_ceiling: str, any_track: bool, mortgage: bool
     ) -> CallToolResult:
         arguments = {
             "principal": principal,
             "payment_ceiling": payment_ceiling,
             "any_track": any_track,
+            "mortgage": mortgage,
         }
         calls.append(("shortest_comfortable_term", arguments))
         if Decimal(principal) < 20000:
@@ -138,11 +146,17 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         return _result(term, json.dumps(term))
 
     @server.tool()
-    def largest_comfortable_loan(payment_ceiling: str, term_months: int) -> CallToolResult:
+    def largest_comfortable_loan(
+        payment_ceiling: str, term_months: int, mortgage: bool
+    ) -> CallToolResult:
         calls.append(
             (
                 "largest_comfortable_loan",
-                {"payment_ceiling": payment_ceiling, "term_months": term_months},
+                {
+                    "payment_ceiling": payment_ceiling,
+                    "term_months": term_months,
+                    "mortgage": mortgage,
+                },
             )
         )
         largest = {"loan_amount": None if term_months < 12 else "90000.00"}
@@ -155,6 +169,7 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         stated_rate: str | None = None,
         monthly_payment: str | None = None,
         prime_total: bool = False,
+        mortgage: bool = False,
     ) -> CallToolResult:
         arguments = {
             "principal": principal,
@@ -162,6 +177,7 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
             "stated_rate": stated_rate,
             "monthly_payment": monthly_payment,
             "prime_total": prime_total,
+            "mortgage": mortgage,
         }
         calls.append(("offer_readings", arguments))
         if stated_rate is None and monthly_payment is None:
@@ -287,34 +303,46 @@ async def test_propose_offer_term_parses_term_and_first_payment(
 
 
 async def test_comfortable_term_parses_the_term(engine: McpLoanEngine, stub: StubEngine) -> None:
-    term = await engine.comfortable_term(Decimal(80000), Decimal(2000), any_track=True)
+    term = await engine.comfortable_term(
+        Decimal(80000), Decimal(2000), any_track=True, mortgage=False
+    )
 
     assert term == 24
     assert stub.calls == [
         (
             "shortest_comfortable_term",
-            {"principal": "80000", "payment_ceiling": "2000", "any_track": True},
+            {
+                "principal": "80000",
+                "payment_ceiling": "2000",
+                "any_track": True,
+                "mortgage": False,
+            },
         )
     ]
 
 
 async def test_comfortable_term_is_none_when_no_term_fits(engine: McpLoanEngine) -> None:
-    assert await engine.comfortable_term(Decimal(200000), Decimal(900), any_track=False) is None
+    assert (
+        await engine.comfortable_term(
+            Decimal(200000), Decimal(900), any_track=False, mortgage=False
+        )
+        is None
+    )
 
 
 async def test_comfortable_term_raises_other_engine_errors(engine: McpLoanEngine) -> None:
     with pytest.raises(EngineError, match="market data is unavailable"):
-        await engine.comfortable_term(Decimal(10000), Decimal(900), any_track=False)
+        await engine.comfortable_term(Decimal(10000), Decimal(900), any_track=False, mortgage=False)
 
 
 async def test_largest_loan_parses_the_amount_or_none(
     engine: McpLoanEngine, stub: StubEngine
 ) -> None:
-    assert await engine.largest_loan(Decimal(2000), 60) == Decimal("90000.00")
-    assert await engine.largest_loan(Decimal(100), 6) is None
+    assert await engine.largest_loan(Decimal(2000), 60, mortgage=False) == Decimal("90000.00")
+    assert await engine.largest_loan(Decimal(100), 6, mortgage=False) is None
     assert stub.calls[0] == (
         "largest_comfortable_loan",
-        {"payment_ceiling": "2000", "term_months": 60},
+        {"payment_ceiling": "2000", "term_months": 60, "mortgage": False},
     )
 
 
@@ -361,10 +389,12 @@ async def test_multi_track_loan_raises_engine_error(engine: McpLoanEngine) -> No
 
 
 async def test_suggest_returns_engine_tracks(engine: McpLoanEngine, stub: StubEngine) -> None:
-    tracks = await engine.suggest(Decimal(80000), 48)
+    tracks = await engine.suggest(Decimal(80000), 48, mortgage=False)
 
     assert tracks == _fixture("suggest_tracks")["tracks"]
-    assert stub.calls == [("suggest_tracks", {"principal": "80000", "term_months": 48})]
+    assert stub.calls == [
+        ("suggest_tracks", {"principal": "80000", "term_months": 48, "mortgage": False})
+    ]
 
 
 async def test_market_series_parses_both_series(engine: McpLoanEngine, stub: StubEngine) -> None:
@@ -377,12 +407,20 @@ async def test_market_series_parses_both_series(engine: McpLoanEngine, stub: Stu
     assert (market.rate_as_of, market.cpi_as_of) == (date(2026, 10, 30), date(2026, 9, 1))
     assert (market.consumer_rate, market.consumer_rate_month) == (Decimal("7.9"), date(2026, 8, 1))
     assert market.above_consumer_rate_from == Decimal("8.15")
+    assert (market.mortgage_fixed_rate, market.mortgage_linked_rate) == (
+        Decimal("4.62"),
+        Decimal("3.29"),
+    )
+    assert market.mortgage_rate_month == date(2026, 8, 1)
+    assert market.above_mortgage_fixed_rate_from == Decimal("4.87")
 
 
 async def test_offer_readings_sends_the_offer_and_parses_its_readings(
     engine: McpLoanEngine, stub: StubEngine
 ) -> None:
-    offer = await engine.offer_readings(Decimal(45000), 60, None, Decimal(969), prime_total=False)
+    offer = await engine.offer_readings(
+        Decimal(45000), 60, None, Decimal(969), prime_total=False, mortgage=False
+    )
 
     assert stub.calls == [
         (
@@ -393,6 +431,7 @@ async def test_offer_readings_sends_the_offer_and_parses_its_readings(
                 "stated_rate": None,
                 "monthly_payment": "969",
                 "prime_total": False,
+                "mortgage": False,
             },
         )
     ]
@@ -414,12 +453,14 @@ async def test_offer_readings_sends_the_offer_and_parses_its_readings(
 
 async def test_offer_readings_raises_engine_error(engine: McpLoanEngine) -> None:
     with pytest.raises(EngineError, match="a stated rate or a monthly payment"):
-        await engine.offer_readings(Decimal(45000), 60, None, None, prime_total=False)
+        await engine.offer_readings(
+            Decimal(45000), 60, None, None, prime_total=False, mortgage=False
+        )
 
 
 async def test_tool_error_raises_engine_error_with_message(engine: McpLoanEngine) -> None:
     with pytest.raises(EngineError) as raised:
-        await engine.suggest(Decimal(10), 48)
+        await engine.suggest(Decimal(10), 48, mortgage=False)
 
     message = str(raised.value)
     assert message.startswith("Error executing tool suggest_tracks:")

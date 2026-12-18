@@ -18,8 +18,10 @@ from decimal import Decimal
 from typing import cast
 
 from loan_agent.application.check_tools import (
+    NO_WORST_CASE,
     ToolDeps,
     finances_figures,
+    is_mortgage,
     price_text,
     scenario_outcome,
     shekels,
@@ -93,7 +95,9 @@ def _option_clause(option: Option) -> str:
     payments = f"first_payment {shekels(figures.first_payment)}"
     if figures.peak_payment != figures.first_payment:
         payments += f", peak_payment {shekels(figures.peak_payment)}"
-    if figures.total_paid_low is None or figures.total_paid_high is None:
+    if is_mortgage(option):
+        history = f"worst_case {NO_WORST_CASE}"
+    elif figures.total_paid_low is None or figures.total_paid_high is None:
         history = "total_paid_in_past_periods unchanging"
     else:
         # The engine reports the worst window and the range of totals together.
@@ -130,7 +134,7 @@ def _certainty_clauses(options: list[Option]) -> list[str]:
     shekel, so they add up with the totals the person reads."""
     clauses = []
     for steady in options:
-        if steady.summary.total_paid_high is not None:
+        if steady.summary.total_paid_high is not None or is_mortgage(steady):
             continue
         for moving in options:
             highest = moving.summary.total_paid_high

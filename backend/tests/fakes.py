@@ -462,6 +462,12 @@ class InMemoryCheckEventStore:
         return sorted(check_id for check_id, found in latest.items() if found == data)
 
 
+def _kind(mortgage: bool) -> dict[str, bool]:
+    """The mark a call for a mortgage carries; a consumer loan's call carries none, as the engine
+    defaults it."""
+    return {"mortgage": True} if mortgage else {}
+
+
 @dataclass
 class FakeLoanEngine:
     """Answers in place of the loan engine and records every call in calls.
@@ -507,13 +513,21 @@ class FakeLoanEngine:
             raise self.simulate_error
         return self.simulations.pop(0)
 
-    async def suggest(self, principal: Decimal, term_months: int) -> list[Mapping[str, object]]:
-        self.calls.append(("suggest", {"principal": principal, "term_months": term_months}))
+    async def suggest(
+        self, principal: Decimal, term_months: int, *, mortgage: bool
+    ) -> list[Mapping[str, object]]:
+        self.calls.append(
+            ("suggest", {"principal": principal, "term_months": term_months, **_kind(mortgage)})
+        )
         if self.suggest_error is not None:
             raise self.suggest_error
         tracks: list[Mapping[str, object]] = engine_fixture("suggest_tracks")["tracks"]
+        if mortgage:
+            # A mortgage's examples are the fixed tracks, unlinked and linked.
+            tracks = [track for track in tracks if track["rate_kind"] == "fixed"]
         return [
-            {**track, "principal": str(principal), "term_months": term_months} for track in tracks
+            {**track, "principal": str(principal), "term_months": term_months, **_kind(mortgage)}
+            for track in tracks
         ]
 
     async def offer_term(self, track: Mapping[str, object], payment_ceiling: Decimal) -> OfferTerm:
@@ -529,7 +543,7 @@ class FakeLoanEngine:
         return self.proposed
 
     async def comfortable_term(
-        self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool
+        self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool, mortgage: bool
     ) -> int | None:
         self.calls.append(
             (
@@ -538,14 +552,20 @@ class FakeLoanEngine:
                     "principal": principal,
                     "payment_ceiling": payment_ceiling,
                     "any_track": any_track,
+                    **_kind(mortgage),
                 },
             )
         )
         return self.comfortable_terms
 
-    async def largest_loan(self, payment_ceiling: Decimal, term_months: int) -> Decimal | None:
+    async def largest_loan(
+        self, payment_ceiling: Decimal, term_months: int, *, mortgage: bool
+    ) -> Decimal | None:
         self.calls.append(
-            ("largest_loan", {"payment_ceiling": payment_ceiling, "term_months": term_months})
+            (
+                "largest_loan",
+                {"payment_ceiling": payment_ceiling, "term_months": term_months, **_kind(mortgage)},
+            )
         )
         return self.largest_loans
 
@@ -557,6 +577,7 @@ class FakeLoanEngine:
         monthly_payment: Decimal | None,
         *,
         prime_total: bool,
+        mortgage: bool,
     ) -> OfferReadings:
         self.calls.append(
             (
@@ -567,6 +588,7 @@ class FakeLoanEngine:
                     "stated_rate": stated_rate,
                     "monthly_payment": monthly_payment,
                     "prime_total": prime_total,
+                    **_kind(mortgage),
                 },
             )
         )

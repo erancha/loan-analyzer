@@ -39,7 +39,7 @@ class CheckRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)
     loan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    """The requested loan: purpose (nullable) and amount as a decimal string."""
+    """The requested loan: purpose (nullable), amount as a decimal string, and mortgage."""
     term_months: Mapped[int | None] = mapped_column(Integer)
     payment_ceiling: Mapped[Decimal | None] = mapped_column(Numeric)
     ceiling_source: Mapped[str | None] = mapped_column(Text)

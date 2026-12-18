@@ -77,6 +77,10 @@ def test_term_and_principal_limits() -> None:
             make_track(term_months=months)
     for months in (6, 84):
         assert make_track(term_months=months).term_months == months
+    for months in (85, 360):
+        assert make_track(term_months=months, mortgage=True).term_months == months
+    with pytest.raises(ValidationError, match="term_months"):
+        make_track(term_months=361, mortgage=True)
     for amount in (9999, 10000001):
         with pytest.raises(ValidationError, match="principal"):
             Loan(tracks=[make_track(principal=Decimal(amount))])

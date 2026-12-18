@@ -102,6 +102,7 @@ def _opening(amount: int) -> Step:
             "text": f"רכב: הלוואה בסך {amount:,} ₪",
             "purpose": "רכב",
             "amount": str(amount),
+            "mortgage": False,
         },
         takes_turn=True,
     )

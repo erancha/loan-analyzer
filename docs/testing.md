@@ -37,7 +37,8 @@ outside the priced ranges left out, a payment no rate gives with no reading, and
 neither a number nor a payment refused. A track's rate today is its first month's rate on the
 base path, and an unlinked one is set against the average consumer rate: prime + 6% at a prime of
 4.75% is above 7.9%, rates 0.25 points either side of it are similar and one beyond is above or
-below, while a linked track gets no comparison.
+below, while a linked track gets no comparison; a mortgage's fixed track is set against the
+mortgage average of its kind, and its prime track against none.
 
 **Market** tests drive the parsers with recorded Bank of Israel and CBS responses, the monthly
 alignment, the stored-series fallback when a source fails, and the failure when nothing is stored

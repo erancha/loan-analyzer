@@ -19,10 +19,12 @@ export interface User {
   messages: MessageStatus | null
 }
 
-/** What the person wants to borrow; the purpose is absent when they named none. */
+/** What the person wants to borrow; the purpose is absent when they named none. mortgage marks
+ * a track of a mortgage, which may run longer than a loan and shows no worst period. */
 export interface LoanRequest {
   purpose: string | null
   amount: string
+  mortgage: boolean
 }
 
 /** The two monthly figures of the help path; null until the person gives them. */
@@ -48,17 +50,30 @@ export interface Track {
   balloon_amount?: string | number
   one_time_fee?: string | number
   monthly_fee?: string | number
+  /** True on a track of a mortgage check; absent on a loan's track the agent left unmarked. */
+  mortgage?: boolean
 }
 
-/** A loan's rate today against the Bank of Israel average rate on new unlinked consumer loans. */
+/** The average rate a term card's payment was worked out at: on consumer loans, or with
+ * mortgage on a mortgage's fixed unlinked tracks. */
+export interface TermMarket {
+  rate: string
+  month: string
+  mortgage?: boolean
+}
+
+/** A loan's rate today against the Bank of Israel average rate of its kind: on new unlinked
+ * consumer loans, or for a mortgage's fixed track on new housing loans at a fixed rate linked
+ * as the track is. */
 export interface OptionPrice {
   /** Annual percent charged in the first month; on top of the CPI for a CPI-linked loan. */
   rate_today: string
-  /** Similar within the engine's band of percentage points; null for a CPI-linked loan, whose
-   * rate is not comparable with the unlinked average. */
+  /** Similar within the engine's band of percentage points; null for a consumer loan linked to
+   * the CPI, whose rate is not comparable with the unlinked average, and without an average. */
   against_market: 'above' | 'similar' | 'below' | null
-  market_rate: string
-  market_rate_month: string
+  /** Null, with its month, for a mortgage's prime track, whose average is not published. */
+  market_rate: string | null
+  market_rate_month: string | null
 }
 
 export interface OptionFigures {
@@ -283,10 +298,10 @@ export type Question =
       first_payment: string
       /** Absent from a term card stored before the basis was sent; the card then states none. */
       basis?: TermBasis
-      /** The Bank of Israel's average consumer loan rate the card was worked out at, and its
-       * month; absent from the card of a suggested shorter term, which is priced on the
-       * recommended option, and from a term card stored before it was sent. */
-      market?: { rate: string; month: string }
+      /** The Bank of Israel's average rate the card was worked out at, and its month; absent
+       * from the card of a suggested shorter term, which is priced on the recommended option,
+       * and from a term card stored before it was sent. */
+      market?: TermMarket
     }
   | {
       kind: 'terms'
@@ -376,9 +391,10 @@ export interface Reading {
   approximate: boolean
 }
 
-/** What an offer's rates are set against, the same for every check: the Bank of Israel's latest
- * average rate on new unlinked consumer loans, in annual percent, with the rate over which the
- * engine calls a rate above it, not similar to it. */
+/** What an offer's rates are set against, the same for every check of one kind: the Bank of
+ * Israel's latest average rate, in annual percent, on new unlinked consumer loans or on new
+ * housing loans at a fixed unlinked rate, with the rate over which the engine calls a rate above
+ * it, not similar to it. */
 export interface MarketRates {
   average: string
   above_from: string
@@ -389,13 +405,18 @@ export interface MarketRates {
   prime_margin_example: string
 }
 
+export type MarketRatesByKind = Pick<AccountData, 'market_rates' | 'mortgage_market_rates'>
+
 /** What the page loads for a signed-in person. */
 export interface AccountData {
   /** The live checks, newest first. */
   checks: CheckSummary[]
   /** How many archived checks the person holds; getArchivedChecks brings them. */
   archived_count: number
+  /** For a consumer loan's check. */
   market_rates: MarketRates
+  /** For a mortgage track's check. */
+  mortgage_market_rates: MarketRates
 }
 
 /** An offer whose loan type is unclear, with the readings the person can confirm one of. */

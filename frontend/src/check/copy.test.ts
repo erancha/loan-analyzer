@@ -21,7 +21,9 @@ import {
   questionLabel,
   skipLine,
   termBasisLine,
+  termMaxMonths,
   withLastMonth,
+  termMarketLine,
 } from './copy.ts'
 import type { Reading } from '../api/types.ts'
 import { awaitingAvis, identifiedMax } from '../test/fixtures.ts'
@@ -73,14 +75,14 @@ test('a term worked out from a payment leads with the payment, which its title g
   expect(
     questionLabel({ kind: 'term', term_months: 48, first_payment: '1096.4', basis: ceiling }),
   ).toBe('החזר עד 1,750 ₪ · 48 חודשים')
-  expect(termBasisLine(assumed, '992.9')).toBeNull()
-  expect(termBasisLine(ceiling, '1096.4')).toBe(
+  expect(termBasisLine(assumed, '992.9', 84)).toBeNull()
+  expect(termBasisLine(ceiling, '1096.4', 84)).toBe(
     'לפי ההחזר המרבי שלך, זה מספר החודשים הקצר ביותר שמתאים.',
   )
 })
 
 test('a term that fits nothing is not called a fit', () => {
-  const stated = termBasisLine({ kind: 'ceiling', amount: '700', fits: false }, '1553.64')
+  const stated = termBasisLine({ kind: 'ceiling', amount: '700', fits: false }, '1553.64', 84)
   expect(stated).toContain('גם ב-84 חודשים')
   expect(stated).not.toContain('המתאים')
   expect(stated).toContain('700 ₪')
@@ -105,7 +107,7 @@ test('a term that fits nothing is not called a fit', () => {
 test('with no payment from the person, the longest term states the lowest payment the loan allows', () => {
   // The first payment the analyzer aims at is its own starting point, never the person's, so
   // the card that cannot meet it says what the longest term gives and names no assumed amount.
-  expect(termBasisLine({ kind: 'first_payment_target', amount: '1000', fits: false }, '1553.64')).toBe(
+  expect(termBasisLine({ kind: 'first_payment_target', amount: '1000', fits: false }, '1553.64', 84)).toBe(
     '84 חודשים היא התקופה הארוכה ביותר שהעוזר מחשב, וההחזר בה מתחיל בכ-1,554 ₪.',
   )
   expect(
@@ -129,7 +131,7 @@ test('a suggested shorter term is titled as one and states what it saves', () =>
   expect(
     questionLabel({ kind: 'term', term_months: 66, first_payment: '1872.99', basis }),
   ).toBe('אפשר לקצר: החזר עד 2,000 ₪ · 66 חודשים')
-  expect(termBasisLine(basis, '1872.99')).toBe(
+  expect(termBasisLine(basis, '1872.99', 84)).toBe(
     'במקום 72 חודשים. ההחזר יהיה כ-1,936 ₪ בחודש לפי החישוב היום, והסכום הכולל' +
       ' להחזר יקטן ב-1,595 ₪.',
   )
@@ -147,21 +149,28 @@ test('a suggested shorter term a near miss above the ceiling states the excess',
   expect(
     questionLabel({ kind: 'term', term_months: 24, first_payment: '1804.53', basis }),
   ).toBe('אפשר לקצר: 24 חודשים · החזר (הנחת עבודה) 1,805 ₪')
-  expect(termBasisLine(basis, '1804.53')).toBe(
+  expect(termBasisLine(basis, '1804.53', 84)).toBe(
     'במקום 30 חודשים. ההחזר יהיה כ-1,805 ₪ בחודש לפי החישוב היום, והסכום הכולל להחזר' +
       ' יקטן ב-820 ₪. זה 5 ₪ מעל ההחזר החודשי המרבי שלך, והאישור יעדכן אותו ל-1,805 ₪.',
   )
 })
 
+test('a mortgage track that fits nothing names its own longest term', () => {
+  const stated = termBasisLine({ kind: 'ceiling', amount: '700', fits: false }, '4553.64', 360)
+  expect(stated).toContain('גם ב-360 חודשים')
+  expect(termMaxMonths(true)).toBe(360)
+  expect(termMaxMonths(false)).toBe(84)
+})
+
 test('a term the person typed is said to be theirs', () => {
-  expect(termBasisLine({ kind: 'typed' }, '812.4')).toBe('זה החישוב למספר החודשים שבחרת.')
-  expect(termBasisLine({ kind: 'typed', ceiling_set: true }, '812.4')).toBe(
+  expect(termBasisLine({ kind: 'typed' }, '812.4', 84)).toBe('זה החישוב למספר החודשים שבחרת.')
+  expect(termBasisLine({ kind: 'typed', ceiling_set: true }, '812.4', 84)).toBe(
     'זה החישוב למספר החודשים שבחרת.',
   )
 })
 
 test('a typed term on a check with no ceiling says none is set and where to set one', () => {
-  expect(termBasisLine({ kind: 'typed', ceiling_set: false }, '812.4')).toBe(
+  expect(termBasisLine({ kind: 'typed', ceiling_set: false }, '812.4', 84)).toBe(
     'זה החישוב למספר החודשים שבחרת. לא נקבע החזר חודשי מרבי: אפשר לקבוע אותו בכל שלב,' +
       ' בכפתור "החזר חודשי" או בצ\'אט למטה.',
   )
@@ -183,11 +192,17 @@ test('an amount reads as a shekel amount', () => {
 })
 
 test('checkTitle names the purpose and the amount', () => {
-  expect(checkTitle({ purpose: 'רכב', amount: '29000' })).toBe('רכב - הלוואה בסך 29,000₪')
+  expect(checkTitle({ purpose: 'רכב', amount: '29000', mortgage: false })).toBe('רכב - הלוואה בסך 29,000₪')
 })
 
-test('a loan without a purpose is titled כללי', () => {
-  expect(checkTitle({ purpose: null, amount: '100000' })).toBe('כללי - הלוואה בסך 100,000₪')
+test('a mortgage check is titled a track of a mortgage', () => {
+  expect(checkTitle({ purpose: 'משכנתא', amount: '1200000', mortgage: true })).toBe(
+    'משכנתא - מסלול בסך 1,200,000₪',
+  )
+})
+
+test('a loan without a purpose is titled אחר', () => {
+  expect(checkTitle({ purpose: null, amount: '100000', mortgage: false })).toBe('אחר - הלוואה בסך 100,000₪')
 })
 
 test("a reply's line of months gains the loan's last month, once", () => {
@@ -268,7 +283,8 @@ test('the equivalent rate is rounded to one decimal', () => {
 })
 
 test('the opening line names the purpose and the amount', () => {
-  expect(openingLine('רכב', '45000')).toBe('רכב: הלוואה בסך 45,000 ₪')
+  expect(openingLine('רכב', '45000', false)).toBe('רכב: הלוואה בסך 45,000 ₪')
+  expect(openingLine('משכנתא', '900000', true)).toBe('מסלול במשכנתא בסך 900,000 ₪')
 })
 
 const twoFigures = { net_fixed_income: '10000', fixed_expenses: '6500' }
@@ -338,5 +354,15 @@ test('the schedule request names the option as its card does, and marks an examp
   )
   expect(scheduleRequest('פריים − 0.5%', 'לפי ריבית ממוצעת בבנקים', true)).toBe(
     'אפשר לראות את לוח הסילוקין של פריים − 0.5%, לפי ריבית ממוצעת בבנקים (דוגמא)?',
+  )
+})
+
+test('a term card names the average it was worked out at, by the kind of loan', () => {
+  const market = { rate: '4.62', month: '2026-08-01' }
+  expect(termMarketLine(market)).toBe(
+    'חישוב לפי הריבית הממוצעת להלוואות, 4.62% (בנק ישראל, 08/2026)',
+  )
+  expect(termMarketLine({ ...market, mortgage: true })).toBe(
+    'חישוב לפי הריבית הממוצעת למשכנתאות בריבית קבועה לא צמודה, 4.62% (בנק ישראל, 08/2026)',
   )
 })

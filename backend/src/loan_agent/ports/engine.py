@@ -107,6 +107,15 @@ class MarketSeries:
     above_consumer_rate_from: Decimal
     """The annual percent over which the engine calls a rate above consumer_rate, not similar to
     it."""
+    mortgage_fixed_rate: Decimal
+    """The Bank of Israel's latest average rate on new housing loans at a fixed unlinked rate,
+    annual percent: the rate of a mortgage's unlinked example track."""
+    mortgage_linked_rate: Decimal
+    """The same for a fixed rate linked to the CPI, on top of the CPI: the rate of a mortgage's
+    linked example track."""
+    mortgage_rate_month: date
+    above_mortgage_fixed_rate_from: Decimal
+    """The annual percent over which the engine calls a rate above mortgage_fixed_rate."""
 
 
 @runtime_checkable
@@ -119,9 +128,12 @@ class LoanEngine(Protocol):
         """loan: the engine's Loan arguments; the agent prices one-track loans only."""
         ...
 
-    async def suggest(self, principal: Decimal, term_months: int) -> list[Mapping[str, object]]:
+    async def suggest(
+        self, principal: Decimal, term_months: int, *, mortgage: bool
+    ) -> list[Mapping[str, object]]:
         """A fixed and a prime track, both unlinked, then a pension fund's fixed track linked to
-        the CPI, as engine Loan track arguments."""
+        the CPI, as engine Loan track arguments; a mortgage gets the first two alone, marked as
+        mortgage tracks."""
         ...
 
     async def offer_term(self, track: Mapping[str, object], payment_ceiling: Decimal) -> OfferTerm:
@@ -135,14 +147,16 @@ class LoanEngine(Protocol):
         ...
 
     async def comfortable_term(
-        self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool
+        self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool, mortgage: bool
     ) -> int | None:
         """The shortest term whose highest payment stays within the ceiling, on both unlinked
         example tracks or, with any_track, on at least one; None when no term the engine prices
-        fits."""
+        for a consumer loan, or with mortgage for a mortgage track, fits."""
         ...
 
-    async def largest_loan(self, payment_ceiling: Decimal, term_months: int) -> Decimal | None:
+    async def largest_loan(
+        self, payment_ceiling: Decimal, term_months: int, *, mortgage: bool
+    ) -> Decimal | None:
         """The largest loan the ceiling carries at the term on an unlinked example track; None
         when even the smallest loan the engine prices does not fit."""
         ...
@@ -155,9 +169,11 @@ class LoanEngine(Protocol):
         monthly_payment: Decimal | None,
         *,
         prime_total: bool,
+        mortgage: bool,
     ) -> OfferReadings:
         """The loans an offer of open type may mean: from stated_rate when it is given, with
-        prime_total also as prime's total rate today, otherwise from monthly_payment."""
+        prime_total also as prime's total rate today, otherwise from monthly_payment; with
+        mortgage, each as a mortgage track."""
         ...
 
     async def market_series(self, months: int) -> MarketSeries:

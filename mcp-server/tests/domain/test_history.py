@@ -56,6 +56,9 @@ def make_history(
         consumer_rate=Decimal("7.9"),
         consumer_rate_month=date(2026, 8, 1),
         consumer_month_prime=Decimal("5.0"),
+        mortgage_fixed_rate=Decimal("4.62"),
+        mortgage_linked_rate=Decimal("3.29"),
+        mortgage_rate_month=date(2026, 8, 1),
     )
 
 
@@ -66,6 +69,18 @@ def prime_rates(boi_path: Sequence[Decimal]) -> list[Decimal]:
 def replay_rates(history: MarketHistory, s: int, n: int) -> list[Decimal]:
     boi = history.boi_rate
     return prime_rates([history.current_boi_rate + boi[s + k] - boi[s] for k in range(n)])
+
+
+def test_a_mortgage_track_is_not_replayed() -> None:
+    track = make_track(mortgage=True)
+    history = make_history(["1", "2", "3", "4", "5", "6", "7"])
+    outcome = simulate(track, history)
+    assert simulate(make_track(), history).worst is not None
+    assert outcome.worst is None
+    assert outcome.max_payment_range is None
+    assert outcome.total_paid_range is None
+    assert outcome.windows == 0
+    assert outcome.base == simulate(make_track(), history).base
 
 
 def test_fixed_unlinked_has_no_risk() -> None:

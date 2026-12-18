@@ -238,19 +238,20 @@ A check the person has not started, with nothing in its conversation, shows only
 check, a grey line under the title says that the card settles what the loan is for and how much it
 is, and that the next steps compare real offers or learn from sample ones; a person who has another
 check has read it. The card has two panels, one per thing the person decides. The first asks for the
-goal, one tap among רכב, שיפוץ and כללי. The second, with המשך under it, shows once a goal is chosen
-and stays. It asks for the amount, through a switch between "סכום ההלוואה" (one box) and "מחיר והון
-עצמי" (two boxes, with the loan they leave shown under them), with the boxes under the switch they
-belong to. Each choice is a button as wide as its share of the row, filled when chosen; its radio
-input stays in the page, out of sight, for the keyboard and screen readers. An amount box groups its
-digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the caret after
-the digit it followed. The card is as wide as the chat allows, up to 26rem. המשך is enabled only
-while the amount is valid: own capital that covers the price is marked as it is typed, and an amount
-outside 10,000 to 10,000,000 ₪ once the person leaves its boxes. A valid card goes once to `POST
-/api/checks/<id>/opening` with the goal, the amount as a decimal string and the line "רכב: הלוואה
-בסך 45,000 ₪"; the agent saves the loan and answers with the term card. A refused loan shows the
-card's own Hebrew line and keeps the card; any other failure shows the page's notice. Once the check
-has events, the conversation and its chat box take the card's place.
+goal, one tap among רכב, אחר (whose hover tooltip names what it covers) and משכנתא (whose hover
+tooltip says the check is of one track of a mortgage). The second, with המשך under it, shows once a
+goal is chosen and stays. It asks for the amount, through a switch between "סכום ההלוואה" (one box)
+and "מחיר והון עצמי" (two boxes, with the loan they leave shown under them), with the boxes under
+the switch they belong to. Each choice is a button as wide as its share of the row, filled when
+chosen; its radio input stays in the page, out of sight, for the keyboard and screen readers. An
+amount box groups its digits by thousands as the person types (`check/GroupedAmountInput.tsx`),
+keeping the caret after the digit it followed. The card is as wide as the chat allows, up to 26rem.
+המשך is enabled only while the amount is valid: own capital that covers the price is marked as it is
+typed, and an amount outside 10,000 to 10,000,000 ₪ once the person leaves its boxes. A valid card
+goes once to `POST /api/checks/<id>/opening` with the goal, the amount as a decimal string and the
+line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and answers with the term card. A refused
+loan shows the card's own Hebrew line and keeps the card; any other failure shows the page's notice.
+Once the check has events, the conversation and its chat box take the card's place.
 
 The chat box is two rows tall when empty and grows with its text up to five, so a chip's
 sentence shows whole on a phone; a longer text scrolls inside it.
@@ -375,11 +376,11 @@ while it is open, as its last message: once the person sends an offer from it or
 it leaves the conversation (`withoutClosedOfferForms` of `check/events.ts`), since an offer sent is
 the person's own line and an empty form is opened again with the offer chip. A message other than
 the form's own (typed, a chip's, a link's on the card) closes the form, so once it is accepted the
-notice above the chat box says "טופס ההצעה נסגר" and what opens one again: the offer chip, or, when
-the form held a lender, a percentage, a period or a repayment method the person picked, what it held
-as an offer in words (`offerDraft` of `check/copy.ts`), quoted for the person to copy into the chat
-box; the method the form opens with is left out, since nobody chose it. The form's own "ביטול" and
-"אין לי עדיין הצעה" show no notice. The form opens with a line saying the offer may be filled in
+notice above the chat box says "טופס ההצעה הפתוח נסגר" and what opens one again: the offer chip, or,
+when the form held a lender, a percentage, a period or a repayment method the person picked, what it
+held as an offer in words (`offerDraft` of `check/copy.ts`), quoted for the person to copy into the
+chat box; the method the form opens with is left out, since nobody chose it. The form's own "ביטול"
+and "אין לי עדיין הצעה" show no notice. The form opens with a line saying the offer may be filled in
 there or described in words in the chat. The line's "לתאר במילים בצ'אט למטה" is a link that fills
 the chat box, as a chip does, with a sample offer quoted the way lenders tend to quote one, by its
 amount, period and monthly payment with no rate, each a blank for the person to fill in before
@@ -390,17 +391,18 @@ months, a margin over prime above 20, one under prime above 1.5, or a fixed rate
 box shows an example of what goes in it. A rate box's example follows the market, from the
 `market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a percent for
 fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down the same way, for
-a margin over prime; a margin under prime shows 0.5. המשך sends the offer's fields beside the worded
-line the chat shows (`offerLine` of `check/copy.ts`), and the server saves the fields with no model
-call, so the model reads the line only as part of the conversation. In the line, the lender's name
-follows its own label ("הגורם המממן: מקס"), and the agent refuses "גורם מממן" and its like as a
-name. The form has no skip. Its "אין לי עדיין הצעה" button answers the form with that line, which
-`POST /api/checks/<id>/unanswered` stores with no reply. The line closes the form, the chips return,
-and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 4 seconds, so the person
-decides which way to go. The button shows only while "דוגמאות" is offered, and while it shows, a tap
-on the "קיבלתי הצעה" chip does the same. Where "דוגמאות" is not offered, a "ביטול" button stands in
-its place: it answers the form with that line, stored the same way, so a person who opened the form
-by mistake can close it.
+a margin over prime; a margin under prime shows 0.5. A mortgage check takes them from
+`mortgage_market_rates`, the average on fixed unlinked mortgage tracks. המשך sends the offer's
+fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the server saves
+the fields with no model call, so the model reads the line only as part of the conversation. In the
+line, the lender's name follows its own label ("הגורם המממן: מקס"), and the agent refuses "גורם
+מממן" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה" button answers the form
+with that line, which `POST /api/checks/<id>/unanswered` stores with no reply. The line closes the
+form, the chips return, and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 4
+seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered,
+and while it shows, a tap on the "קיבלתי הצעה" chip does the same. Where "דוגמאות" is not offered, a
+"ביטול" button stands in its place: it answers the form with that line, stored the same way, so a
+person who opened the form by mistake can close it.
 
 A form the person opened with the chip and declined leaves three stored entries that changed
 nothing in the check: the chip's sentence, the form and the "אין לי עדיין הצעה" or "ביטול"
@@ -596,44 +598,52 @@ goes with the last one.
 
 ## Refreshing the checks list
 
-The list titles each check by its loan, "<purpose> - הלוואה בסך <amount>₪", with "כללי" for a loan
-with no purpose and "בדיקה חדשה" before the loan is known. It marks whether the check has a
-recommendation, with a "דוגמא" chip when that recommendation names only examples, whether its
-finances hold a figure, and whether it is archived, so a turn can change it. The page loads it on
-start and after it creates a check. It refetches it when a turn this page started has ended, and
-after a finances save. The reducer counts a turn end when a running turn goes idle. The page records
-that count when a send is accepted and refetches once when the count passes it, so the replay of old
-turns on opening a check, and a turn another tab started, change nothing. A turn the page did not
-start, such as a clone's first turn, which the shell sends before it opens the clone, is caught by a
-second rule: once the stream has events and no turn runs, a list entry whose loan, term,
-recommendation, finances flag or number of awaiting offers differs from the check's own events is
-refetched. Refetches are numbered when sent, and an answer older than one already applied is
-dropped.
+The list titles each check by its loan, "<purpose> - הלוואה בסך <amount>₪", with "אחר" for a loan
+with no purpose, "משכנתא - מסלול בסך <amount>₪" for a mortgage check, and "בדיקה חדשה" before the
+loan is known. It marks whether the check has a recommendation, with a "דוגמא" chip when that
+recommendation names only examples, whether its finances hold a figure, and whether it is archived,
+so a turn can change it. The page loads it on start and after it creates a check. It refetches it
+when a turn this page started has ended, and after a finances save. The reducer counts a turn end
+when a running turn goes idle. The page records that count when a send is accepted and refetches
+once when the count passes it, so the replay of old turns on opening a check, and a turn another tab
+started, change nothing. A turn the page did not start, such as a clone's first turn, which the
+shell sends before it opens the clone, is caught by a second rule: once the stream has events and no
+turn runs, a list entry whose loan, term, recommendation, finances flag or number of awaiting offers
+differs from the check's own events is refetched. Refetches are numbered when sent, and an answer
+older than one already applied is dropped.
+
+A person who holds both mortgage checks and others has a "משכנתאות" checkbox beside the list's
+heading. Ticked, it leaves only the mortgage checks in the list, live and archived, with any check
+that has no loan yet; the open check stays open. The archived group then counts the mortgage checks
+among the fetched ones, and shows no count before they are fetched. The tick lasts until the page
+reloads.
 
 ## Archiving and deleting a check
 
 An entry in the checks list the person has sent a message to (the list's `started` flag) has a
-duplicate icon, which clones the check beside it, and when live an archive icon. A live check not
-yet started, which shows only its opening card and holds no finances, has neither, since it has
-nothing to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that deletes it at once through
-`DELETE /api/checks/<id>`, unless it is the person's only check, and while one exists the plus icon
-beside the list's heading, which opens a new check, is disabled, since that check is already a new
-one, so unused checks do not pile up. An entry shows its loan as its title and, once confirmed, its
-term on a second line. A clone, from the icon or the clone offer, adds a handoff note to the
-source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to the copy; the source stays
-open. The clone offer's choice sends the copy its first line with the request that brought the offer
-("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading it back
-from the copied conversation. Two kinds of live check are pinned, so they always show: the newest
-one the person has used, and a check not yet started. The other live checks show on every load, and
-a chevron under the live checks folds them away and shows them again. Folding them while the open
-check is one of them opens the first pinned check in its place. Archived checks follow the live ones
-in a group of their own, folded until the person opens it. The group's heading counts them from the
-load's `archived_count`, and its items are fetched when it first unfolds, when the check the address
-names is not a live one, or when the person has no live check. An archived check is read-only,
-with a note closing its conversation. Archiving the open check opens the newest live check in its
-place, or a new check when none is left, so the open check is never one hidden in the folded group.
-An archived check has a restore icon. A check the person has used is never deleted from the page,
-since its events feed the dashboard's past days; a check not yet started has no events.
+duplicate icon, which clones the check beside it, and when live an archive icon. An entry's icons
+stand under its card, at the far end of the line that holds its dates, so the card has the list's
+whole width. A live check not yet started, which shows only its opening card and holds no finances,
+has neither, since it has nothing to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that
+deletes it at once through `DELETE /api/checks/<id>`, unless it is the person's only check, and
+while one exists the plus icon beside the list's heading, which opens a new check, is disabled,
+since that check is already a new one, so unused checks do not pile up. An entry shows its loan as
+its title and, once confirmed, its term on a second line. A clone, from the icon or the clone offer,
+adds a handoff note to the source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to
+the copy; the source stays open. The clone offer's choice sends the copy its first line with the
+request that brought the offer ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that
+request rather than reading it back from the copied conversation. Two kinds of live check are
+pinned, so they always show: the newest one the person has used, and a check not yet started. The
+other live checks show on every load, and a chevron under the live checks folds them away and shows
+them again. Folding them while the open check is one of them opens the first pinned check in its
+place. Archived checks follow the live ones in a group of their own, folded until the person opens
+it. The group's heading counts them from the load's `archived_count`, and its items are fetched when
+it first unfolds, when the check the address names is not a live one, or when the person has no live
+check. An archived check is read-only, with a note closing its conversation. Archiving the open
+check opens the newest live check in its place, or a new check when none is left, so the open check
+is never one hidden in the folded group. An archived check has a restore icon. A check the person
+has used is never deleted from the page, since its events feed the dashboard's past days; a check
+not yet started has no events.
 
 ## Serving
 

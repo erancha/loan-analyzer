@@ -10,7 +10,7 @@ import {
   sendMessage,
 } from '../api/checks.ts'
 import { ApiException, errorText } from '../api/client.ts'
-import type { CheckSummary, MarketRates, User } from '../api/types.ts'
+import type { CheckSummary, MarketRatesByKind, User } from '../api/types.ts'
 import type { AwaitingFocus } from '../check/Chat.tsx'
 import { CheckPage } from '../check/CheckPage.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
@@ -67,7 +67,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const [checks, setChecks] = useState<CheckSummary[] | null>(null)
   const [archivedCount, setArchivedCount] = useState(0)
   // Arrives with the checks, so it is set whenever a check is open.
-  const [marketRates, setMarketRates] = useState<MarketRates | null>(null)
+  const [marketRates, setMarketRates] = useState<MarketRatesByKind | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -101,18 +101,18 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const refresh = useCallback(() => {
     const request = latest.begin()
     const load = async () => {
-      const { checks: live, archived_count, market_rates } = await getAccountData()
+      const { checks: live, archived_count, ...rates } = await getAccountData()
       const wanted = wantedRef.current
       const wantedIsLive = wanted === null || live.some((check) => check.id === wanted)
       if (archived_count > 0 && (live.length === 0 || !wantedIsLive)) archivedShown.current = true
       const archived =
         archivedShown.current && archived_count > 0 ? await getArchivedChecks() : []
-      return { live, archived, archived_count, market_rates }
+      return { live, archived, archived_count, rates }
     }
     return load().then(
-      ({ live, archived, archived_count, market_rates }) => {
+      ({ live, archived, archived_count, rates }) => {
         if (!latest.accept(request)) return
-        setMarketRates(market_rates)
+        setMarketRates(rates)
         // On the page's load the archived group starts folded, unless it holds every check: a
         // folded group would then show the person an empty list.
         if (!listedOnce.current) {

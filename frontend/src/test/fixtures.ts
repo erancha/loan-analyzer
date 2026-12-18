@@ -79,6 +79,7 @@ export function chartShown(seq: number, chart: ChartShown = cpiChart): EventOf<'
 export const loan: LoanRequest = {
   purpose: 'רכב',
   amount: '29000',
+  mortgage: false,
 }
 
 export const finances: Finances = {
@@ -165,7 +166,7 @@ function savedOption(spec: OptionSpec): EventOf<'option.saved'> {
   return { type: 'option.saved', data, seq: spec.seq }
 }
 
-const primeTrack: Track = {
+export const primeTrack: Track = {
   principal: '29000.00',
   term_months: 36,
   rate_kind: 'prime',

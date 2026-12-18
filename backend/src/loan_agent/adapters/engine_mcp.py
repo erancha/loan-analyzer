@@ -76,9 +76,12 @@ class McpLoanEngine:
         result = await self._call("simulate_loan", {"loan": dict(loan)})
         return Simulation(figures=_figures(result), structured=result)
 
-    async def suggest(self, principal: Decimal, term_months: int) -> list[Mapping[str, object]]:
+    async def suggest(
+        self, principal: Decimal, term_months: int, *, mortgage: bool
+    ) -> list[Mapping[str, object]]:
         result = await self._call(
-            "suggest_tracks", {"principal": str(principal), "term_months": term_months}
+            "suggest_tracks",
+            {"principal": str(principal), "term_months": term_months, "mortgage": mortgage},
         )
         tracks: list[Mapping[str, object]] = result["tracks"]
         return tracks
@@ -99,7 +102,7 @@ class McpLoanEngine:
         return _proposed(result)
 
     async def comfortable_term(
-        self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool
+        self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool, mortgage: bool
     ) -> int | None:
         result = await self._call(
             "shortest_comfortable_term",
@@ -107,15 +110,22 @@ class McpLoanEngine:
                 "principal": str(principal),
                 "payment_ceiling": str(payment_ceiling),
                 "any_track": any_track,
+                "mortgage": mortgage,
             },
         )
         term: int | None = result["term_months"]
         return term
 
-    async def largest_loan(self, payment_ceiling: Decimal, term_months: int) -> Decimal | None:
+    async def largest_loan(
+        self, payment_ceiling: Decimal, term_months: int, *, mortgage: bool
+    ) -> Decimal | None:
         result = await self._call(
             "largest_comfortable_loan",
-            {"payment_ceiling": str(payment_ceiling), "term_months": term_months},
+            {
+                "payment_ceiling": str(payment_ceiling),
+                "term_months": term_months,
+                "mortgage": mortgage,
+            },
         )
         return _optional_money(result, "loan_amount")
 
@@ -127,6 +137,7 @@ class McpLoanEngine:
         monthly_payment: Decimal | None,
         *,
         prime_total: bool,
+        mortgage: bool,
     ) -> OfferReadings:
         result = await self._call(
             "offer_readings",
@@ -136,6 +147,7 @@ class McpLoanEngine:
                 "stated_rate": None if stated_rate is None else str(stated_rate),
                 "monthly_payment": None if monthly_payment is None else str(monthly_payment),
                 "prime_total": prime_total,
+                "mortgage": mortgage,
             },
         )
         return offer_readings_of(result)
@@ -194,6 +206,10 @@ def market_series_of(result: Mapping[str, Any]) -> MarketSeries:
         consumer_rate=_money(result, "consumer_rate"),
         consumer_rate_month=date.fromisoformat(result["consumer_rate_month"]),
         above_consumer_rate_from=_money(result, "above_consumer_rate_from"),
+        mortgage_fixed_rate=_money(result, "mortgage_fixed_rate"),
+        mortgage_linked_rate=_money(result, "mortgage_linked_rate"),
+        mortgage_rate_month=date.fromisoformat(result["mortgage_rate_month"]),
+        above_mortgage_fixed_rate_from=_money(result, "above_mortgage_fixed_rate_from"),
     )
 
 
@@ -246,8 +262,12 @@ def _figures(simulation: Mapping[str, Any]) -> OptionFigures:
         cpi_as_of=date.fromisoformat(simulation["cpi_as_of"]),
         price=OptionPrice(
             rate_today=_money(track, "rate_today"),
-            against_market=track["against_consumer_rate"],
-            market_rate=_money(simulation, "consumer_rate"),
-            market_rate_month=date.fromisoformat(simulation["consumer_rate_month"]),
+            against_market=track["against_average"],
+            market_rate=_optional_money(track, "average_rate"),
+            market_rate_month=(
+                None
+                if track["average_rate_month"] is None
+                else date.fromisoformat(track["average_rate_month"])
+            ),
         ),
     )

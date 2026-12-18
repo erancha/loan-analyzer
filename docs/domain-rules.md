@@ -123,6 +123,10 @@ What a window moves depends on the track:
 - Prime, CPI-linked: both, month by month as they moved together in the window.
 - Fixed, unlinked: nothing can change, so there is no replay and no worst case.
 
+A track marked as a mortgage track is not replayed either, whatever its rate: it may run for 30
+years, three times the history replayed, so no window says what its worst case is. It is priced
+on today's calculation and on a scenario the person names.
+
 ### Changes, not levels
 
 Month k of the window starting at month s uses the Bank of Israel rate
@@ -163,6 +167,19 @@ on. Their values are constants in `domain/assumptions.py`. The engine prices a p
 10,000 to 10,000,000 ₪ and a term of 6 to 84 months, for every purpose; a car loan may run past
 the usual 60 months, as a bridging loan does.
 
+A check opened with the mortgage goal on its opening card prices one track of a mortgage, the
+whole amount on one rate. Its tracks are marked `mortgage`, and for them:
+
+- the term runs up to 360 months (`MAX_MORTGAGE_TERM`), and the term searches below run up to
+  360 in place of 84;
+- no worst case is calculated;
+- a fixed rate is compared with the Bank of Israel's average rate on new housing loans at a
+  fixed rate, the unlinked average (4.62% in 2026-08) for an unlinked track and the CPI-linked
+  one (3.29%) for a linked track; a prime track gets no comparison, since no average is
+  published for it;
+- the examples are two fixed tracks, one unlinked and one linked to the CPI, each at the average
+  of its kind, and the term and loan searches below price the unlinked one alone.
+
 ### The payment ceiling
 
 The payment ceiling is the only figure the engine derives from the person's finances, and it is
@@ -196,7 +213,8 @@ interest for a case they did not ask about.
 
 ### Typical tracks
 
-Before the person has real offers, three example tracks illustrate the loan. Two are typical
+Before the person has real offers, three example tracks illustrate the loan (two for a
+mortgage, above). Two are typical
 tracks, what most consumer lenders (banks, credit-card companies, car financiers) offer, priced
 from the Bank of Israel's published average rate on new unindexed household consumer loans, for
 its latest month:
@@ -242,8 +260,11 @@ good one, so every real offer is shown with its price, worked out in code and ne
   (`rate_against_market` in `domain/policy.py`). In the example, 10.75% is above 7.9%.
 - A CPI-linked rate is on top of the CPI, so setting it against an unlinked average would compare
   unlike rates: it is stated as "4% מעל המדד", with no comparison.
+- A mortgage track is set against the average of mortgage tracks of its kind instead
+  (`market_average` in `domain/policy.py`), a linked one against the linked average, and a
+  mortgage's prime track, which has no average, states its rate alone.
 
-`simulate_loan` returns each track's rate today and its comparison, and the average with its
+`simulate_loan` returns each track's rate today, its comparison and its average with the average's
 month, and the agent stores them with the option's figures. An option saved before the engine
 reported them has no rate line; its interest cost is still shown.
 

@@ -8,7 +8,13 @@ from decimal import Decimal
 import httpx2
 import pytest
 
-from loan_engine.market.boi import boi_monthly, fetch_boi, fetch_consumer_rate, parse_decimal
+from loan_engine.market.boi import (
+    CONSUMER_RATE_URL,
+    boi_monthly,
+    fetch_average_rate,
+    fetch_boi,
+    parse_decimal,
+)
 
 
 async def test_boi_parses_csv_and_sends_browser_user_agent(
@@ -48,10 +54,10 @@ def test_boi_monthly_starts_after_a_mid_month_first_value():
     assert boi_monthly(daily) == [(date(1994, 2, 1), Decimal("10.5"))]
 
 
-async def test_consumer_rate_parses_latest_month(make_client, fixture_text):
+async def test_an_average_rate_series_parses_to_its_months(make_client, fixture_text):
     client = make_client(lambda r: httpx2.Response(200, text=fixture_text("consumer_rate.csv")))
 
-    points = await fetch_consumer_rate(client, date(2025, 9, 1))
+    points = await fetch_average_rate(client, CONSUMER_RATE_URL, date(2025, 9, 1))
 
     assert len(points) == 12
     assert points[-1] == (date(2026, 8, 1), Decimal("7.9"))

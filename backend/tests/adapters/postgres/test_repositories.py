@@ -159,6 +159,10 @@ async def test_a_check_round_trips_its_loan_term_ceiling_and_finances(repos: Rep
 
     check = await repos.checks.get(PERSON, "c-fields")
     assert check.loan == LoanRequest(None, Decimal("150000.00"))
+    mortgage = LoanRequest("שיפוץ", Decimal("900000.00"), mortgage=True)
+    await repos.checks.set_loan("c-fields", mortgage)
+    assert (await repos.checks.get(PERSON, "c-fields")).loan == mortgage
+    await repos.checks.set_loan("c-fields", check.loan)
     assert str(check.loan.amount if check.loan else None) == "150000.00"
     assert check.term_months == 48
     assert check.payment_ceiling == Decimal("2500.50")

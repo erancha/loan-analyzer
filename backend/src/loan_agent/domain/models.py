@@ -112,10 +112,13 @@ FIRST_PAYMENT_TARGET = Decimal(1000)
 
 @dataclass(frozen=True)
 class LoanRequest:
-    """purpose is None until the person names one; amount is in ₪."""
+    """purpose is None until the person names one; amount is in ₪. mortgage marks the loan as a
+    track of a mortgage, which may run longer than a consumer loan and is priced with no worst
+    case."""
 
     purpose: str | None
     amount: Decimal
+    mortgage: bool = False
 
     def __post_init__(self) -> None:
         if self.amount <= 0:
@@ -156,8 +159,8 @@ class Check:
 OptionSource = Literal["example", "offer"]
 
 
-# How a loan's rate today stands against the published average rate on consumer loans: the
-# engine calls it similar within a set band of percentage points.
+# How a loan's rate today stands against the published average rate of its kind: the engine
+# calls it similar within a set band of percentage points.
 RateAgainstMarket = Literal["above", "similar", "below"]
 
 
@@ -168,17 +171,23 @@ class OptionPrice:
     rate_today: Decimal
     """The annual percent charged in the first month; on top of the CPI for a linked loan."""
     against_market: RateAgainstMarket | None
-    """None for a CPI-linked loan, whose rate is not comparable with the unlinked average."""
-    market_rate: Decimal
-    """The Bank of Israel average annual percent on new unlinked household consumer loans."""
-    market_rate_month: date
+    """None for a consumer loan linked to the CPI, whose rate is not comparable with the unlinked
+    average, and for a loan with no average."""
+    market_rate: Decimal | None
+    """The Bank of Israel average annual percent the rate is shown beside: on new unlinked
+    household consumer loans, or for a mortgage's fixed track on new housing loans at a fixed
+    rate linked as it is. None, with its month, for a mortgage's prime track, whose average is
+    not published."""
+    market_rate_month: date | None
 
     def to_json(self) -> dict[str, str | None]:
         return {
             "rate_today": str(self.rate_today),
             "against_market": self.against_market,
-            "market_rate": str(self.market_rate),
-            "market_rate_month": self.market_rate_month.isoformat(),
+            "market_rate": None if self.market_rate is None else str(self.market_rate),
+            "market_rate_month": (
+                None if self.market_rate_month is None else self.market_rate_month.isoformat()
+            ),
         }
 
     @classmethod
@@ -189,8 +198,12 @@ class OptionPrice:
         return cls(
             rate_today=Decimal(data["rate_today"]),
             against_market=against,
-            market_rate=Decimal(data["market_rate"]),
-            market_rate_month=date.fromisoformat(data["market_rate_month"]),
+            market_rate=None if data["market_rate"] is None else Decimal(data["market_rate"]),
+            market_rate_month=(
+                None
+                if data["market_rate_month"] is None
+                else date.fromisoformat(data["market_rate_month"])
+            ),
         )
 
 

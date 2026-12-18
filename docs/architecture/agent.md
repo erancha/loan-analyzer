@@ -69,7 +69,8 @@ loan and goes to the offers:
    form's "אין לי עדיין הצעה" button is stored with no reply and points to the "דוגמאות" and
    "קיבלתי הצעה" chips.
 4. A recommendation over the saved offers. The three example tracks (fixed and prime on the
-   published average rate, and a pension fund's fixed track linked to the CPI) and a
+   published average rate, and a pension fund's fixed track linked to the CPI; for a mortgage,
+   two fixed tracks at the published mortgage averages) and a
    recommendation on them are made only when the person asks for them while the check has no
    offer; a request once an offer is saved or awaiting gets one line saying the check compares
    real offers, and one before the term is confirmed gets the term card first.
@@ -292,7 +293,8 @@ before the ceiling was known is otherwise never revisited.
 The result also gives each named option's price, `preferred_price` and `alternative_price`, as
 [domain rules](../domain-rules.md#the-price-of-an-offer) defines it: its interest cost over the
 principal and its rate today against the average bank rate on consumer loans, or on top of the
-CPI for a linked loan. `save_offer` gives the same price with each saved track. The prompt has
+CPI for a linked loan; a mortgage's fixed track is set against the average of mortgage tracks of
+its kind. `save_offer` gives the same price with each saved track. The prompt has
 the reply state the interest cost wherever it states a real offer's payment, except in the
 message that presents a recommendation, and never call a payment low or good only because it is
 under the ceiling: the ceiling says the person can carry it, not that the loan is a good one.

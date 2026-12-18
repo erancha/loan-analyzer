@@ -46,7 +46,7 @@ test('the card opens on its goals; a goal shows the amount panel for good', asyn
 
   await userEvent.click(goal('רכב'))
   await userEvent.type(loanBox(), '45000')
-  await userEvent.click(goal('שיפוץ'))
+  await userEvent.click(goal('אחר'))
   expect(loanBox()).toHaveValue('45,000')
   expect(proceed()).toBeTruthy()
   expect(screen.getByRole('group', { name: OPENING_MODE_LABEL })).toBeTruthy()
@@ -56,13 +56,37 @@ test('the card opens on its goals; a goal shows the amount panel for good', asyn
   expect(loanBox()).toBeTruthy()
 })
 
+test('the mortgage goal is the third goal, and it alone sends the loan as a mortgage', async () => {
+  const onSubmit = card()
+  expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(
+    ['רכב', 'אחר', 'משכנתא'],
+  )
+  await userEvent.click(goal('אחר'))
+  await userEvent.click(goal('משכנתא'))
+  expect(goal('אחר')).not.toBeChecked()
+  expect(screen.queryByRole('radio', { name: OPENING_MODE.price })).toBeNull()
+  await userEvent.type(loanBox(), '1,200,000')
+  await userEvent.click(proceed())
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith('משכנתא', '1200000', true)
+})
+
+test('the general and mortgage goals explain themselves in a hover tooltip', () => {
+  card()
+  expect(goal('אחר').closest('label')).toHaveAttribute('title', 'חו"ל, שיפוץ, חתונה וכיו"ב')
+  expect(goal('משכנתא').closest('label')).toHaveAttribute(
+    'title',
+    'מסלול אחד במשכנתא (בדרך כלל אחד מכמה מסלולים באותה משכנתא)',
+  )
+  expect(goal('רכב').closest('label')).not.toHaveAttribute('title')
+})
+
 test('a goal and an amount send both once, the amount as a decimal string', async () => {
   const onSubmit = card()
   await userEvent.click(goal('רכב'))
   await userEvent.type(loanBox(), '45,000 ₪')
   await userEvent.click(proceed())
   expect(onSubmit).toHaveBeenCalledOnce()
-  expect(onSubmit).toHaveBeenCalledWith('רכב', '45000')
+  expect(onSubmit).toHaveBeenCalledWith('רכב', '45000', false)
 })
 
 test('price and own capital show the loan they come to and send it', async () => {
@@ -74,7 +98,7 @@ test('price and own capital show the loan they come to and send it', async () =>
   expect(screen.getByText(openingLoanLine('45000'))).toBeTruthy()
   expect(screen.getByText('סכום ההלוואה: 45,000 ₪')).toBeTruthy()
   await userEvent.click(proceed())
-  expect(onSubmit).toHaveBeenCalledWith('רכב', '45000')
+  expect(onSubmit).toHaveBeenCalledWith('רכב', '45000', false)
 })
 
 test('the button is enabled only for an amount from 10,000 to 10,000,000', async () => {
@@ -94,7 +118,7 @@ test('the button is enabled only for an amount from 10,000 to 10,000,000', async
   await userEvent.type(loanBox(), '10,000')
   expect(proceed()).toBeEnabled()
   await userEvent.click(proceed())
-  expect(onSubmit).toHaveBeenCalledWith('רכב', '10000')
+  expect(onSubmit).toHaveBeenCalledWith('רכב', '10000', false)
 })
 
 test('an amount out of range is marked once the person leaves its box', async () => {
@@ -167,7 +191,7 @@ test('an amount is grouped by thousands as it is typed, and sent as plain digits
   expect(loanBox()).toHaveValue('100,000')
 
   await userEvent.click(proceed())
-  expect(onSubmit).toHaveBeenCalledExactlyOnceWith('רכב', '100000')
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith('רכב', '100000', false)
 })
 
 test('a digit typed in the middle of an amount keeps the caret after it', async () => {

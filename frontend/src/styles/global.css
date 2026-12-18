@@ -1152,6 +1152,7 @@ button.primary.looks-disabled,
 .decision p {
   margin: 0;
   font-weight: 600;
+  font-size: calc(1em - 1px);
 }
 
 .decision .check-note,
@@ -2004,33 +2005,50 @@ button.primary.looks-disabled,
   margin: 0;
 }
 
+/* The mortgages-only checkbox stands beside the plus icon, away from the heading. */
+.checks-mortgages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline: auto 8px;
+  color: var(--mute);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.checks-mortgages input {
+  margin: 0;
+}
+
 button.checks-new {
   display: flex;
   padding: 6px;
   border-radius: 50%;
 }
 
-.check-row {
+/* Under the check's card: its dates, as a message's time is under its bubble in the chat, and
+   its icons at the row's far end, so the card keeps the list's whole width. The icons take a
+   line of their own where the dates leave them no room. */
+.check-foot {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  margin-top: 2px;
 }
 
-/* Under the check's card, as a message's time is under its bubble in the chat. */
 .check-dates {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--mute);
   font-size: 0.75rem;
   white-space: nowrap;
 }
 
-/* The row's icons stack in one column beside the check, so the check keeps the row's width.
-   They spread over the row's height with half a gap at each end, so the icons of the whole list
-   stand at near-even steps and no two of neighbouring checks touch. */
 .check-actions {
   display: flex;
-  flex-direction: column;
-  justify-content: space-around;
+  align-items: center;
   gap: 4px;
+  margin-inline-start: auto;
 }
 
 /* The yellow bubble counting a check's offers that await the lender's answer. */
@@ -2041,7 +2059,6 @@ button.checks-new {
   border-radius: 999px;
   background: var(--amber-bg);
   color: var(--amber);
-  margin-bottom: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -2127,7 +2144,7 @@ button.checks-new {
 /* Archived checks fold under their own heading after the live ones, muted to read as past and
    set apart from them by padding, since a margin would merge with the list's. */
 .checks-archived {
-  padding-block-start: 1rem;
+  padding-block-start: 2rem;
 }
 
 .checks-archived > summary {
@@ -2188,6 +2205,7 @@ button.checks-new {
 
 .check-title {
   font-weight: 600;
+  font-size: calc(1em - 1px);
 }
 
 .check-term-row {

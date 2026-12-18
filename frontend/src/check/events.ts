@@ -44,7 +44,7 @@ import type {
   TurnStep,
 } from '../api/types.ts'
 import { exceeds } from '../money.ts'
-import { aboveCeilingText, TERM_MAX_MONTHS, TERM_MIN_MONTHS, type LenderGap } from './copy.ts'
+import { aboveCeilingText, termMaxMonths, TERM_MIN_MONTHS, type LenderGap } from './copy.ts'
 
 export interface ChatMessage {
   id: string
@@ -745,6 +745,11 @@ export function optionsKind(state: CheckState): 'offers' | 'examples' | null {
  * shortest the analyzer prices remains; longer below the longest the option's lender allows.
  * The agent refuses, saying why, a card whose every compared shorter term is above the ceiling.
  */
+/** Whether the check's loan is a track of a mortgage; a check with no loan yet holds none. */
+export function isMortgage(state: CheckState): boolean {
+  return state.loan !== null && state.loan.mortgage
+}
+
 export function termComparisons(state: CheckState): { shorter: boolean; longer: boolean } {
   if (state.recommendation === null) return { shorter: false, longer: false }
   const id = state.recommendation.preferred.option_id
@@ -754,7 +759,10 @@ export function termComparisons(state: CheckState): { shorter: boolean; longer: 
     return { shorter: false, longer: false }
   }
   const [track] = preferred.loan.tracks
-  const longest = preferred.max_term_months === null ? TERM_MAX_MONTHS : preferred.max_term_months
+  const longest =
+    preferred.max_term_months === null
+      ? termMaxMonths(isMortgage(state))
+      : preferred.max_term_months
   return { shorter: track.term_months > TERM_MIN_MONTHS, longer: track.term_months < longest }
 }
 

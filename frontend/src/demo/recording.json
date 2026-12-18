@@ -5,7 +5,8 @@
       "type": "loan.set",
       "data": {
         "amount": "45000",
-        "purpose": "רכב"
+        "purpose": "רכב",
+        "mortgage": false
       }
     },
     {

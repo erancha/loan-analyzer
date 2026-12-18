@@ -10,11 +10,13 @@ import {
   OPENING_EXPLANATION,
   OPENING_MODE,
   OPENING_MODE_LABEL,
+  MORTGAGE_PURPOSE,
   OPENING_PRICE_LABEL,
   OPENING_PURPOSE_LABEL,
   OPENING_TITLE,
   openingLoanLine,
-  PURPOSE_CHOICES,
+  OPENING_PURPOSE_CHOICES,
+  OPENING_PURPOSE_HINTS,
 } from './copy.ts'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 import { isRefusal } from './rejection.ts'
@@ -42,15 +44,17 @@ interface Props {
    * ApiException when the loan is refused. Its detail is the server's English reason for the
    * model, so the card logs it and shows its own line.
    */
-  onSubmit: (purpose: string, amount: string) => Promise<boolean>
+  onSubmit: (purpose: string, amount: string, mortgage: boolean) => Promise<boolean>
   /** The account's first check, whose card says what it settles and what the check does next. */
   explained: boolean
 }
 
 /**
- * The card a new check opens with, in two panels: the loan's goal, and its amount, typed directly
- * or worked out from the purchase price less the person's own capital. The amount panel and the
- * button show once a goal is chosen, and stay, since a chosen goal can change but not be unset.
+ * The card a new check opens with, in two panels: the loan's goal, one of which makes the check
+ * a track of a mortgage and some of which explain themselves in a hover tooltip, and its amount,
+ * typed directly or worked out from the purchase price less the person's own capital, a choice
+ * a mortgage is not given. The amount panel and the button show once a goal is chosen, and
+ * stay, since a chosen goal can change but not be unset.
  * The button is enabled only while the amount is valid: own capital that covers the price is
  * marked as it is typed, and an amount out of range once the person leaves its boxes. A valid
  * card is sent once, with the amount as a decimal string.
@@ -58,7 +62,11 @@ interface Props {
 export function OpeningCard({ onSubmit, explained }: Props) {
   const id = useId()
   const [purpose, setPurpose] = useState<string | null>(null)
-  const [mode, setMode] = useState<Mode>('loan')
+  const [chosenMode, setMode] = useState<Mode>('loan')
+  const mortgage = purpose === MORTGAGE_PURPOSE
+  // A track of a mortgage is given by its amount alone: a price less own capital describes a
+  // purchase a consumer loan pays for.
+  const mode = mortgage ? 'loan' : chosenMode
   const [loanText, setLoanText] = useState('')
   const [priceText, setPriceText] = useState('')
   const [capitalText, setCapitalText] = useState('')
@@ -66,7 +74,6 @@ export function OpeningCard({ onSubmit, explained }: Props) {
   const [left, setLeft] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
   const price = typedAmount(priceText)
   const capital = typedAmount(capitalText)
   const covers = mode === 'price' && price !== null && capital !== null && !exceeds(price, capital)
@@ -84,7 +91,7 @@ export function OpeningCard({ onSubmit, explained }: Props) {
     setRejection(null)
     setBusy(true)
     try {
-      if (!(await onSubmit(purpose, amount))) setBusy(false)
+      if (!(await onSubmit(purpose, amount, mortgage))) setBusy(false)
     } catch (caught) {
       setBusy(false)
       if (!isRefusal(caught)) throw caught
@@ -109,16 +116,20 @@ export function OpeningCard({ onSubmit, explained }: Props) {
         <fieldset className="opening-row">
           <legend>{OPENING_PURPOSE_LABEL}</legend>
           <span className="opening-choices">
-            {PURPOSE_CHOICES.map((choice) => (
-              <label key={choice} className="opening-choice">
-                <input
-                  type="radio"
-                  name={`${id}-purpose`}
-                  checked={purpose === choice}
-                  onChange={() => setPurpose(choice)}
-                />
-                {choice}
-              </label>
+            {OPENING_PURPOSE_CHOICES.map((choice) => (
+                <label
+                  key={choice}
+                  className="opening-choice"
+                  title={OPENING_PURPOSE_HINTS[choice]}
+                >
+                  <input
+                    type="radio"
+                    name={`${id}-purpose`}
+                    checked={purpose === choice}
+                    onChange={() => setPurpose(choice)}
+                  />
+                  {choice}
+                </label>
             ))}
           </span>
         </fieldset>
@@ -127,22 +138,24 @@ export function OpeningCard({ onSubmit, explained }: Props) {
       {purpose !== null && (
         <>
           <div className="opening-panel" onBlur={() => setLeft(true)}>
-            <fieldset className="opening-row">
-              <legend>{OPENING_MODE_LABEL}</legend>
-              <span className="opening-choices">
-                {(Object.keys(OPENING_MODE) as Mode[]).map((choice) => (
-                  <label key={choice} className="opening-choice">
-                    <input
-                      type="radio"
-                      name={`${id}-mode`}
-                      checked={mode === choice}
-                      onChange={() => setMode(choice)}
-                    />
-                    {OPENING_MODE[choice]}
-                  </label>
-                ))}
-              </span>
-            </fieldset>
+            {!mortgage && (
+              <fieldset className="opening-row">
+                <legend>{OPENING_MODE_LABEL}</legend>
+                <span className="opening-choices">
+                  {(Object.keys(OPENING_MODE) as Mode[]).map((choice) => (
+                    <label key={choice} className="opening-choice">
+                      <input
+                        type="radio"
+                        name={`${id}-mode`}
+                        checked={mode === choice}
+                        onChange={() => setMode(choice)}
+                      />
+                      {OPENING_MODE[choice]}
+                    </label>
+                  ))}
+                </span>
+              </fieldset>
+            )}
 
             {mode === 'loan' ? (
               <div className="opening-row">

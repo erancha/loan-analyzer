@@ -4,7 +4,7 @@ holds, the scenarios already shown with the option each found cheapest, and what
 payment's certainty costs against an option of its term whose payment moves."""
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -25,7 +25,7 @@ from fakes import (
     engine_fixture,
 )
 from loan_agent.adapters.engine_mcp import offer_readings_of
-from loan_agent.application.check_tools import ToolDeps
+from loan_agent.application.check_tools import ToolDeps, price_text
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
     AwaitingOffer,
@@ -34,6 +34,7 @@ from loan_agent.domain.models import (
     LoanRequest,
     Option,
     OptionFigures,
+    OptionPrice,
     Recommendation,
 )
 from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
@@ -174,6 +175,51 @@ async def test_turn_state_says_an_awaiting_offer_that_does_not_cover_the_check_a
     ) in lines
 
 
+async def test_turn_state_says_a_mortgage_track_has_no_worst_case(deps: ToolDeps) -> None:
+    await deps.checks.set_loan(CHECK, LoanRequest(None, Decimal(80000), mortgage=True))
+    await deps.options.add(
+        Option(
+            "option-1",
+            CHECK,
+            {"tracks": [{**PRIME_TRACK, "mortgage": True}]},
+            "offer",
+            "לאומי",
+            None,
+            None,
+            PRIME_SIMULATION.figures,
+            NOW,
+        )
+    )
+
+    state = await turn_state(PERSON, CHECK, deps)
+
+    assert "loan: purpose: none, amount: 80000, mortgage: true" in state.splitlines()
+    assert "worst_case none: a mortgage track is not priced over past periods" in state
+    assert "worst_past_payment" not in state
+
+
+def _mortgage_offer(track: dict[str, object], price: OptionPrice) -> Option:
+    figures = replace(PRIME_SIMULATION.figures, price=price)
+    loan = {"tracks": [{**PRIME_TRACK, **track, "mortgage": True}]}
+    return Option("option-1", CHECK, loan, "offer", "לאומי", None, None, figures, NOW)
+
+
+def test_a_mortgage_tracks_rate_is_set_against_the_average_of_its_kind() -> None:
+    average = {"market_rate": Decimal("3.29"), "market_rate_month": date(2026, 8, 1)}
+    linked = _mortgage_offer(
+        {"cpi_linked": True}, OptionPrice(Decimal("3.6"), against_market="above", **average)
+    )
+    prime = _mortgage_offer({}, OptionPrice(Decimal("5.1"), None, None, None))
+
+    assert price_text(linked).endswith(
+        "rate_today 3.6% on top of the CPI, above the average bank rate on mortgage tracks of "
+        "this kind of 3.29% as of 2026-08"
+    )
+    assert price_text(prime).endswith(
+        "rate_today 5.1%, with no published average for a mortgage's prime track"
+    )
+
+
 async def test_turn_state_reports_an_unchecked_recommendation_and_no_ceiling(
     deps: ToolDeps,
 ) -> None:
@@ -187,7 +233,7 @@ async def test_turn_state_reports_an_unchecked_recommendation_and_no_ceiling(
     lines = set((await turn_state(PERSON, CHECK, deps)).splitlines())
 
     assert {
-        "loan: purpose: רכב, amount: 60000",
+        "loan: purpose: רכב, amount: 60000, mortgage: false",
         "term_months: 48",
         "payment_ceiling: none",
         "ceiling_source: none",
@@ -211,7 +257,7 @@ async def test_turn_state_reports_a_checked_recommendation_with_its_ceiling(
     lines = set((await turn_state(PERSON, CHECK, deps)).splitlines())
 
     assert {
-        "loan: purpose: none, amount: 100000",
+        "loan: purpose: none, amount: 100000, mortgage: false",
         "payment_ceiling: 3000",
         "ceiling_source: finances",
         "recommendation: checked",

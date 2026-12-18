@@ -34,7 +34,9 @@ class MarketHistory:
     boi_rate is the Bank of Israel rate (percent) in effect on each date; monthly_inflation is
     that month's CPI change as a fraction. consumer_rate is the latest published average rate
     on new household consumer loans, for consumer_rate_month, and consumer_month_prime the prime
-    in effect on the first of that month.
+    in effect on the first of that month. mortgage_fixed_rate and mortgage_linked_rate are the
+    latest published average rates on new housing loans at a fixed rate, unlinked and linked to
+    the CPI, both for mortgage_rate_month.
     """
 
     months: tuple[date, ...]
@@ -46,6 +48,9 @@ class MarketHistory:
     consumer_rate: Decimal
     consumer_rate_month: date
     consumer_month_prime: Decimal
+    mortgage_fixed_rate: Decimal
+    mortgage_linked_rate: Decimal
+    mortgage_rate_month: date
 
     def __post_init__(self) -> None:
         if not len(self.months) == len(self.boi_rate) == len(self.monthly_inflation):
@@ -74,7 +79,7 @@ class Window:
 @dataclass(frozen=True)
 class TrackOutcome:
     """Base schedule and replay results; worst and the ranges are None for a fixed unlinked track,
-    whose payments no market path changes."""
+    whose payments no market path changes, and for a mortgage track, which is not replayed."""
 
     base: Schedule
     worst: Window | None
@@ -85,14 +90,15 @@ class TrackOutcome:
 
 def simulate(track: Track, history: MarketHistory) -> TrackOutcome:
     """Price the track on the base path and on every window of its term that lies within the last
-    HISTORY_MONTHS months.
+    HISTORY_MONTHS months. A mortgage track is priced on the base path alone: it outlasts the
+    replayed history, so no window says what its worst case is.
 
     Worst is the window with the highest peak recurring payment, the earliest one on a tie; the
     balloon each window clears in its last month is reported beside it, not counted in the peak.
     """
     n = track.term_months
     base = price(track, history, DEFAULT_SCENARIO)
-    if track.rate_kind == "fixed" and not track.cpi_linked:
+    if track.mortgage or (track.rate_kind == "fixed" and not track.cpi_linked):
         return TrackOutcome(base, None, None, None, 0)
 
     windows = [_replay(track, history, s) for s in _window_starts(n, history)]

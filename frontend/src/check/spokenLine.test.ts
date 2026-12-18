@@ -14,6 +14,7 @@ import {
   EXPENSES_LABEL,
   fieldLabel,
   GENERAL_PURPOSE,
+  MORTGAGE_PURPOSE,
   INCOME_LABEL,
   offerLine,
   openingLine,
@@ -29,10 +30,16 @@ import { spokenLine } from './spokenLine.ts'
 
 const said = (line: string, asked: Question | null = null) => spokenLine(line, asked)
 
+test('the opening card of a mortgage check reads as wanting a track of a mortgage', () => {
+  expect(said(openingLine(MORTGAGE_PURPOSE, '1200000', true))).toBe(
+    'אני רוצה מסלול במשכנתא בסך 1,200,000 ₪.',
+  )
+})
+
 test('the opening card reads as wanting a loan for its purpose', () => {
-  expect(said(openingLine('רכב', '45000'))).toBe('אני רוצה הלוואה לרכב בסך 45,000 ₪.')
-  expect(said(openingLine('חתונה', '30000'))).toBe('אני רוצה הלוואה לחתונה בסך 30,000 ₪.')
-  expect(said(openingLine(GENERAL_PURPOSE, '20000'))).toBe('אני רוצה הלוואה כללית בסך 20,000 ₪.')
+  expect(said(openingLine('רכב', '45000', false))).toBe('אני רוצה הלוואה לרכב בסך 45,000 ₪.')
+  expect(said(openingLine('חתונה', '30000', false))).toBe('אני רוצה הלוואה לחתונה בסך 30,000 ₪.')
+  expect(said(openingLine(GENERAL_PURPOSE, '20000', false))).toBe('אני רוצה הלוואה בסך 20,000 ₪.')
 })
 
 test('a ceiling reads the same from the term card and from its question', () => {

@@ -148,7 +148,7 @@ function renderPage(
     <CheckPage
       checkId="c1"
       listed={listed}
-      marketRates={MARKET_RATES}
+      marketRates={{ market_rates: MARKET_RATES, mortgage_market_rates: MARKET_RATES }}
       sidebar={<nav>הבדיקות שלי</nav>}
       activePane="chat"
       onChecksChanged={onChecksChanged}
@@ -1033,7 +1033,7 @@ test('the opening card sends the goal and the amount to its route', async () => 
   await fillOpening()
   await waitFor(() =>
     expect(requests(fetchStub)).toEqual([
-      `POST ${OPENING} {"text":"רכב: הלוואה בסך 45,000 ₪","purpose":"רכב","amount":"45000"}`,
+      `POST ${OPENING} {"text":"רכב: הלוואה בסך 45,000 ₪","purpose":"רכב","amount":"45000","mortgage":false}`,
     ]),
   )
 })
@@ -1147,7 +1147,7 @@ test('a message sent past an open offer form says the form closed, with what it 
 
   await waitFor(() =>
     expect(document.querySelector('.chat-notice')?.textContent).toBe(
-      'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם ' +
+      'טופס ההצעה הפתוח נסגר. אפשר לפתוח אותו שוב עם ' +
         '"קיבלתי הצעה. הגורם המממן: הראל. (1) פריים פלוס 1.5%, לא צמוד למדד."',
     ),
   )
@@ -1163,7 +1163,7 @@ test('an empty offer form left for a message is only said to have closed', async
 
   await waitFor(() =>
     expect(document.querySelector('.chat-notice')?.textContent).toBe(
-      'טופס ההצעה נסגר. אפשר לפתוח אותו שוב עם "קיבלתי הצעה".',
+      'טופס ההצעה הפתוח נסגר. אפשר לפתוח אותו שוב עם "קיבלתי הצעה".',
     ),
   )
 })

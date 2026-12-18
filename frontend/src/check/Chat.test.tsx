@@ -54,6 +54,7 @@ const noQuestion = {
   termMonths: null,
   marketRates: MARKET_RATES,
   opening: null,
+  mortgage: false,
   offersOpen: false,
   samplesOffered: false,
   scenarioSample: null,
@@ -149,12 +150,12 @@ test('a recommendation above its ceiling is marked in red where it was presented
 test("a form's line shows as the person's sentence; what they typed shows as typed", () => {
   renderChat({
     messages: [
-      { id: 'u-1', role: 'user', text: openingLine('רכב', '45000'), complete: true },
+      { id: 'u-1', role: 'user', text: openingLine('רכב', '45000', false), complete: true },
       { id: 'u-2', role: 'user', text: 'רוצה לקנות רכב', complete: true },
     ],
   })
   expect(screen.getByText('אני רוצה הלוואה לרכב בסך 45,000 ₪.')).toHaveClass('bubble-user')
-  expect(screen.queryByText(openingLine('רכב', '45000'))).not.toBeInTheDocument()
+  expect(screen.queryByText(openingLine('רכב', '45000', false))).not.toBeInTheDocument()
   expect(screen.getByText('רוצה לקנות רכב')).toHaveClass('bubble-user')
 })
 

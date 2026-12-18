@@ -137,7 +137,7 @@ async def test_simulate_loan_returns_summary_schedule_and_data_dates(
     assert (loan["rate_as_of"], loan["cpi_as_of"]) == ("2026-10-20", "2026-09-01")
 
 
-async def test_simulate_loan_prices_each_track_against_the_average_consumer_rate(
+async def test_simulate_loan_prices_each_track_against_the_average_of_its_kind(
     settings: Settings, history: MarketHistory
 ) -> None:
     linked = {**PRIME_TRACK, "rate_kind": "fixed", "annual_rate": "4", "cpi_linked": True}
@@ -147,11 +147,12 @@ async def test_simulate_loan_prices_each_track_against_the_average_consumer_rate
     assert not result.is_error, result.content
     loan = result.structured_content
     assert loan is not None
-    assert (loan["consumer_rate"], loan["consumer_rate_month"]) == ("7.9", "2026-08-01")
     prime, linked_sim = loan["tracks"]
+    for track in (prime, linked_sim):
+        assert (track["average_rate"], track["average_rate_month"]) == ("7.9", "2026-08-01")
     # Today's prime is 3.25 + 1.5, so prime + 2.9 charges 7.65: within a quarter point of 7.9.
-    assert (prime["rate_today"], prime["against_consumer_rate"]) == ("7.65", "similar")
-    assert (linked_sim["rate_today"], linked_sim["against_consumer_rate"]) == ("4", None)
+    assert (prime["rate_today"], prime["against_average"]) == ("7.65", "similar")
+    assert (linked_sim["rate_today"], linked_sim["against_average"]) == ("4", None)
     (block,) = result.content
     assert block.type == "text"
     assert "rate today 7.65%, similar to the average consumer loan rate of 7.9%" in block.text
@@ -311,6 +312,7 @@ async def test_offer_readings_prices_each_reading_with_money_in_agorot(
             "balloon_amount": "0",
             "one_time_fee": "0",
             "monthly_fee": "0",
+            "mortgage": False,
         },
         "first_payment": "972.81",
         "total_rate": "10.75",
@@ -417,6 +419,10 @@ async def test_market_series_returns_the_latest_months_ending_with_today_s_prime
         "consumer_rate": "7.9",
         "consumer_rate_month": "2026-08-01",
         "above_consumer_rate_from": "8.15",
+        "mortgage_fixed_rate": "4.62",
+        "mortgage_linked_rate": "3.29",
+        "mortgage_rate_month": "2026-08-01",
+        "above_mortgage_fixed_rate_from": "4.87",
     }
 
 
@@ -448,6 +454,9 @@ async def test_rates_resources_return_json_with_as_of(
         "cpi_as_of": "2026-09-01",
         "consumer_rate": "7.9",
         "consumer_rate_month": "2026-08-01",
+        "mortgage_fixed_rate": "4.62",
+        "mortgage_linked_rate": "3.29",
+        "mortgage_rate_month": "2026-08-01",
     }
 
 
@@ -575,3 +584,69 @@ async def test_simulate_scenario_prices_a_movement_like_the_last_years(
     assert result.structured_content["scenario"]["cpi_like_last_years"] == 3
     priced = price(Track.model_validate(LINKED_TRACK), history, chosen)
     assert result.structured_content["total_paid"] == cents(priced.total_paid)
+
+
+async def test_a_mortgage_is_searched_and_suggested_past_a_consumer_loans_longest_term(
+    settings: Settings, history: MarketHistory
+) -> None:
+    loan = {"principal": 500000, "payment_ceiling": 5000}
+    async with client(settings, history) as c:
+        consumer = await c.call_tool("shortest_comfortable_term", loan)
+        mortgage = await c.call_tool("shortest_comfortable_term", {**loan, "mortgage": True})
+        assert mortgage.structured_content is not None
+        term = mortgage.structured_content["term_months"]
+        suggested = await c.call_tool(
+            "suggest_tracks", {"principal": 500000, "term_months": term, "mortgage": True}
+        )
+    assert consumer.structured_content == {"term_months": None}
+    assert 84 < term <= 360
+    assert not suggested.is_error, suggested.content
+    assert suggested.structured_content is not None
+    fixed, linked = suggested.structured_content["tracks"]
+    assert (fixed["mortgage"], linked["mortgage"]) == (True, True)
+    assert (fixed["term_months"], linked["term_months"]) == (term, term)
+    assert (fixed["annual_rate"], fixed["cpi_linked"]) == ("4.62", False)
+    assert (linked["annual_rate"], linked["cpi_linked"]) == ("3.29", True)
+    assert suggested.structured_content["as_of"] == "2026-08-01"
+
+
+async def test_a_mortgages_fixed_track_is_priced_against_the_average_of_its_kind(
+    settings: Settings, history: MarketHistory
+) -> None:
+    track = {**PRIME_TRACK, "term_months": 240, "mortgage": True, "rate_kind": "fixed"}
+    del track["prime_spread"]
+    tracks = [{**track, "annual_rate": "5"}, {**track, "annual_rate": "3", "cpi_linked": True}]
+    async with client(settings, history) as c:
+        result = await c.call_tool("simulate_loan", {"loan": {"tracks": tracks}})
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    fixed, linked = result.structured_content["tracks"]
+    assert (fixed["average_rate"], fixed["against_average"]) == ("4.62", "above")
+    assert (linked["average_rate"], linked["against_average"]) == ("3.29", "below")
+    text = result.content[0].text
+    assert "rate today 5%, above the average fixed unlinked mortgage track rate of 4.62%" in text
+    assert (
+        "rate today 3% on top of the CPI, below the average fixed CPI-linked mortgage track "
+        "rate of 3.29% as of 2026-08"
+    ) in text
+
+
+async def test_a_mortgage_track_is_simulated_with_no_historical_window(
+    settings: Settings, history: MarketHistory
+) -> None:
+    track = {**PRIME_TRACK, "term_months": 240, "mortgage": True}
+    async with client(settings, history) as c:
+        result = await c.call_tool("simulate_loan", {"loan": {"tracks": [track]}})
+        refused = await c.call_tool(
+            "simulate_loan", {"loan": {"tracks": [{**track, "mortgage": False}]}}
+        )
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    (priced,) = result.structured_content["tracks"]
+    assert priced["worst"] is None
+    assert priced["windows"] == 0
+    assert (priced["average_rate"], priced["against_average"]) == (None, None)
+    assert len(priced["schedule"]) == 240
+    assert "a mortgage track is not replayed" in result.content[0].text
+    assert refused.is_error
+    assert "at most 84 for a consumer loan" in refused.content[0].text

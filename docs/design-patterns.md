@@ -18,7 +18,8 @@ The engine, `loan_engine`, is `service → market → domain`:
   `policy`, `history`, `schedule` and `readings` from importing it, so no loan figure depends on
   the person's finances. Money is `Decimal`; values leave the server rounded to agorot.
 - `market` fetches the Bank of Israel rate, the consumer price index and the Bank of Israel average
-  consumer-loan rate, aligns them into a monthly history and keeps the last good copy on disk.
+  rates on consumer loans and on fixed-rate mortgages, aligns them into a monthly history and
+  keeps the last good copy on disk.
 - `service` is the MCP server, configuration, the bearer-token check and startup.
 
 The agent, `loan_agent`, is `platform → application → ports → domain`, with `adapters`

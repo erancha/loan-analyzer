@@ -22,6 +22,9 @@ HISTORY = MarketHistory(
     consumer_rate=Decimal("7.9"),
     consumer_rate_month=date(2026, 8, 1),
     consumer_month_prime=Decimal("5.0"),
+    mortgage_fixed_rate=Decimal("4.62"),
+    mortgage_linked_rate=Decimal("3.29"),
+    mortgage_rate_month=date(2026, 8, 1),
 )
 
 

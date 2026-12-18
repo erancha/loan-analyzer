@@ -28,6 +28,9 @@ class SeriesStore:
             "consumer_rate": str(history.consumer_rate),
             "consumer_rate_month": history.consumer_rate_month.isoformat(),
             "consumer_month_prime": str(history.consumer_month_prime),
+            "mortgage_fixed_rate": str(history.mortgage_fixed_rate),
+            "mortgage_linked_rate": str(history.mortgage_linked_rate),
+            "mortgage_rate_month": history.mortgage_rate_month.isoformat(),
         }
         self._path.parent.mkdir(parents=True, exist_ok=True)
         fd, temp_name = tempfile.mkstemp(dir=self._path.parent, suffix=".tmp")
@@ -54,4 +57,7 @@ class SeriesStore:
             consumer_rate=Decimal(document["consumer_rate"]),
             consumer_rate_month=date.fromisoformat(document["consumer_rate_month"]),
             consumer_month_prime=Decimal(document["consumer_month_prime"]),
+            mortgage_fixed_rate=Decimal(document["mortgage_fixed_rate"]),
+            mortgage_linked_rate=Decimal(document["mortgage_linked_rate"]),
+            mortgage_rate_month=date.fromisoformat(document["mortgage_rate_month"]),
         )

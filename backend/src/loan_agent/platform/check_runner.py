@@ -161,9 +161,9 @@ CEILING_QUESTION = {"question": CEILING_ASKED, "lead_in": None}
 TERM_CONFIRMED_FOR_CEILING = (
     "The screen saved that payment ceiling as stated, showed the term card for it and saved its "
     "{term_months} months as the check's term: the shortest term at which both unlinked example "
-    "tracks' highest payments today fit the ceiling, or 84 months when none does. Then it showed "
-    "the offer form with nothing filled in. The person's answer arrives as the next message: a "
-    "complete offer in words that names its repayment method."
+    "tracks' highest payments today fit the ceiling, or the loan's longest term when none does. "
+    "Then it showed the offer form with nothing filled in. The person's answer arrives as the "
+    "next message: a complete offer in words that names its repayment method."
 )
 # What the model's conversation records of the offer chip.
 OFFER_FORM_SHOWN = (
@@ -409,18 +409,25 @@ class CheckRunner:
         await self._start(user, check_id, text, self._answer_offer_sample, reaches_model=False)
 
     async def send_opening(
-        self, user: User, check_id: str, text: str, purpose: str, amount: Decimal
+        self,
+        user: User,
+        check_id: str,
+        text: str,
+        purpose: str,
+        amount: Decimal,
+        *,
+        mortgage: bool,
     ) -> None:
-        """The opening card's goal and amount: the loan is saved before the message is stored,
-        and the term card answers it with no model call. It raises as send does, the cap aside,
-        and ToolError for a check that already holds a loan or a loan set_loan refuses; nothing
-        is recorded then."""
+        """The opening card's goal, amount and loan kind: the loan is saved before the message is
+        stored, and the term card answers it with no model call. It raises as send does, the cap
+        aside, and ToolError for a check that already holds a loan or a loan set_loan refuses;
+        nothing is recorded then."""
         tools = CheckTools(user.id, check_id, self._tool_deps)
 
         async def save_loan() -> None:
             if (await self._checks.get(user.id, check_id)).loan is not None:
                 raise ToolError("the check already holds a loan")
-            await tools.set_loan(purpose, str(amount))
+            await tools.set_loan(purpose, str(amount), mortgage=mortgage)
 
         await self._start(
             user, check_id, text, self._answer_opening, reaches_model=False, before=save_loan

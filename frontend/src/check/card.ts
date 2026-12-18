@@ -30,6 +30,7 @@ import {
   CEILING_NOT_SET,
   CEILING_SOURCE,
   CHIP_METHOD,
+  NO_WORST_CASE_FOR_MORTGAGE,
   CPI_LINKED,
   HISTORY_LINE,
   LABEL_ALTERNATIVE,
@@ -54,6 +55,7 @@ import {
   offerLender,
   rateAgainstMarketLine,
   rateOverIndexLine,
+  rateTodayLine,
   termText,
 } from './copy.ts'
 import { lenderGap, type CheckState } from './events.ts'
@@ -77,6 +79,9 @@ export interface OptionCard {
    * the index moves. bigJump: the worst period's payment is more than BIG_JUMP_PERCENT above
    * today's, so the card shows its amount in bold. */
   worst: { text: string; amount: string; bigJump: boolean } | null
+  /** The line that stands in for `worst` on a mortgage track whose payment can move, which is
+   * priced with no worst period; null on every other card. */
+  noWorstCase: string | null
   /** How the method pays month by month, beside the lender; `falls` marks a payment that falls,
    * which the chip sets apart by its border. `pinned` marks a payment neither the prime rate nor
    * the index moves, known in advance for the whole loan, which the chip marks with a pin; what
@@ -205,9 +210,9 @@ export function optionName(option: Named): { track: string; lender: string } {
 
 function lenderOf(option: Named): string {
   if (option.source === 'example') {
-    // The engine's only CPI-linked example is the pension fund's.
-    const { cpi_linked: linked } = option.loan.tracks[0]
-    return linked ? EXAMPLE_LENDER.pensionFund : EXAMPLE_LENDER.bankAverage
+    // A loan's CPI-linked example is the pension fund's; a mortgage's is at the bank average.
+    const { cpi_linked: linked, mortgage } = option.loan.tracks[0]
+    return linked && mortgage !== true ? EXAMPLE_LENDER.pensionFund : EXAMPLE_LENDER.bankAverage
   }
   const date = option.offer_date === null ? null : formatDate(option.offer_date)
   return offerLender(option.lender, date)
@@ -232,6 +237,10 @@ function optionCard(
     aboveCeiling:
       ceiling !== null && exceeds(payment, ceiling) ? aboveCeilingText(payment, ceiling) : null,
     worst: worstOf(option, track),
+    noWorstCase:
+      track.mortgage === true && (track.rate_kind === 'prime' || track.cpi_linked)
+        ? NO_WORST_CASE_FOR_MORTGAGE
+        : null,
     method: methodChip(track),
     balloon:
       option.figures.balloon_due === null
@@ -254,19 +263,23 @@ function priceOf(option: OptionSaved, track: Track): OptionCard['price'] {
   const price = option.figures.price
   if (price === undefined || price === null) return { interest, rate: null, rateLevel: 'usual' }
   const rate = decimalText(price.rate_today)
-  const level = rateLevel(rate, decimalText(price.market_rate), price.against_market === 'above')
-  if (price.against_market === null) {
-    return { interest, rate: rateOverIndexLine(rate), rateLevel: level }
+  const { against_market: against, market_rate: average, market_rate_month: month } = price
+  const level =
+    average === null ? 'usual' : rateLevel(rate, decimalText(average), against === 'above')
+  if (against === null) {
+    const today = track.cpi_linked ? rateOverIndexLine(rate) : rateTodayLine(rate)
+    return { interest, rate: today, rateLevel: level }
+  }
+  if (average === null || month === null) {
+    throw new Error(`a rate ${against} the average carries no average`)
   }
   return {
     interest,
     rateLevel: level,
-    rate: rateAgainstMarketLine(
-      rate,
-      price.against_market,
-      decimalText(price.market_rate),
-      formatMonth(price.market_rate_month),
-    ),
+    rate: rateAgainstMarketLine(rate, against, decimalText(average), formatMonth(month), {
+      mortgage: track.mortgage === true,
+      cpiLinked: track.cpi_linked,
+    }),
   }
 }
 

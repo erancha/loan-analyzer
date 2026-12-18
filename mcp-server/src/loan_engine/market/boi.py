@@ -1,4 +1,4 @@
-"""Bank of Israel series: the daily policy rate and the monthly consumer-loan rate."""
+"""Bank of Israel series: the daily policy rate and the monthly average rates on new loans."""
 
 import csv
 import io
@@ -12,6 +12,12 @@ _DATAFLOW_URL = "https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow/
 BOI_RATE_URL = f"{_DATAFLOW_URL}/BR/1.0/MNT_RIB_BOI_D"
 CONSUMER_RATE_SERIES = "BNK_99010_LR_BIR_1893"
 CONSUMER_RATE_URL = f"{_DATAFLOW_URL}/BIR/1.0/{CONSUMER_RATE_SERIES}"
+# New housing loans at a fixed rate: unlinked, and linked to the CPI.
+MORTGAGE_FIXED_RATE_SERIES = "BNK_99034_LR_BIR_MRTG_467"
+MORTGAGE_LINKED_RATE_SERIES = "BNK_99034_LR_BIR_MRTG_1492"
+_MORTGAGE_URL = f"{_DATAFLOW_URL}/BIR_MRTG_99/1.0"
+MORTGAGE_FIXED_RATE_URL = f"{_MORTGAGE_URL}/{MORTGAGE_FIXED_RATE_SERIES}"
+MORTGAGE_LINKED_RATE_URL = f"{_MORTGAGE_URL}/{MORTGAGE_LINKED_RATE_SERIES}"
 
 # The Bank of Israel rejects the default library User-Agent.
 _HEADERS = {"User-Agent": "Mozilla/5.0"}
@@ -23,11 +29,11 @@ async def fetch_boi(client: httpx2.AsyncClient, start: date) -> list[tuple[date,
     return [(date.fromisoformat(period), value) for period, value in rows]
 
 
-async def fetch_consumer_rate(
-    client: httpx2.AsyncClient, start: date
+async def fetch_average_rate(
+    client: httpx2.AsyncClient, url: str, start: date
 ) -> list[tuple[date, Decimal]]:
-    """Monthly average rate in percent on new household consumer loans, keyed by month start."""
-    rows = await _fetch_csv(client, CONSUMER_RATE_URL, start)
+    """A monthly average rate in percent on new loans, the series at url, keyed by month start."""
+    rows = await _fetch_csv(client, url, start)
     return [(date.fromisoformat(f"{period}-01"), value) for period, value in rows]
 
 

@@ -149,10 +149,10 @@ describe('the sends of the opening, the term, an unanswered line and a reading',
       )
     }
     await reaches(
-      () => sendOpening('c1', 'רכב', 'רכב', '45000'),
+      () => sendOpening('c1', 'רכב', 'רכב', '45000', false),
       '/api/checks/c1/opening',
       'POST',
-      { text: 'רכב', purpose: 'רכב', amount: '45000' },
+      { text: 'רכב', purpose: 'רכב', amount: '45000', mortgage: false },
     )
     await reaches(
       () => sendTermConfirmation('c1', 'אישור'),

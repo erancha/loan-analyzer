@@ -7,6 +7,7 @@ import type {
   QuestionField,
   TermBasis,
   TermRow,
+  TermMarket,
 } from '../api/types.ts'
 import {
   exceeds,
@@ -45,10 +46,9 @@ import {
   termBasisLine,
   termMarketLine,
   TERM_BOX_LABEL,
-  TERM_BOX_PLACEHOLDER,
-  TERM_MAX_MONTHS,
+  termBoxPlaceholder,
   TERM_MIN_MONTHS,
-  TERM_OUT_OF_RANGE,
+  termOutOfRange,
 } from './copy.ts'
 import { withValues } from './emphasis.tsx'
 import type { QuestionEntry } from './events.ts'
@@ -108,6 +108,8 @@ interface Props {
   ceilingFormula: string | null
   /** The market's rates, from which the offer form takes the examples of its rate boxes. */
   marketRates: MarketRates
+  /** The longest term the check's loan may run: a loan's, or a mortgage track's. */
+  maxTermMonths: number
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused save. */
   onAnswer: (answer: Answer) => Promise<boolean>
   onSkip: (line: string) => Promise<boolean>
@@ -198,6 +200,7 @@ export function QuestionBubble(props: Props) {
         entry={props.entry}
         question={question}
         market={props.marketRates}
+        maxTermMonths={props.maxTermMonths}
         onAnswer={props.onAnswer}
         onSkip={props.onSkip}
         onNoOffer={props.onNoOffer}
@@ -253,6 +256,7 @@ function TermBubble({
   live,
   ceiling,
   ceilingFormula,
+  maxTermMonths,
   onAnswer,
   termMonths,
   firstPayment,
@@ -262,7 +266,7 @@ function TermBubble({
   termMonths: number
   firstPayment: string
   basis: TermBasis | undefined
-  market: { rate: string; month: string } | undefined
+  market: TermMarket | undefined
 }) {
   // A near miss the card offers becomes the ceiling its confirmation saves, as its line says.
   const accepted = basis?.kind === 'shorter' && nearMiss(basis) ? basis.worst_payment : null
@@ -277,8 +281,8 @@ function TermBubble({
   function built(): Answer | string {
     if (!byCeiling) {
       const months = typedTerm(termDraft)
-      if (months === null || months < TERM_MIN_MONTHS || months > TERM_MAX_MONTHS) {
-        return TERM_OUT_OF_RANGE
+      if (months === null || months < TERM_MIN_MONTHS || months > maxTermMonths) {
+        return termOutOfRange(maxTermMonths)
       }
       return termConfirmation(months, months === termMonths ? accepted : null)
     }
@@ -324,7 +328,7 @@ function TermBubble({
     setByCeiling(ceilingChosen)
     setError(null)
   }
-  const note = basis === undefined ? null : termBasisLine(basis, firstPayment)
+  const note = basis === undefined ? null : termBasisLine(basis, firstPayment, maxTermMonths)
   const termId = `${entry.id}-term`
   const ceilingId = `${entry.id}-ceiling`
   return (
@@ -370,7 +374,7 @@ function TermBubble({
                   id={termId}
                   type="text"
                   inputMode="numeric"
-                  placeholder={TERM_BOX_PLACEHOLDER}
+                  placeholder={termBoxPlaceholder(maxTermMonths)}
                   value={termDraft}
                   onChange={(event) => setTermDraft(event.target.value)}
                 />
@@ -389,7 +393,7 @@ function TermBubble({
             {market !== undefined && (
               <p className="term-market">
                 <strong>{NOT_AN_OFFER}</strong>{' '}
-                {withValues(termMarketLine(market.rate, market.month))}
+                {withValues(termMarketLine(market))}
               </p>
             )}
           </div>

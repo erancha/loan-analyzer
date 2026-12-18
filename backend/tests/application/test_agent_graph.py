@@ -554,6 +554,7 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "preferred_ceiling_margin",
         "alternative_ceiling_margin",
         "payment_changes",
+        "worst_case",
         "preferred_figures",
         "alternative_figures",
         "preferred_price",
@@ -1030,7 +1031,7 @@ async def test_ask_term_ends_the_turn(world: World) -> None:
                 "term_months": 24,
                 "first_payment": "1887.99",
                 "basis": {"kind": "first_payment_target", "amount": "1000", "fits": True},
-                "market": {"rate": "7.9", "month": "2026-08-01"},
+                "market": {"rate": "7.9", "month": "2026-08-01", "mortgage": False},
             },
             "lead_in": None,
         }

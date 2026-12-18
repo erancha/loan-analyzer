@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -49,10 +49,17 @@ from loan_agent.application.check_tools import (
     ToolDeps,
     ToolError,
     _compared_terms,
+    is_mortgage,
     scenario_offer_next,
 )
 from loan_agent.domain.errors import AwaitingOfferNotFoundError
-from loan_agent.domain.models import Check, Finances, LoanRequest, Option
+from loan_agent.domain.models import (
+    FIRST_PAYMENT_TARGET,
+    Check,
+    Finances,
+    LoanRequest,
+    Option,
+)
 from loan_agent.ports.engine import (
     EngineError,
     OfferTerm,
@@ -197,8 +204,22 @@ async def test_set_loan_stores_the_loan_and_emits(world: World) -> None:
     summary = await world.tools.set_loan("רכב", "60000")
 
     assert (await world.check()).loan == LoanRequest("רכב", Decimal(60000))
-    assert world.events_of(LOAN_SET) == [{"purpose": "רכב", "amount": "60000"}]
+    assert world.events_of(LOAN_SET) == [{"purpose": "רכב", "amount": "60000", "mortgage": False}]
     assert {"purpose: רכב", "amount: 60000"} <= set(summary.splitlines())
+
+
+async def test_a_mortgage_set_on_the_opening_card_stays_when_the_model_changes_the_amount(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "900000", mortgage=True)
+    await world.tools.set_loan("שיפוץ", "950000")
+
+    assert (await world.check()).loan == LoanRequest("שיפוץ", Decimal(950000), mortgage=True)
+    assert world.events_of(LOAN_SET)[-1] == {
+        "purpose": "שיפוץ",
+        "amount": "950000",
+        "mortgage": True,
+    }
 
 
 async def test_set_loan_saves_a_ceiling_named_with_the_loan_as_stated(world: World) -> None:
@@ -276,7 +297,7 @@ async def test_ask_term_without_a_ceiling_searches_the_assumed_payment_as_one(
                     "amount": "1000",
                     "fits": found is not None,
                 },
-                "market": {"rate": "7.9", "month": "2026-08-01"},
+                "market": {"rate": "7.9", "month": "2026-08-01", "mortgage": False},
             },
             "lead_in": None,
         }
@@ -643,6 +664,80 @@ async def examples_ready(world: World) -> None:
     world.sink.events.clear()
 
 
+async def test_a_mortgage_takes_a_term_up_to_360_months(world: World) -> None:
+    await world.tools.set_loan(None, "900000", mortgage=True)
+
+    await world.tools.set_term(240)
+    with pytest.raises(ToolError, match="between 6 and 360"):
+        await world.tools.set_term(361)
+
+    assert (await world.check()).term_months == 240
+
+
+async def test_a_mortgage_with_no_term_that_fits_is_proposed_its_longest_term(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "900000", mortgage=True)
+    world.engine.comfortable_terms = None
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
+    world.engine.calls.clear()
+
+    await world.tools.ask_term(None)
+
+    (asked,) = world.events_of(QUESTION_ASKED)
+    assert cast(dict[str, Any], asked)["question"]["term_months"] == 360
+    searched = {
+        "principal": Decimal(900000),
+        "payment_ceiling": FIRST_PAYMENT_TARGET,
+        "any_track": False,
+        "mortgage": True,
+    }
+    assert ("comfortable_term", searched) in world.engine.calls
+
+
+async def test_a_mortgages_term_card_names_the_average_of_fixed_unlinked_mortgage_tracks(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "900000", mortgage=True)
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    await world.tools.ask_term(None)
+
+    (asked,) = world.events_of(QUESTION_ASKED)
+    assert cast(dict[str, Any], asked)["question"]["market"] == {
+        "rate": "4.62",
+        "month": "2026-08-01",
+        "mortgage": True,
+    }
+
+
+async def test_a_mortgages_examples_are_mortgage_tracks_with_no_worst_case(world: World) -> None:
+    await world.tools.set_loan(None, "900000", mortgage=True)
+    await world.tools.set_term(240)
+    world.engine.simulations = [PRIME_SIMULATION, BALLOON_SIMULATION]
+
+    await world.tools.save_examples()
+
+    options = await world.options.list(CHECK)
+    tracks = [track for option in options for track in option.loan["tracks"]]
+    assert [(track["mortgage"], track["term_months"]) for track in tracks] == [(True, 240)] * 2
+    assert all(is_mortgage(option) for option in options)
+
+
+async def test_an_offer_saved_on_a_mortgage_check_is_marked_a_mortgage_track(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "80000", mortgage=True)
+    await world.tools.set_term(48)
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    await world.tools.save_offer([PRIME_TRACK], "בנק מזרחי טפחות")
+
+    (option,) = await world.options.list(CHECK)
+    assert option.loan == {"tracks": [{**PRIME_TRACK, "mortgage": True}]}
+    assert ("simulate", option.loan) in world.engine.calls
+
+
 async def test_save_examples_saves_every_track_the_engine_suggests_in_one_call(
     world: World,
 ) -> None:
@@ -652,7 +747,7 @@ async def test_save_examples_saves_every_track_the_engine_suggests_in_one_call(
 
     options = await world.options.list(CHECK)
     assert [option.source for option in options] == ["example"] * 3
-    suggested = await world.engine.suggest(Decimal(80000), 48)
+    suggested = await world.engine.suggest(Decimal(80000), 48, mortgage=False)
     assert [option.loan for option in options] == [{"tracks": [track]} for track in suggested]
     assert len(world.events_of(OPTION_SAVED)) == 3
     first, second, third = summary.splitlines()
@@ -684,7 +779,7 @@ async def test_save_examples_keeps_an_example_already_saved_and_adds_the_missing
     world: World,
 ) -> None:
     await examples_ready(world)
-    (fixed, _, _) = await world.engine.suggest(Decimal(80000), 48)
+    (fixed, _, _) = await world.engine.suggest(Decimal(80000), 48, mortgage=False)
     world.engine.simulations.insert(0, PRIME_SIMULATION)
     await add_example(world, fixed)
 

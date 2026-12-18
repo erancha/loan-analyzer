@@ -9,6 +9,7 @@ import {
   AWAITING_LIST_TITLE,
   CANCEL_NEW_CHECK,
   FINANCES_LINK,
+  MORTGAGES_ONLY,
   NEW_CHECK,
   OFFER_EVALUATED,
   RECOMMENDATION_READY,
@@ -135,7 +136,9 @@ interface Props {
  * second tap; the open check has no such link while its term card takes an answer. A check's item
  * in the list is a container rather than one button so the finances link can sit inside it: the
  * select button holds the title, its click area stretches over the item, and it takes the item's
- * text as its name.
+ * text as its name. A person who holds both mortgage checks and others has a checkbox beside the
+ * heading that leaves only the mortgage checks in the list, live and archived; a check with no loan
+ * yet stays, since a new check may become either. The tick lasts until the page reloads.
  */
 export function ChecksList({
   checks,
@@ -158,12 +161,22 @@ export function ChecksList({
 }: Props) {
   const idPrefix = useId()
   const [awaitingOpenId, setAwaitingOpenId] = useState<string | null>(null)
-  const live = checks.filter((check) => !check.archived)
-  const archived = checks.filter((check) => check.archived)
+  const [mortgagesTicked, setMortgagesTicked] = useState(false)
+  const isMortgage = (check: CheckSummary) => check.loan !== null && check.loan.mortgage
+  const isOtherLoan = (check: CheckSummary) => check.loan !== null && !check.loan.mortgage
+  const canFilter = checks.some(isMortgage) && checks.some(isOtherLoan)
+  const mortgagesOnly = canFilter && mortgagesTicked
+  const listed = mortgagesOnly ? checks.filter((check) => !isOtherLoan(check)) : checks
+  const live = listed.filter((check) => !check.archived)
+  const archived = listed.filter((check) => check.archived)
+  // The archived checks arrive only once their group is shown; until then the filtered list
+  // cannot count them.
+  const archivedFetched = checks.some((check) => check.archived)
+  const archivedShown = !mortgagesOnly ? archivedCount : archivedFetched ? archived.length : null
   const pinned = pinnedChecks(live)
   const folded = live.length - pinned.length
 
-  /** One icon of a check's column, named for a screen reader and on hover by what it does. */
+  /** One icon of a check's actions, named for a screen reader and on hover by what it does. */
   const action = (
     icon: IconName,
     kind: 'check-primary' | 'check-archive' | 'check-cancel',
@@ -198,56 +211,61 @@ export function ChecksList({
     ]
     return (
       <li key={check.id} className="check-entry">
-        <div className="check-row">
-          <div className="check-item">
-            <button
-              type="button"
-              className="check-select"
-              aria-current={check.id === selectedId ? 'true' : undefined}
-              aria-labelledby={nameParts.map(id).join(' ')}
-              onClick={() => onSelect(check.id)}
-            >
-              <span id={id('title')} className="check-title">
-                {withValues(titleOf(check))}
-              </span>
-            </button>
-            {(hasTerm || financesLink) && (
-              <span className="check-term-row">
-                {check.term_months !== null && (
-                  <span id={id('term')} className="check-term">
-                    {withValues(termText(check.term_months))}
-                  </span>
-                )}
-                {hasTerm && financesLink && <span aria-hidden="true"> · </span>}
-                {financesLink && (
-                  <button
-                    type="button"
-                    className="underline-link check-finances"
-                    aria-expanded={financesShown && check.id === selectedId}
-                    onClick={() => onFinancesToggle(check.id)}
-                  >
-                    {FINANCES_LINK}
-                  </button>
-                )}
-              </span>
-            )}
-            {ready && (
-              <span id={id('chips')} className="check-chips">
-                {check.recommends_examples_only ? (
-                  <span className="chip chip-example">{CHIP_EXAMPLE}</span>
-                ) : (
-                  <span className="chip chip-green">
-                    {check.compares_options ? RECOMMENDATION_READY : OFFER_EVALUATED}
-                  </span>
-                )}
-              </span>
-            )}
-            {check.archived && (
-              <span id={id('archived')} className="chip chip-gray">
-                {ARCHIVED}
-              </span>
-            )}
-          </div>
+        <div className="check-item">
+          <button
+            type="button"
+            className="check-select"
+            aria-current={check.id === selectedId ? 'true' : undefined}
+            aria-labelledby={nameParts.map(id).join(' ')}
+            onClick={() => onSelect(check.id)}
+          >
+            <span id={id('title')} className="check-title">
+              {withValues(titleOf(check))}
+            </span>
+          </button>
+          {(hasTerm || financesLink) && (
+            <span className="check-term-row">
+              {check.term_months !== null && (
+                <span id={id('term')} className="check-term">
+                  {withValues(termText(check.term_months))}
+                </span>
+              )}
+              {hasTerm && financesLink && <span aria-hidden="true"> · </span>}
+              {financesLink && (
+                <button
+                  type="button"
+                  className="underline-link check-finances"
+                  aria-expanded={financesShown && check.id === selectedId}
+                  onClick={() => onFinancesToggle(check.id)}
+                >
+                  {FINANCES_LINK}
+                </button>
+              )}
+            </span>
+          )}
+          {ready && (
+            <span id={id('chips')} className="check-chips">
+              {check.recommends_examples_only ? (
+                <span className="chip chip-example">{CHIP_EXAMPLE}</span>
+              ) : (
+                <span className="chip chip-green">
+                  {check.compares_options ? RECOMMENDATION_READY : OFFER_EVALUATED}
+                </span>
+              )}
+            </span>
+          )}
+          {check.archived && (
+            <span id={id('archived')} className="chip chip-gray">
+              {ARCHIVED}
+            </span>
+          )}
+        </div>
+        <div className="check-foot">
+          {check.messages !== null && (
+            <p className="check-dates">
+              {datesText(check.messages.first_at, check.messages.last_at)}
+            </p>
+          )}
           <div className="check-actions">
             {!check.archived && (
               <AwaitingCount
@@ -264,7 +282,7 @@ export function ChecksList({
               check.messages !== null &&
               action('archive', 'check-archive', archiveLabel, () => onArchive(check.id), check)}
             {isUnused(check) &&
-              live.length + archivedCount > 1 &&
+              checks.filter((each) => !each.archived).length + archivedCount > 1 &&
               action(
                 'close',
                 'check-cancel',
@@ -274,11 +292,6 @@ export function ChecksList({
               )}
           </div>
         </div>
-        {check.messages !== null && (
-          <p className="check-dates">
-            {datesText(check.messages.first_at, check.messages.last_at)}
-          </p>
-        )}
         {awaitingOpenId === check.id && !check.archived && check.awaiting_offers.length > 0 && (
           <div className="check-awaiting-list">
             <p>{AWAITING_LIST_TITLE}</p>
@@ -301,6 +314,16 @@ export function ChecksList({
     <nav className="checks-list" aria-label={CHECKS_HEADING}>
       <div className="checks-heading">
         <h2 className="panel-title">{CHECKS_HEADING}</h2>
+        {canFilter && (
+          <label className="checks-mortgages">
+            {MORTGAGES_ONLY}
+            <input
+              type="checkbox"
+              checked={mortgagesTicked}
+              onChange={(event) => setMortgagesTicked(event.target.checked)}
+            />
+          </label>
+        )}
         {/* An unused check is already a new one, and its own item opens it. */}
         <button
           type="button"
@@ -326,13 +349,13 @@ export function ChecksList({
           <Icon name={moreOpen ? 'chevronUp' : 'chevronDown'} />
         </button>
       )}
-      {archivedCount > 0 && (
+      {archivedShown !== 0 && (
         <details
           className="checks-archived"
           open={archivedOpen}
           onToggle={(event) => onArchivedToggle(event.currentTarget.open)}
         >
-          <summary>{ARCHIVED_GROUP(archivedCount)}</summary>
+          <summary>{ARCHIVED_GROUP(archivedShown)}</summary>
           <ul>{archived.map(item)}</ul>
         </details>
       )}

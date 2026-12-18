@@ -5,14 +5,16 @@ import dataclasses
 from dataclasses import replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from loan_engine.domain.assumptions import LOAN_STEP, PENSION_FUND_RATE, SIMILAR_RATE_POINTS
 from loan_engine.domain.history import MarketHistory, simulate
-from loan_engine.domain.limits import MAX_TERM
+from loan_engine.domain.limits import MAX_MORTGAGE_TERM, MAX_TERM
 from loan_engine.domain.models import Track
 from loan_engine.domain.policy import (
     largest_comfortable_loan,
     lender_tracks,
+    market_average,
     proposed_offer_term,
     proposed_term,
     rate_against_market,
@@ -39,6 +41,9 @@ def test_suggest_tracks_from_published_average() -> None:
         consumer_rate=Decimal("7.9"),
         consumer_rate_month=date(2026, 8, 1),
         consumer_month_prime=Decimal("5.0"),
+        mortgage_fixed_rate=Decimal("4.62"),
+        mortgage_linked_rate=Decimal("3.29"),
+        mortgage_rate_month=date(2026, 8, 1),
     )
     fixed, prime, pension = suggest_tracks(Decimal(31000), 48, history)
     assert (fixed.rate_kind, fixed.annual_rate, fixed.prime_spread) == (
@@ -77,6 +82,9 @@ def ten_years(boi: list[Decimal]) -> MarketHistory:
         consumer_rate=Decimal("7.9"),
         consumer_rate_month=date(2026, 8, 1),
         consumer_month_prime=Decimal("5.0"),
+        mortgage_fixed_rate=Decimal("4.62"),
+        mortgage_linked_rate=Decimal("3.29"),
+        mortgage_rate_month=date(2026, 8, 1),
     )
 
 
@@ -209,6 +217,47 @@ def test_no_term_under_the_limit_proposes_the_longest() -> None:
     assert proposed_term(Decimal(200000), Decimal(500), FLAT) == MAX_TERM
 
 
+def test_a_mortgage_is_proposed_a_term_past_a_consumer_loans_longest() -> None:
+    principal, limit = Decimal(200000), Decimal(2000)
+    term = proposed_term(principal, limit, FLAT, mortgage=True)
+
+    assert proposed_term(principal, limit, FLAT) == MAX_TERM
+    assert MAX_TERM < term < MAX_MORTGAGE_TERM
+    assert all(track.mortgage for track in lender_tracks(principal, term, FLAT, mortgage=True))
+    assert proposed_term(principal, Decimal(100), FLAT, mortgage=True) == MAX_MORTGAGE_TERM
+
+
+def test_a_mortgage_is_suggested_fixed_tracks_at_the_mortgage_averages() -> None:
+    fixed, linked = suggest_tracks(Decimal(200000), 240, FLAT, mortgage=True)
+
+    assert [fixed] == lender_tracks(Decimal(200000), 240, FLAT, mortgage=True)
+    assert (fixed.rate_kind, fixed.annual_rate, fixed.cpi_linked) == (
+        "fixed",
+        Decimal("4.62"),
+        False,
+    )
+    assert (linked.rate_kind, linked.annual_rate, linked.cpi_linked) == (
+        "fixed",
+        Decimal("3.29"),
+        True,
+    )
+    assert fixed.mortgage and linked.mortgage
+    assert [rate_against_market(track, FLAT) for track in (fixed, linked)] == ["similar"] * 2
+
+
+def test_a_mortgage_track_is_set_against_the_average_of_its_kind() -> None:
+    mortgage = {"mortgage": True, "term_months": 240, "rate_kind": "fixed"}
+    assert _priced_against(FLAT, **mortgage, annual_rate=Decimal("4.88")) == "above"
+    assert _priced_against(FLAT, **mortgage, annual_rate=Decimal("4.3")) == "below"
+    # A linked track is set against the linked average of 3.29, which the unlinked one is not.
+    linked = {**mortgage, "cpi_linked": True}
+    assert _priced_against(FLAT, **linked, annual_rate=Decimal("3.6")) == "above"
+    assert _priced_against(FLAT, **linked, annual_rate=Decimal("3.3")) == "similar"
+    prime = {"mortgage": True, "term_months": 240, "rate_kind": "prime"}
+    assert _priced_against(FLAT, **prime, prime_spread=Decimal(-1)) is None
+    assert market_average(Track(**_track_fields(**prime, prime_spread=Decimal(-1))), FLAT) is None
+
+
 def test_an_offer_proposes_its_own_maximum_when_nothing_is_under_the_limit() -> None:
     assert proposed_offer_term(_offer(22), Decimal(300), FLAT) == 22
 
@@ -217,15 +266,18 @@ def test_an_offer_proposes_the_first_term_under_the_limit() -> None:
     assert proposed_offer_term(_offer(84), Decimal(1500), FLAT) == 24
 
 
-def _priced_against(history: MarketHistory, **track: object) -> str | None:
-    fields: dict[str, object] = {
+def _track_fields(**track: object) -> dict[str, Any]:
+    return {
         "principal": Decimal(45000),
         "term_months": 60,
         "cpi_linked": False,
         "method": "spitzer",
         **track,
     }
-    return rate_against_market(Track(**fields), history)  # type: ignore[arg-type]
+
+
+def _priced_against(history: MarketHistory, **track: object) -> str | None:
+    return rate_against_market(Track(**_track_fields(**track)), history)
 
 
 def test_an_unlinked_rate_is_set_against_the_average_consumer_rate() -> None:

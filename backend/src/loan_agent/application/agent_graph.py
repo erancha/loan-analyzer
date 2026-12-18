@@ -288,7 +288,7 @@ class SaveOfferArgs(_Args):
     )
     max_term_months: int | None = Field(
         default=None,
-        description="The longest term of an offer that leaves the term open ('up to 84 months'), "
+        description="The longest term of an offer that leaves the term open ('up to 60 months'), "
         "with each track's term_months the term to save, which a refusal names; omit when the "
         "offer fixes the term or the person chose it",
     )
@@ -669,10 +669,12 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         StructuredTool.from_function(
             coroutine=save_examples,
             name="save_examples",
-            description="Save the three example tracks for the check's loan amount and "
+            description="Save the example tracks for the check's loan amount and "
             "confirmed term in one call: a fixed and a prime track, both unlinked, at the Bank "
             "of Israel's published average rate, and a fixed track linked to the CPI on the "
-            "terms a pension fund publishes. The engine prices each and all three are kept as "
+            "terms a pension fund publishes; for a mortgage, a fixed unlinked track and a fixed "
+            "track linked to the CPI, each at the published average of mortgage tracks of its "
+            "kind. The engine prices each and all are kept as "
             "options of this check, or none; an example already saved is kept. Returns each "
             "example's track, option_id and figures. A real offer is saved with save_offer. "
             "Refused before the term is confirmed, and once the check holds a real offer of its "

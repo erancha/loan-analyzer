@@ -41,7 +41,8 @@ of the next allowed message in the body and in `Retry-After`
   latest average bank rate on consumer loans (`average`), the rate over which a rate is above it
   (`above_from`), and the examples the offer form's empty rate boxes show: the average rounded down
   to half a percent (`fixed_example`), and the average less today's prime, rounded down the same way
-  and half a percent at least (`prime_margin_example`).
+  and half a percent at least (`prime_margin_example`). `mortgage_market_rates` holds the same
+  four for a mortgage check, from the average rate on new housing loans at a fixed unlinked rate.
 - `GET /api/archived-checks` — the person's archived checks, newest first, each as in `checks`
   above. The page asks for them when it shows them (the archived group unfolded, an archived
   check opened, or no live check), so its load does not pay for checks kept folded away.
@@ -54,8 +55,8 @@ of the next allowed message in the body and in `Retry-After`
   (204); [Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap) has the order.
 - `PUT /api/checks/{check_id}/finances` — replaces the figures the body names (net fixed income,
   fixed expenses) and answers the check, with the ceiling derived once both are known.
-- `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 84 months, with a
-  ceiling typed beside it (204).
+- `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 84 months (to
+  360 for a mortgage), with a ceiling typed beside it (204).
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}` — the reading the person confirms
   on an awaiting offer's card, saved as their offer (204).
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}/amount` — the lender's answer to an
@@ -76,8 +77,8 @@ that holds an option or an awaiting offer, reach the model, and only those count
   from presenting the recommendation, and the save's events follow the line in the check's
   events, so the card of an offer that waits for its lender shows under the person's message; 422
   with the reason when it cannot be saved.
-- `POST /api/checks/{check_id}/opening` — the opening card's `purpose` and `amount`, saved as the
-  loan before the line is stored.
+- `POST /api/checks/{check_id}/opening` — the opening card's `purpose`, `amount` and `mortgage`
+  (whether the loan is a track of a mortgage), saved as the loan before the line is stored.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
   on a check that holds an option or an awaiting offer, a model turn.
@@ -119,23 +120,29 @@ only caller, with the bearer token `ENGINE_BEARER_TOKEN`; the Host header allow-
 same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-with-mcp-inspector)).
 
 - `simulate_loan` — a short text summary for the model; the full result, schedule included, as
-  structured content.
+  structured content. A track marked `mortgage` may run up to 360 months and gets no historical
+  window. Each track carries the published average its rate is shown beside (`average_rate`,
+  `average_rate_month`) and how the rate stands against it (`against_average`).
 - `simulate_scenario` — a loan priced on a scenario the person named (a yearly CPI rise and a
   yearly prime rise, each given as a figure or as the average of the last N years, either one
   defaulting to today's assumption): today's payment, the highest payment and the total repaid,
   with no historical window.
 - `suggest_tracks` — a fixed and a prime track priced from the published average bank rate, and a
-  pension fund's fixed track linked to the CPI.
+  pension fund's fixed track linked to the CPI; with `mortgage`, a fixed unlinked track and a
+  fixed track linked to the CPI, each at the published average of mortgage tracks of its kind.
 - `market_series` — today's prime and, for the latest months, the prime and the CPI's monthly
   change, with the Bank of Israel's latest average rate on new consumer loans, its month, and the
-  rate over which a rate is above that average.
+  rate over which a rate is above that average; and its average rates on new housing loans at a
+  fixed rate, unlinked and linked to the CPI, with their month and the rate over which a rate
+  is above the unlinked one.
 - `propose_term` — the shortest term, in 6-month steps, at which the first payment of both
   unlinked suggested tracks is below a limit, else 84 months, with the higher of the two first
-  payments at that term.
+  payments at that term; with `mortgage`, up to 360 months.
 - `propose_offer_term` — the same search for one real offer, up to the longest term it allows.
 - `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which the highest
   payment of both unlinked suggested tracks in today's calculation is at or below a ceiling, or
-  with `any_track` that of at least one; null when none is.
+  with `any_track` that of at least one; null when none is. With `mortgage` the search runs up
+  to 360 months.
 - `shortest_comfortable_offer_term` — the same search for one real offer, up to the longest term it
   allows, which it answers, marked as not fitting, when no term fits.
 - `largest_comfortable_loan` — the largest loan, in whole thousands of shekels, on which at least

@@ -109,21 +109,28 @@ async def create_check(user: CurrentUser, runner: Runner) -> CreatedCheck:
 @account_router.get("/account-data")
 async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
     """The live checks newest first, with the count of the archived ones, which archived_checks
-    serves; the market rates as the engine holds them at the request."""
+    serves; the market rates of a consumer loan and of a mortgage, as the engine holds them at
+    the request."""
     held = await deps.checks.list(user.id)
     live = [check for check in held if check.archived_at is None]
     market = await deps.engine.market_series(1)
+    prime = market.prime[-1].value
     return AccountData(
         checks=await _summaries(deps, user.id, live),
         archived_count=len(held) - len(live),
-        market_rates=MarketRates(
-            average=market.consumer_rate,
-            above_from=market.above_consumer_rate_from,
-            fixed_example=_down_to_half(market.consumer_rate),
-            prime_margin_example=max(
-                _down_to_half(market.consumer_rate - market.prime[-1].value), _HALF_PERCENT
-            ),
+        market_rates=_market_rates(market.consumer_rate, market.above_consumer_rate_from, prime),
+        mortgage_market_rates=_market_rates(
+            market.mortgage_fixed_rate, market.above_mortgage_fixed_rate_from, prime
         ),
+    )
+
+
+def _market_rates(average: Decimal, above_from: Decimal, prime: Decimal) -> MarketRates:
+    return MarketRates(
+        average=average,
+        above_from=above_from,
+        fixed_example=_down_to_half(average),
+        prime_margin_example=max(_down_to_half(average - prime), _HALF_PERCENT),
     )
 
 
@@ -284,7 +291,9 @@ async def send_opening(check_id: str, body: Opening, user: CurrentUser, runner: 
     """The opening card's goal and amount, saved as the check's loan before the line is stored;
     the term card follows on the event stream with no model call. The errors are a message's,
     and 422 with the reason for a loan that cannot be saved."""
-    await runner.send_opening(user, check_id, body.text, body.purpose, body.amount)
+    await runner.send_opening(
+        user, check_id, body.text, body.purpose, body.amount, mortgage=body.mortgage
+    )
 
 
 @router.post("/{check_id}/term-confirmation", status_code=status.HTTP_202_ACCEPTED)

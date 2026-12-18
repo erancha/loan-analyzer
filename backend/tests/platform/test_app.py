@@ -143,7 +143,10 @@ def test_the_app_serves_a_turn_on_postgres(
         client.portal.call(client.app.state.runner.drain)  # type: ignore[attr-defined]
 
         view = client.get(f"/api/checks/{check_id}").json()
-        assert (view["id"], view["loan"]) == (check_id, {"purpose": "רכב", "amount": "70000"})
+        assert (view["id"], view["loan"]) == (
+            check_id,
+            {"purpose": "רכב", "amount": "70000", "mortgage": False},
+        )
 
     assert [event for event, _ in asyncio.run(stored_types(pg_url, check_id))] == [
         "message.user",

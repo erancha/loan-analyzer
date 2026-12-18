@@ -12,7 +12,7 @@ import {
   OFFER_LINKED,
   OFFER_METHOD_CHOICE,
   OFFER_MAX_TRACKS,
-  OFFER_MONTHS_INVALID,
+  offerMonthsInvalid,
   OFFER_METHOD_LABEL,
   OFFER_MONTHS_LABEL,
   OFFER_REMOVE_TRACK,
@@ -48,6 +48,7 @@ function form(
   render(
     <QuestionBubble
       marketRates={MARKET_RATES}
+      maxTermMonths={84}
       entry={entry}
       live
       finances={null}
@@ -159,7 +160,7 @@ test('an empty form marks the missing boxes and sends nothing', async () => {
   await user.click(proceed())
   expect(screen.getByText(OFFER_LENDER_MISSING)).toBeInTheDocument()
   expect(screen.getByText(offerRateInvalid('prime_plus'))).toBeInTheDocument()
-  expect(screen.getByText(OFFER_MONTHS_INVALID)).toBeInTheDocument()
+  expect(screen.getByText(offerMonthsInvalid(84))).toBeInTheDocument()
   expect(onAnswer).not.toHaveBeenCalled()
 })
 
@@ -353,7 +354,7 @@ test('a period that is not a whole number of months in range is refused', async 
     await user.clear(monthsBox())
     await user.type(monthsBox(), months)
     await user.click(proceed())
-    expect(screen.getByText(OFFER_MONTHS_INVALID)).toBeInTheDocument()
+    expect(screen.getByText(offerMonthsInvalid(84))).toBeInTheDocument()
   }
   expect(onAnswer).not.toHaveBeenCalled()
 })

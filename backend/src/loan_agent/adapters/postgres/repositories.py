@@ -70,14 +70,12 @@ def _decimal_or_none(value: str | None) -> Decimal | None:
     return None if value is None else Decimal(value)
 
 
-def _loan_data(loan: LoanRequest) -> dict[str, str | None]:
-    return {"purpose": loan.purpose, "amount": str(loan.amount)}
+def _loan_data(loan: LoanRequest) -> dict[str, Any]:
+    return {"purpose": loan.purpose, "amount": str(loan.amount), "mortgage": loan.mortgage}
 
 
-def _loan(data: Mapping[str, str | None]) -> LoanRequest:
-    amount = data["amount"]
-    assert amount is not None, "a stored loan always has an amount"
-    return LoanRequest(data["purpose"], Decimal(amount))
+def _loan(data: Mapping[str, Any]) -> LoanRequest:
+    return LoanRequest(data["purpose"], Decimal(data["amount"]), data["mortgage"])
 
 
 def _finances_data(finances: Finances) -> dict[str, str | None]:

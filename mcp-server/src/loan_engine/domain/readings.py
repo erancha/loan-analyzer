@@ -58,13 +58,15 @@ class OfferReadings:
     readings: tuple[Reading, ...]
 
 
-def rate_for_payment(principal: Decimal, term_months: int, payment: Decimal) -> Decimal | None:
+def rate_for_payment(
+    principal: Decimal, term_months: int, payment: Decimal, *, mortgage: bool = False
+) -> Decimal | None:
     """The annual percent, to RATE_STEP, at which a fixed unlinked spitzer track starts with the
     payment; None when the payment is below the payment at MIN_ANNUAL_RATE or above the one at
     MAX_ANNUAL_RATE."""
 
     def first_payment(rate: Decimal) -> Decimal:
-        track = _track(principal, term_months, "fixed", rate, False)
+        track = _track(principal, term_months, "fixed", rate, False, mortgage)
         return schedule(track, [rate] * term_months, []).first_payment
 
     low, high = Decimal(MIN_ANNUAL_RATE), Decimal(MAX_ANNUAL_RATE)
@@ -86,6 +88,8 @@ def offer_readings(
     monthly_payment: Decimal | None,
     prime_total: bool,
     history: MarketHistory,
+    *,
+    mortgage: bool = False,
 ) -> OfferReadings:
     """The readings of a stated number X, in the order of ReadingKind, prime_total only when
     asked; with no number, the readings of the rate r its payment implies: fixed r, prime at the
@@ -97,7 +101,7 @@ def offer_readings(
     payment_rate = (
         None
         if monthly_payment is None
-        else rate_for_payment(principal, term_months, monthly_payment)
+        else rate_for_payment(principal, term_months, monthly_payment, mortgage=mortgage)
     )
     # Each candidate's rate is its track's own: the spread over prime for a prime kind, the
     # annual rate for a fixed one.
@@ -118,7 +122,7 @@ def offer_readings(
     else:
         candidates = []
     readings = tuple(
-        _reading(kind, principal, term_months, rate, prime, approximate, history)
+        _reading(kind, principal, term_months, rate, prime, approximate, history, mortgage)
         for kind, rate, approximate in candidates
         if _priced(kind, rate)
     )
@@ -139,12 +143,13 @@ def _reading(
     prime: Decimal,
     approximate: bool,
     history: MarketHistory,
+    mortgage: bool,
 ) -> Reading:
     if kind in _PRIME_KINDS:
-        track = _track(principal, term_months, "prime", rate, False)
+        track = _track(principal, term_months, "prime", rate, False, mortgage)
         total_rate = prime + rate
     else:
-        track = _track(principal, term_months, "fixed", rate, kind == "fixed_linked")
+        track = _track(principal, term_months, "fixed", rate, kind == "fixed_linked", mortgage)
         total_rate = rate
     first_payment = simulate(track, history).base.first_payment
     return Reading(kind, track, first_payment, total_rate, approximate)
@@ -156,6 +161,7 @@ def _track(
     rate_kind: Literal["fixed", "prime"],
     rate: Decimal,
     cpi_linked: bool,
+    mortgage: bool,
 ) -> Track:
     return Track(
         principal=principal,
@@ -165,4 +171,5 @@ def _track(
         prime_spread=rate if rate_kind == "prime" else None,
         cpi_linked=cpi_linked,
         method="spitzer",
+        mortgage=mortgage,
     )

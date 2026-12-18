@@ -57,6 +57,9 @@ class CurrentRates(_Resource):
     cpi_as_of: date
     consumer_rate: Decimal
     consumer_rate_month: date
+    mortgage_fixed_rate: Decimal
+    mortgage_linked_rate: Decimal
+    mortgage_rate_month: date
 
 
 def build_server(
@@ -109,7 +112,8 @@ def build_server(
         "rates://current",
         mime_type=_JSON,
         description="Today's Bank of Israel rate and prime in annual percent, and the latest "
-        "average rate on new household consumer loans with its month",
+        "average rates on new household consumer loans and on new fixed-rate housing loans, "
+        "unlinked and linked to the CPI, each with its month",
     )
     def current_rates() -> str:
         market = history_provider()
@@ -120,6 +124,9 @@ def build_server(
             cpi_as_of=market.cpi_as_of,
             consumer_rate=market.consumer_rate,
             consumer_rate_month=market.consumer_rate_month,
+            mortgage_fixed_rate=market.mortgage_fixed_rate,
+            mortgage_linked_rate=market.mortgage_linked_rate,
+            mortgage_rate_month=market.mortgage_rate_month,
         ).model_dump_json()
 
     return server
