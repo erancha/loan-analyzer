@@ -58,6 +58,7 @@ test('the open list closes with its title when the last awaiting offer is answer
       onCancel={() => {}}
       archivedOpen={false}
       onArchivedToggle={() => {}}
+      onArchivedWanted={() => {}}
       onClone={() => {}}
       onArchive={() => {}}
       onRestore={() => {}}
