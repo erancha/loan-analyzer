@@ -42,6 +42,10 @@ export const LANDING_STEPS: LandingStep[] = [
   },
 ]
 
+/** The line under the steps on what the analyzer gained lately and what it is due to gain;
+ * **marked** words show in bold. */
+export const LANDING_NEW = '🏠 **חדש:** גם מסלול במשכנתא. בקרוב: תמהיל שלם.'
+
 /** What the "more" toggle adds under the pitch; **marked** words show in bold. The first says
  * it is a conversation that needs no financial knowledge. */
 export const LANDING_DETAILS = [
@@ -101,13 +105,14 @@ export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדג�
 export const DEMO_ENTER = 'נכנסים לניתוח הלוואות'
 export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
-/** The invite message's two paragraphs, in the voice of the friend who sends it. site says who
- * the analyzer is for and how it works, and the page's own address follows it; demo leads into
- * the demo's address, which needs no sign-in. */
+/** The invite message's three paragraphs, in the voice of the friend who sends it. pitch says
+ * who the analyzer is for and how it works; site leads into the page's own address; demo leads
+ * into the demo's address, which needs no sign-in. */
 export const INVITE_MESSAGE = {
-  site:
+  pitch:
     'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית' +
-    ` ${COMPARES_EXPLAINS_RECOMMENDS}. 🎁 השימוש בחינם:`,
+    ` ${COMPARES_EXPLAINS_RECOMMENDS}. 🏠 חדש: גם מסלול במשכנתא.`,
+  site: '🎁 השימוש בחינם:',
   demo: `${DEMO_MARK} יש גם הדגמה קצרה, בלי להירשם:`,
 }
 export const SOURCE_LINK = 'קוד המקור ב-GitHub'

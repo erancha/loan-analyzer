@@ -35,8 +35,9 @@ after 5 seconds and the sign-in button once after 9; on a later visit the button
 3 seconds and the demo link once after 6. The demo link's tooltip states the demo's length in
 seconds at the speed it starts at, says it is a recorded check best seen on a computer, and adds
 that the demo starts at double speed while its clock counts at normal speed. Under the card, one
-line of links holds a WhatsApp invite, carrying the page's own address and then the demo's, and the
-GitHub source.
+line of links holds a WhatsApp invite and the GitHub source. The invite is three paragraphs: the
+pitch, the page's own address and the demo's. Under the card's steps a small muted line says what is
+new and what is due next: a mortgage track today, a whole mix later.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash

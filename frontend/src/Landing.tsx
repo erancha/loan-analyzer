@@ -13,6 +13,7 @@ import {
   INVITE_MARK,
   LANDING_DETAILS,
   LANDING_LEAD,
+  LANDING_NEW,
   LANDING_SOURCES_DETAIL,
   LANDING_STEPS,
   LESS,
@@ -80,8 +81,9 @@ export function DemoLink() {
 /**
  * The screens before sign-in: one card in the middle of the page, under the tab's icon, the
  * product name, the tagline and the line naming the running build. Signed out, the card pitches
- * the product over the sign-in button, with a toggle that adds the details, and links under the
- * card invite a friend or open the source; the other states show only their own line.
+ * the product over the sign-in button, with a line on what is new and a toggle that adds the
+ * details, and links under the card invite a friend or open the source; the other states show
+ * only their own line.
  */
 export function Landing({ pitch = false, children }: { pitch?: boolean; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false)
@@ -130,6 +132,7 @@ export function Landing({ pitch = false, children }: { pitch?: boolean; children
                 </li>
               ))}
             </ol>
+            <p className="landing-new">{withBold(LANDING_NEW)}</p>
             {expanded && (
               <ul className="landing-details">
                 {LANDING_DETAILS.map((detail) => (

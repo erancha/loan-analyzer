@@ -316,7 +316,8 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   const paragraphs = message.split('\n\n')
   expect(paragraphs).toEqual([
     "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית" +
-      ` משווה ביניהן, מסביר וממליץ. 🎁 השימוש בחינם:\n${window.location.origin}`,
+      ' משווה ביניהן, מסביר וממליץ. 🏠 חדש: גם מסלול במשכנתא.',
+    `🎁 השימוש בחינם:\n${window.location.origin}`,
     `▶️ יש גם הדגמה קצרה, בלי להירשם:\n${window.location.origin}/demo.html`,
   ])
   expect(screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })).toHaveAttribute(
