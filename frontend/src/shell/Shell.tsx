@@ -201,6 +201,13 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     setShowFinances(true)
   }
 
+  // Fetches the archived checks on the first call; every later refresh brings them too.
+  function fetchArchived() {
+    if (archivedShown.current) return
+    archivedShown.current = true
+    void refresh()
+  }
+
   // Folding the archived group would hide the open check when it is archived, so the newest
   // live check opens in its place; with no live check, the archived one stays open. The first
   // unfolding fetches the archived checks, which fill the open group when they arrive.
@@ -209,10 +216,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
       throw new Error('the archived group renders only with checks, one of them open')
     }
     setArchivedOpen(unfolded)
-    if (unfolded && !archivedShown.current) {
-      archivedShown.current = true
-      void refresh()
-    }
+    if (unfolded) fetchArchived()
     if (unfolded || !selected.archived) return
     const newestLive = checks.find((check) => !check.archived)
     if (newestLive !== undefined) open(newestLive.id)
@@ -348,6 +352,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         onCancel={(id) => void cancel(id)}
         archivedOpen={archivedOpen}
         onArchivedToggle={toggleArchived}
+        onArchivedWanted={fetchArchived}
         onClone={(id) => void duplicate(id, null)}
         onArchive={(id) => void archive(id)}
         onRestore={(id) => void restore(id)}

@@ -614,9 +614,9 @@ older than one already applied is dropped.
 
 A person who holds both mortgage checks and others has a "משכנתאות" checkbox beside the list's
 heading. Ticked, it leaves only the mortgage checks in the list, live and archived, with any check
-that has no loan yet; the open check stays open. The archived group then counts the mortgage checks
-among the fetched ones, and shows no count before they are fetched. The tick lasts until the page
-reloads.
+that has no loan yet; the open check stays open. Ticking it fetches the archived checks, and the
+archived group then shows only when one of them is a mortgage check, counting those. The tick lasts
+until the page reloads.
 
 ## Archiving and deleting a check
 

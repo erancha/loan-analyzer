@@ -43,10 +43,7 @@ export const SHOW_FEWER_CHECKS = 'הצגת פחות בדיקות'
 /** The name of the icon that removes a new check the person has done nothing in. */
 export const CANCEL_NEW_CHECK = 'ביטול הבדיקה החדשה'
 export const cancelFailed = (message: string) => `לא הצלחנו לבטל את הבדיקה החדשה: ${message}`
-/** The archived group's heading; the count is absent while the list shows only mortgage checks
- * and the archived ones are not fetched, since nothing then tells how many of them are. */
-export const ARCHIVED_GROUP = (count: number | null) =>
-  count === null ? 'בדיקות בארכיון' : `בדיקות בארכיון (${count})`
+export const ARCHIVED_GROUP = (count: number) => `בדיקות בארכיון (${count})`
 /** The checkbox beside the list's heading that leaves only the mortgage checks in the list. */
 export const MORTGAGES_ONLY = 'משכנתאות'
 export const archiveLabel = (title: string) => `העברה לארכיון: ${title}`

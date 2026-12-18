@@ -1076,17 +1076,38 @@ test('the mortgages checkbox leaves the mortgage checks and a new check in the l
   expect(list).not.toHaveTextContent(LOAN_TITLE)
   expect(list).toHaveTextContent(MORTGAGE_TITLE)
   expect(within(list).getByText('בדיקה חדשה')).toBeInTheDocument()
-  // The archived checks are not fetched yet, so their group shows with no count.
-  await user.click(within(list).getByText('בדיקות בארכיון'))
-  await waitFor(() => expect(list.querySelector('details.checks-archived')).toBeNull())
+  // No archived check is a mortgage check, so the archived group is gone.
+  expect(list.querySelector('details.checks-archived')).toBeNull()
 
   await user.click(only)
   expect(list).toHaveTextContent(LOAN_TITLE)
   expect(within(list).getByText('בדיקות בארכיון (1)')).toBeInTheDocument()
 })
 
+test('the mortgages checkbox keeps the archived group for an archived mortgage check', async () => {
+  stubApi([
+    [
+      summary('home', '2026-03-01T00:00:00Z', { loan: MORTGAGE }),
+      summary('car', '2026-02-01T00:00:00Z', { loan }),
+      summary('gone-car', '2026-01-02T00:00:00Z', { loan, archived: true }),
+      summary('gone-home', '2026-01-01T00:00:00Z', { loan: MORTGAGE, archived: true }),
+    ],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  expect(within(list).getByText('בדיקות בארכיון (2)')).toBeInTheDocument()
+
+  // Ticking fetches the archived checks, and the group counts the mortgage checks among them.
+  await user.click(within(list).getByRole('checkbox', { name: 'משכנתאות' }))
+  expect(await within(list).findByText('בדיקות בארכיון (1)')).toBeInTheDocument()
+})
+
 test('the mortgages checkbox shows only beside both mortgage checks and others', async () => {
-  stubApi([[summary('car', '2026-02-01T00:00:00Z', { loan }), summary('fresh', '2026-04-01T00:00:00Z')]])
+  stubApi([
+    [summary('car', '2026-02-01T00:00:00Z', { loan }), summary('fresh', '2026-04-01T00:00:00Z')],
+  ])
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })

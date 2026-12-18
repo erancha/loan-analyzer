@@ -101,6 +101,8 @@ interface Props {
   /** Whether the archived group is unfolded. */
   archivedOpen: boolean
   onArchivedToggle: (open: boolean) => void
+  /** Asks for the archived checks before their group is unfolded. */
+  onArchivedWanted: () => void
   onClone: (id: string) => void
   onArchive: (id: string) => void
   onRestore: (id: string) => void
@@ -137,8 +139,9 @@ interface Props {
  * in the list is a container rather than one button so the finances link can sit inside it: the
  * select button holds the title, its click area stretches over the item, and it takes the item's
  * text as its name. A person who holds both mortgage checks and others has a checkbox beside the
- * heading that leaves only the mortgage checks in the list, live and archived; a check with no loan
- * yet stays, since a new check may become either. The tick lasts until the page reloads.
+ * heading that leaves only the mortgage checks in the list, live and archived; a live check with no
+ * loan yet stays, since a new check may become either. The archived group then shows only when an
+ * archived check is a mortgage check. The tick lasts until the page reloads.
  */
 export function ChecksList({
   checks,
@@ -151,6 +154,7 @@ export function ChecksList({
   onCancel,
   archivedOpen,
   onArchivedToggle,
+  onArchivedWanted,
   onClone,
   onArchive,
   onRestore,
@@ -168,11 +172,10 @@ export function ChecksList({
   const mortgagesOnly = canFilter && mortgagesTicked
   const listed = mortgagesOnly ? checks.filter((check) => !isOtherLoan(check)) : checks
   const live = listed.filter((check) => !check.archived)
-  const archived = listed.filter((check) => check.archived)
-  // The archived checks arrive only once their group is shown; until then the filtered list
-  // cannot count them.
-  const archivedFetched = checks.some((check) => check.archived)
-  const archivedShown = !mortgagesOnly ? archivedCount : archivedFetched ? archived.length : null
+  const archived = checks.filter((check) => check.archived && (!mortgagesOnly || isMortgage(check)))
+  // Ticking the checkbox fetches the archived checks, so until they arrive the filtered list
+  // holds none and its group stays hidden.
+  const archivedShown = mortgagesOnly ? archived.length : archivedCount
   const pinned = pinnedChecks(live)
   const folded = live.length - pinned.length
 
@@ -320,7 +323,10 @@ export function ChecksList({
             <input
               type="checkbox"
               checked={mortgagesTicked}
-              onChange={(event) => setMortgagesTicked(event.target.checked)}
+              onChange={(event) => {
+                setMortgagesTicked(event.target.checked)
+                if (event.target.checked) onArchivedWanted()
+              }}
             />
           </label>
         )}
