@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { CheckSummary } from '../api/types.ts'
 import { CHIP_EXAMPLE, listedTitle, termText } from '../check/copy.ts'
 import { withValues } from '../check/emphasis.tsx'
@@ -174,6 +174,20 @@ export function ChecksList({
 }: Props) {
   const idPrefix = useId()
   const [awaitingOpenId, setAwaitingOpenId] = useState<string | null>(null)
+  const nav = useRef<HTMLElement>(null)
+  // The check last brought into view, so a list drawn anew does not pull the person's own
+  // scrolling back to the open check.
+  const shownId = useRef<string | null>(null)
+
+  // A check opened from a link in the chat may sit far down the list, so its item scrolls into
+  // view. A check created in this turn joins the list on its next fetch, and scrolls then.
+  useEffect(() => {
+    if (selectedId === null || selectedId === shownId.current) return
+    const selected = nav.current!.querySelector('.check-select[aria-current="true"]')
+    if (selected === null) return
+    shownId.current = selectedId
+    selected.scrollIntoView({ block: 'nearest' })
+  }, [selectedId, checks])
   const isMortgage = (check: CheckSummary) =>
     check.folder || (check.loan !== null && check.loan.mortgage)
   const isOtherLoan = (check: CheckSummary) => check.loan !== null && !check.loan.mortgage
@@ -323,7 +337,7 @@ export function ChecksList({
   }
 
   return (
-    <nav className="checks-list" aria-label={CHECKS_HEADING}>
+    <nav ref={nav} className="checks-list" aria-label={CHECKS_HEADING}>
       <div className="checks-heading">
         <h2 className="panel-title">{CHECKS_HEADING}</h2>
         {canFilter && (

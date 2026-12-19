@@ -255,6 +255,31 @@ test('picking a check opens its recommendation if it has one, else its chat', as
   expect(document.querySelector('.check-page')).toHaveAttribute('data-active-pane', 'chat')
 })
 
+test('the open check scrolls into view in the list once each time another check opens', async () => {
+  stubApi([
+    [
+      summary('newest', '2026-03-01T00:00:00Z', { loan }),
+      summary('older', '2026-01-01T00:00:00Z', { loan }),
+    ],
+  ])
+  const scrolled = stubScrollIntoView()
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  // Each item's button is named by its title's element, whose id holds the check's id.
+  const scrolledChecks = () =>
+    (scrolled.mock.contexts as Element[]).map((item) =>
+      item.getAttribute('aria-labelledby')!.includes('newest-title') ? 'newest' : 'older',
+    )
+  await waitFor(() => expect(scrolled).toHaveBeenCalledOnce())
+
+  await user.click(within(within(list).getAllByRole('listitem')[1]).getAllByRole('button')[0])
+
+  await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2))
+  expect(scrolledChecks()).toEqual(['newest', 'older'])
+  expect(scrolled.mock.calls[1]).toEqual([{ block: 'nearest' }])
+})
+
 test('the ready chip is for a comparison: examples and one offer alone have their own', async () => {
   stubApi([
     [
@@ -956,14 +981,15 @@ test('a link of the bubble opens its check and names the card to focus, on every
   })
 
   const card = document.getElementById('awaiting-a-1')!
-  expect(scrolled).toHaveBeenCalledOnce()
-  expect(scrolled.mock.contexts[0]).toBe(card)
+  // The list also scrolls the check it opened into view; these count the card's scrolls alone.
+  const cardScrolls = () => scrolled.mock.contexts.filter((element) => element === card).length
+  expect(cardScrolls()).toBe(1)
   expect(card).toHaveClass('card-focus')
 
   // The list is drawn anew with the check it opened, so its bubble starts folded again.
   await user.click(screen.getByRole('button', { name: ONE_TIP }))
   await user.click(screen.getByRole('button', { name: AVIS_LINK }))
-  expect(scrolled).toHaveBeenCalledTimes(2)
+  expect(cardScrolls()).toBe(2)
 })
 
 test('an archived check shows no bubble', async () => {
