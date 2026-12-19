@@ -1249,7 +1249,12 @@ describe('a mortgage folder with tracks', () => {
       term_months: 120,
       messages: null,
       folder_id: 'folder',
-      track: { rate_kind: 'fixed', rate_today: '4.10', cpi_linked: false },
+      track: {
+        rate_kind: 'fixed',
+        rate_today: '4.10',
+        cpi_linked: false,
+        first_payment: '1442.25',
+      },
       ...over,
     })
   const folder = (over: Partial<CheckSummary> = {}) =>
@@ -1286,6 +1291,26 @@ describe('a mortgage folder with tracks', () => {
     expect(car).toHaveTextContent(LOAN_TITLE)
   })
 
+  test('totals its tracks on its months row: what they owe and what they pay a month', async () => {
+    const list = await renderList([track('t1', '141780.40'), track('t2', '56313.30'), folder()])
+
+    const [entry] = within(list).getAllByRole('listitem')
+    expect(entry).toHaveTextContent('2 מסלולים · 198,094₪ · 2,885₪ חודשי')
+    expect(within(entry).getByRole('button', { name: /198,094₪ · 2,885₪ חודשי/ })).toBeVisible()
+  })
+
+  test('gives no monthly total while a track holds no price', async () => {
+    const list = await renderList([
+      track('t1', '141780'),
+      track('t2', '56313', { track: null }),
+      folder(),
+    ])
+
+    const [entry] = within(list).getAllByRole('listitem')
+    expect(entry).toHaveTextContent('2 מסלולים · 198,093₪')
+    expect(entry).not.toHaveTextContent('חודשי')
+  })
+
   test('shows the open track as a usual item, with archive and no duplicate', async () => {
     const user = userEvent.setup()
     const list = await renderList([track('t1', '141780'), track('t2', '56313'), folder()])
@@ -1309,12 +1334,12 @@ describe('a mortgage folder with tracks', () => {
 
     await user.click(within(list).getByRole('button', { name: `הסתרת המסלולים: ${FOLDER_NAME}` }))
 
-    expect(shownList()).not.toHaveTextContent('141,780₪')
+    expect(shownList()).not.toHaveTextContent('עד 03/2036')
     expect(within(shownList()).getByRole('button', { current: true })).toHaveTextContent(FOLDER_NAME)
     await user.click(
       within(shownList()).getByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` }),
     )
-    expect(within(shownList()).getByRole('button', { name: /141,780₪/ })).toBeVisible()
+    expect(within(shownList()).getByRole('button', { name: /141,780₪ ?עד/ })).toBeVisible()
   })
 
   test('archived, holds its tracks with one restore; a track archived alone stands alone', async () => {
@@ -1333,7 +1358,7 @@ describe('a mortgage folder with tracks', () => {
     await user.click(within(list).getByText(/^בדיקות בארכיון/))
 
     const group = (await within(list).findByText(/^בדיקות בארכיון/)).closest('details')!
-    await within(group).findByRole('button', { name: /141,780₪/ })
+    await within(group).findByRole('button', { name: /141,780₪ ?עד/ })
     const restores = within(group).getAllByRole('button', { name: /^שחזור מהארכיון/ })
     expect(restores.map((button) => button.getAttribute('aria-label')).sort()).toEqual(
       [`שחזור מהארכיון: ${FOLDER_NAME}`, 'שחזור מהארכיון: משכנתא - מסלול בסך 8,210₪'].sort(),

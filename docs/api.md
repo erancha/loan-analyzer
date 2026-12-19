@@ -39,8 +39,9 @@ time of the next allowed message in the body and in `Retry-After`
   archived, whether it holds a ceiling or a finances figure, `folder`, whether it is a mortgage
   folder, `folder_lender`, the bank its tracks come from (null until one is named), `folder_id`,
   the folder a loaded track's check belongs to, `track`, that track's rate kind (`fixed`,
-  `prime`, or `changing`), rate today and CPI linkage (null for any other check), and `messages`,
-  the times of the person's first message and of the latest message (null before the first);
+  `prime`, or `changing`), rate today, CPI linkage and first month's payment (null for any other
+  check), and `messages`, the times of the person's first message and of the latest message (null
+  before the first);
   `archived_count`, how many archived checks the person holds; and `market_rates`, the same for
   every check: the engine's latest average bank rate on consumer loans (`average`), the rate over
   which a rate is above it (`above_from`), and the examples the offer form's empty rate boxes show:

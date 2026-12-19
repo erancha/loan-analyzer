@@ -231,6 +231,7 @@ def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
         "rate_kind": "changing",
         "rate_today": str(seeded.summary.price.rate_today),
         "cpi_linked": track["cpi_linked"],
+        "first_payment": str(seeded.summary.first_payment),
     }
 
 

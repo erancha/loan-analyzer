@@ -66,6 +66,8 @@ class TrackSummary(BaseModel):
     rate_today: Decimal
     """The annual percent charged in the first month."""
     cpi_linked: bool
+    first_payment: Decimal
+    """The first month's payment, which the folder totals over its tracks."""
 
     @classmethod
     def of(cls, existing: Option) -> Self | None:
@@ -80,6 +82,7 @@ class TrackSummary(BaseModel):
             rate_kind=cast(Any, kind),
             rate_today=price.rate_today,
             cpi_linked=cast(bool, track["cpi_linked"]),
+            first_payment=existing.summary.first_payment,
         )
 
 

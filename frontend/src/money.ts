@@ -79,6 +79,14 @@ export function subtractAmounts(a: string, b: string): string {
   return unscaled(scaled(a, places) - scaled(b, places), places)
 }
 
+/** The sum of the amounts; "0" for none. */
+export function sumAmounts(amounts: string[]): string {
+  amounts.forEach(assertDecimal)
+  const places = Math.max(0, ...amounts.map((amount) => amount.split('.')[1]?.length ?? 0))
+  const sum = amounts.reduce((total, amount) => total + scaled(amount, places), 0n)
+  return unscaled(sum, places)
+}
+
 /** An amount rounded up to whole shekels: 1804.53 -> 1805, 1805 -> 1805. */
 export function wholeShekelsUp(amount: string): string {
   assertDecimal(amount)

@@ -30,7 +30,7 @@ import {
   trackKindLine,
   trackKindFull,
   trackRate,
-  tracksCount,
+  tracksLine,
 } from './copy.ts'
 import { Icon } from './Icon.tsx'
 import type { IconName } from './Icon.tsx'
@@ -180,14 +180,14 @@ interface Props {
  * checks of the tracks loaded in it are listed under it, each on one line of four columns that
  * never wraps: its kind as banks abbreviate it, with the full words in a tooltip, its rate, its
  * amount and the month it ends, with its months in a tooltip; the folder's months row counts
- * them. The track that is open shows in place as a check's usual item, with a row for its kind
- * in full and its rate, and a months row that gives the month it ends with the months after it,
- * so one track at most is unfolded. A chevron before the folder's title hides its
- * tracks and shows them again; the open track's folder always shows them. Archiving a folder
- * archives its tracks with it and restoring it restores them, so a track under an archived folder
- * has no restore icon of its own, while a track under a live folder has the archive icon. Neither
- * a folder nor a track loaded in one has the duplicate icon: a copy of a folder would hold none
- * of its tracks, and a track's terms come from the bank.
+ * them and totals what they owe and what they pay a month. The track that is open shows in place
+ * as a check's usual item, with a row for its kind in full and its rate, and a months row that
+ * gives the month it ends with the months after it, so one track at most is unfolded. A chevron
+ * before the folder's title hides its tracks and shows them again; the open track's folder always
+ * shows them. Archiving a folder archives its tracks with it and restoring it restores them, so a
+ * track under an archived folder has no restore icon of its own, while a track under a live
+ * folder has the archive icon. Neither a folder nor a track loaded in one has the duplicate icon:
+ * a copy of a folder would hold none of its tracks, and a track's terms come from the bank.
  */
 export function ChecksList({
   checks,
@@ -371,7 +371,7 @@ export function ChecksList({
           )}
           {tracks.length > 0 && (
             <span id={id('tracks')} className="check-term-row">
-              {tracksCount(tracks.length)}
+              {withValues(tracksLine(tracks))}
             </span>
           )}
           {ready && (

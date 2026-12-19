@@ -217,12 +217,14 @@ export interface CheckSummary {
   /** The mortgage folder this check's track was loaded in, which the list nests it under; null
    * for a folder and for a check the person opened. */
   folder_id: string | null
-  /** The loaded track of a check that sits in a folder: its rate today, and its kind, changing
-   * for a rate fixed until a change month within its term; null for any other check. */
+  /** The loaded track of a check that sits in a folder: its rate today, its kind, changing for a
+   * rate fixed until a change month within its term, and its first month's payment; null for
+   * any other check. */
   track: {
     rate_kind: 'fixed' | 'prime' | 'changing'
     rate_today: string
     cpi_linked: boolean
+    first_payment: string
   } | null
 }
 

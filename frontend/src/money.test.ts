@@ -18,6 +18,7 @@ import {
   timesOf,
   roundedPercent,
   subtractAmounts,
+  sumAmounts,
   groupTypedAmount,
   normaliseMoneyInput,
   wholeShekelsUp,
@@ -126,6 +127,13 @@ test('subtractAmounts works on decimal strings', () => {
   expect(subtractAmounts('100.50', '0.25')).toBe('100.25')
   expect(subtractAmounts('10.5', '10.50')).toBe('0')
   expect(() => subtractAmounts('1', '2')).toThrow(RangeError)
+})
+
+test('sumAmounts adds decimal strings', () => {
+  expect(sumAmounts(['141780', '56313'])).toBe('198093')
+  expect(sumAmounts(['100.50', '0.25', '9.3'])).toBe('110.05')
+  expect(sumAmounts(['0.5', '0.50'])).toBe('1')
+  expect(sumAmounts([])).toBe('0')
 })
 
 test('roundedPercent rounds half up and drops trailing zeros', () => {

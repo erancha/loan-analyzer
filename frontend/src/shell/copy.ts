@@ -8,6 +8,7 @@ import {
   formatMinute,
   formatMonthAfter,
   formatShekels,
+  sumAmounts,
 } from '../money.ts'
 
 export const SIGN_OUT = 'התנתקות'
@@ -47,8 +48,22 @@ export const createFailed = (message: string) => `לא הצלחנו לפתוח �
 export const showMoreChecks = (count: number) =>
   count === 1 ? 'הצגת בדיקה נוספת' : `הצגת ${count} בדיקות נוספות`
 export const SHOW_FEWER_CHECKS = 'הצגת פחות בדיקות'
-/** How many tracks a mortgage folder holds, on its months row. */
-export const tracksCount = (count: number) => (count === 1 ? 'מסלול אחד' : `${count} מסלולים`)
+/** How many tracks a mortgage folder holds. */
+const tracksCount = (count: number) => (count === 1 ? 'מסלול אחד' : `${count} מסלולים`)
+/** A mortgage folder's months row: how many tracks it holds, then what they owe together, then
+ * what they pay together in a month. The sum owed is left out while a track holds no loan, and
+ * the monthly sum while a track's stored figures hold no price. */
+export function tracksLine(tracks: CheckSummary[]): string {
+  const amounts = tracks.flatMap((track) => (track.loan === null ? [] : [track.loan.amount]))
+  const payments = tracks.flatMap((track) =>
+    track.track === null ? [] : [track.track.first_payment],
+  )
+  return [
+    tracksCount(tracks.length),
+    ...(amounts.length === tracks.length ? [trackAmount(sumAmounts(amounts))] : []),
+    ...(payments.length === tracks.length ? [`${trackAmount(sumAmounts(payments))} חודשי`] : []),
+  ].join(' · ')
+}
 type ListedTrack = NonNullable<CheckSummary['track']>
 /** A loaded track's kind on its line under its folder, in the abbreviation banks use for it, and
  * in full for the line's tooltip. Key: the rate kind, then whether the track is linked to the
