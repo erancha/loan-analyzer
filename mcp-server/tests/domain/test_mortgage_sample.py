@@ -1,4 +1,4 @@
-"""The sample mortgage text the landing page links to states, for each fixed track, the first
+"""The sample mortgage text a mortgage folder offers states, for each fixed track, the first
 payment the engine prices for it, so a person who pastes the sample unchanged sees no mismatch;
 a fixed track's price reads no market data, so the stated payment never drifts."""
 

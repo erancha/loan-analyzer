@@ -241,8 +241,9 @@ export function checkTitle(loan: LoanRequest): string {
 
 export const UNTITLED_CHECK = 'בדיקה חדשה'
 
-/** A check's title in the checks list and in a link to it: a mortgage folder's own, one built
- * from its loan, or the new-check title until it has one. */
+/** A check's title in the checks list and in a link to it: a mortgage folder's own, with its bank
+ * once its tracks name one, a title built from the check's loan, or the new-check title until it
+ * has a loan. */
 export function listedTitle(
   check: Pick<CheckSummary, 'folder' | 'folder_lender' | 'loan'>,
 ): string {
@@ -489,7 +490,8 @@ export const FOLDER_NOTE =
   'תיק משכנתא. הדביקו כאן את פרטי המסלולים מהבנק, וכל מסלול ייפתח כבדיקה משלו.'
 /** The folder note's invitation, while the folder holds no track, to try a made-up mortgage; its
  * chip fills the chat box with the sample, which the person may edit before sending. */
-export const FOLDER_SAMPLE_INVITE = 'רוצים להתנסות קודם? אפשר להתחיל ממשכנתא לדוגמא ולשנות בה מה שרוצים.'
+export const FOLDER_SAMPLE_INVITE =
+  'רוצים להתנסות קודם? אפשר להתחיל ממשכנתא לדוגמא ולשנות בה מה שרוצים.'
 export const FOLDER_SAMPLE_CHIP = 'משכנתא לדוגמא'
 /** The sample mortgage's text, served as is from public/; the agent reads the same file and loads
  * it, sent unchanged in a folder, with no model call. */

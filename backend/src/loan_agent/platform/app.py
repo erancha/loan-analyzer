@@ -324,7 +324,7 @@ def _mount_frontend(app: FastAPI, dist: Path) -> None:
 
 
 # Files a deploy changes under the same name: the HTML, and plain text such as the sample
-# mortgage text the landing page links to.
+# mortgage text a mortgage folder offers.
 _REVALIDATED_TYPES = frozenset({"text/html", "text/plain"})
 
 

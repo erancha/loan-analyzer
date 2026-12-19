@@ -12,8 +12,9 @@ and the model computes none.
   matched line by line, so a track's check opens with the statement's lines about it alone
 - payment_differs: whether code's first payment and the bank's next payment are far enough
   apart that the person should check what was read
-- DEFAULT_LENDER, MAX_TRACKS, PAYMENT_MISMATCH: the lender of a text that names none, the most
-  tracks a call loads, and the share of the bank's payment within which the two agree
+- DEFAULT_LENDER, MAX_TRACKS, PAYMENT_MISMATCH: the lender of tracks when neither their text nor
+  their folder names one, the most tracks a call loads, and the share of the bank's payment
+  within which the two agree
 """
 
 import re
