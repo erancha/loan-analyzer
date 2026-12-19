@@ -649,9 +649,23 @@ describe('added mortgage tracks', () => {
     expect(onOpenCheck).toHaveBeenCalledWith('track-2')
   })
 
+  test("label a check by the number in its track's name, else in Roman numerals", () => {
+    const [first, second, third] = added.created
+    renderAdded({
+      created: [
+        { ...first, name: 'מסלול 11' },
+        { ...second, name: 'פריים' },
+        { ...third, name: null },
+      ],
+      skipped: [],
+    })
+    const buttons = within(screen.getByRole('note')).getAllByRole('button')
+    expect(buttons.map((button) => button.textContent)).toEqual(['11', 'II', 'III'])
+  })
+
   test('name each track skipped with its reason', () => {
     renderAdded(added)
-    expect(screen.getByRole('note')).toHaveTextContent('מסלול 4 לא נוסף: חסר: מועד סיום')
+    expect(screen.getByRole('note')).toHaveTextContent('מסלול IV לא נוסף: חסר: מועד סיום')
   })
 
   test("name a skipped track by the person's name for it", () => {
@@ -668,7 +682,7 @@ describe('added mortgage tracks', () => {
     renderAdded({ created: [], skipped: added.skipped })
     const note = screen.getByRole('note')
     expect(note).not.toHaveTextContent('מסלולי משכנתא נוספו:')
-    expect(note).toHaveTextContent('מסלול 4 לא נוסף: חסר: מועד סיום')
+    expect(note).toHaveTextContent('מסלול IV לא נוסף: חסר: מועד סיום')
     expect(within(note).queryByRole('button')).toBeNull()
   })
 })

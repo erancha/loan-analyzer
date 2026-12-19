@@ -27,6 +27,7 @@ import {
   loadedTrackText,
   paymentDiffers,
   skipReasonText,
+  trackLabel,
   trackSkipped,
 } from './copy.ts'
 import type { Reading, TrackSkipped } from '../api/types.ts'
@@ -415,5 +416,12 @@ test('a skipped track names what is missing, or why it was not loaded', () => {
 
 test("a skipped track is named by the person's name for it, else by its place", () => {
   expect(trackSkipped('פריים', 2, 'המסלול הסתיים')).toBe('פריים לא נוסף: המסלול הסתיים')
-  expect(trackSkipped(null, 2, 'המסלול הסתיים')).toBe('מסלול 2 לא נוסף: המסלול הסתיים')
+  expect(trackSkipped(null, 2, 'המסלול הסתיים')).toBe('מסלול II לא נוסף: המסלול הסתיים')
+})
+
+test('a track is labelled by the number in its name, else by its place in Roman numerals', () => {
+  expect(trackLabel('מסלול 11', 1)).toBe('11')
+  expect(trackLabel('פריים', 4)).toBe('IV')
+  expect(trackLabel(null, 9)).toBe('IX')
+  expect(trackLabel(null, 12)).toBe('XII')
 })

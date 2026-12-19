@@ -649,10 +649,12 @@ from the copied conversation.
 
 The tracks of a mortgage the person already holds, described in a mortgage folder's chat, each
 become a mortgage check of their own. The folder shows a note (`TracksAddedNote` in
-`check/`): "מסלולי משכנתא נוספו: 1, 2, 3", each number a button to the check of the track at that
-place in the description, then a line per track not loaded with its reason, named by the person's
-name for it or else by its place ("מסלול 4 לא נוסף: חסר: מועד סיום"); with no check created only
-those lines show. Each created check opens with a note of
+`check/`): "מסלולי משכנתא נוספו: 4, 8, 11", each label a button to the track's check. A label is
+the number in the bank's name for the track ("מסלול 11" is 11), else the track's place in the
+description in Roman numerals (II), which no bank's number can be mistaken for. A line follows
+per track not loaded with its reason, named by the person's name for it or else by its place
+("מסלול IV לא נוסף: חסר: מועד סיום"); with no check created only those lines show.
+Each created check opens with a note of
 what was loaded (`TrackLoadedNote`): "נטען מסלול 9: 617,517 ₪, 144 חודשים, ריבית קבועה 3.99%, לא
 צמוד.", with the month a changing rate is updated and, when code's first payment differs from the
 bank's, both payments and a suggestion to check what was read. Under it a line links back to the

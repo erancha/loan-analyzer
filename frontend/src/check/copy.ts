@@ -1155,9 +1155,31 @@ export const TRACKS_ADDED = 'מסלולי משכנתא נוספו:'
 /** The hover text of a created track's link: what the check holds. */
 export const createdTrackTitle = (name: string, amount: string, months: number) =>
   `${name}: ${amount}, ${termText(months)}`
-/** A skipped track by the person's name for it, else by its place in their text. */
+const ROMAN_NUMERALS: [number, string][] = [
+  [10, 'X'],
+  [9, 'IX'],
+  [5, 'V'],
+  [4, 'IV'],
+  [1, 'I'],
+]
+/** position is 1-based, and a call loads at most twelve tracks. */
+const romanNumeral = (position: number) => {
+  let rest = position
+  let numeral = ''
+  for (const [value, letters] of ROMAN_NUMERALS) {
+    for (; rest >= value; rest -= value) numeral += letters
+  }
+  return numeral
+}
+/**
+ * A loaded track's short label: the number in the bank's name for it ("מסלול 11" is 11), else its
+ * place in the person's text in Roman numerals, which no bank's track number can be mistaken for.
+ */
+export const trackLabel = (name: string | null, position: number) =>
+  name?.match(/\d+/)?.[0] ?? romanNumeral(position)
+/** A skipped track by the person's name for it, else by its place in Roman numerals. */
 export const trackSkipped = (name: string | null, position: number, why: string) =>
-  `${name ?? `מסלול ${position}`} לא נוסף: ${why}`
+  `${name ?? `מסלול ${romanNumeral(position)}`} לא נוסף: ${why}`
 export const SKIP_REASONS = {
   ended: 'המסלול הסתיים',
   amount: 'היתרה מחוץ לטווח 1,000 עד 10,000,000 ₪',

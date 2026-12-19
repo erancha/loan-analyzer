@@ -6,6 +6,7 @@ import {
   skipReasonText,
   TRACK_LOADED_DEFAULT_NAME,
   TRACKS_ADDED,
+  trackLabel,
   trackSkipped,
 } from './copy.ts'
 
@@ -16,7 +17,7 @@ interface Props {
 
 /**
  * The note on the checks created for the tracks of the person's existing mortgage: a link per
- * check, by the track's place in their description, then a line per track not loaded with why,
+ * check, labelled by trackLabel, then a line per track not loaded with why,
  * named by the person's name for it when they gave one.
  */
 export function TracksAddedNote({ added, onOpenCheck }: Props) {
@@ -38,7 +39,7 @@ export function TracksAddedNote({ added, onOpenCheck }: Props) {
                 )}
                 onClick={() => onOpenCheck(track.check_id)}
               >
-                {track.position}
+                {trackLabel(track.name, track.position)}
               </button>
             </Fragment>
           ))}

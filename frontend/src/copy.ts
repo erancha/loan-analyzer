@@ -44,7 +44,8 @@ export const LANDING_STEPS: LandingStep[] = [
 
 /** The line under the steps on what the analyzer gained lately and what it is due to gain;
  * **marked** words show in bold. */
-export const LANDING_NEW = '🏠 **חדש:** תיק משכנתא עם מסלולים. בקרוב: השוואת תמהילים.'
+export const LANDING_NEW =
+  '🏠 **חדש:** תיק משכנתא עם מסלולים. בקרוב: השוואת תמהילים, עמלת פירעון מוקדם וכדאיות מיחזור.'
 
 /** What the "more" toggle adds under the pitch; **marked** words show in bold. The first says
  * it is a conversation that needs no financial knowledge. */
