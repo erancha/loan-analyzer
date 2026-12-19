@@ -52,6 +52,7 @@ const PRIME_CARD = {
   balloon: null,
   totalToday: '32,547 ₪',
   totalRange: { range: '32,432 עד 34,026 ₪', basis: 'לפי 85 תקופות מהעבר' },
+  untilChange: null,
   price: null,
 }
 
@@ -70,6 +71,7 @@ const FIXED_CARD = {
   balloon: null,
   totalToday: '32,667 ₪',
   totalRange: null,
+  untilChange: null,
   price: null,
 }
 
@@ -139,6 +141,7 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
       balloon: null,
       totalToday: '32,040 ₪',
       totalRange: null,
+      untilChange: null,
       price: {
         interest: 'ריבית: כ-3,040 ₪ על 29,000 ₪',
         rate: '6.9% היום — מתחת לריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)',
@@ -300,6 +303,41 @@ test('the other options are listed cheapest first', () => {
   cheaper.figures = { ...cheaper.figures, total_paid: '31000.00' }
   const card = buildCard(stateOf(optionOfferFixed, { ...optionOfferFixed, data: cheaper, seq: 8 }))
   expect(card.others?.options.map((o) => o.id)).toEqual(['offer-cheaper', 'offer-hapoalim'])
+})
+
+describe('a track whose rate changes to one not known today', () => {
+  const until_change = { months: 28, paid: '24920.00', balance: '5000.40' }
+  // The engine compares no rate of a track whose rate changes, so it holds no market reading.
+  const price = {
+    rate_today: '6.9',
+    against_market: null,
+    market_rate: null,
+    market_rate_month: null,
+  }
+  const changing = {
+    ...optionOfferFixed,
+    data: {
+      ...optionOfferFixed.data,
+      figures: { ...optionOfferFixed.data.figures, until_change, price },
+    },
+  }
+
+  test('shows what is paid up to the change in place of its total and interest', () => {
+    const [card] = buildCard(stateOf(changing)).others!.options
+    expect(card.untilChange).toBe(
+      'ב-28 החודשים עד שינוי הריבית ישולמו 24,920 ₪, והיתרה אז 5,000 ₪. ' +
+        'הריבית לאחר מכן אינה ידועה.',
+    )
+    expect(card.totalToday).toBeNull()
+    expect(card.totalRange).toBeNull()
+    expect(card.price).toMatchObject({ interest: null, rate: '6.9% היום' })
+  })
+
+  test('leaves a track with no change as it was', () => {
+    const [card] = buildCard(stateOf(optionOfferFixed)).others!.options
+    expect(card).toMatchObject({ untilChange: null, totalToday: '32,040 ₪' })
+    expect(card.price?.interest).toBe('ריבית: כ-3,040 ₪ על 29,000 ₪')
+  })
 })
 
 test('balloon option shows the balloon line with the amber chip', () => {

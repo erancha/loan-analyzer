@@ -9,6 +9,7 @@
       "max_base_payment": "1887.99",
       "balloon_due": null,
       "total_paid": "90623.31",
+      "until_change": null,
       "worst": {
         "start": "2022-04-01",
         "end": "2026-03-01",

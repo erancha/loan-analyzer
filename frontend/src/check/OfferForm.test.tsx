@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { Question } from '../api/types.ts'
@@ -24,9 +24,13 @@ import {
   NO_OFFER_YET,
   OFFER_CANCEL,
   OFFER_IN_WORDS_LINK,
+  termRange,
+  type TermRange,
 } from './copy.ts'
 import type { QuestionEntry } from './events.ts'
 import { QuestionBubble } from './QuestionBubble.tsx'
+
+const LOAN_TERMS = termRange(false)
 
 type OfferQuestion = Extract<Question, { kind: 'offer' }>
 
@@ -42,13 +46,14 @@ function form(
   onNoOffer: (() => void) | null = vi.fn(),
   onDescribeOffer = vi.fn(),
   onDraft = vi.fn(),
+  range: TermRange = LOAN_TERMS,
 ) {
   const entry: QuestionEntry = { id: 'q-1', role: 'question', question, leadIn: null, answered: false }
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
       marketRates={MARKET_RATES}
-      maxTermMonths={84}
+      termRange={range}
       entry={entry}
       live
       finances={null}
@@ -160,7 +165,7 @@ test('an empty form marks the missing boxes and sends nothing', async () => {
   await user.click(proceed())
   expect(screen.getByText(OFFER_LENDER_MISSING)).toBeInTheDocument()
   expect(screen.getByText(offerRateInvalid('prime_plus'))).toBeInTheDocument()
-  expect(screen.getByText(offerMonthsInvalid(84))).toBeInTheDocument()
+  expect(screen.getByText(offerMonthsInvalid(LOAN_TERMS))).toBeInTheDocument()
   expect(onAnswer).not.toHaveBeenCalled()
 })
 
@@ -354,9 +359,30 @@ test('a period that is not a whole number of months in range is refused', async 
     await user.clear(monthsBox())
     await user.type(monthsBox(), months)
     await user.click(proceed())
-    expect(screen.getByText(offerMonthsInvalid(84))).toBeInTheDocument()
+    expect(screen.getByText(offerMonthsInvalid(LOAN_TERMS))).toBeInTheDocument()
   }
   expect(onAnswer).not.toHaveBeenCalled()
+})
+
+test('a mortgage check\'s offer takes 3 months, which a loan\'s refuses', async () => {
+  const user = userEvent.setup()
+  const offer: OfferQuestion = {
+    kind: 'offer',
+    lender: 'הבנק',
+    tracks: [{ rate_kind: 'fixed', rate: '4', cpi_linked: false }],
+    max_term_months: null,
+  }
+  const refused = form(offer)
+  await user.type(monthsBox(), '3')
+  await user.click(proceed())
+  expect(screen.getByText(offerMonthsInvalid(LOAN_TERMS))).toBeInTheDocument()
+  expect(refused).not.toHaveBeenCalled()
+  cleanup()
+
+  const onAnswer = form(offer, undefined, undefined, undefined, undefined, termRange(true))
+  await user.type(monthsBox(), '3')
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledOnce()
 })
 
 test('rows are added up to the limit and a single row has no remove button', async () => {

@@ -5,8 +5,9 @@ await their lender's answer, and recommendations.
   message cap
 - Finances (partial until the person has told both figures), LoanRequest
 - Check, which holds the loan, the term, the payment ceiling and the finances
-- Option with its OptionFigures and their OptionPrice, Recommendation, and compares_options:
-  whether a recommendation's card ranks more than one option
+- Option, which may be the person's existing loan, with its OptionFigures, their OptionPrice
+  and UntilChange; Recommendation, and compares_options: whether a recommendation's card ranks
+  more than one option
 - Reading, one loan an offer of open type may mean; AwaitingOffer, an offer that awaits its
   lender's answer, with its readings; quote_covers, whether what a lender quoted covers the
   check's loan amount and term
@@ -133,7 +134,10 @@ class Check:
     """The loan, its term and the payment ceiling are None until set. The ceiling is either
     stated by the person or derived from their finances, and ceiling_source says which; the two
     are set together. archived_at is set when the person archives the check, which makes it
-    read-only; an archived check can always be restored."""
+    read-only; an archived check can always be restored. A folder stands for the person's whole
+    mortgage: it never holds a loan, and the tracks pasted into its chat open as checks of their
+    own. folder_lender is the one bank the folder's tracks name, set when the first of them load;
+    None while no loaded track named one."""
 
     id: str
     user_id: str
@@ -144,6 +148,8 @@ class Check:
     ceiling_source: CeilingSource | None
     finances: Finances
     archived_at: datetime | None = None
+    folder: bool = False
+    folder_lender: str | None = None
 
     def __post_init__(self) -> None:
         _require_utc("created_at", self.created_at)
@@ -152,6 +158,8 @@ class Check:
         assert (self.payment_ceiling is None) == (self.ceiling_source is None), (
             "payment_ceiling and ceiling_source are set together"
         )
+        assert not (self.folder and self.loan is not None), "a folder holds no loan"
+        assert self.folder or self.folder_lender is None, "only a folder has a folder lender"
 
 
 # An example illustrates a loan before any lender's offer; nobody can take it, and a check that
@@ -208,6 +216,28 @@ class OptionPrice:
 
 
 @dataclass(frozen=True)
+class UntilChange:
+    """A fixed mortgage track's figures up to the month its rate changes to one not known
+    today."""
+
+    months: int
+    """The monthly payments at today's rate before the change."""
+    paid: Decimal
+    """The total of those payments."""
+    balance: Decimal
+    """The balance left when the rate changes."""
+
+    def to_json(self) -> dict[str, object]:
+        return {"months": self.months, "paid": str(self.paid), "balance": str(self.balance)}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "UntilChange":
+        return cls(
+            months=data["months"], paid=Decimal(data["paid"]), balance=Decimal(data["balance"])
+        )
+
+
+@dataclass(frozen=True)
 class OptionFigures:
     first_payment: Decimal
     peak_payment: Decimal
@@ -225,6 +255,9 @@ class OptionFigures:
     price: OptionPrice | None
     """None when the stored figures hold no price: those of an option saved by a release whose
     engine reported no rates."""
+    until_change: UntilChange | None
+    """None for a track whose rate never changes to an unknown one, and in figures stored by a
+    release whose engine reported no rate change."""
 
     def to_json(self) -> dict[str, object]:
         """The one encoding of the figures, stored and sent to the page alike: money as decimal
@@ -242,12 +275,14 @@ class OptionFigures:
             "rate_as_of": self.rate_as_of.isoformat(),
             "cpi_as_of": self.cpi_as_of.isoformat(),
             "price": None if self.price is None else self.price.to_json(),
+            "until_change": None if self.until_change is None else self.until_change.to_json(),
         }
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "OptionFigures":
-        # price is the one key stored figures may lack.
+        # price and until_change are the keys stored figures may lack.
         price = data.get("price")
+        until_change = data.get("until_change")
         return cls(
             first_payment=Decimal(data["first_payment"]),
             peak_payment=Decimal(data["peak_payment"]),
@@ -261,6 +296,7 @@ class OptionFigures:
             rate_as_of=date.fromisoformat(data["rate_as_of"]),
             cpi_as_of=date.fromisoformat(data["cpi_as_of"]),
             price=None if price is None else OptionPrice.from_json(price),
+            until_change=None if until_change is None else UntilChange.from_json(until_change),
         )
 
 
@@ -293,6 +329,9 @@ class Option:
     is priced at the check's term up to it."""
     summary: OptionFigures
     created_at: datetime
+    existing: bool = False
+    """Marks the person's existing loan, a track of a mortgage they already hold, as against an
+    offer or an example they may take."""
 
     def __post_init__(self) -> None:
         _require_utc("created_at", self.created_at)

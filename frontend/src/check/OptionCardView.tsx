@@ -82,8 +82,9 @@ function trackLine(option: OptionCard, onAskMethods: Props['onAskMethods']): Rea
 /**
  * One saved option: its label when the card ranks it, a frame when it is the preferred one, a chip
  * when it is only an example, the track, its lender with the chip that says how the monthly
- * payment behaves, today's payment, a real offer's price under it, for a payment the prime rate
- * or the index can move, the amber chip of its worst period, and a balloon's line. Its figures
+ * payment behaves, today's payment, for a track whose rate changes to one not known today what it
+ * pays up to the change, a real offer's price under it, for a payment the prime rate or the index
+ * can move, the amber chip of its worst period, and a balloon's line. Its figures
  * take the colour of a value, as in the conversation; a payment today above the check's ceiling
  * is red, and its tooltip says so with both amounts. The method's name in the track and the words
  * of its chip each open a tooltip whose link asks the conversation how the repayment methods
@@ -122,7 +123,12 @@ export function OptionCardView({ option, onAskMethods }: Props) {
       >
         {withValues(monthlyPayment(option.paymentToday))}
       </p>
-      {option.price !== null && <p className="option-price">{withValues(option.price.interest)}</p>}
+      {option.untilChange !== null && (
+        <p className="option-price">{withValues(option.untilChange)}</p>
+      )}
+      {option.price !== null && option.price.interest !== null && (
+        <p className="option-price">{withValues(option.price.interest)}</p>
+      )}
       {option.price !== null && option.price.rate !== null && (
         <p className="option-price">
           {withValues(option.price.rate, RATE_CLASS[option.price.rateLevel])}

@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, cast, get_args
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from fakes import (
     BALLOON_SIMULATION,
     LEUMI_READINGS,
+    MORTGAGE_FIXED_SIMULATION,
     NOW,
     PRIME_SIMULATION,
     PRIME_TRACK,
@@ -60,6 +61,7 @@ from loan_agent.application.agent_graph import (
 from loan_agent.application.check_tools import (
     ASKED_RESULT,
     READING_ON_SCREEN,
+    TRACKS_ON_SCREEN,
     CheckTools,
     ToolDeps,
 )
@@ -73,6 +75,8 @@ from loan_agent.domain.models import (
 )
 from loan_agent.platform.checkpointer import checkpoint_serde
 from loan_agent.ports.events import (
+    MESSAGE_USER,
+    MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_DROPPED,
     OFFER_IDENTIFIED,
@@ -105,6 +109,7 @@ CHECK_TOOL_NAMES = {
     "show_chart",
     "show_scenario",
     "show_status",
+    "add_mortgage_tracks",
 }
 
 
@@ -491,6 +496,41 @@ async def test_a_status_on_the_screen_ends_the_turn_with_no_reply(world: World) 
     assert following.received == []
     assert [m.name for m in tool_messages(state["messages"])] == ["show_status"]
     assert [event.type for event in world.sink.events] == [STATUS_SHOWN]
+
+
+def test_the_prompt_loads_described_mortgage_tracks_with_their_tool() -> None:
+    assert "add_mortgage_tracks" in SYSTEM_PROMPT
+
+
+async def test_loaded_mortgage_tracks_end_the_turn_with_no_reply(world: World) -> None:
+    await world.checks.set_folder(CHECK)
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION, MORTGAGE_FIXED_SIMULATION]
+    described = {
+        "name": "מסלול 9",
+        "rate_kind": "fixed",
+        "rate_today": "4.27%",
+        "cpi_linked": True,
+        "amount_left": "141,780.15 ₪",
+        "months_left": 144,
+        "excerpt": "מסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים",
+    }
+    model = ScriptedChatModel(replies=[calls(("add_mortgage_tracks", {"tracks": [described]}))])
+    following = ScriptedChatModel(replies=[])
+
+    state = await run(world, model, follow_up_model=following).ainvoke(
+        said("המסלולים שלי:\nמסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים"),
+        check_config(PERSON, CHECK),
+    )
+
+    assert following.received == []
+    (result,) = tool_messages(state["messages"])
+    assert (result.name, result.content) == ("add_mortgage_tracks", TRACKS_ON_SCREEN)
+    (added,) = await world.sink.all_of(CHECK, MORTGAGE_TRACKS_ADDED)
+    created: list[dict[str, Any]] = cast(Any, added["created"])
+    assert [check["position"] for check in created] == [1]
+    assert added["skipped"] == []
+    (opening, *_) = await world.sink.all_of(cast(str, created[0]["check_id"]), MESSAGE_USER)
+    assert opening == {"text": "מסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים"}
 
 
 async def test_tool_activity_names_every_agent_tool(world: World) -> None:

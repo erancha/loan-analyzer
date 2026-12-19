@@ -2,9 +2,13 @@
 
 from loan_engine.domain.assumptions import PRIME_MARGIN
 
+# A consumer loan owes MIN_PRINCIPAL and runs MIN_TERM months at least. A mortgage's track may be
+# far smaller and shorter, since a mortgage taken years ago is often near its end.
 MIN_PRINCIPAL = 10000
+MIN_MORTGAGE_PRINCIPAL = 1000
 MAX_PRINCIPAL = 10000000
 MIN_TERM = 6
+MIN_MORTGAGE_TERM = 1
 # A consumer loan runs for MAX_TERM months at most, and a track of a mortgage for
 # MAX_MORTGAGE_TERM.
 MAX_TERM = 84

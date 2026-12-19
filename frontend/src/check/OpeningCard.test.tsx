@@ -15,12 +15,22 @@ import {
   OPENING_EXPLANATION,
   openingLoanLine,
   PURPOSE_CHOICES,
+  SKIP_TO_FOLDER,
 } from './copy.ts'
 import { OpeningCard } from './OpeningCard.tsx'
 
-function card(onSubmit = vi.fn().mockResolvedValue(true), explained = false) {
-  render(<OpeningCard onSubmit={onSubmit} explained={explained} />)
+function card(
+  onSubmit = vi.fn().mockResolvedValue(true),
+  explained = false,
+  onSkip = vi.fn().mockResolvedValue(true),
+) {
+  render(<OpeningCard onSubmit={onSubmit} onSkip={onSkip} explained={explained} />)
   return onSubmit
+}
+
+/** The card with this skip and every other argument at its default. */
+function cardSkipping(onSkip: () => Promise<boolean>) {
+  card(undefined, undefined, vi.fn(onSkip))
 }
 
 const goal = (name: string) => screen.getByRole('radio', { name })
@@ -203,4 +213,54 @@ test('a digit typed in the middle of an amount keeps the caret after it', async 
   await userEvent.type(loanBox(), '5', { initialSelectionStart: 1, initialSelectionEnd: 1 })
   expect(loanBox()).toHaveValue('15,000')
   expect((loanBox() as HTMLInputElement).selectionStart).toBe(2)
+})
+
+const skip = () => screen.queryByRole('button', { name: SKIP_TO_FOLDER })
+
+test('the skip shows only beside a mortgage goal', async () => {
+  card()
+  expect(skip()).toBeNull()
+  await userEvent.click(goal('רכב'))
+  expect(skip()).toBeNull()
+  await userEvent.click(goal('אחר'))
+  expect(skip()).toBeNull()
+  await userEvent.click(goal('משכנתא'))
+  expect(skip()).toBeEnabled()
+})
+
+test('the skip needs no amount and is sent once, the card staying disabled', async () => {
+  const onSkip = vi.fn().mockResolvedValue(true)
+  const onSubmit = vi.fn().mockResolvedValue(true)
+  card(onSubmit, false, onSkip)
+  await userEvent.click(goal('משכנתא'))
+  expect(loanBox()).toHaveValue('')
+  await userEvent.click(skip()!)
+  expect(onSkip).toHaveBeenCalledOnce()
+  expect(onSubmit).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(skip()).toBeDisabled())
+  await userEvent.click(skip()!)
+  expect(onSkip).toHaveBeenCalledOnce()
+})
+
+test('a skip that was not sent leaves it enabled again', async () => {
+  let finish: (sent: boolean) => void = () => undefined
+  cardSkipping(() => new Promise<boolean>((resolve) => (finish = resolve)))
+  await userEvent.click(goal('משכנתא'))
+  await userEvent.click(skip()!)
+  expect(skip()).toBeDisabled()
+  finish(false)
+  await vi.waitFor(() => expect(skip()).toBeEnabled())
+})
+
+test('a refused skip logs the reason and is enabled again, with no line on the card', async () => {
+  const reason = 'the check already holds a loan'
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  cardSkipping(() => Promise.reject(new ApiException(409, reason)))
+  await userEvent.click(goal('משכנתא'))
+  const before = document.body.textContent
+  await userEvent.click(skip()!)
+  await vi.waitFor(() => expect(skip()).toBeEnabled())
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining(reason))
+  warn.mockRestore()
+  expect(document.body.textContent).toBe(before)
 })

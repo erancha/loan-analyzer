@@ -163,15 +163,18 @@ windows.
 ## Policy
 
 The limits and searches below are what the agent's term card, ceiling check and remedies rest
-on. Their values are constants in `domain/assumptions.py`. The engine prices a principal of
-10,000 to 10,000,000 ₪ and a term of 6 to 84 months, for every purpose; a car loan may run past
-the usual 60 months, as a bridging loan does.
+on. Their values are constants in `domain/assumptions.py` and `domain/limits.py`. The engine
+prices a consumer loan of 10,000 to 10,000,000 ₪ and a term of 6 to 84 months, for every purpose;
+a car loan may run past the usual 60 months, as a bridging loan does.
 
 A check opened with the mortgage goal on its opening card prices one track of a mortgage, the
 whole amount on one rate. Its tracks are marked `mortgage`, and for them:
 
-- the term runs up to 360 months (`MAX_MORTGAGE_TERM`), and the term searches below run up to
-  360 in place of 84;
+- the term runs from 1 to 360 months (`MIN_MORTGAGE_TERM`, `MAX_MORTGAGE_TERM` in
+  `domain/limits.py`), and the term searches below run up to 360 in place of 84, still starting
+  at 6 months;
+- the principal starts at 1,000 ₪ (`MIN_MORTGAGE_PRINCIPAL`), since an existing mortgage often
+  holds a small track near its end; a loan with any mortgage track takes this minimum;
 - no worst case is calculated;
 - a fixed rate is compared with the Bank of Israel's average rate on new housing loans at a
   fixed rate, the unlinked average (4.62% in 2026-08) for an unlinked track and the CPI-linked
@@ -267,6 +270,92 @@ good one, so every real offer is shown with its price, worked out in code and ne
 `simulate_loan` returns each track's rate today, its comparison and its average with the average's
 month, and the agent stores them with the option's figures. An option saved before the engine
 reported them has no rate line; its interest cost is still shown.
+
+### A rate that changes
+
+Some fixed mortgage tracks hold their rate for a few years, often five, and then change it to a
+rate not known today; many of them are linked to the CPI. A fixed mortgage track, linked or
+unlinked, may name the month of that change (`rate_changes_after_months` on `Track` in
+`domain/models.py`), which must fall within its term: from 1 to one month below `term_months`.
+
+- The engine prices the whole term at today's rate, as for any fixed track, and reports the
+  months up to the change apart (`until_change` of `simulate_loan`): what is paid over them and
+  the balance left when the rate changes.
+- Its total repaid assumes today's rate holds to the end, which is no forecast, so the text
+  summary of such a track gives the amount paid up to the change and the balance then, names no
+  total, and ends with "rate changes after N months; the cost after that is unknown"; the loan's
+  total is stated as what is repaid if every rate held to the end.
+- No published average describes a rate that will change, so such a track gets no market
+  average and no comparison (`market_average` in `domain/policy.py`).
+
+### A mortgage folder
+
+A check may stand for the person's whole mortgage rather than for one loan: a mortgage folder. Only
+a check not yet under way becomes one, a check with no loan and no message of the person's;
+figures typed on its finances panel do not count as either. A folder never holds a loan: the
+opening card, the model's `set_loan`, and every tool that needs the loan refuse it, and the
+model is told the check is a folder rather than asked for an amount. The tracks pasted into its
+chat load as below, each as a check of its own; tracks load in a folder only, and any other check
+refuses them, its model pointing the person to a folder. A mortgage comes from one bank, so a
+folder holds one bank's tracks: the first bank a loaded track names becomes the folder's lender,
+and tracks that name two banks, or a bank other than the folder's, are refused with no check
+created. A check stays a folder, and a copy of it, made in the app or by `sql-helper.sh --clone`,
+is one too, with the same lender.
+
+### Loading an existing mortgage track
+
+A person may describe in a mortgage folder's chat the tracks of a mortgage they already hold, up to
+12 in one message. The agent's `add_mortgage_tracks` takes each track's figures as the model read
+them from the text, and code computes every figure below from them, loading each track as a mortgage
+track that starts today (`application/loaded_tracks.py`):
+
+- Amounts and rates are read as the bank prints them, with the ₪ and % signs, spaces and
+  thousands commas dropped: `118,511.28 ₪` is 118,511.28 and `4.270000%` is 4.27.
+- The amount is the principal still owed plus the linkage the bank adds to it (118,511.28 +
+  23,268.87 = 141,780.15). Interest accrued since the last payment is not part of it.
+- The term is the months left when the text gives them, else the months from the month after
+  today through the end month, inclusive: on 2026-12-18 an end of 2038-12 gives 144, and an end
+  of 2026-12 gives none, so the track has ended.
+- A prime track's margin is the one the text gives, else its rate today less today's prime.
+- A rate fixed between change dates is a fixed track at today's rate whose rate changes after
+  the months from the month after today up to the change month (2030-01 gives 36). A change
+  month that is not after the month after today is refused; one at or past the end of the term
+  leaves an ordinary fixed track.
+- Every track is repaid in equal payments, with no fees, under the bank the text names for any of
+  its tracks, else the folder's lender, or `הבנק שלי` when neither names one.
+
+The model names each track's lines with the track, whole lines copied from the message together
+with the lines every track shares (the bank's name, a table's header). A named line matches a line
+of the message when the two are equal once direction marks (U+200E, U+200F, U+202A to U+202E) are
+removed, every run of whitespace is one space, and the ends are stripped. The track's lines are
+the person's own matched lines, as they wrote them, in the message's order, each once; a line may
+belong to several tracks, and a message of one line is every track's. Every track's lines are
+matched before any track is priced: a track with no line, or with a line that matches none (a
+changed figure, part of a line), refuses the whole call, naming the track and the line, and no
+check is created.
+
+A track is not loaded, and is named with its reason, when a figure it needs is missing (its rate or
+margin, the amount owed, the end month or months left, or the change month of a changing rate), when
+it has ended, when its amount falls outside 1,000 to 10,000,000 ₪, its term passes 360 months, its
+fixed rate falls outside 0% to 30% or its margin outside -1.5 to 20, when the engine refuses it, or
+when building its check is refused (`failed`; that check is deleted and the other tracks are still
+loaded). Each other track becomes a check of its own: the loan with the mortgage purpose, the months
+left as its confirmed term, and the track as the lender's offer, marked as the person's existing
+loan (`existing` on the option); code then evaluates it as any check with one offer. The new check's
+conversation opens with the track's own lines of the person's message, not counted against their
+messages, so its model can answer about every figure the statement gives of that track, such as
+accrued interest or early-repayment fees, and not only those the track was priced from; its
+`track.loaded` names the check the message was sent in. When the text
+gives the bank's next payment and code's first payment differs from it by more than 1% of it, the
+new check's opening line shows both, so the person checks what was read.
+
+A misread figure is corrected in the track's own check with the chat's usual tools. No lender is
+asked about an existing loan, so a new amount or term prices it again in place, under the same
+option, where a lender's offer would wait for its lender's answer; a term down to 1 month (the
+mortgage terms above) keeps a track near its end at its months left. A track whose rate changes
+takes only a term longer than the months to its change, which the engine enforces. A corrected
+track saved in place of the existing loan is the existing loan, and keeps the months to its
+change when the correction leaves them out.
 
 ### Proposed term
 

@@ -1,9 +1,9 @@
 """Postgres implementations of the persistence ports.
 
 Core building blocks:
-- PostgresCheckRepository: check rows with their loan, term, ceiling and finances, always read
-  through the owning person; deleting or cloning one takes everything it produced in one
-  transaction
+- PostgresCheckRepository: check rows with their loan, term, ceiling, finances, folder mark and
+  folder lender, always read through the owning person; deleting or cloning one takes everything
+  it produced in one transaction
 - PostgresOptionRepository, PostgresAwaitingOfferRepository, PostgresRecommendationRepository:
   what a check produced; a check keeps one recommendation
 - PostgresCheckEventStore: per-check event log; each append locks the check's row, so sequence
@@ -172,6 +172,12 @@ class PostgresCheckRepository:
                     return finances
         return None
 
+    async def set_folder(self, check_id: str) -> None:
+        await self._update(check_id, folder=True)
+
+    async def set_folder_lender(self, check_id: str, lender: str) -> None:
+        await self._update(check_id, folder_lender=lender)
+
     async def archive(self, check_id: str, at: datetime) -> None:
         await self._update(check_id, archived_at=at)
 
@@ -202,6 +208,7 @@ class PostgresCheckRepository:
                         "max_term_months",
                         "figures",
                         "created_at",
+                        "existing",
                     ],
                     select(
                         literal(clone.id),
@@ -213,6 +220,7 @@ class PostgresCheckRepository:
                         OptionRow.max_term_months,
                         OptionRow.figures,
                         OptionRow.created_at,
+                        OptionRow.existing,
                     ).where(OptionRow.check_id == source_id),
                 )
             )
@@ -271,6 +279,8 @@ def _check_row(check: Check) -> CheckRow:
         finances=_finances_data(check.finances),
         created_at=check.created_at,
         archived_at=check.archived_at,
+        folder=check.folder,
+        folder_lender=check.folder_lender,
     )
 
 
@@ -285,6 +295,8 @@ def _check(row: CheckRow) -> Check:
         ceiling_source=cast(CeilingSource | None, row.ceiling_source),
         finances=_finances(row.finances),
         archived_at=_optional_utc(row.archived_at),
+        folder=row.folder,
+        folder_lender=row.folder_lender,
     )
 
 
@@ -344,6 +356,7 @@ def _option_row(option: Option) -> OptionRow:
         max_term_months=option.max_term_months,
         figures=option.summary.to_json(),
         created_at=option.created_at,
+        existing=option.existing,
     )
 
 
@@ -358,6 +371,7 @@ def _option(row: OptionRow) -> Option:
         max_term_months=row.max_term_months,
         summary=OptionFigures.from_json(row.figures),
         created_at=_utc(row.created_at),
+        existing=row.existing,
     )
 
 

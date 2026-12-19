@@ -90,6 +90,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   // What the checks list unfolds: the archived checks, and the live checks that are not pinned.
   // Kept here because the list is rebuilt with the check page on every switch of checks.
   const [archivedOpen, setArchivedOpen] = useState(false)
+  // Whether the list shows only the mortgage checks; it lasts until the page reloads.
+  const [mortgagesTicked, setMortgagesTicked] = useState(false)
   const [moreOpen, setMoreOpen] = useState(true)
   // Whether the open check shows its finances line; each check opens with it hidden.
   const [showFinances, setShowFinances] = useState(false)
@@ -251,9 +253,13 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
   }
 
+  // A check the list does not show yet, such as a clone, is listed before it opens.
   async function openCheck(id: string) {
-    wantedRef.current = id
-    await refresh()
+    if (checks === null) throw new Error(`check ${id} opened before the list arrived`)
+    if (!checks.some((check) => check.id === id)) {
+      wantedRef.current = id
+      await refresh()
+    }
     select(id, 'chat')
   }
 
@@ -353,6 +359,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         archivedOpen={archivedOpen}
         onArchivedToggle={toggleArchived}
         onArchivedWanted={fetchArchived}
+        mortgagesTicked={mortgagesTicked}
+        onMortgagesTick={setMortgagesTicked}
         onClone={(id) => void duplicate(id, null)}
         onArchive={(id) => void archive(id)}
         onRestore={(id) => void restore(id)}

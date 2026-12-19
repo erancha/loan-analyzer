@@ -10,7 +10,6 @@ export const SIGN_OUT_HINT = 'יציאה מהחשבון'
 /** The name of the plus icon beside the checks list's heading, which opens a new check, and the
  * text of the button a person with no check sees when creating one failed. */
 export const NEW_CHECK = 'פתיחת בדיקה חדשה'
-export const UNTITLED_CHECK = 'בדיקה חדשה'
 export const ARCHIVE_WHILE_ANSWERING =
   'אי אפשר להעביר בדיקה לארכיון בזמן שהעוזר עונה. נסו שוב בעוד רגע.'
 export const RECOMMENDATION_READY = 'המלצה מוכנה'

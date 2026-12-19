@@ -4,7 +4,8 @@ Core building blocks:
 - CheckRunner.create: a new, empty check for the signed-in person
 - CheckRunner.send: records the person's message and runs the turn as a background task; the
   retry phrase of a person RetryRoute lists reruns their last other message on its stronger
-  model
+  model, and the page's sample mortgage sent as given in a mortgage folder loads its tracks with
+  no model call
 - CheckRunner.send_term_ceiling: records the payment ceiling the person typed on the term card,
   saves it, shows the term card for it and saves its term, then shows the offer form with no
   model call, or, on a check with options, runs a model turn as a confirmed term does
@@ -17,7 +18,9 @@ Core building blocks:
 - CheckRunner.send_schedule: records the line of a click on an option's total and answers it with
   the option's repayment schedule as a table, with no model call
 - CheckRunner.send_opening: saves the opening card's goal and amount as the check's loan, records
-  the card's line and shows the term card, with no model call
+  the card's line and shows the term card, with no model call; a mortgage folder refuses it
+- CheckRunner.make_folder: makes a check with no loan and no message of the person's a mortgage
+  folder, which never holds a loan
 - CheckRunner.send_offer: saves the offer the page's form sent as fields, records the form's line
   and the save, as a save_offer call of the model's with its result, and runs the turn, whose
   first model call presents the recommendation
@@ -63,6 +66,13 @@ ceiling, which fits it at a longer term its lender allows, ends with the terms c
 the offer at the longer terms, once per offer and term. A turn that ends on a question of the
 model's or on an offer's reading leaves these to a later turn, since the person answers that
 first.
+
+A model turn that loaded tracks of the person's existing mortgage starts the conversation of each
+check it created with the track's line and its save, recorded as the model's own save_offer call,
+so that check's first turn reads it as saved, and ends with no question of the runner's after the
+tracks' line. The message that loaded them counts once. A check holding an existing loan is not
+asked for a ceiling unprompted, since its payment is already set; a ceiling the person states
+there is asked again when their change passes it, as in any check.
 
 A turn streams the model's text to open pages as live message.delta events, each carrying the
 whole text of its message so far, so a page that joins mid-reply catches up from the next one.
@@ -111,9 +121,12 @@ from loan_agent.application.event_sink import HeldEventSink
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
 from loan_agent.application.methods_answer import METHODS_ANSWER
+from loan_agent.application.mortgage_sample import is_sample, sample_tracks
 from loan_agent.domain.errors import (
     CheckArchivedError,
+    CheckNotFreshError,
     CheckNotRestorableError,
+    FolderHoldsNoLoanError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -130,6 +143,8 @@ from loan_agent.ports.events import (
     MESSAGE_DELTA,
     MESSAGE_RETRACTED,
     MESSAGE_USER,
+    MORTGAGE_FOLDER,
+    MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_UNRECOGNIZED,
     OPTIONS_REMOVED,
@@ -148,8 +163,8 @@ log = structlog.get_logger(__name__)
 
 RUNNING = {"status": "running"}
 IDLE = {"status": "idle"}
-# The last events of a turn that leave the person something to answer first: a question, an
-# offer's readings card, or the request for an unrecognized offer's details.
+# The last events of a turn that leave the person something to answer or read first: a question,
+# an offer's readings card, or the request for an unrecognized offer's details.
 _ANSWERED_ON_SCREEN = frozenset({QUESTION_ASKED, OFFER_AWAITING, OFFER_UNRECOGNIZED})
 
 FAILURE_MESSAGE = "לא הצלחתי להשלים את התשובה. אפשר לנסות שוב."
@@ -205,6 +220,26 @@ LONGER_TERMS_OFFERED = (
 SCENARIO_OFFERED = (
     "The screen offered the person a form to simulate {movement} rising each year, with a skip; "
     "their answer arrives as the next message, starting 'סימולציה:'."
+)
+# What a check created for a track of the person's existing mortgage starts its conversation
+# with: the person's line naming the track, by its name or else its place in their text, then
+# the save as the model's own save_offer call with this result, then a closing line.
+LOADED_TRACK_LINE = "{track} מהמשכנתא הקיימת שלי: {amount} ₪ ל-{term_months} חודשים."
+LOADED_TRACK_UNNAMED = "מסלול {position}"
+LOADED_TRACK_SAVED = (
+    "The person's existing mortgage track was loaded as this check's loan, its months left as "
+    "the check's confirmed term, and the track as the offer of their bank, marked as their "
+    "existing loan, with code's evaluation. It is saved: do not save it again."
+)
+LOADED_TRACK_SHOWN = (
+    "The screen showed the loaded track with its evaluation; the person's next message asks "
+    "about it."
+)
+# What a mortgage folder's conversation records of the page's sample mortgage, sent as given and
+# loaded by code.
+SAMPLE_TRACKS_LOADED = (
+    "The person sent the screen's sample mortgage as given, and its three made-up tracks loaded "
+    "as checks of their own; the screen lists them, so say nothing more of them unless asked."
 )
 # A turn this long or longer is logged with its time and model calls.
 SLOW_TURN = timedelta(seconds=15)
@@ -299,8 +334,11 @@ class CheckRunner:
         window: timedelta,
         clock: Callable[[], datetime],
         retry: RetryRoute | None,
+        mortgage_sample: str | None,
     ) -> None:
+        """mortgage_sample: the page's sample mortgage text, None when the agent serves no page."""
         self._graph = graph
+        self._mortgage_sample = mortgage_sample
         self._retry_route = retry
         self._checks = checks
         self._events = events
@@ -325,9 +363,22 @@ class CheckRunner:
     async def send(self, user: User, check_id: str, text: str) -> None:
         """Raises CheckNotFoundError for an unknown check or another person's, CheckArchivedError
         for an archived one, TurnConflictError while the check runs a turn, and TurnLimitError
-        when the person's messages are used up. It reaches the model, so it is counted."""
+        when the person's messages are used up. It reaches the model, so it is counted, except
+        the page's sample mortgage sent as given in a mortgage folder, which code loads."""
+        if await self._is_folder_sample(user, check_id, text):
+            await self._start(
+                user, check_id, text, self._answer_mortgage_sample, reaches_model=False
+            )
+            return
         answer = self._retry if self._may_retry(user, text) else self._run
         await self._start(user, check_id, text, answer, reaches_model=True)
+
+    async def _is_folder_sample(self, user: User, check_id: str, text: str) -> bool:
+        return (
+            self._mortgage_sample is not None
+            and is_sample(text, self._mortgage_sample)
+            and (await self._checks.get(user.id, check_id)).folder
+        )
 
     def _may_retry(self, user: User, text: str) -> bool:
         return (
@@ -420,12 +471,15 @@ class CheckRunner:
     ) -> None:
         """The opening card's goal, amount and loan kind: the loan is saved before the message is
         stored, and the term card answers it with no model call. It raises as send does, the cap
-        aside, and ToolError for a check that already holds a loan or a loan set_loan refuses;
-        nothing is recorded then."""
+        aside, FolderHoldsNoLoanError for a mortgage folder, and ToolError for a check that
+        already holds a loan or a loan set_loan refuses; nothing is recorded then."""
         tools = CheckTools(user.id, check_id, self._tool_deps)
 
         async def save_loan() -> None:
-            if (await self._checks.get(user.id, check_id)).loan is not None:
+            check = await self._checks.get(user.id, check_id)
+            if check.folder:
+                raise FolderHoldsNoLoanError(check_id)
+            if check.loan is not None:
                 raise ToolError("the check already holds a loan")
             await tools.set_loan(purpose, str(amount), mortgage=mortgage)
 
@@ -513,6 +567,8 @@ class CheckRunner:
                 source.payment_ceiling,
                 source.ceiling_source,
                 source.finances,
+                folder=source.folder,
+                folder_lender=source.folder_lender,
             )
             left_out = (CHECK_ARCHIVED, CHECK_RESTORED, CHECK_CLONED)
             await self._checks.clone(source.id, clone, left_out)
@@ -644,6 +700,20 @@ class CheckRunner:
             await self._checks.archive(check_id, now)
             await self._sink.emit(check_id, CHECK_ARCHIVED, {"archived_at": now.isoformat()})
 
+    async def make_folder(self, user: User, check_id: str) -> None:
+        """Raises as archive does, and CheckNotFreshError for a folder, or a check that holds a
+        loan or a message of the person's; nothing is recorded then. Finances typed on the panel
+        leave a check fresh."""
+        async with self._send_lock:
+            check = await self._idle_open_check(user, check_id)
+            if check.folder or check.loan is not None:
+                raise CheckNotFreshError(check_id)
+            events = await self._events.list(check_id, 0)
+            if any(event.type == MESSAGE_USER for event in events):
+                raise CheckNotFreshError(check_id)
+            await self._checks.set_folder(check_id)
+            await self._sink.emit(check_id, MORTGAGE_FOLDER, {})
+
     async def restore(self, user: User, check_id: str) -> None:
         """Raises CheckNotFoundError for an unknown check or another person's, and
         CheckNotRestorableError for a check that is not archived."""
@@ -737,6 +807,7 @@ class CheckRunner:
                     await self._store_replies(check_id, part["data"])
                 else:
                     raise AssertionError(f"unrequested stream part {part['type']!r}")
+            await self._start_loaded_track_conversations(user_id, check_id)
             await self._offer_shorter_term_when_due(user_id, check_id, config)
             await self._offer_scenario_when_due(check_id, config)
             await self._ask_ceiling_when_due(user_id, check_id)
@@ -760,6 +831,45 @@ class CheckRunner:
                 seconds=round(elapsed.total_seconds()),
                 model_calls=model_calls,
             )
+
+    async def _start_loaded_track_conversations(self, user_id: str, check_id: str) -> None:
+        """Starts the conversation of each check this turn created for a track of the person's
+        existing mortgage, so its first model turn reads the track as saved and runs from a
+        conversation that ends on a model message, as a provider requires."""
+        events = await self._events.list(check_id, 0)
+        start = max(i for i, event in enumerate(events) if event.type == MESSAGE_USER)
+        for event in events[start:]:
+            if event.type == MORTGAGE_TRACKS_ADDED:
+                for created in cast(Sequence[Mapping[str, object]], event.data["created"]):
+                    await self._start_loaded_track_conversation(user_id, created)
+
+    async def _start_loaded_track_conversation(
+        self, user_id: str, created: Mapping[str, object]
+    ) -> None:
+        """created: one entry of mortgage_tracks.added's created list. The opening message is the
+        track's own lines of the person's message, which the loaded check stores first, then the
+        line naming its track, so the model reads the statement's figures of that track alone and
+        knows which track the check holds."""
+        loaded_id = cast(str, created["check_id"])
+        (option,) = await self._tool_deps.options.list(loaded_id)
+        (excerpt, *_) = await self._sink.all_of(loaded_id, MESSAGE_USER)
+        name = created["name"]
+        track = LOADED_TRACK_UNNAMED.format(position=created["position"]) if name is None else name
+        line = LOADED_TRACK_LINE.format(
+            track=track,
+            amount=f"{Decimal(cast(str, created['amount'])):,}",
+            term_months=created["term_months"],
+        )
+        saved = {"tracks": option.loan["tracks"], "lender": option.lender}
+        await record_exchange(
+            self._graph,
+            check_config(user_id, loaded_id),
+            [
+                HumanMessage(f"{excerpt['text']}\n\n{line}"),
+                *code_call(SAVE_OFFER, saved, LOADED_TRACK_SAVED),
+                AIMessage(LOADED_TRACK_SHOWN),
+            ],
+        )
 
     async def _offer_shorter_term_when_due(
         self, user_id: str, check_id: str, config: RunnableConfig
@@ -827,9 +937,11 @@ class CheckRunner:
 
     async def _ask_ceiling_when_due(self, user_id: str, check_id: str) -> None:
         """Asks for the payment ceiling once a check has a recommendation and no ceiling, unless
-        the check was asked before (a clone keeps its source's asking), or the turn already ends
-        with a question of the model's or with an offer's reading the person answers first. Asks
-        for a new one when the person's change to the loan left the recommendation above it.
+        the check was asked before (a clone keeps its source's asking), the check holds the
+        person's existing loan, whose payment is already theirs and so counts as asked, or the
+        turn already ends with a question of the model's or an offer's reading the person reads
+        first. Asks for a new one when the person's change to the loan
+        left the recommendation above the ceiling they stated, the existing loan's too.
         The page words the question and sends it back with the answer, so the model reads both
         in the person's next message."""
         check = await self._checks.get(user_id, check_id)
@@ -847,6 +959,8 @@ class CheckRunner:
                 )
             return
         if any(_is_ceiling_question(event) for event in events):
+            return
+        if any(option.existing for option in await self._tool_deps.options.list(check_id)):
             return
         await self._sink.emit(check_id, QUESTION_ASKED, CEILING_QUESTION)
 
@@ -899,6 +1013,15 @@ class CheckRunner:
             return said
 
         await self._answer_without_model(user_id, check_id, text, "market answer", reply)
+
+    async def _answer_mortgage_sample(self, user_id: str, check_id: str, text: str) -> None:
+        async def reply(tools: CheckTools) -> AIMessage:
+            assert self._mortgage_sample is not None
+            await tools.add_mortgage_tracks(sample_tracks(self._mortgage_sample), text)
+            await self._start_loaded_track_conversations(user_id, check_id)
+            return AIMessage(SAMPLE_TRACKS_LOADED)
+
+        await self._answer_without_model(user_id, check_id, text, "mortgage sample", reply)
 
     async def _answer_methods(self, user_id: str, check_id: str, text: str) -> None:
         async def reply(tools: CheckTools) -> AIMessage:

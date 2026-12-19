@@ -20,6 +20,7 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   show_chart: 'מכין גרף של נתוני השוק',
   show_scenario: 'מחשב תרחיש',
   show_status: 'מסכם את מצב הבדיקה',
+  add_mortgage_tracks: 'טוען את מסלולי המשכנתא',
   simulate_loan: 'מחשב את ההלוואה',
   market_series: 'קורא את נתוני השוק',
 }

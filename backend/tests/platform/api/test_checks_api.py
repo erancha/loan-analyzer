@@ -1,8 +1,9 @@
 """Checks over HTTP: a person creates, lists, reads, clones, archives, restores and deletes only
-their own checks, saves a check's finances, term and answers on its awaiting offers, sends
-messages and the answers to the page's cards within the turn rules, and their ID token never
-reaches a checkpoint. Startup ends the turns a stopped process left running; the health probe
-answers while the process runs and the readiness probe needs the database."""
+their own checks, makes a new one a mortgage folder, saves a check's finances, term and answers
+on its awaiting offers, sends messages and the answers to the page's cards within the turn rules,
+and their ID token never reaches a checkpoint. Startup ends the turns a stopped process left
+running; the health probe answers while the process runs and the readiness probe needs the
+database."""
 
 import asyncio
 import threading
@@ -84,6 +85,8 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
             "messages": None,
             "has_finances": False,
             "awaiting_offers": [],
+            "folder": False,
+            "folder_lender": None,
         },
         {
             "id": "c-rec",
@@ -104,6 +107,8 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
             "messages": None,
             "has_finances": True,
             "awaiting_offers": [],
+            "folder": False,
+            "folder_lender": None,
         },
     ]
 
@@ -265,6 +270,7 @@ def test_get_shows_the_loan_figures_options_and_the_recommendation(
                     "market_rate": "7.9",
                     "market_rate_month": "2026-08-01",
                 },
+                "until_change": None,
             },
             "created_at": "2026-10-27T09:00:00Z",
         }
@@ -781,6 +787,67 @@ def test_archive_and_restore_answer_204(world: World, client: TestClient) -> Non
     assert client.post("/api/checks/c-rec/restore").status_code == 409
 
 
+def test_a_new_check_becomes_a_folder_with_204_and_is_listed_and_viewed_as_one(
+    world: World, client: TestClient
+) -> None:
+    check_id = client.post("/api/checks").json()["id"]
+    assert client.get(f"/api/checks/{check_id}").json()["folder"] is False
+
+    assert client.post(f"/api/checks/{check_id}/folder").status_code == 204
+
+    (listed,) = client.get("/api/account-data").json()["checks"]
+    assert (listed["id"], listed["folder"]) == (check_id, True)
+    assert client.get(f"/api/checks/{check_id}").json()["folder"] is True
+    assert [event.type for event in world.events.rows[check_id]] == ["mortgage.folder"]
+
+
+def test_a_second_folder_mark_is_409_and_stores_one_event(world: World, client: TestClient) -> None:
+    """Two tabs, or a double click, on one new check's skip."""
+    check_id = client.post("/api/checks").json()["id"]
+    assert client.post(f"/api/checks/{check_id}/folder").status_code == 204
+
+    again = client.post(f"/api/checks/{check_id}/folder")
+
+    assert (again.status_code, again.json()["check_id"]) == (409, check_id)
+    assert [event.type for event in world.events.rows[check_id]] == ["mortgage.folder"]
+
+
+def test_a_folder_of_a_check_with_a_loan_is_409_and_an_opening_on_a_folder_is_409(
+    world: World, client: TestClient
+) -> None:
+    """Two tabs on one new check: whichever of the opening and the skip lands second is
+    refused, and the check stays as the first left it."""
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    opened = client.post("/api/checks").json()["id"]
+    assert client.post(f"/api/checks/{opened}/opening", json=OPENING).status_code == 202
+    world.drain(client)
+    folder = client.post("/api/checks").json()["id"]
+    assert client.post(f"/api/checks/{folder}/folder").status_code == 204
+
+    refused_folder = client.post(f"/api/checks/{opened}/folder")
+    refused_opening = client.post(f"/api/checks/{folder}/opening", json=OPENING)
+
+    assert (refused_folder.status_code, refused_folder.json()["check_id"]) == (409, opened)
+    assert (refused_opening.status_code, refused_opening.json()["check_id"]) == (409, folder)
+    assert world.checks.rows[opened].folder is False
+    assert world.checks.rows[folder].loan is None
+    assert [event.type for event in world.events.rows[folder]] == ["mortgage.folder"]
+
+
+def test_a_folder_of_another_persons_check_is_404_and_of_an_archived_one_409(
+    world: World, public_key: Path
+) -> None:
+    with world.client(public_key, token=OMER_TOKEN) as omer:
+        omers = omer.post("/api/checks").json()["id"]
+    with world.client(public_key, token=DANA_TOKEN) as dana:
+        assert dana.post(f"/api/checks/{omers}/folder").status_code == 404
+        archived = dana.post("/api/checks").json()["id"]
+        assert dana.post(f"/api/checks/{archived}/archive").status_code == 204
+        assert dana.post(f"/api/checks/{archived}/folder").status_code == 409
+    assert world.checks.rows[omers].folder is False
+    assert world.checks.rows[archived].folder is False
+
+
 def test_a_restored_check_takes_messages(world: World, client: TestClient) -> None:
     seed_recommended_check(world)
     world.replies(AIMessage("שלום"))
@@ -888,6 +955,16 @@ def test_put_term_outside_6_to_84_is_422(world: World, client: TestClient) -> No
     for term in (5, 85):
         response = client.put("/api/checks/c-rec/term", json={"term_months": term})
         assert response.status_code == 422
+
+
+def test_put_term_takes_a_mortgage_term_of_3_months(world: World, client: TestClient) -> None:
+    mortgage = LoanRequest("משכנתא", Decimal(120000), True)
+    world.checks.rows["c-m"] = Check("c-m", DANA.id, NOW, mortgage, 144, None, None, Finances())
+
+    response = client.put("/api/checks/c-m/term", json={"term_months": 3})
+
+    assert response.status_code == 204
+    assert world.checks.rows["c-m"].term_months == 3
 
 
 def test_put_term_to_an_archived_check_is_409(world: World, client: TestClient) -> None:

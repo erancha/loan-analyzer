@@ -89,6 +89,18 @@ export interface OptionFigures {
   /** Absent from an option.saved event stored before the engine reported the rates, and null
    * for an option saved then; the card then shows no rate line. */
   price?: OptionPrice | null
+  /** A fixed mortgage track's figures up to the month its rate changes to one not known today;
+   * null for any other track, and absent from an option.saved event stored before the engine
+   * reported them. */
+  until_change?: UntilChange | null
+}
+
+/** What a track pays at today's rate up to its rate change: the months, their payments' total
+ * and the balance left then. */
+export interface UntilChange {
+  months: number
+  paid: string
+  balance: string
 }
 
 export interface OptionData {
@@ -197,6 +209,11 @@ export interface CheckSummary {
   has_finances: boolean
   /** Offers waiting on the lender's answer, oldest first. */
   awaiting_offers: AwaitingSummary[]
+  /** A mortgage folder: it never holds a loan, and tracks pasted in it open checks of their own. */
+  folder: boolean
+  /** The one bank a folder's tracks come from, which titles it; null until a loaded track names
+   * one. */
+  folder_lender: string | null
 }
 
 export interface CheckView {
@@ -211,6 +228,10 @@ export interface CheckView {
   options: OptionView[]
   recommendation: RecommendationView | null
   archived: boolean
+  /** A mortgage folder, which holds no loan. */
+  folder: boolean
+  /** The one bank a folder's tracks come from; null until a loaded track names one. */
+  folder_lender: string | null
 }
 
 export interface RecommendationPresented {
@@ -345,6 +366,53 @@ export interface FormOffer {
   tracks: (OfferTrackDraft & { rate: string })[]
   max_term_months: number
   method: FormMethod
+}
+
+/** A track of an existing mortgage loaded into a check of its own; position is its 1-based place
+ * in the person's description. */
+export interface TrackCreated {
+  check_id: string
+  position: number
+  name: string | null
+  amount: string
+  term_months: number
+}
+
+/** A figure a described track lacked, which kept it from being loaded. */
+export type MissingFigure = 'rate' | 'amount_left' | 'end' | 'next_change_month'
+
+/** A described track not loaded: a figure missing (named in `missing`), a track already ended,
+ * an amount, a rate, a term or a change month the analyzer does not price, or a check that failed
+ * while it was built (`failed`). */
+export interface TrackSkipped {
+  position: number
+  name: string | null
+  reason: 'missing' | 'ended' | 'amount' | 'rate' | 'term' | 'change' | 'failed'
+  missing: MissingFigure[]
+}
+
+/** The checks the tracks of the person's existing mortgage were loaded into, in the order
+ * described, and the tracks not loaded. */
+export interface MortgageTracksAdded {
+  created: TrackCreated[]
+  skipped: TrackSkipped[]
+}
+
+/** The opening event of a check loaded from a track of an existing mortgage. A `changing` track
+ * holds a fixed rate until `next_change_month`, then one not known today. `payment` holds the
+ * bank's next payment beside code's first one when the two differ; null otherwise. */
+export interface TrackLoaded {
+  name: string | null
+  amount: string
+  term_months: number
+  rate_kind: 'fixed' | 'prime' | 'changing'
+  rate_today: string
+  cpi_linked: boolean
+  next_change_month: string | null
+  lender: string
+  payment: { bank: string; computed: string } | null
+  /** The check the person pasted the track into; absent on tracks loaded before it was kept. */
+  source_check_id?: string
 }
 
 /** Hands the source check's conversation over to its copy. */
@@ -506,6 +574,9 @@ export const CHECK_EVENT_TYPES = [
   'check.archived',
   'check.restored',
   'check.cloned',
+  'mortgage_tracks.added',
+  'track.loaded',
+  'mortgage.folder',
   'offer.awaiting',
   'offer.identified',
   'offer.unrecognized',
@@ -609,6 +680,9 @@ export type CheckEvent =
   | Sequenced<'schedule.shown', ScheduleShown>
   | Sequenced<'check.archived', CheckArchived>
   | Sequenced<'check.cloned', CheckCloned>
+  | Sequenced<'mortgage_tracks.added', MortgageTracksAdded>
+  | Sequenced<'track.loaded', TrackLoaded>
+  | Sequenced<'mortgage.folder', Record<string, never>>
   | Sequenced<'check.restored', Record<string, never>>
   | Sequenced<'status.shown', Record<string, never>>
   | Sequenced<'offer.awaiting', AwaitingOffer>

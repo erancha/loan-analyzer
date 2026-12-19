@@ -100,6 +100,7 @@ def make_figures() -> OptionFigures:
             market_rate=Decimal("7.9"),
             market_rate_month=date(2026, 8, 1),
         ),
+        until_change=None,
     )
 
 
@@ -178,6 +179,40 @@ async def test_a_check_round_trips_its_loan_term_ceiling_and_finances(repos: Rep
             await call
 
 
+async def test_a_check_is_not_a_folder_until_set_one(repos: Repos) -> None:
+    await repos.checks.add(make_check("c-folder"))
+    assert (await repos.checks.get(PERSON, "c-folder")).folder is False
+
+    await repos.checks.set_folder("c-folder")
+
+    assert (await repos.checks.get(PERSON, "c-folder")).folder is True
+    with pytest.raises(CheckNotFoundError):
+        await repos.checks.set_folder("c-missing")
+
+
+async def test_a_clone_of_a_folder_is_a_folder(repos: Repos) -> None:
+    await repos.checks.add(make_check("c-folder-src", "folder-cloner"))
+    await repos.checks.set_folder("c-folder-src")
+    source = await repos.checks.get("folder-cloner", "c-folder-src")
+
+    await repos.checks.clone("c-folder-src", replace(source, id="c-folder-copy"), ())
+
+    assert (await repos.checks.get("folder-cloner", "c-folder-copy")).folder is True
+
+
+async def test_a_folder_names_its_lender_and_its_clone_keeps_it(repos: Repos) -> None:
+    await repos.checks.add(make_check("c-lender-src", "lender-cloner"))
+    await repos.checks.set_folder("c-lender-src")
+    assert (await repos.checks.get("lender-cloner", "c-lender-src")).folder_lender is None
+
+    await repos.checks.set_folder_lender("c-lender-src", "לאומי")
+    source = await repos.checks.get("lender-cloner", "c-lender-src")
+    await repos.checks.clone("c-lender-src", replace(source, id="c-lender-copy"), ())
+
+    assert source.folder_lender == "לאומי"
+    assert (await repos.checks.get("lender-cloner", "c-lender-copy")).folder_lender == "לאומי"
+
+
 async def test_latest_finances_skips_the_current_check_and_incomplete_ones(repos: Repos) -> None:
     person = "reuser"
     complete_old = Finances(Decimal("10000.00"), Decimal("4000.00"))
@@ -226,6 +261,23 @@ async def test_option_round_trip(repos: Repos) -> None:
         await repos.options.get("c-opt", "o-missing")
     with pytest.raises(KeyError):
         await repos.options.get("c-other", "o-1")
+
+
+async def test_an_existing_loan_keeps_its_mark_when_replaced_and_cloned(repos: Repos) -> None:
+    await repos.checks.add(make_check("c-mine", "holder"))
+    loan = {"tracks": [{"principal": "100000.00", "term_months": 240}]}
+    held = Option(
+        "o-1", "c-mine", loan, "offer", "Bank X", None, None, make_figures(), T0, existing=True
+    )
+    await repos.options.add(held)
+    assert (await repos.options.get("c-mine", "o-1")).existing
+
+    await repos.options.replace(replace(held, lender="Bank Y"))
+    assert (await repos.options.get("c-mine", "o-1")).existing
+
+    source = await repos.checks.get("holder", "c-mine")
+    await repos.checks.clone("c-mine", replace(source, id="c-mine-copy"), ())
+    assert (await repos.options.get("c-mine-copy", "o-1")).existing
 
 
 async def test_option_remove_takes_only_the_named_options_of_the_check(repos: Repos) -> None:

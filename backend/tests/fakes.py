@@ -7,6 +7,8 @@ Core building blocks:
 - awaiting_offer: an awaiting offer of a given lender and payment
 - ASSESSED_BOUNDS, PRIME_SIMULATION, BALLOON_SIMULATION: the captured engine results as the
   adapter parses them
+- MORTGAGE_FIXED_SIMULATION, MORTGAGE_PRIME_SIMULATION, MORTGAGE_CHANGING_SIMULATION: the
+  engine's prices of three mortgage tracks, the last with a rate change, parsed by the adapter
 - reading, readings_of, LEUMI_READINGS: the engine's readings of an offer, built by hand
 - FakeLoanEngine: answers with values captured from the real engine (adapters/fixtures/engine),
   overridable per test, and records its calls
@@ -31,7 +33,7 @@ from langchain_core.messages.tool import tool_call_chunk
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from pydantic import Field
 
-from loan_agent.adapters.engine_mcp import market_series_of, offer_readings_of
+from loan_agent.adapters.engine_mcp import _figures, market_series_of, offer_readings_of
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
     AwaitingOffer,
@@ -122,6 +124,7 @@ PRIME_SIMULATION = Simulation(
             market_rate=Decimal("7.9"),
             market_rate_month=date(2026, 8, 1),
         ),
+        until_change=None,
     ),
     structured=engine_fixture("simulate_loan_unlinked_prime"),
 )
@@ -144,8 +147,27 @@ BALLOON_SIMULATION = Simulation(
             market_rate=Decimal("7.9"),
             market_rate_month=date(2026, 8, 1),
         ),
+        until_change=None,
     ),
     structured=engine_fixture("simulate_loan_linked_balloon"),
+)
+
+
+def simulation_fixture(name: str) -> Simulation:
+    result = engine_fixture(name)
+    return Simulation(figures=_figures(result), structured=result)
+
+
+MORTGAGE_FIXED_SIMULATION = simulation_fixture("simulate_loan_mortgage_fixed")
+MORTGAGE_PRIME_SIMULATION = simulation_fixture("simulate_loan_mortgage_prime")
+MORTGAGE_CHANGING_SIMULATION = simulation_fixture("simulate_loan_mortgage_changing")
+SAMPLE_FIXED_SIMULATION = simulation_fixture("simulate_loan_sample_fixed")
+SAMPLE_PRIME_SIMULATION = simulation_fixture("simulate_loan_sample_prime")
+SAMPLE_LINKED_SIMULATION = simulation_fixture("simulate_loan_sample_linked")
+SAMPLE_SIMULATIONS = (SAMPLE_FIXED_SIMULATION, SAMPLE_PRIME_SIMULATION, SAMPLE_LINKED_SIMULATION)
+# The page's sample mortgage, as the agent reads it from the page's build.
+MORTGAGE_SAMPLE = (Path(__file__).parents[2] / "frontend/public/mortgage-sample.txt").read_text(
+    encoding="utf-8"
 )
 
 
@@ -260,6 +282,14 @@ class InMemoryCheckRepository:
             if check.id != other_than and not check.finances.missing()
         ]
         return others[0].finances if others else None
+
+    async def set_folder(self, check_id: str) -> None:
+        if check_id not in self.rows:
+            raise CheckNotFoundError(check_id)
+        self.rows[check_id] = replace(self.rows[check_id], folder=True)
+
+    async def set_folder_lender(self, check_id: str, lender: str) -> None:
+        self.rows[check_id] = replace(self.rows[check_id], folder_lender=lender)
 
     async def archive(self, check_id: str, at: datetime) -> None:
         if check_id not in self.rows:
@@ -472,10 +502,11 @@ def _kind(mortgage: bool) -> dict[str, bool]:
 class FakeLoanEngine:
     """Answers in place of the loan engine and records every call in calls.
 
-    simulations are answered in order; simulate_error, suggest_error, assess_error and
-    market_error, when set, are raised instead; scenarios are answered in order, or
-    scenario_error raised when set; suggest answers the captured tracks at the
-    principal and term asked for; market_series answers from the captured engine result.
+    simulations are answered in order, an EngineError among them raised in its turn;
+    simulate_error, suggest_error, assess_error and market_error, when set, are raised instead;
+    scenarios are answered in order, or scenario_error raised when set; suggest answers the
+    captured tracks at the principal and term asked for; market_series answers from the captured
+    engine result.
     comfortable_terms and largest_loans answer the ceiling searches, None meaning nothing fits;
     offer_terms answers offer_term, or offer_term_error is raised when set; proposed answers the
     offer first-payment search; bounds answers assess. offer_readings answers readings, captured
@@ -483,7 +514,7 @@ class FakeLoanEngine:
     it is set."""
 
     bounds: Bounds = ASSESSED_BOUNDS
-    simulations: list[Simulation] = field(default_factory=list)
+    simulations: list[Simulation | EngineError] = field(default_factory=list)
     simulate_error: EngineError | None = None
     suggest_error: EngineError | None = None
     assess_error: EngineError | None = None
@@ -511,7 +542,10 @@ class FakeLoanEngine:
         self.calls.append(("simulate", loan))
         if self.simulate_error is not None:
             raise self.simulate_error
-        return self.simulations.pop(0)
+        answer = self.simulations.pop(0)
+        if isinstance(answer, EngineError):
+            raise answer
+        return answer
 
     async def suggest(
         self, principal: Decimal, term_months: int, *, mortgage: bool

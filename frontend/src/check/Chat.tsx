@@ -14,6 +14,7 @@ import {
   CEILING_CHIP,
   LONGER_TERMS_CHIP,
   MARKET_SAMPLE,
+  MORTGAGE_SAMPLE_PATH,
   CLEAR_INPUT,
   NO_OFFER_YET,
   OFFER_IN_WORDS_SAMPLE,
@@ -27,13 +28,16 @@ import {
   cloneLine,
   declinedFormsLine,
   messagesLeft,
-  termMaxMonths,
+  termRange,
   withLastMonth,
 } from './copy.ts'
 import type { CardPhrase } from './copy.ts'
 import { ArchiveNote } from './ArchiveNote.tsx'
 import { BubbleFoot } from './BubbleFoot.tsx'
 import { CloneNote } from './CloneNote.tsx'
+import { TrackLoadedNote } from './TrackLoadedNote.tsx'
+import { FolderNote } from './FolderNote.tsx'
+import { TracksAddedNote } from './TracksAddedNote.tsx'
 import { isArchived, isMessage } from './events.ts'
 import type {
   ChatEntry,
@@ -419,6 +423,15 @@ export function Chat({
 
   const fillMarketSample = () => fillInput(MARKET_SAMPLE.text)
 
+  async function fillMortgageSample() {
+    const response = await fetch(MORTGAGE_SAMPLE_PATH)
+    if (!response.ok) throw new Error(`the sample mortgage answered ${response.status}`)
+    fillInput((await response.text()).trim())
+  }
+  const holdsTracks = entries.some(
+    (entry) => entry.role === 'tracksAdded' && entry.added.created.length > 0,
+  )
+
   /** Empties the chat box and leaves the cursor in it: a sample filled in by mistake, or a text
    * the person gave up on. */
   function clearInput() {
@@ -524,7 +537,7 @@ export function Chat({
             ceiling={ceiling}
             ceilingFormula={ceilingFormula}
             marketRates={marketRates}
-            maxTermMonths={termMaxMonths(mortgage)}
+            termRange={termRange(mortgage)}
             onAnswer={onAnswer}
             onSkip={onSkip}
             onNoOffer={samplesOffered ? declineOfferForm : null}
@@ -557,6 +570,15 @@ export function Chat({
           <ArchiveNote archive={entry.archive} />
         ) : entry.role === 'cloned' ? (
           <CloneNote cloneId={entry.cloneId} onOpenCheck={onOpenCheck} />
+        ) : entry.role === 'tracksAdded' ? (
+          <TracksAddedNote added={entry.added} onOpenCheck={onOpenCheck} />
+        ) : entry.role === 'trackLoaded' ? (
+          <TrackLoadedNote track={entry.track} onOpenCheck={onOpenCheck} />
+        ) : entry.role === 'folder' ? (
+          <FolderNote
+            onSampleChip={holdsTracks ? null : () => void fillMortgageSample()}
+            live={answerable}
+          />
         ) : entry.role === 'readings' ? (
           <ReadingsCard
             entry={entry}

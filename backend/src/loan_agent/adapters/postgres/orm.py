@@ -47,6 +47,10 @@ class CheckRow(Base):
     """The finances told so far, money as decimal strings; a figure not yet told is null."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    folder: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """A mortgage folder, which holds no loan."""
+    folder_lender: Mapped[str | None] = mapped_column(Text)
+    """The one bank a folder's tracks name; null until a loaded track names one."""
 
 
 class OptionRow(Base):
@@ -64,6 +68,7 @@ class OptionRow(Base):
     max_term_months: Mapped[int | None] = mapped_column(Integer)
     figures: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    existing: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
 class RecommendationRow(Base):

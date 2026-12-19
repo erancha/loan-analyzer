@@ -21,12 +21,16 @@ import {
   questionLabel,
   skipLine,
   termBasisLine,
-  termMaxMonths,
+  termRange,
   withLastMonth,
   termMarketLine,
+  loadedTrackText,
+  paymentDiffers,
+  skipReasonText,
+  trackSkipped,
 } from './copy.ts'
-import type { Reading } from '../api/types.ts'
-import { awaitingAvis, identifiedMax } from '../test/fixtures.ts'
+import type { Reading, TrackSkipped } from '../api/types.ts'
+import { awaitingAvis, identifiedMax, trackLoaded } from '../test/fixtures.ts'
 
 const now = new Date(2026, 9, 29, 22, 40)
 
@@ -158,8 +162,8 @@ test('a suggested shorter term a near miss above the ceiling states the excess',
 test('a mortgage track that fits nothing names its own longest term', () => {
   const stated = termBasisLine({ kind: 'ceiling', amount: '700', fits: false }, '4553.64', 360)
   expect(stated).toContain('גם ב-360 חודשים')
-  expect(termMaxMonths(true)).toBe(360)
-  expect(termMaxMonths(false)).toBe(84)
+  expect(termRange(true)).toEqual({ min: 1, max: 360 })
+  expect(termRange(false)).toEqual({ min: 6, max: 84 })
 })
 
 test('a term the person typed is said to be theirs', () => {
@@ -365,4 +369,51 @@ test('a term card names the average it was worked out at, by the kind of loan', 
   expect(termMarketLine({ ...market, mortgage: true })).toBe(
     'חישוב לפי הריבית הממוצעת למשכנתאות בריבית קבועה לא צמודה, 4.62% (בנק ישראל, 08/2026)',
   )
+})
+
+test("a loaded track's line names its figures, as the person's bank report shows them", () => {
+  expect(loadedTrackText(trackLoaded.data)).toBe(
+    'נטען מסלול 9: 617,517 ₪, 144 חודשים, ריבית קבועה 3.99%, לא צמוד.',
+  )
+})
+
+test("a loaded track's line adds both payments when code's differs from the bank's", () => {
+  const payment = { bank: '5100', computed: '5236.18' }
+  expect(loadedTrackText({ ...trackLoaded.data, payment })).toBe(
+    'נטען מסלול 9: 617,517 ₪, 144 חודשים, ריבית קבועה 3.99%, לא צמוד.' +
+      paymentDiffers('5,236', '5,100'),
+  )
+})
+
+test("a changing track's line says when its rate changes; a prime one gives its rate today", () => {
+  const changing = { ...trackLoaded.data, rate_kind: 'changing' as const, cpi_linked: true }
+  expect(loadedTrackText({ ...changing, next_change_month: '2029-04-01' })).toBe(
+    'נטען מסלול 9: 617,517 ₪, 144 חודשים, ריבית קבועה 3.99%, צמוד למדד. הריבית תתעדכן ב-04/2029.',
+  )
+  const prime = { ...trackLoaded.data, rate_kind: 'prime' as const, rate_today: '5.5', name: null }
+  expect(loadedTrackText(prime)).toBe(
+    'נטען מסלול משכנתא: 617,517 ₪, 144 חודשים, מסלול פריים, 5.5% היום, לא צמוד.',
+  )
+})
+
+test('a skipped track names what is missing, or why it was not loaded', () => {
+  const missing: TrackSkipped = {
+    position: 2,
+    name: null,
+    reason: 'missing',
+    missing: ['rate', 'end'],
+  }
+  expect(skipReasonText(missing)).toBe('חסר: ריבית, מועד סיום')
+  expect(skipReasonText({ ...missing, reason: 'ended', missing: [] })).toBe('המסלול הסתיים')
+  expect(skipReasonText({ ...missing, reason: 'failed', missing: [] })).toBe(
+    'לא ניתן היה ליצור את הבדיקה',
+  )
+  expect(skipReasonText({ ...missing, reason: 'change', missing: [] })).toBe(
+    'מועד שינוי הריבית חל עד התשלום הקרוב',
+  )
+})
+
+test("a skipped track is named by the person's name for it, else by its place", () => {
+  expect(trackSkipped('פריים', 2, 'המסלול הסתיים')).toBe('פריים לא נוסף: המסלול הסתיים')
+  expect(trackSkipped(null, 2, 'המסלול הסתיים')).toBe('מסלול 2 לא נוסף: המסלול הסתיים')
 })

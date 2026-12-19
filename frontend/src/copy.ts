@@ -44,7 +44,7 @@ export const LANDING_STEPS: LandingStep[] = [
 
 /** The line under the steps on what the analyzer gained lately and what it is due to gain;
  * **marked** words show in bold. */
-export const LANDING_NEW = '🏠 **חדש:** גם מסלול במשכנתא. בקרוב: תמהיל שלם.'
+export const LANDING_NEW = '🏠 **חדש:** תיק משכנתא עם מסלולים. בקרוב: השוואת תמהילים.'
 
 /** What the "more" toggle adds under the pitch; **marked** words show in bold. The first says
  * it is a conversation that needs no financial knowledge. */
@@ -111,7 +111,7 @@ export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
 export const INVITE_MESSAGE = {
   pitch:
     'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית' +
-    ` ${COMPARES_EXPLAINS_RECOMMENDS}. 🏠 חדש: גם מסלול במשכנתא.`,
+    ` ${COMPARES_EXPLAINS_RECOMMENDS}. 🏠 חדש: תיק משכנתא עם מסלולים.`,
   site: '🎁 השימוש בחינם:',
   demo: `${DEMO_MARK} יש גם הדגמה קצרה, בלי להירשם:`,
 }

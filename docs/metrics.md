@@ -20,15 +20,16 @@ LangGraph's checkpoints tell (below), and the model's cost, which comes from `mo
 per answered model call with the dollars it cost at the model's listed prices then. A check cloned
 in the app is a check like any other: it opens when it is cloned and has the steps of its source.
 The events it copied (`copied`) are no round trips and no one's activity, so what was done once is
-counted once. A day is a day in Israel, and every panel counts the whole days the chosen range
-touches, so panels side by side cover the same span; the default range is the last 14 days, today
-included, and the range menu offers whole days only, from today alone to the last 5 years. A chart
-over time has one bar per hour on a range of one day, per day up to a month, per week (from Sunday)
-up to six months, per month up to two years and per quarter beyond, and a bar for each of them, with
-or without activity; its title names which. An open dashboard refreshes every 30 seconds, and its
-menu offers 30 seconds, 1, 5 or 10 minutes; Grafana refuses any refresh shorter than 30 seconds, an
-address that asks for one included, since every refresh runs each panel's query on the loan
-analyzer's database.
+counted once. A mortgage folder (`mortgage.folder`), which holds no loan, is not a check here, nor
+is its clone; the round trips of its chat count as any others. A day is a day in Israel, and every
+panel counts the whole days the chosen range touches, so panels side by side cover the same span;
+the default range is the last 14 days, today included, and the range menu offers whole days only,
+from today alone to the last 5 years. A chart over time has one bar per hour on a range of one day,
+per day up to a month, per week (from Sunday) up to six months, per month up to two years and per
+quarter beyond, and a bar for each of them, with or without activity; its title names which. An open
+dashboard refreshes every 30 seconds, and its menu offers 30 seconds, 1, 5 or 10 minutes; Grafana
+refuses any refresh shorter than 30 seconds, an address that asks for one included, since every
+refresh runs each panel's query on the loan analyzer's database.
 
 A **round trip** is one exchange: everything from a person's action, a typed message or an answer
 on a card, until the app has finished responding and waits for the person again, however many
@@ -114,8 +115,9 @@ nothing and are current on every read. The metrics deploy applies it each time i
 - `metrics.events` — every event's person, check and time, without its type or content.
 - `metrics.round_trips` — one row per round trip: its check, person, start and end, whether it
   involved the AI, whether it failed, its response time and the example options it saved.
-- `metrics.checks` — one row per check: its person, when it opened, the steps it has, whether
-  an offer of it awaits its lender, whether it has a simulation, and where it stopped.
+- `metrics.checks` — one row per check, mortgage folders left out: its person, when it opened,
+  the steps it has, whether an offer of it awaits its lender, whether it has a simulation, and
+  where it stopped.
 - `metrics.people` — each person's first event.
 - `metrics.model_calls` — one row per answered model call: its day, hour, kind and dollars.
 - `metrics_public.hours` — the totals of each hour, with its day: checks opened, checks with each

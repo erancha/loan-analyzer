@@ -313,6 +313,7 @@ async def test_offer_readings_prices_each_reading_with_money_in_agorot(
             "one_time_fee": "0",
             "monthly_fee": "0",
             "mortgage": False,
+            "rate_changes_after_months": None,
         },
         "first_payment": "972.81",
         "total_rate": "10.75",
@@ -649,4 +650,57 @@ async def test_a_mortgage_track_is_simulated_with_no_historical_window(
     assert len(priced["schedule"]) == 240
     assert "a mortgage track is not replayed" in result.content[0].text
     assert refused.is_error
-    assert "at most 84 for a consumer loan" in refused.content[0].text
+    assert "between 6 and 84 for a consumer loan" in refused.content[0].text
+
+
+async def test_a_mortgage_track_is_suggested_below_a_consumer_loans_smallest_principal(
+    settings: Settings, history: MarketHistory
+) -> None:
+    small = {"principal": 8000, "term_months": 84}
+    async with client(settings, history) as c:
+        mortgage = await c.call_tool("suggest_tracks", {**small, "mortgage": True})
+        consumer = await c.call_tool("suggest_tracks", {**small, "mortgage": False})
+    assert not mortgage.is_error, mortgage.content
+    assert consumer.is_error
+    assert "10,000" in consumer.content[0].text
+
+
+async def test_a_track_whose_rate_changes_reports_its_cost_up_to_the_change(
+    settings: Settings, history: MarketHistory
+) -> None:
+    track = {
+        "principal": 120000,
+        "term_months": 120,
+        "rate_kind": "fixed",
+        "annual_rate": "3.5",
+        "cpi_linked": False,
+        "method": "spitzer",
+        "mortgage": True,
+    }
+    async with client(settings, history) as c:
+        result = await c.call_tool(
+            "simulate_loan",
+            {"loan": {"tracks": [{**track, "rate_changes_after_months": 36}, track]}},
+        )
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    changing, steady = result.structured_content["tracks"]
+    rows = simulate(Track(**track), history).base.rows  # type: ignore[arg-type]
+    assert changing["until_change"] == {
+        "months": 36,
+        "paid": cents(sum((row.payment for row in rows[:36]), Decimal(0))),
+        "balance": cents(rows[35].balance),
+    }
+    assert (
+        changing["average_rate"],
+        changing["average_rate_month"],
+        changing["against_average"],
+    ) == (None, None, None)
+    assert steady["until_change"] is None
+    assert steady["against_average"] is not None
+    text = result.content[0].text
+    first, second = (line for line in text.splitlines() if line.startswith("Track "))
+    assert first.endswith("rate changes after 36 months; the cost after that is unknown.")
+    assert "total repaid" not in first
+    assert "total repaid" in second
+    assert "Loan: first payment" in text and "total repaid if every rate held to the end" in text

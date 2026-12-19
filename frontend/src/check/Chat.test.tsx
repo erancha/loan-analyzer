@@ -25,8 +25,10 @@ import {
   statusPrime,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
-import { MARKET_RATES } from '../test/fixtures.ts'
+import { MARKET_RATES, trackLoaded, tracksAdded } from '../test/fixtures.ts'
 import type { ChatEntry, ChatMessage, CheckState, QuestionEntry } from './events.ts'
+
+const AT = '2026-12-18T09:30:00+00:00'
 
 const exchange: ChatMessage[] = [
   { id: 'u-1', role: 'user', text: 'רוצה לקנות רכב', complete: true },
@@ -617,6 +619,74 @@ test('an archived check ends with the manual archive line and no input', () => {
   expect(note).toHaveTextContent('הבדיקה נסגרה והועברה לארכיון.')
   expect(note).toHaveTextContent('ב-14.11.2026 הבדיקה הועברה לארכיון ידנית.')
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+})
+
+describe('added mortgage tracks', () => {
+  const added = tracksAdded(3).data
+
+  function renderAdded(data: typeof added, onOpenCheck = vi.fn()) {
+    render(
+      <Chat
+        {...noQuestion}
+        messages={[...exchange, { id: 'ta-3', role: 'tracksAdded', added: data, at: AT }]}
+        turn="idle"
+        failure={null}
+        notice={null}
+        onSend={vi.fn()}
+        onOpenCheck={onOpenCheck}
+      />,
+    )
+    return onOpenCheck
+  }
+
+  test('name the checks created, each a button that opens its check', async () => {
+    const onOpenCheck = renderAdded(added)
+    const note = screen.getByRole('note')
+    expect(note).toHaveTextContent('מסלולי משכנתא נוספו: 1, 2, 3')
+    const buttons = within(note).getAllByRole('button')
+    expect(buttons.map((button) => button.textContent)).toEqual(['1', '2', '3'])
+    await userEvent.click(buttons[1])
+    expect(onOpenCheck).toHaveBeenCalledWith('track-2')
+  })
+
+  test('name each track skipped with its reason', () => {
+    renderAdded(added)
+    expect(screen.getByRole('note')).toHaveTextContent('מסלול 4 לא נוסף: חסר: מועד סיום')
+  })
+
+  test("name a skipped track by the person's name for it", () => {
+    renderAdded({
+      created: added.created,
+      skipped: [{ position: 4, name: 'פריים', reason: 'ended', missing: [] }],
+    })
+    const note = screen.getByRole('note')
+    expect(note).toHaveTextContent('פריים לא נוסף: המסלול הסתיים')
+    expect(note).toHaveTextContent('מסלולי משכנתא נוספו: 1, 2, 3')
+  })
+
+  test('with no check created show only the skipped tracks', () => {
+    renderAdded({ created: [], skipped: added.skipped })
+    const note = screen.getByRole('note')
+    expect(note).not.toHaveTextContent('מסלולי משכנתא נוספו:')
+    expect(note).toHaveTextContent('מסלול 4 לא נוסף: חסר: מועד סיום')
+    expect(within(note).queryByRole('button')).toBeNull()
+  })
+})
+
+test("a loaded track's check opens with the line of what was loaded", () => {
+  render(
+    <Chat
+      {...noQuestion}
+      messages={[{ id: 'tl-1', role: 'trackLoaded', track: trackLoaded.data, at: AT }]}
+      turn="idle"
+      failure={null}
+      notice={null}
+      onSend={vi.fn()}
+    />,
+  )
+  expect(screen.getByRole('note')).toHaveTextContent(
+    'נטען מסלול 9: 617,517 ₪, 144 חודשים, ריבית קבועה 3.99%, לא צמוד.',
+  )
 })
 
 test('a cloned check ends with the handoff note, whose button opens the copy', async () => {

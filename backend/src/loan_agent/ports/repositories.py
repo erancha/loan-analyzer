@@ -81,6 +81,14 @@ class CheckRepository(Protocol):
         figures."""
         ...
 
+    async def set_folder(self, check_id: str) -> None:
+        """Marks the check a mortgage folder; it stays one."""
+        ...
+
+    async def set_folder_lender(self, check_id: str, lender: str) -> None:
+        """Names the one bank the folder's tracks come from; it stays named."""
+        ...
+
     async def archive(self, check_id: str, at: datetime) -> None: ...
 
     async def restore(self, check_id: str) -> None:
@@ -88,11 +96,12 @@ class CheckRepository(Protocol):
         ...
 
     async def clone(self, source_id: str, clone: Check, left_out: Collection[str]) -> None:
-        """Adds the clone, which carries the loan, term, ceiling and finances it starts with, and
-        copies of the source's options, awaiting offers, recommendation and events, all in one
-        transaction. Option and awaiting offer ids stay as they are, since the conversation names
-        them. Events of the left_out types are not copied; the copies keep their times and data,
-        are numbered from 1, and never count in count_since."""
+        """Adds the clone, which carries the loan, term, ceiling, finances, folder mark and
+        folder lender it starts with, and copies of the source's options, awaiting offers,
+        recommendation and events, all in one transaction. Option and awaiting offer ids stay as
+        they are, since the conversation names them. Events of the left_out types are not copied;
+        the copies keep their times and data, are numbered from 1, and never count in
+        count_since."""
         ...
 
 

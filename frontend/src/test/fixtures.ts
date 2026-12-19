@@ -22,6 +22,7 @@ import type {
   RecommendationPresented,
   Track,
   TrackSimulation,
+  TrackSkipped,
 } from '../api/types.ts'
 
 type EventOf<Type extends CheckEvent['type']> = Extract<CheckEvent, { type: Type }>
@@ -546,4 +547,47 @@ export const MARKET_RATES: MarketRates = {
   above_from: '12.25',
   fixed_example: '12',
   prime_margin_example: '6',
+}
+
+/** Three tracks of an existing mortgage loaded into checks of their own, and a fourth skipped for
+ * its missing end date. */
+export function tracksAdded(
+  seq: number,
+  at = '2026-12-18T09:30:00+00:00',
+): EventOf<'mortgage_tracks.added'> {
+  const created = [1, 2, 3].map((position) => ({
+    check_id: `track-${position}`,
+    position,
+    name: `מסלול ${position}`,
+    amount: '100000',
+    term_months: 120,
+  }))
+  const skipped: TrackSkipped[] = [{ position: 4, name: null, reason: 'missing', missing: ['end'] }]
+  return { type: 'mortgage_tracks.added', data: { created, skipped }, seq, at }
+}
+
+/** The opening of a check loaded from a track of 617,517 ₪ at a fixed 3.99%, unlinked. */
+export const trackLoaded: EventOf<'track.loaded'> = {
+  type: 'track.loaded',
+  data: {
+    name: 'מסלול 9',
+    amount: '617517',
+    term_months: 144,
+    rate_kind: 'fixed',
+    rate_today: '3.99',
+    cpi_linked: false,
+    next_change_month: null,
+    lender: 'בנק לאומי',
+    payment: null,
+  },
+  seq: 1,
+  at: '2026-12-18T09:30:00+00:00',
+}
+
+/** A new check made a mortgage folder with the opening card's skip. */
+export const mortgageFolder: EventOf<'mortgage.folder'> = {
+  type: 'mortgage.folder',
+  data: {},
+  seq: 1,
+  at: '2026-12-19T09:30:00+00:00',
 }

@@ -17,7 +17,7 @@ from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from mcp.types import CallToolResult, TextContent
 
-from loan_agent.domain.models import OptionFigures, OptionPrice, Reading
+from loan_agent.domain.models import OptionFigures, OptionPrice, Reading, UntilChange
 from loan_agent.ports.engine import (
     Bounds,
     EngineError,
@@ -241,13 +241,14 @@ def _optional_money(data: Mapping[str, Any], key: str) -> Decimal | None:
 
 def _figures(simulation: Mapping[str, Any]) -> OptionFigures:
     """The loan's totals with its single track's worst window, range of totals across the
-    windows, balloon and price."""
+    windows, balloon, price and figures up to a change of its rate."""
     tracks = simulation["tracks"]
     if len(tracks) != 1:
         raise EngineError("multi-track loans are not supported in phase 1")
     (track,) = tracks
     worst = track["worst"]
     totals = track["total_paid_range"]
+    change = track["until_change"]
     return OptionFigures(
         first_payment=_money(simulation, "first_payment"),
         peak_payment=_money(simulation, "max_base_payment"),
@@ -269,5 +270,14 @@ def _figures(simulation: Mapping[str, Any]) -> OptionFigures:
                 if track["average_rate_month"] is None
                 else date.fromisoformat(track["average_rate_month"])
             ),
+        ),
+        until_change=(
+            None
+            if change is None
+            else UntilChange(
+                months=change["months"],
+                paid=_money(change, "paid"),
+                balance=_money(change, "balance"),
+            )
         ),
     )

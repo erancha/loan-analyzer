@@ -106,6 +106,16 @@ async def test_turn_state_of_a_new_check_has_nothing_yet(deps: ToolDeps) -> None
     ]
 
 
+async def test_turn_state_of_a_folder_says_it_holds_no_loan(deps: ToolDeps) -> None:
+    await deps.checks.set_folder(CHECK)
+
+    block = await turn_state(PERSON, CHECK, deps)
+
+    first, *_ = block.splitlines()
+    assert first == "mortgage folder: no loan; tracks pasted here open as checks of their own"
+    assert "loan: none yet" not in block
+
+
 async def test_turn_state_lists_the_saved_offers_and_the_awaiting_ones(deps: ToolDeps) -> None:
     track = {**PRIME_TRACK, "principal": "45000", "term_months": 60, "prime_spread": "6"}
     await deps.options.add(
@@ -196,6 +206,18 @@ async def test_turn_state_says_a_mortgage_track_has_no_worst_case(deps: ToolDeps
     assert "loan: purpose: none, amount: 80000, mortgage: true" in state.splitlines()
     assert "worst_case none: a mortgage track is not priced over past periods" in state
     assert "worst_past_payment" not in state
+
+
+async def test_turn_state_names_the_persons_existing_loan(deps: ToolDeps) -> None:
+    await deps.checks.set_loan(CHECK, LoanRequest(None, Decimal(80000), mortgage=True))
+    held = replace(
+        _mortgage_offer({}, OptionPrice(Decimal("5.1"), None, None, None)), existing=True
+    )
+    await deps.options.add(held)
+
+    state = await turn_state(PERSON, CHECK, deps)
+
+    assert "offers: option-1: the person's existing loan, source offer, lender לאומי" in state
 
 
 def _mortgage_offer(track: dict[str, object], price: OptionPrice) -> Option:

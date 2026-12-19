@@ -10,8 +10,9 @@ One Postgres holds the agent's tables (checks, candidate loans, awaiting offers,
 the event log and the times kept from deleted checks) and the LangGraph checkpoint tables
 ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)). The `migrate` service applies
 both before the agent starts ([Workers' responsibilities and flows](workers.md#migrate)). A check
-row holds the loan, the confirmed term, the ceiling with its source, and the two finances
-figures; there is no per-person record.
+row holds the loan, the confirmed term, the ceiling with its source, the two finances figures,
+and whether it is a mortgage folder, with the bank its tracks come from; there is no per-person
+record.
 
 Checks and events carry the Google account's `sub` as their `user_id`; options, awaiting offers
 and recommendations belong to a check. An `awaiting_offers` row, keyed by its check and its own
@@ -25,10 +26,14 @@ copies its source's awaiting offers with its options and recommendation, and
 Each table, with its primary key and its index:
 
 - `checks` (`id`; `user_id`) — the check's loan (its purpose, its amount and whether it is a track
-  of a mortgage), term, ceiling with its source, finances, and when it was archived.
+  of a mortgage), term, ceiling with its source, finances, when it was archived, `folder`, which
+  marks a mortgage folder, a check that holds no loan, and `folder_lender`, the one bank its
+  tracks come from, null until a loaded track names one; a clone, and a copy
+  `sql-helper.sh --clone` makes, keeps both.
 - `candidate_loans` (`check_id`, `id`; `check_id`) — one priced track of a check, a real offer
   or an example, which the code calls an option: its loan, source, lender, offer date, longest
-  term and the engine's figures.
+  term, the engine's figures (for a fixed mortgage track whose rate changes, with what is paid up
+  to the change and the balance then) and `existing`, which marks the person's existing loan.
 - `awaiting_offers` (`check_id`, `id`) — an offer waiting for its lender's answer, with the
   longest term its lender allows (null for a fixed term), which the offer saved from the answer
   keeps.

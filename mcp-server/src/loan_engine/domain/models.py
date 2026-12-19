@@ -1,8 +1,9 @@
 """Input models of the loan engine, which double as the MCP tool schemas.
 
 - Track: one slice of a loan with its own rate, term and repayment method; a track of a mortgage
-  is marked as one
-- max_term(): the longest term of a consumer loan's track or of a mortgage's
+  is marked as one, and a fixed one may name the month its rate changes
+- min_principal(), min_term(), max_term(): the smallest loan and the shortest and longest term
+  of a consumer loan or of a mortgage
 - Loan: one or more tracks borrowed together
 - Profile: the borrower's monthly income and fixed expenses
 - Scenario: a future the person names, as a yearly CPI rise and a yearly prime rise;
@@ -26,6 +27,8 @@ from loan_engine.domain.limits import (
     MAX_TERM,
     MIN_ANNUAL_RATE,
     MIN_CPI_PER_YEAR,
+    MIN_MORTGAGE_PRINCIPAL,
+    MIN_MORTGAGE_TERM,
     MIN_PRIME_PER_YEAR,
     MIN_PRIME_SPREAD,
     MIN_PRINCIPAL,
@@ -34,6 +37,14 @@ from loan_engine.domain.limits import (
 
 RateKind = Literal["fixed", "prime"]
 Method = Literal["spitzer", "equal_principal", "balloon"]
+
+
+def min_principal(mortgage: bool) -> int:
+    return MIN_MORTGAGE_PRINCIPAL if mortgage else MIN_PRINCIPAL
+
+
+def min_term(mortgage: bool) -> int:
+    return MIN_MORTGAGE_TERM if mortgage else MIN_TERM
 
 
 def max_term(mortgage: bool) -> int:
@@ -45,8 +56,8 @@ class _Model(BaseModel):
 
 
 class Track(_Model):
-    principal: Decimal = Field(gt=0, le=MAX_PRINCIPAL)
-    term_months: int = Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM)
+    principal: Decimal = Field(ge=MIN_MORTGAGE_PRINCIPAL, le=MAX_PRINCIPAL)
+    term_months: int = Field(ge=MIN_MORTGAGE_TERM, le=MAX_MORTGAGE_TERM)
     rate_kind: RateKind
     annual_rate: Decimal | None = Field(
         default=None,
@@ -67,17 +78,27 @@ class Track(_Model):
     monthly_fee: Decimal = Field(default=Decimal(0), ge=0)
     mortgage: bool = Field(
         default=False,
-        description=f"True for a track of a mortgage: it may run up to {MAX_MORTGAGE_TERM} "
-        f"months where a consumer loan's stops at {MAX_TERM}, it is priced with no replay of "
-        "history, and its rate is compared with the average of mortgage tracks of its kind",
+        description=f"True for a track of a mortgage: it may run {MIN_MORTGAGE_TERM} to "
+        f"{MAX_MORTGAGE_TERM} months where a consumer loan's runs {MIN_TERM} to {MAX_TERM}, its "
+        f"loan may owe from {MIN_MORTGAGE_PRINCIPAL:,} ₪ where a consumer loan's starts at "
+        f"{MIN_PRINCIPAL:,}, it is priced with no replay of history, and its rate is compared "
+        "with the average of mortgage tracks of its kind",
+    )
+    rate_changes_after_months: int | None = Field(
+        default=None,
+        ge=1,
+        description="Months paid at annual_rate before the rate changes to one not known today, "
+        "below term_months; a fixed mortgage track only. Such a track is priced at annual_rate "
+        "and reported up to the change, with no market average beside it",
     )
 
     @model_validator(mode="after")
     def _check_term(self) -> Self:
-        # The field's own bound refuses a mortgage track past MAX_MORTGAGE_TERM.
-        if not self.mortgage and self.term_months > MAX_TERM:
+        # The field's own bounds refuse a mortgage track outside its range.
+        if not self.mortgage and not MIN_TERM <= self.term_months <= MAX_TERM:
             raise ValueError(
-                f"term_months is {self.term_months}, must be at most {MAX_TERM} for a consumer loan"
+                f"term_months is {self.term_months}, must be between {MIN_TERM} and {MAX_TERM} "
+                "for a consumer loan"
             )
         return self
 
@@ -93,6 +114,20 @@ class Track(_Model):
                 raise ValueError("prime_spread is required when rate_kind is 'prime'")
             if self.annual_rate is not None:
                 raise ValueError("annual_rate must be omitted when rate_kind is 'prime'")
+        return self
+
+    @model_validator(mode="after")
+    def _check_rate_change(self) -> Self:
+        months = self.rate_changes_after_months
+        if months is None:
+            return self
+        if not self.mortgage or self.rate_kind != "fixed":
+            raise ValueError("rate_changes_after_months is for a fixed mortgage track only")
+        if months >= self.term_months:
+            raise ValueError(
+                f"rate_changes_after_months is {months}, must be below term_months "
+                f"({self.term_months})"
+            )
         return self
 
     @model_validator(mode="after")
@@ -115,10 +150,11 @@ class Loan(_Model):
 
     @model_validator(mode="after")
     def _check_principal_limits(self) -> Self:
-        if not MIN_PRINCIPAL <= self.principal <= MAX_PRINCIPAL:
+        smallest = min_principal(any(track.mortgage for track in self.tracks))
+        if not smallest <= self.principal <= MAX_PRINCIPAL:
             raise ValueError(
                 f"principal (the sum of the tracks' principal) is {self.principal}, "
-                f"must be between {MIN_PRINCIPAL} and {MAX_PRINCIPAL}"
+                f"must be between {smallest} and {MAX_PRINCIPAL}"
             )
         return self
 

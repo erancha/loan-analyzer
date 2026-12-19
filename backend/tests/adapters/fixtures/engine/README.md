@@ -15,6 +15,8 @@ Each file holds the result of one call:
 - In both simulate_loan files, each track's `rate_today`, `average_rate`, `average_rate_month`
   and `against_average` are the engine's output of 2026-12-18 over the same market data: the
   rate of month 1 in the schedule, and the consumer loan average above
+- In both simulate_loan files, each track's `until_change` was added by hand, not captured: it
+  is null, as the engine of 2026-12-18 reports it for a track whose rate does not change
 - `suggest_tracks.json`: principal 80000, 48 months; its third track, the pension fund example at
   the engine's fixed rate, and the sentence its source ends with are the engine's output of
   2026-11-17, which takes nothing from market data
@@ -26,3 +28,14 @@ Each file holds the result of one call:
 - `offer_readings.json`: principal 45000, term_months 60, monthly_payment 969, captured on
   2026-11-16 from the engine's test history in `mcp-server/tests/service/conftest.py` (Bank of
   Israel rate 3.25, rate as of 2026-10-20), not from market data
+- `simulate_loan_mortgage_fixed.json`, `simulate_loan_mortgage_prime.json` and
+  `simulate_loan_mortgage_changing.json`: one mortgage track each, spitzer, computed on
+  2026-12-18 by the engine's `simulate_loan` called in process over the same test history as
+  `offer_readings.json` (prime 4.75): fixed 4.27% CPI-linked, 141780.15 over 144 months; prime
+  minus 0.5 unlinked, 200000 over 222 months; fixed 3.9% CPI-linked, 90000 over 180 months,
+  whose rate changes after 36 months
+- `simulate_loan_sample_fixed.json`, `simulate_loan_sample_prime.json` and
+  `simulate_loan_sample_linked.json`: the three tracks of `frontend/public/mortgage-sample.txt`,
+  one mortgage track each, spitzer, computed on 2026-12-18 the same way and over the same test
+  history: fixed 4.20% unlinked, 250000 over 168 months; prime minus 0.50 unlinked, 180000 over
+  240 months; fixed 3.10% CPI-linked, 134500 over 120 months

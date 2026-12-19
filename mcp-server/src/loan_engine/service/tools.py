@@ -1,7 +1,8 @@
 """The loan-engine tools, described for a language model, with money rounded to agorot
 (hundredths of a shekel).
 
-- Output models: Bounds, LoanSimulation (TrackSimulation, Window, MoneyRange, MonthRow),
+- Output models: Bounds, LoanSimulation (TrackSimulation, UntilChange, Window, MoneyRange,
+  MonthRow),
   ScenarioSimulation (PricedScenario, ScenarioTrack), ComfortableTerm, OfferTerm, ProposedTerm,
   LargestLoan, TrackSuggestions, MarketSeries (PrimeMonth, CpiMonth), OfferReadings (Reading)
 - register_tools(): adds the tools to a server; each reads market data from history_provider
@@ -10,9 +11,10 @@ simulate_loan and simulate_scenario return their simulation as structured conten
 summary as text, so simulate_loan's month-by-month schedule reaches the agent without filling the
 model's context.
 
-Argument validation failures, the domain's NoHistoryWindowError and an offer with neither a
-number nor a payment reach the caller as tool errors whose message names the field or the term at
-fault; the MCP SDK withholds the text of any other exception.
+Argument validation failures, a consumer loan's amount or term below its minimum, the domain's
+NoHistoryWindowError and an offer with neither a number nor a payment reach the caller as tool
+errors whose message names the field or the term at fault; the MCP SDK withholds the text of any
+other exception.
 """
 
 from collections.abc import Callable, Sequence
@@ -38,11 +40,19 @@ from loan_engine.domain.limits import (
     MAX_PRINCIPAL,
     MAX_TERM,
     MIN_ANNUAL_RATE,
+    MIN_MORTGAGE_PRINCIPAL,
+    MIN_MORTGAGE_TERM,
     MIN_PRIME_SPREAD,
     MIN_PRINCIPAL,
     MIN_TERM,
 )
-from loan_engine.domain.models import DEFAULT_SCENARIO, Loan, Profile, Scenario, Track
+from loan_engine.domain.models import (
+    DEFAULT_SCENARIO,
+    Loan,
+    Profile,
+    Scenario,
+    Track,
+)
 from loan_engine.market.boi import (
     CONSUMER_RATE_SERIES,
     MORTGAGE_FIXED_RATE_SERIES,
@@ -80,17 +90,64 @@ _PROFILE = (
 
 _LOAN = (
     "The loan as one or more tracks. Per track: principal in ₪; term_months in months "
-    f"({MIN_TERM}-{MAX_TERM}, or up to {MAX_MORTGAGE_TERM} with mortgage true, which marks a "
-    "track of a mortgage and prices it with no replay of history); rate_kind 'fixed' with "
+    f"({MIN_TERM}-{MAX_TERM}, or {MIN_MORTGAGE_TERM}-{MAX_MORTGAGE_TERM} with mortgage true, "
+    "which marks a track of a mortgage and prices it with no replay of history); rate_kind "
+    "'fixed' with "
     "annual_rate (annual percent, "
     f"{MIN_ANNUAL_RATE} to {MAX_ANNUAL_RATE}: 7.9 means 7.9%), or 'prime' with prime_spread "
     f"(annual percent over prime, {MIN_PRIME_SPREAD} to {MAX_PRIME_SPREAD}), omitting the other "
     "rate field; cpi_linked "
     "true when the balance is indexed to the consumer price index; method 'spitzer' (equal "
     "payments), 'equal_principal', or 'balloon' with balloon_amount (₪ repaid in the last month, "
-    "above 0 and below principal); one_time_fee and monthly_fee in ₪. The tracks' principal sums "
-    f"to {MIN_PRINCIPAL:,}-{MAX_PRINCIPAL:,} ₪."
+    "above 0 and below principal); one_time_fee and monthly_fee in ₪; on a fixed mortgage track, "
+    "rate_changes_after_months when its rate changes to one not known today after that many "
+    "months, below term_months. The tracks' principal sums "
+    f"to {MIN_PRINCIPAL:,}-{MAX_PRINCIPAL:,} ₪, or from {MIN_MORTGAGE_PRINCIPAL:,} ₪ when a "
+    "track is a mortgage's."
 )
+
+# The parameters of the tools that price a consumer loan or, with mortgage true, a mortgage. Their
+# field bounds admit a mortgage's range; _check_minimums refuses a consumer loan below its own.
+_Principal = Annotated[
+    Decimal,
+    Field(
+        ge=MIN_MORTGAGE_PRINCIPAL,
+        le=MAX_PRINCIPAL,
+        description=f"Loan amount, ₪: {MIN_PRINCIPAL:,}-{MAX_PRINCIPAL:,}, or from "
+        f"{MIN_MORTGAGE_PRINCIPAL:,} with mortgage true",
+    ),
+]
+_Term = Annotated[
+    int,
+    Field(
+        ge=MIN_MORTGAGE_TERM,
+        le=MAX_MORTGAGE_TERM,
+        description=f"Term, months: {MIN_TERM}-{MAX_TERM}, or "
+        f"{MIN_MORTGAGE_TERM}-{MAX_MORTGAGE_TERM} with mortgage true",
+    ),
+]
+_Mortgage = Annotated[
+    bool,
+    Field(
+        description=f"True for a mortgage, whose tracks run {MIN_MORTGAGE_TERM}-"
+        f"{MAX_MORTGAGE_TERM} months and may owe from {MIN_MORTGAGE_PRINCIPAL:,} ₪"
+    ),
+]
+
+
+def _check_minimums(
+    mortgage: bool, *, principal: Decimal | None = None, term_months: int | None = None
+) -> None:
+    if mortgage:
+        return
+    if principal is not None and principal < MIN_PRINCIPAL:
+        raise ToolError(
+            f"principal is {principal}, must be at least {MIN_PRINCIPAL:,} for a consumer loan"
+        )
+    if term_months is not None and term_months < MIN_TERM:
+        raise ToolError(
+            f"term_months is {term_months}, must be at least {MIN_TERM} for a consumer loan"
+        )
 
 
 class _Output(BaseModel):
@@ -146,6 +203,12 @@ class MoneyRange(_Output):
     high: Money
 
 
+class UntilChange(_Output):
+    months: int = Field(description="Monthly payments at today's rate before the rate changes")
+    paid: Money = Field(description="Total of those payments, ₪")
+    balance: Money = Field(description="Balance left when the rate changes, ₪")
+
+
 _CONSUMER_RATE = (
     "the Bank of Israel average annual percent on new unindexed household consumer loans"
 )
@@ -163,7 +226,7 @@ class TrackSimulation(_Output):
     average_rate: Decimal | None = Field(
         description=f"The average the track's rate is shown beside: {_CONSUMER_RATE}; for a "
         f"mortgage's fixed track, {_MORTGAGE_RATES}, as the track is; null for a mortgage's "
-        "prime track, whose average is not published"
+        "prime track and for a track whose rate changes, which no published average describes"
     )
     average_rate_month: date | None = Field(description="Month of average_rate")
     against_average: policy.RateAgainstMarket | None = Field(
@@ -177,7 +240,12 @@ class TrackSimulation(_Output):
     )
     balloon_due: Money | None = Field(description=f"{_BALLOON_DUE}; on {_BASE_PATH}")
     total_paid: Money = Field(
-        description=f"Total repaid on {_BASE_PATH}, including fees and the balloon, ₪"
+        description=f"Total repaid on {_BASE_PATH}, including fees and the balloon, ₪; for a "
+        "track whose rate changes, as if today's rate held to the end, which is not a forecast"
+    )
+    until_change: UntilChange | None = Field(
+        description="What is paid up to the rate change and the balance then, on "
+        f"{_BASE_PATH}; null for a track whose rate does not change"
     )
     worst: Window | None = Field(
         description="Historical window with the highest peak recurring payment; null for a fixed "
@@ -208,12 +276,25 @@ class TrackSimulation(_Output):
             max_base_payment=outcome.base.max_payment,
             balloon_due=outcome.base.balloon_due,
             total_paid=outcome.base.total_paid,
+            until_change=_until_change(track, outcome.base),
             worst=None if outcome.worst is None else Window.model_validate(outcome.worst),
             max_payment_range=_range(outcome.max_payment_range),
             total_paid_range=_range(outcome.total_paid_range),
             windows=outcome.windows,
             schedule=[MonthRow.model_validate(row) for row in outcome.base.rows],
         )
+
+
+def _until_change(track: Track, priced: schedule.Schedule) -> UntilChange | None:
+    months = track.rate_changes_after_months
+    if months is None:
+        return None
+    rows = priced.rows[:months]
+    return UntilChange(
+        months=months,
+        paid=sum((row.payment for row in rows), Decimal(0)),
+        balance=rows[-1].balance,
+    )
 
 
 class LoanSimulation(_Output):
@@ -388,9 +469,14 @@ def _summary(loan: LoanSimulation, tracks: Sequence[Track]) -> str:
         _track_summary(number, track, priced)
         for number, (track, priced) in enumerate(zip(tracks, loan.tracks, strict=True), start=1)
     ]
+    held = (
+        " if every rate held to the end"
+        if any(track.until_change is not None for track in loan.tracks)
+        else ""
+    )
     lines.append(
         f"Loan: first payment {loan.first_payment} ₪; peak recurring payment "
-        f"{loan.max_base_payment} ₪; total repaid {loan.total_paid} ₪."
+        f"{loan.max_base_payment} ₪; total repaid{held} {loan.total_paid} ₪."
     )
     lines.append(
         f"Market data: Bank of Israel rate as of {loan.rate_as_of}, CPI as of "
@@ -407,7 +493,14 @@ def _track_summary(number: int, asked: Track, track: TrackSimulation) -> str:
     ]
     if track.balloon_due is not None:
         parts.append(f"balloon of {track.balloon_due} ₪ due in the last month")
-    parts.append(f"total repaid {track.total_paid} ₪")
+    if track.until_change is None:
+        parts.append(f"total repaid {track.total_paid} ₪")
+    else:
+        change = track.until_change
+        parts.append(
+            f"paid over the first {change.months} months {change.paid} ₪, leaving a balance of "
+            f"{change.balance} ₪"
+        )
     if track.worst is None and asked.mortgage:
         parts.append("no historical window: a mortgage track is not replayed")
     elif track.worst is None:
@@ -426,6 +519,10 @@ def _track_summary(number: int, asked: Track, track: TrackSimulation) -> str:
         parts.append(
             f"total repaid across the historical windows {totals.low} to {totals.high} ₪, "
             f"peak recurring payment across them {peaks.low} to {peaks.high} ₪"
+        )
+    if track.until_change is not None:
+        parts.append(
+            f"rate changes after {track.until_change.months} months; the cost after that is unknown"
         )
     return f"Track {number}: " + "; ".join(parts) + "."
 
@@ -594,9 +691,7 @@ def register_tools(
 
     @server.tool()
     def shortest_comfortable_term(
-        principal: Annotated[
-            Decimal, Field(ge=MIN_PRINCIPAL, le=MAX_PRINCIPAL, description="Loan amount, ₪")
-        ],
+        principal: _Principal,
         payment_ceiling: Annotated[
             Decimal,
             Field(gt=0, description="assess_affordability's payment_ceiling, ₪ per month"),
@@ -605,9 +700,7 @@ def register_tools(
             bool,
             Field(description="True to fit when at least one track does, not every track"),
         ] = False,
-        mortgage: Annotated[
-            bool, Field(description="True for a mortgage, whose tracks run up to 360 months")
-        ] = False,
+        mortgage: _Mortgage = False,
     ) -> ComfortableTerm:
         """Call this to choose the term of the example tracks: the shortest term, in steps of
         6 months, at which suggest_tracks' unlinked fixed and prime tracks keep their highest
@@ -615,6 +708,7 @@ def register_tools(
         any_track at least one of them; the pension fund track is left out, as few lenders offer
         it. term_months is null when no term up to the longest the analyzer prices fits.
         """
+        _check_minimums(mortgage, principal=principal)
         market = history_provider()
         term = policy.shortest_comfortable_term(
             principal, payment_ceiling, market, any_track=any_track, mortgage=mortgage
@@ -650,21 +744,18 @@ def register_tools(
 
     @server.tool()
     def propose_term(
-        principal: Annotated[
-            Decimal, Field(ge=MIN_PRINCIPAL, le=MAX_PRINCIPAL, description="Loan amount, ₪")
-        ],
+        principal: _Principal,
         payment_limit: Annotated[
             Decimal, Field(gt=0, description="The first payment must be below this, ₪ per month")
         ],
-        mortgage: Annotated[
-            bool, Field(description="True for a mortgage, whose tracks run up to 360 months")
-        ] = False,
+        mortgage: _Mortgage = False,
     ) -> ProposedTerm:
         """Call this to choose the term of the example tracks from the first payment the person
         wants to stay under: the shortest term, in steps of 6 months, at which suggest_tracks'
         unlinked fixed and prime tracks both start below the limit, or the longest the analyzer
         prices when none does. Returns that term and the higher first payment of the two.
         """
+        _check_minimums(mortgage, principal=principal)
         market = history_provider()
         term = policy.proposed_term(principal, payment_limit, market, mortgage=mortgage)
         tracks = policy.lender_tracks(principal, term, market, mortgage=mortgage)
@@ -698,18 +789,15 @@ def register_tools(
             Decimal,
             Field(gt=0, description="assess_affordability's payment_ceiling, ₪ per month"),
         ],
-        term_months: Annotated[
-            int, Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM, description="Term, months")
-        ],
-        mortgage: Annotated[
-            bool, Field(description="True for a mortgage, whose tracks run up to 360 months")
-        ] = False,
+        term_months: _Term,
+        mortgage: _Mortgage = False,
     ) -> LargestLoan:
         """Call this to tell the person the largest loan their payment ceiling carries at a term:
         the largest amount for which suggest_tracks' unlinked fixed or prime track keeps its
         highest payment in today's calculation within the ceiling. loan_amount is null
         when even the smallest loan the analyzer prices does not fit.
         """
+        _check_minimums(mortgage, term_months=term_months)
         loan = policy.largest_comfortable_loan(
             payment_ceiling, term_months, history_provider(), mortgage=mortgage
         )
@@ -717,12 +805,8 @@ def register_tools(
 
     @server.tool()
     def offer_readings(
-        principal: Annotated[
-            Decimal, Field(ge=MIN_PRINCIPAL, le=MAX_PRINCIPAL, description="Loan amount, ₪")
-        ],
-        term_months: Annotated[
-            int, Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM, description="Term, months")
-        ],
+        principal: _Principal,
+        term_months: _Term,
         stated_rate: Annotated[
             Decimal | None,
             Field(
@@ -738,15 +822,14 @@ def register_tools(
             bool,
             Field(description="True to also read stated_rate as prime's total rate today"),
         ] = False,
-        mortgage: Annotated[
-            bool, Field(description="True for a mortgage, whose tracks run up to 360 months")
-        ] = False,
+        mortgage: _Mortgage = False,
     ) -> OfferReadings:
         """Call this to read a lender's offer whose type its words leave open. With stated_rate X
         returns prime + X, optionally prime totalling X today, fixed X and fixed X linked; with
         only monthly_payment, the fixed rate that gives the payment read as fixed, as prime and
         as linked. Each reading is one spitzer track with its first payment.
         """
+        _check_minimums(mortgage, principal=principal, term_months=term_months)
         market = history_provider()
         try:
             offer = readings.offer_readings(
@@ -769,15 +852,9 @@ def register_tools(
 
     @server.tool()
     def suggest_tracks(
-        principal: Annotated[
-            Decimal, Field(ge=MIN_PRINCIPAL, le=MAX_PRINCIPAL, description="Loan amount, ₪")
-        ],
-        term_months: Annotated[
-            int, Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM, description="Term, months")
-        ],
-        mortgage: Annotated[
-            bool, Field(description="True for a mortgage, whose tracks run up to 360 months")
-        ] = False,
+        principal: _Principal,
+        term_months: _Term,
+        mortgage: _Mortgage = False,
     ) -> TrackSuggestions:
         """Call this when the person has no loan offer yet and needs typical tracks to simulate,
         with the term shortest_comfortable_term gave unless the person asked for another. Returns
@@ -787,6 +864,7 @@ def register_tools(
         unlinked track and a fixed track linked to the CPI, each at the Bank of Israel's latest
         average rate on new housing loans of its kind.
         """
+        _check_minimums(mortgage, principal=principal, term_months=term_months)
         market = history_provider()
         tracks = policy.suggest_tracks(principal, term_months, market, mortgage=mortgage)
         if mortgage:

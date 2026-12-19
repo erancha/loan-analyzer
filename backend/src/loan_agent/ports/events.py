@@ -57,6 +57,15 @@ CHART_SHOWN = "chart.shown"
 # The person asked what to do now: the page shows where the check stood at this point of its
 # events. No data.
 STATUS_SHOWN = "status.shown"
+# Stored on the check whose chat described tracks of the person's existing mortgage: the checks
+# created for them, in the order described, and the tracks not loaded with their reasons.
+MORTGAGE_TRACKS_ADDED = "mortgage_tracks.added"
+# The first event of a check created for a track of an existing mortgage: what was loaded, and
+# the bank's next payment beside code's first payment when the two differ.
+TRACK_LOADED = "track.loaded"
+# The person made a new check a mortgage folder, which holds no loan and opens a check of its own
+# for each track pasted into its chat. No data.
+MORTGAGE_FOLDER = "mortgage.folder"
 SCENARIO_SHOWN = "scenario.shown"
 SCENARIO_RECALLED = "scenario.recalled"
 # The month-by-month repayment schedule of one option, from the simulation its total was saved

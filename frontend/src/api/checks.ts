@@ -1,8 +1,8 @@
 /**
  * The agent API's routes for checks, one function per route: the account's data, the archived
- * checks, a check's lifecycle (create, clone, archive, restore, delete), the sends of the
- * person's messages and of a request for an option's repayment schedule, and the saves of a
- * term, finances and an awaiting offer's answer.
+ * checks, a check's lifecycle (create, clone, archive, restore, delete, make a mortgage folder),
+ * the sends of the person's messages and of a request for an option's repayment schedule, and the
+ * saves of a term, finances and an awaiting offer's answer.
  */
 import { apiDelete, apiGet, apiPost, apiPut } from './client.ts'
 import type {
@@ -46,6 +46,12 @@ export function restoreCheck(id: string): Promise<void> {
 /** Removes the check and all it holds; the page offers it only for a check with nothing yet. */
 export function deleteCheck(id: string): Promise<void> {
   return apiDelete(`/api/checks/${id}`)
+}
+
+/** Makes a new check a mortgage folder, which never holds a loan; a 409 when the check holds a
+ * loan or a message, or is a folder already. */
+export function makeFolder(id: string): Promise<void> {
+  return apiPost(`/api/checks/${id}/folder`, {})
 }
 
 export function getCheck(id: string): Promise<CheckView> {

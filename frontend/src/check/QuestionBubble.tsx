@@ -47,8 +47,8 @@ import {
   termMarketLine,
   TERM_BOX_LABEL,
   termBoxPlaceholder,
-  TERM_MIN_MONTHS,
   termOutOfRange,
+  type TermRange,
 } from './copy.ts'
 import { withValues } from './emphasis.tsx'
 import type { QuestionEntry } from './events.ts'
@@ -108,8 +108,8 @@ interface Props {
   ceilingFormula: string | null
   /** The market's rates, from which the offer form takes the examples of its rate boxes. */
   marketRates: MarketRates
-  /** The longest term the check's loan may run: a loan's, or a mortgage track's. */
-  maxTermMonths: number
+  /** The terms the check's loan may run: a loan's, or a mortgage track's. */
+  termRange: TermRange
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused save. */
   onAnswer: (answer: Answer) => Promise<boolean>
   onSkip: (line: string) => Promise<boolean>
@@ -200,7 +200,7 @@ export function QuestionBubble(props: Props) {
         entry={props.entry}
         question={question}
         market={props.marketRates}
-        maxTermMonths={props.maxTermMonths}
+        termRange={props.termRange}
         onAnswer={props.onAnswer}
         onSkip={props.onSkip}
         onNoOffer={props.onNoOffer}
@@ -256,7 +256,7 @@ function TermBubble({
   live,
   ceiling,
   ceilingFormula,
-  maxTermMonths,
+  termRange,
   onAnswer,
   termMonths,
   firstPayment,
@@ -281,8 +281,8 @@ function TermBubble({
   function built(): Answer | string {
     if (!byCeiling) {
       const months = typedTerm(termDraft)
-      if (months === null || months < TERM_MIN_MONTHS || months > maxTermMonths) {
-        return termOutOfRange(maxTermMonths)
+      if (months === null || months < termRange.min || months > termRange.max) {
+        return termOutOfRange(termRange)
       }
       return termConfirmation(months, months === termMonths ? accepted : null)
     }
@@ -328,7 +328,7 @@ function TermBubble({
     setByCeiling(ceilingChosen)
     setError(null)
   }
-  const note = basis === undefined ? null : termBasisLine(basis, firstPayment, maxTermMonths)
+  const note = basis === undefined ? null : termBasisLine(basis, firstPayment, termRange.max)
   const termId = `${entry.id}-term`
   const ceilingId = `${entry.id}-ceiling`
   return (
@@ -374,7 +374,7 @@ function TermBubble({
                   id={termId}
                   type="text"
                   inputMode="numeric"
-                  placeholder={termBoxPlaceholder(maxTermMonths)}
+                  placeholder={termBoxPlaceholder(termRange)}
                   value={termDraft}
                   onChange={(event) => setTermDraft(event.target.value)}
                 />

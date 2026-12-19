@@ -1,0 +1,1178 @@
+{
+  "tracks": [
+    {
+      "rate_today": "4.27",
+      "average_rate": "3.29",
+      "average_rate_month": "2026-08-01",
+      "against_average": "above",
+      "first_payment": "1262.08",
+      "max_base_payment": "1597.98",
+      "balloon_due": null,
+      "total_paid": "204980.46",
+      "until_change": null,
+      "worst": null,
+      "max_payment_range": null,
+      "total_paid_range": null,
+      "windows": 0,
+      "schedule": [
+        {
+          "month": 1,
+          "annual_rate": "4.27",
+          "payment": "1262.08",
+          "interest": "505.33",
+          "principal": "756.74",
+          "balance": "141257.57"
+        },
+        {
+          "month": 2,
+          "annual_rate": "4.27",
+          "payment": "1264.16",
+          "interest": "503.47",
+          "principal": "760.69",
+          "balance": "140730.18"
+        },
+        {
+          "month": 3,
+          "annual_rate": "4.27",
+          "payment": "1266.25",
+          "interest": "501.59",
+          "principal": "764.66",
+          "balance": "140197.95"
+        },
+        {
+          "month": 4,
+          "annual_rate": "4.27",
+          "payment": "1268.34",
+          "interest": "499.69",
+          "principal": "768.65",
+          "balance": "139660.85"
+        },
+        {
+          "month": 5,
+          "annual_rate": "4.27",
+          "payment": "1270.44",
+          "interest": "497.78",
+          "principal": "772.66",
+          "balance": "139118.85"
+        },
+        {
+          "month": 6,
+          "annual_rate": "4.27",
+          "payment": "1272.53",
+          "interest": "495.85",
+          "principal": "776.69",
+          "balance": "138571.94"
+        },
+        {
+          "month": 7,
+          "annual_rate": "4.27",
+          "payment": "1274.64",
+          "interest": "493.90",
+          "principal": "780.74",
+          "balance": "138020.06"
+        },
+        {
+          "month": 8,
+          "annual_rate": "4.27",
+          "payment": "1276.74",
+          "interest": "491.93",
+          "principal": "784.81",
+          "balance": "137463.21"
+        },
+        {
+          "month": 9,
+          "annual_rate": "4.27",
+          "payment": "1278.85",
+          "interest": "489.95",
+          "principal": "788.90",
+          "balance": "136901.34"
+        },
+        {
+          "month": 10,
+          "annual_rate": "4.27",
+          "payment": "1280.96",
+          "interest": "487.95",
+          "principal": "793.02",
+          "balance": "136334.42"
+        },
+        {
+          "month": 11,
+          "annual_rate": "4.27",
+          "payment": "1283.08",
+          "interest": "485.92",
+          "principal": "797.15",
+          "balance": "135762.44"
+        },
+        {
+          "month": 12,
+          "annual_rate": "4.27",
+          "payment": "1285.20",
+          "interest": "483.89",
+          "principal": "801.31",
+          "balance": "135185.35"
+        },
+        {
+          "month": 13,
+          "annual_rate": "4.27",
+          "payment": "1287.32",
+          "interest": "481.83",
+          "principal": "805.49",
+          "balance": "134603.13"
+        },
+        {
+          "month": 14,
+          "annual_rate": "4.27",
+          "payment": "1289.45",
+          "interest": "479.75",
+          "principal": "809.69",
+          "balance": "134015.75"
+        },
+        {
+          "month": 15,
+          "annual_rate": "4.27",
+          "payment": "1291.57",
+          "interest": "477.66",
+          "principal": "813.91",
+          "balance": "133423.17"
+        },
+        {
+          "month": 16,
+          "annual_rate": "4.27",
+          "payment": "1293.71",
+          "interest": "475.55",
+          "principal": "818.16",
+          "balance": "132825.37"
+        },
+        {
+          "month": 17,
+          "annual_rate": "4.27",
+          "payment": "1295.84",
+          "interest": "473.42",
+          "principal": "822.43",
+          "balance": "132222.31"
+        },
+        {
+          "month": 18,
+          "annual_rate": "4.27",
+          "payment": "1297.98",
+          "interest": "471.27",
+          "principal": "826.72",
+          "balance": "131613.97"
+        },
+        {
+          "month": 19,
+          "annual_rate": "4.27",
+          "payment": "1300.13",
+          "interest": "469.10",
+          "principal": "831.03",
+          "balance": "131000.32"
+        },
+        {
+          "month": 20,
+          "annual_rate": "4.27",
+          "payment": "1302.28",
+          "interest": "466.91",
+          "principal": "835.36",
+          "balance": "130381.31"
+        },
+        {
+          "month": 21,
+          "annual_rate": "4.27",
+          "payment": "1304.43",
+          "interest": "464.71",
+          "principal": "839.72",
+          "balance": "129756.93"
+        },
+        {
+          "month": 22,
+          "annual_rate": "4.27",
+          "payment": "1306.58",
+          "interest": "462.48",
+          "principal": "844.10",
+          "balance": "129127.13"
+        },
+        {
+          "month": 23,
+          "annual_rate": "4.27",
+          "payment": "1308.74",
+          "interest": "460.24",
+          "principal": "848.50",
+          "balance": "128491.89"
+        },
+        {
+          "month": 24,
+          "annual_rate": "4.27",
+          "payment": "1310.90",
+          "interest": "457.97",
+          "principal": "852.93",
+          "balance": "127851.18"
+        },
+        {
+          "month": 25,
+          "annual_rate": "4.27",
+          "payment": "1313.07",
+          "interest": "455.69",
+          "principal": "857.38",
+          "balance": "127204.96"
+        },
+        {
+          "month": 26,
+          "annual_rate": "4.27",
+          "payment": "1315.23",
+          "interest": "453.39",
+          "principal": "861.85",
+          "balance": "126553.20"
+        },
+        {
+          "month": 27,
+          "annual_rate": "4.27",
+          "payment": "1317.41",
+          "interest": "451.06",
+          "principal": "866.34",
+          "balance": "125895.87"
+        },
+        {
+          "month": 28,
+          "annual_rate": "4.27",
+          "payment": "1319.58",
+          "interest": "448.72",
+          "principal": "870.86",
+          "balance": "125232.93"
+        },
+        {
+          "month": 29,
+          "annual_rate": "4.27",
+          "payment": "1321.76",
+          "interest": "446.36",
+          "principal": "875.40",
+          "balance": "124564.36"
+        },
+        {
+          "month": 30,
+          "annual_rate": "4.27",
+          "payment": "1323.94",
+          "interest": "443.97",
+          "principal": "879.97",
+          "balance": "123890.12"
+        },
+        {
+          "month": 31,
+          "annual_rate": "4.27",
+          "payment": "1326.13",
+          "interest": "441.57",
+          "principal": "884.56",
+          "balance": "123210.17"
+        },
+        {
+          "month": 32,
+          "annual_rate": "4.27",
+          "payment": "1328.32",
+          "interest": "439.15",
+          "principal": "889.17",
+          "balance": "122524.49"
+        },
+        {
+          "month": 33,
+          "annual_rate": "4.27",
+          "payment": "1330.51",
+          "interest": "436.70",
+          "principal": "893.81",
+          "balance": "121833.04"
+        },
+        {
+          "month": 34,
+          "annual_rate": "4.27",
+          "payment": "1332.71",
+          "interest": "434.24",
+          "principal": "898.47",
+          "balance": "121135.78"
+        },
+        {
+          "month": 35,
+          "annual_rate": "4.27",
+          "payment": "1334.91",
+          "interest": "431.75",
+          "principal": "903.16",
+          "balance": "120432.69"
+        },
+        {
+          "month": 36,
+          "annual_rate": "4.27",
+          "payment": "1337.12",
+          "interest": "429.25",
+          "principal": "907.87",
+          "balance": "119723.72"
+        },
+        {
+          "month": 37,
+          "annual_rate": "4.27",
+          "payment": "1339.33",
+          "interest": "426.72",
+          "principal": "912.61",
+          "balance": "119008.85"
+        },
+        {
+          "month": 38,
+          "annual_rate": "4.27",
+          "payment": "1341.54",
+          "interest": "424.17",
+          "principal": "917.37",
+          "balance": "118288.03"
+        },
+        {
+          "month": 39,
+          "annual_rate": "4.27",
+          "payment": "1343.75",
+          "interest": "421.60",
+          "principal": "922.15",
+          "balance": "117561.24"
+        },
+        {
+          "month": 40,
+          "annual_rate": "4.27",
+          "payment": "1345.97",
+          "interest": "419.01",
+          "principal": "926.96",
+          "balance": "116828.45"
+        },
+        {
+          "month": 41,
+          "annual_rate": "4.27",
+          "payment": "1348.20",
+          "interest": "416.40",
+          "principal": "931.80",
+          "balance": "116089.60"
+        },
+        {
+          "month": 42,
+          "annual_rate": "4.27",
+          "payment": "1350.42",
+          "interest": "413.77",
+          "principal": "936.66",
+          "balance": "115344.68"
+        },
+        {
+          "month": 43,
+          "annual_rate": "4.27",
+          "payment": "1352.65",
+          "interest": "411.11",
+          "principal": "941.54",
+          "balance": "114593.64"
+        },
+        {
+          "month": 44,
+          "annual_rate": "4.27",
+          "payment": "1354.89",
+          "interest": "408.44",
+          "principal": "946.45",
+          "balance": "113836.45"
+        },
+        {
+          "month": 45,
+          "annual_rate": "4.27",
+          "payment": "1357.13",
+          "interest": "405.74",
+          "principal": "951.39",
+          "balance": "113073.07"
+        },
+        {
+          "month": 46,
+          "annual_rate": "4.27",
+          "payment": "1359.37",
+          "interest": "403.02",
+          "principal": "956.35",
+          "balance": "112303.47"
+        },
+        {
+          "month": 47,
+          "annual_rate": "4.27",
+          "payment": "1361.61",
+          "interest": "400.27",
+          "principal": "961.34",
+          "balance": "111527.61"
+        },
+        {
+          "month": 48,
+          "annual_rate": "4.27",
+          "payment": "1363.86",
+          "interest": "397.51",
+          "principal": "966.35",
+          "balance": "110745.45"
+        },
+        {
+          "month": 49,
+          "annual_rate": "4.27",
+          "payment": "1366.11",
+          "interest": "394.72",
+          "principal": "971.39",
+          "balance": "109956.96"
+        },
+        {
+          "month": 50,
+          "annual_rate": "4.27",
+          "payment": "1368.37",
+          "interest": "391.91",
+          "principal": "976.46",
+          "balance": "109162.11"
+        },
+        {
+          "month": 51,
+          "annual_rate": "4.27",
+          "payment": "1370.63",
+          "interest": "389.08",
+          "principal": "981.55",
+          "balance": "108360.84"
+        },
+        {
+          "month": 52,
+          "annual_rate": "4.27",
+          "payment": "1372.89",
+          "interest": "386.22",
+          "principal": "986.67",
+          "balance": "107553.14"
+        },
+        {
+          "month": 53,
+          "annual_rate": "4.27",
+          "payment": "1375.16",
+          "interest": "383.34",
+          "principal": "991.82",
+          "balance": "106738.95"
+        },
+        {
+          "month": 54,
+          "annual_rate": "4.27",
+          "payment": "1377.43",
+          "interest": "380.44",
+          "principal": "996.99",
+          "balance": "105918.25"
+        },
+        {
+          "month": 55,
+          "annual_rate": "4.27",
+          "payment": "1379.71",
+          "interest": "377.51",
+          "principal": "1002.19",
+          "balance": "105090.99"
+        },
+        {
+          "month": 56,
+          "annual_rate": "4.27",
+          "payment": "1381.99",
+          "interest": "374.57",
+          "principal": "1007.42",
+          "balance": "104257.14"
+        },
+        {
+          "month": 57,
+          "annual_rate": "4.27",
+          "payment": "1384.27",
+          "interest": "371.59",
+          "principal": "1012.67",
+          "balance": "103416.65"
+        },
+        {
+          "month": 58,
+          "annual_rate": "4.27",
+          "payment": "1386.55",
+          "interest": "368.60",
+          "principal": "1017.96",
+          "balance": "102569.50"
+        },
+        {
+          "month": 59,
+          "annual_rate": "4.27",
+          "payment": "1388.84",
+          "interest": "365.58",
+          "principal": "1023.26",
+          "balance": "101715.64"
+        },
+        {
+          "month": 60,
+          "annual_rate": "4.27",
+          "payment": "1391.14",
+          "interest": "362.54",
+          "principal": "1028.60",
+          "balance": "100855.03"
+        },
+        {
+          "month": 61,
+          "annual_rate": "4.27",
+          "payment": "1393.44",
+          "interest": "359.47",
+          "principal": "1033.97",
+          "balance": "99987.63"
+        },
+        {
+          "month": 62,
+          "annual_rate": "4.27",
+          "payment": "1395.74",
+          "interest": "356.38",
+          "principal": "1039.36",
+          "balance": "99113.41"
+        },
+        {
+          "month": 63,
+          "annual_rate": "4.27",
+          "payment": "1398.04",
+          "interest": "353.26",
+          "principal": "1044.78",
+          "balance": "98232.32"
+        },
+        {
+          "month": 64,
+          "annual_rate": "4.27",
+          "payment": "1400.35",
+          "interest": "350.12",
+          "principal": "1050.23",
+          "balance": "97344.33"
+        },
+        {
+          "month": 65,
+          "annual_rate": "4.27",
+          "payment": "1402.66",
+          "interest": "346.96",
+          "principal": "1055.71",
+          "balance": "96449.39"
+        },
+        {
+          "month": 66,
+          "annual_rate": "4.27",
+          "payment": "1404.98",
+          "interest": "343.77",
+          "principal": "1061.21",
+          "balance": "95547.47"
+        },
+        {
+          "month": 67,
+          "annual_rate": "4.27",
+          "payment": "1407.30",
+          "interest": "340.55",
+          "principal": "1066.75",
+          "balance": "94638.53"
+        },
+        {
+          "month": 68,
+          "annual_rate": "4.27",
+          "payment": "1409.63",
+          "interest": "337.31",
+          "principal": "1072.31",
+          "balance": "93722.52"
+        },
+        {
+          "month": 69,
+          "annual_rate": "4.27",
+          "payment": "1411.95",
+          "interest": "334.05",
+          "principal": "1077.91",
+          "balance": "92799.40"
+        },
+        {
+          "month": 70,
+          "annual_rate": "4.27",
+          "payment": "1414.29",
+          "interest": "330.76",
+          "principal": "1083.53",
+          "balance": "91869.14"
+        },
+        {
+          "month": 71,
+          "annual_rate": "4.27",
+          "payment": "1416.62",
+          "interest": "327.44",
+          "principal": "1089.18",
+          "balance": "90931.69"
+        },
+        {
+          "month": 72,
+          "annual_rate": "4.27",
+          "payment": "1418.96",
+          "interest": "324.10",
+          "principal": "1094.86",
+          "balance": "89987.01"
+        },
+        {
+          "month": 73,
+          "annual_rate": "4.27",
+          "payment": "1421.30",
+          "interest": "320.73",
+          "principal": "1100.57",
+          "balance": "89035.06"
+        },
+        {
+          "month": 74,
+          "annual_rate": "4.27",
+          "payment": "1423.65",
+          "interest": "317.34",
+          "principal": "1106.31",
+          "balance": "88075.79"
+        },
+        {
+          "month": 75,
+          "annual_rate": "4.27",
+          "payment": "1426.00",
+          "interest": "313.92",
+          "principal": "1112.08",
+          "balance": "87109.18"
+        },
+        {
+          "month": 76,
+          "annual_rate": "4.27",
+          "payment": "1428.36",
+          "interest": "310.48",
+          "principal": "1117.88",
+          "balance": "86135.16"
+        },
+        {
+          "month": 77,
+          "annual_rate": "4.27",
+          "payment": "1430.72",
+          "interest": "307.00",
+          "principal": "1123.71",
+          "balance": "85153.71"
+        },
+        {
+          "month": 78,
+          "annual_rate": "4.27",
+          "payment": "1433.08",
+          "interest": "303.51",
+          "principal": "1129.57",
+          "balance": "84164.77"
+        },
+        {
+          "month": 79,
+          "annual_rate": "4.27",
+          "payment": "1435.45",
+          "interest": "299.98",
+          "principal": "1135.47",
+          "balance": "83168.31"
+        },
+        {
+          "month": 80,
+          "annual_rate": "4.27",
+          "payment": "1437.82",
+          "interest": "296.43",
+          "principal": "1141.39",
+          "balance": "82164.28"
+        },
+        {
+          "month": 81,
+          "annual_rate": "4.27",
+          "payment": "1440.19",
+          "interest": "292.85",
+          "principal": "1147.34",
+          "balance": "81152.64"
+        },
+        {
+          "month": 82,
+          "annual_rate": "4.27",
+          "payment": "1442.57",
+          "interest": "289.25",
+          "principal": "1153.33",
+          "balance": "80133.35"
+        },
+        {
+          "month": 83,
+          "annual_rate": "4.27",
+          "payment": "1444.95",
+          "interest": "285.61",
+          "principal": "1159.34",
+          "balance": "79106.35"
+        },
+        {
+          "month": 84,
+          "annual_rate": "4.27",
+          "payment": "1447.34",
+          "interest": "281.95",
+          "principal": "1165.39",
+          "balance": "78071.61"
+        },
+        {
+          "month": 85,
+          "annual_rate": "4.27",
+          "payment": "1449.73",
+          "interest": "278.26",
+          "principal": "1171.47",
+          "balance": "77029.09"
+        },
+        {
+          "month": 86,
+          "annual_rate": "4.27",
+          "payment": "1452.12",
+          "interest": "274.55",
+          "principal": "1177.58",
+          "balance": "75978.73"
+        },
+        {
+          "month": 87,
+          "annual_rate": "4.27",
+          "payment": "1454.52",
+          "interest": "270.80",
+          "principal": "1183.72",
+          "balance": "74920.50"
+        },
+        {
+          "month": 88,
+          "annual_rate": "4.27",
+          "payment": "1456.93",
+          "interest": "267.03",
+          "principal": "1189.89",
+          "balance": "73854.34"
+        },
+        {
+          "month": 89,
+          "annual_rate": "4.27",
+          "payment": "1459.33",
+          "interest": "263.23",
+          "principal": "1196.10",
+          "balance": "72780.22"
+        },
+        {
+          "month": 90,
+          "annual_rate": "4.27",
+          "payment": "1461.74",
+          "interest": "259.40",
+          "principal": "1202.34",
+          "balance": "71698.09"
+        },
+        {
+          "month": 91,
+          "annual_rate": "4.27",
+          "payment": "1464.16",
+          "interest": "255.55",
+          "principal": "1208.61",
+          "balance": "70607.89"
+        },
+        {
+          "month": 92,
+          "annual_rate": "4.27",
+          "payment": "1466.57",
+          "interest": "251.66",
+          "principal": "1214.91",
+          "balance": "69509.60"
+        },
+        {
+          "month": 93,
+          "annual_rate": "4.27",
+          "payment": "1469.00",
+          "interest": "247.75",
+          "principal": "1221.25",
+          "balance": "68403.15"
+        },
+        {
+          "month": 94,
+          "annual_rate": "4.27",
+          "payment": "1471.42",
+          "interest": "243.80",
+          "principal": "1227.62",
+          "balance": "67288.50"
+        },
+        {
+          "month": 95,
+          "annual_rate": "4.27",
+          "payment": "1473.85",
+          "interest": "239.83",
+          "principal": "1234.02",
+          "balance": "66165.61"
+        },
+        {
+          "month": 96,
+          "annual_rate": "4.27",
+          "payment": "1476.29",
+          "interest": "235.83",
+          "principal": "1240.46",
+          "balance": "65034.43"
+        },
+        {
+          "month": 97,
+          "annual_rate": "4.27",
+          "payment": "1478.72",
+          "interest": "231.80",
+          "principal": "1246.93",
+          "balance": "63894.91"
+        },
+        {
+          "month": 98,
+          "annual_rate": "4.27",
+          "payment": "1481.17",
+          "interest": "227.73",
+          "principal": "1253.43",
+          "balance": "62747.01"
+        },
+        {
+          "month": 99,
+          "annual_rate": "4.27",
+          "payment": "1483.61",
+          "interest": "223.64",
+          "principal": "1259.97",
+          "balance": "61590.67"
+        },
+        {
+          "month": 100,
+          "annual_rate": "4.27",
+          "payment": "1486.06",
+          "interest": "219.52",
+          "principal": "1266.54",
+          "balance": "60425.85"
+        },
+        {
+          "month": 101,
+          "annual_rate": "4.27",
+          "payment": "1488.52",
+          "interest": "215.37",
+          "principal": "1273.15",
+          "balance": "59252.50"
+        },
+        {
+          "month": 102,
+          "annual_rate": "4.27",
+          "payment": "1490.98",
+          "interest": "211.19",
+          "principal": "1279.79",
+          "balance": "58070.57"
+        },
+        {
+          "month": 103,
+          "annual_rate": "4.27",
+          "payment": "1493.44",
+          "interest": "206.98",
+          "principal": "1286.46",
+          "balance": "56880.02"
+        },
+        {
+          "month": 104,
+          "annual_rate": "4.27",
+          "payment": "1495.91",
+          "interest": "202.73",
+          "principal": "1293.17",
+          "balance": "55680.79"
+        },
+        {
+          "month": 105,
+          "annual_rate": "4.27",
+          "payment": "1498.38",
+          "interest": "198.46",
+          "principal": "1299.92",
+          "balance": "54472.83"
+        },
+        {
+          "month": 106,
+          "annual_rate": "4.27",
+          "payment": "1500.85",
+          "interest": "194.15",
+          "principal": "1306.70",
+          "balance": "53256.10"
+        },
+        {
+          "month": 107,
+          "annual_rate": "4.27",
+          "payment": "1503.33",
+          "interest": "189.82",
+          "principal": "1313.51",
+          "balance": "52030.54"
+        },
+        {
+          "month": 108,
+          "annual_rate": "4.27",
+          "payment": "1505.81",
+          "interest": "185.45",
+          "principal": "1320.36",
+          "balance": "50796.11"
+        },
+        {
+          "month": 109,
+          "annual_rate": "4.27",
+          "payment": "1508.30",
+          "interest": "181.05",
+          "principal": "1327.25",
+          "balance": "49552.75"
+        },
+        {
+          "month": 110,
+          "annual_rate": "4.27",
+          "payment": "1510.79",
+          "interest": "176.62",
+          "principal": "1334.17",
+          "balance": "48300.42"
+        },
+        {
+          "month": 111,
+          "annual_rate": "4.27",
+          "payment": "1513.29",
+          "interest": "172.15",
+          "principal": "1341.13",
+          "balance": "47039.06"
+        },
+        {
+          "month": 112,
+          "annual_rate": "4.27",
+          "payment": "1515.78",
+          "interest": "167.66",
+          "principal": "1348.13",
+          "balance": "45768.62"
+        },
+        {
+          "month": 113,
+          "annual_rate": "4.27",
+          "payment": "1518.29",
+          "interest": "163.13",
+          "principal": "1355.16",
+          "balance": "44489.05"
+        },
+        {
+          "month": 114,
+          "annual_rate": "4.27",
+          "payment": "1520.80",
+          "interest": "158.57",
+          "principal": "1362.23",
+          "balance": "43200.30"
+        },
+        {
+          "month": 115,
+          "annual_rate": "4.27",
+          "payment": "1523.31",
+          "interest": "153.97",
+          "principal": "1369.33",
+          "balance": "41902.32"
+        },
+        {
+          "month": 116,
+          "annual_rate": "4.27",
+          "payment": "1525.82",
+          "interest": "149.35",
+          "principal": "1376.47",
+          "balance": "40595.05"
+        },
+        {
+          "month": 117,
+          "annual_rate": "4.27",
+          "payment": "1528.34",
+          "interest": "144.69",
+          "principal": "1383.65",
+          "balance": "39278.44"
+        },
+        {
+          "month": 118,
+          "annual_rate": "4.27",
+          "payment": "1530.87",
+          "interest": "140.00",
+          "principal": "1390.87",
+          "balance": "37952.44"
+        },
+        {
+          "month": 119,
+          "annual_rate": "4.27",
+          "payment": "1533.40",
+          "interest": "135.27",
+          "principal": "1398.13",
+          "balance": "36617.00"
+        },
+        {
+          "month": 120,
+          "annual_rate": "4.27",
+          "payment": "1535.93",
+          "interest": "130.51",
+          "principal": "1405.42",
+          "balance": "35272.05"
+        },
+        {
+          "month": 121,
+          "annual_rate": "4.27",
+          "payment": "1538.47",
+          "interest": "125.72",
+          "principal": "1412.75",
+          "balance": "33917.56"
+        },
+        {
+          "month": 122,
+          "annual_rate": "4.27",
+          "payment": "1541.01",
+          "interest": "120.89",
+          "principal": "1420.12",
+          "balance": "32553.46"
+        },
+        {
+          "month": 123,
+          "annual_rate": "4.27",
+          "payment": "1543.55",
+          "interest": "116.03",
+          "principal": "1427.52",
+          "balance": "31179.70"
+        },
+        {
+          "month": 124,
+          "annual_rate": "4.27",
+          "payment": "1546.10",
+          "interest": "111.13",
+          "principal": "1434.97",
+          "balance": "29796.23"
+        },
+        {
+          "month": 125,
+          "annual_rate": "4.27",
+          "payment": "1548.65",
+          "interest": "106.20",
+          "principal": "1442.45",
+          "balance": "28402.99"
+        },
+        {
+          "month": 126,
+          "annual_rate": "4.27",
+          "payment": "1551.21",
+          "interest": "101.23",
+          "principal": "1449.98",
+          "balance": "26999.92"
+        },
+        {
+          "month": 127,
+          "annual_rate": "4.27",
+          "payment": "1553.77",
+          "interest": "96.23",
+          "principal": "1457.54",
+          "balance": "25586.97"
+        },
+        {
+          "month": 128,
+          "annual_rate": "4.27",
+          "payment": "1556.34",
+          "interest": "91.20",
+          "principal": "1465.14",
+          "balance": "24164.09"
+        },
+        {
+          "month": 129,
+          "annual_rate": "4.27",
+          "payment": "1558.91",
+          "interest": "86.13",
+          "principal": "1472.78",
+          "balance": "22731.21"
+        },
+        {
+          "month": 130,
+          "annual_rate": "4.27",
+          "payment": "1561.49",
+          "interest": "81.02",
+          "principal": "1480.47",
+          "balance": "21288.29"
+        },
+        {
+          "month": 131,
+          "annual_rate": "4.27",
+          "payment": "1564.06",
+          "interest": "75.88",
+          "principal": "1488.19",
+          "balance": "19835.26"
+        },
+        {
+          "month": 132,
+          "annual_rate": "4.27",
+          "payment": "1566.65",
+          "interest": "70.70",
+          "principal": "1495.95",
+          "balance": "18372.07"
+        },
+        {
+          "month": 133,
+          "annual_rate": "4.27",
+          "payment": "1569.23",
+          "interest": "65.48",
+          "principal": "1503.75",
+          "balance": "16898.66"
+        },
+        {
+          "month": 134,
+          "annual_rate": "4.27",
+          "payment": "1571.83",
+          "interest": "60.23",
+          "principal": "1511.60",
+          "balance": "15414.97"
+        },
+        {
+          "month": 135,
+          "annual_rate": "4.27",
+          "payment": "1574.42",
+          "interest": "54.94",
+          "principal": "1519.48",
+          "balance": "13920.95"
+        },
+        {
+          "month": 136,
+          "annual_rate": "4.27",
+          "payment": "1577.02",
+          "interest": "49.62",
+          "principal": "1527.41",
+          "balance": "12416.54"
+        },
+        {
+          "month": 137,
+          "annual_rate": "4.27",
+          "payment": "1579.63",
+          "interest": "44.26",
+          "principal": "1535.37",
+          "balance": "10901.67"
+        },
+        {
+          "month": 138,
+          "annual_rate": "4.27",
+          "payment": "1582.24",
+          "interest": "38.86",
+          "principal": "1543.38",
+          "balance": "9376.30"
+        },
+        {
+          "month": 139,
+          "annual_rate": "4.27",
+          "payment": "1584.85",
+          "interest": "33.42",
+          "principal": "1551.43",
+          "balance": "7840.35"
+        },
+        {
+          "month": 140,
+          "annual_rate": "4.27",
+          "payment": "1587.47",
+          "interest": "27.94",
+          "principal": "1559.52",
+          "balance": "6293.78"
+        },
+        {
+          "month": 141,
+          "annual_rate": "4.27",
+          "payment": "1590.09",
+          "interest": "22.43",
+          "principal": "1567.66",
+          "balance": "4736.52"
+        },
+        {
+          "month": 142,
+          "annual_rate": "4.27",
+          "payment": "1592.71",
+          "interest": "16.88",
+          "principal": "1575.83",
+          "balance": "3168.51"
+        },
+        {
+          "month": 143,
+          "annual_rate": "4.27",
+          "payment": "1595.35",
+          "interest": "11.29",
+          "principal": "1584.05",
+          "balance": "1589.69"
+        },
+        {
+          "month": 144,
+          "annual_rate": "4.27",
+          "payment": "1597.98",
+          "interest": "5.67",
+          "principal": "1592.31",
+          "balance": "0.00"
+        }
+      ]
+    }
+  ],
+  "first_payment": "1262.08",
+  "max_base_payment": "1597.98",
+  "total_paid": "204980.46",
+  "rate_as_of": "2026-10-20",
+  "cpi_as_of": "2026-09-01"
+}

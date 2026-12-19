@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CheckSummary, User } from '../api/types.ts'
 import { FakeEventSource } from '../test/fakeEventSource.ts'
-import { checkTitle, FOLD_TITLE, TO_CARD } from '../check/copy.ts'
+import { checkTitle, FOLD_TITLE, FOLDER_TITLE, TO_CARD } from '../check/copy.ts'
 import {
   assistantMessage,
   awaitingAvis,
@@ -14,6 +14,7 @@ import {
   optionFixed36,
   optionPrime36,
   questionAsked,
+  tracksAdded,
   recommendationPrime,
   turnStatus,
   userMessage,
@@ -45,6 +46,8 @@ function summary(id: string, created_at: string, over: Partial<CheckSummary> = {
     messages: { first_at: created_at, last_at: created_at },
     has_finances: false,
     awaiting_offers: [],
+    folder: false,
+    folder_lender: null,
     ...over,
   }
 }
@@ -1113,4 +1116,98 @@ test('the mortgages checkbox shows only beside both mortgage checks and others',
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
   expect(list).toHaveTextContent(LOAN_TITLE)
   expect(within(list).queryByRole('checkbox', { name: 'משכנתאות' })).toBeNull()
+})
+
+test('the mortgages tick stays while the person opens other checks', async () => {
+  stubApi([
+    [
+      summary('home', '2026-03-01T00:00:00Z', { loan: MORTGAGE }),
+      summary('flat', '2026-02-15T00:00:00Z', { loan: MORTGAGE }),
+      summary('car', '2026-02-01T00:00:00Z', { loan }),
+    ],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  await user.click(within(list).getByRole('checkbox', { name: 'משכנתאות' }))
+
+  await user.click(within(within(list).getAllByRole('listitem')[1]).getAllByRole('button')[0])
+  await waitFor(() => expect(openedStreams()).toContain('/api/checks/flat/events'))
+
+  const after = screen.getByRole('navigation', { name: 'הבדיקות שלי' })
+  expect(within(after).getByRole('checkbox', { name: 'משכנתאות' })).toBeChecked()
+  expect(after).not.toHaveTextContent(LOAN_TITLE)
+})
+
+test('a link to a check the list shows opens it without listing the checks again', async () => {
+  const fetchStub = stubApi([
+    [
+      summary('source', '2026-03-01T00:00:00Z', { loan }),
+      summary('track-2', '2026-03-02T00:00:00Z', { loan: MORTGAGE, messages: null }),
+    ],
+  ])
+  window.location.hash = '#check=source'
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  await waitFor(() => expect(openedStreams()).toContain('/api/checks/source/events'))
+  // The stream carries an event's stored time in its data; this one is from before the opening.
+  const { type, data } = tracksAdded(1)
+  const frame = JSON.stringify({ ...data, at: '2020-01-01T08:00:00Z' })
+  act(() => FakeEventSource.last().emit(type, frame, '1'))
+  const listings = () =>
+    fetchStub.mock.calls.filter(([path]) => path === '/api/account-data').length
+  const before = listings()
+
+  await user.click(await screen.findByRole('button', { name: '2' }))
+
+  await waitFor(() => expect(openedStreams()).toContain('/api/checks/track-2/events'))
+  expect(listings()).toBe(before)
+})
+
+test('a loaded track with no message of the person has duplicate and archive icons, no cancel', async () => {
+  stubApi([
+    [
+      summary('track', '2026-03-01T00:00:00Z', {
+        loan: MORTGAGE,
+        messages: null,
+        recommendation: RECOMMENDATION,
+      }),
+      summary('car', '2026-02-01T00:00:00Z', { loan }),
+    ],
+  ])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  const [track] = within(list).getAllByRole('listitem')
+
+  expect(within(track).getByRole('button', { name: /^שכפול/ })).toBeInTheDocument()
+  expect(within(track).getByRole('button', { name: /^העברה לארכיון/ })).toBeInTheDocument()
+  expect(within(track).queryByRole('button', { name: /^ביטול/ })).not.toBeInTheDocument()
+})
+
+test('a mortgage folder is titled as one, stays under the tick and can be kept', async () => {
+  stubApi([
+    [
+      summary('folder', '2026-03-01T00:00:00Z', { folder: true, messages: null }),
+      summary('car', '2026-02-01T00:00:00Z', { loan }),
+    ],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  const [folder] = within(list).getAllByRole('listitem')
+  expect(within(folder).getByRole('button', { name: FOLDER_TITLE })).toBeInTheDocument()
+  expect(within(folder).getByRole('button', { name: /^שכפול/ })).toBeInTheDocument()
+  expect(within(folder).getByRole('button', { name: /^העברה לארכיון/ })).toBeInTheDocument()
+  expect(within(folder).queryByRole('button', { name: /^ביטול/ })).not.toBeInTheDocument()
+
+  await user.click(within(list).getByRole('checkbox', { name: 'משכנתאות' }))
+  expect(list).not.toHaveTextContent(LOAN_TITLE)
+  expect(within(list).getByRole('button', { name: FOLDER_TITLE })).toBeInTheDocument()
+})
+
+test('a mortgage folder is titled by the bank its tracks come from', async () => {
+  stubApi([[summary('folder', '2026-03-01T00:00:00Z', { folder: true, folder_lender: 'לאומי' })]])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  expect(within(list).getByRole('button', { name: `${FOLDER_TITLE} - לאומי` })).toBeInTheDocument()
 })

@@ -7,7 +7,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from loan_agent.application.check_tools import MAX_MORTGAGE_TERM, MIN_TERM
+from loan_agent.application.tool_arguments import MAX_MORTGAGE_TERM, MIN_MORTGAGE_TERM, MIN_TERM
 from loan_agent.domain.models import (
     AwaitingOffer,
     CeilingSource,
@@ -90,6 +90,12 @@ class CheckSummary(BaseModel):
     shows."""
     awaiting_offers: list[AwaitingSummary]
     """Oldest first."""
+    folder: bool
+    """A mortgage folder, which holds no loan; the tracks pasted into it open as checks of their
+    own."""
+    folder_lender: str | None
+    """The one bank a folder's tracks come from, which titles it in the list; None until a loaded
+    track names one."""
 
     @classmethod
     def of(
@@ -115,6 +121,8 @@ class CheckSummary(BaseModel):
             messages=None if messages is None else MessageSpanView.of(messages),
             has_finances=check.payment_ceiling is not None or check.finances.has_figures(),
             awaiting_offers=[AwaitingSummary.of(offer) for offer in awaiting],
+            folder=check.folder,
+            folder_lender=check.folder_lender,
         )
 
 
@@ -185,6 +193,10 @@ class CheckView(BaseModel):
     """Oldest first."""
     recommendation: Recommendation | None
     archived: bool
+    folder: bool
+    """A mortgage folder, which holds no loan."""
+    folder_lender: str | None
+    """The one bank a folder's tracks come from; None until a loaded track names one."""
 
     @classmethod
     def of(
@@ -201,6 +213,8 @@ class CheckView(BaseModel):
             options=[OptionView.of(option) for option in options],
             recommendation=None if recommendation is None else Recommendation.of(recommendation),
             archived=check.archived_at is not None,
+            folder=check.folder,
+            folder_lender=check.folder_lender,
         )
 
 
@@ -280,8 +294,8 @@ class TermCeiling(Message):
 class TermConfirmation(BaseModel):
     """The term confirmed on the term card, with the payment ceiling typed beside it, if any."""
 
-    term_months: int = Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM)
-    """Within the longest term of any check; save_term refuses one past the check's own."""
+    term_months: int = Field(ge=MIN_MORTGAGE_TERM, le=MAX_MORTGAGE_TERM)
+    """Within the terms of any check; save_term refuses one outside the check's own."""
     payment_ceiling: Decimal | None = Field(default=None, gt=0)
 
 

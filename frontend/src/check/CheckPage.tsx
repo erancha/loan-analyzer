@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import {
   answerAmount,
   confirmReading,
+  makeFolder,
   saveFinances,
   saveTerm,
   sendMarketSample,
@@ -54,6 +55,7 @@ import {
   optionsKind,
   recommendationReplyId,
   returnStatus,
+  storedSince,
   ceilingAlert,
   isMortgage,
   termComparisons,
@@ -106,13 +108,14 @@ function ceilingAmountOf(state: CheckState): string | null {
 }
 
 /**
- * Whether the checks list shows the check as its own events do: its loan, its term, whether it
- * has a recommendation or financial details, and how many offers await their lender. They differ
- * after a turn this page did not start, such as the first turn of a clone, which the page that
- * cloned it sends.
+ * Whether the checks list shows the check as its own events do: whether it is a mortgage folder,
+ * its loan, its term, whether it has a recommendation or financial details, and how many offers
+ * await their lender. They differ after a change this page did not make, such as the first turn
+ * of a clone, which the page that cloned it sends, or a folder made in another tab.
  */
 function listedAsShown(listed: CheckSummary, state: CheckState): boolean {
   return (
+    listed.folder === state.folder &&
     listed.loan?.amount === state.loan?.amount &&
     listed.term_months === state.termMonths &&
     (listed.recommendation === null) === (state.recommendation === null) &&
@@ -160,10 +163,11 @@ interface Props {
 
 /**
  * One check: the checks list, the conversation, and the recommendation card, all fed by the
- * check's single event stream. A check nobody has written to opens on its opening card alone. The
- * finances line above the conversation shows the check's figures only while the person asks for
- * it with the checks list's finances link, and never while the term card takes an answer: the
- * card holds the ceiling then, and the line's edit would change it from a second place.
+ * check's single event stream. A check nobody has written to, and not made a mortgage folder,
+ * opens on its opening card alone. The finances line above the conversation shows the check's
+ * figures only while the person asks for it with the checks list's finances link, and never while
+ * the term card takes an answer: the card holds the ceiling then, and the line's edit would change
+ * it from a second place.
  */
 export function CheckPage({
   checkId,
@@ -213,6 +217,21 @@ export function CheckPage({
     awaitedAfter.current = null
     onChecksChanged()
   }, [accepted, state.turnsEnded, onChecksChanged])
+
+  // Tracks of the person's mortgage added while the check is open created checks the list does not
+  // show yet; ones replayed from before it opened are listed already.
+  const tracksAddedLive = state.messages.filter(
+    (entry) =>
+      entry.role === 'tracksAdded' &&
+      entry.added.created.length > 0 &&
+      storedSince(entry.at, openedAt),
+  ).length
+  const tracksListed = useRef(0)
+  useEffect(() => {
+    if (tracksAddedLive <= tracksListed.current) return
+    tracksListed.current = tracksAddedLive
+    onChecksChanged()
+  }, [tracksAddedLive, onChecksChanged])
 
   // Once the stream has events and no turn runs, a list that shows the check otherwise is stale.
   const stale = state.lastSeq > 0 && state.turn === 'idle' && !listedAsShown(listed, state)
@@ -384,8 +403,23 @@ export function CheckPage({
     return deliver(() => sendOpening(checkId, text, purpose, amount, mortgage), isRefusal)
   }
 
+  /** The opening card's skip: the check becomes a mortgage folder, which the checks list then
+   * titles and counts as one. No turn starts, so nothing waits on one. A 409 rejects to the card;
+   * any other failure shows the send's notice. */
+  async function skipToFolder(): Promise<boolean> {
+    try {
+      await makeFolder(checkId)
+    } catch (error) {
+      if (isStatus(error, 409)) throw error
+      setNotice(sendFailureText(error))
+      return false
+    }
+    onChecksChanged()
+    return true
+  }
+
   const cardWidth = useCardWidth()
-  const fresh = listed.messages === null && state.messages.length === 0
+  const fresh = listed.messages === null && !listed.folder && state.messages.length === 0
   const offersOpen = state.loan !== null && state.termMonths !== null
 
   return (
@@ -448,7 +482,13 @@ export function CheckPage({
               revealOption(optionId)
             }}
             opening={
-              fresh ? <OpeningCard onSubmit={submitOpening} explained={firstCheck} /> : null
+              fresh ? (
+                <OpeningCard
+                  onSubmit={submitOpening}
+                  onSkip={skipToFolder}
+                  explained={firstCheck}
+                />
+              ) : null
             }
             offersOpen={offersOpen}
             samplesOffered={offersOpen && !holdsOption(state)}

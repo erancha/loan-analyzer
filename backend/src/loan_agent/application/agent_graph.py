@@ -1,7 +1,8 @@
 """The agent loop: a language model leads the Hebrew conversation and calls the engine's tools and
 the check tools until it has a reply for the person, has asked them a question through ask,
-ask_term, ask_offer or compare_terms, or read_offer has put an offer's readings, or show_status
-the check's status, on their screen; each check's conversation is one checkpoint thread.
+ask_term, ask_offer or compare_terms, or read_offer has put an offer's readings, show_status the
+check's status, or add_mortgage_tracks the checks it created, on their screen; each check's
+conversation is one checkpoint thread.
 
 - build_agent_graph: the model node and the tool node over the thread's messages, as an
   AgentGraph; a reply's tool calls skip the tool node and are refused when an argument holds a
@@ -26,10 +27,12 @@ the check's status, on their screen; each check's conversation is one checkpoint
   caller made of them and sends ahead of the messages on every model call, followed by the
   turn_state block of the check's stored loan, ceiling, finances, options and awaiting
   offers
-- The check tools' argument schemas, with money as decimal strings like the engine's own schema
+- The check tools' argument schemas, with money as decimal strings like the engine's own schema;
+  a described mortgage track's figures pass as the person's text writes them, and code reads them
 
-The person and the check come from the run configuration, never from the model's arguments, so
-the model can only act on the check it is talking about.
+The person and the check come from the run configuration, never from the model's arguments. A
+tool may create new checks of that person, as add_mortgage_tracks does; no tool touches an
+existing check other than the current one.
 """
 
 import json
@@ -61,6 +64,7 @@ from loan_agent.application.check_tools import (
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
     TERM_STEP,
+    TRACKS_ON_SCREEN,
     ChartSeries,
     CheckTools,
     TermDirection,
@@ -68,6 +72,7 @@ from loan_agent.application.check_tools import (
     ToolError,
     english_words,
 )
+from loan_agent.application.loaded_tracks import DescribedKind
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import ReadingKind, TypeWord
 from loan_agent.ports.events import TURN_STEP
@@ -402,6 +407,69 @@ class ShowStatusArgs(_Args):
     """show_status takes no argument: the status is of the check as it stands."""
 
 
+_AS_WRITTEN = (
+    "as the text writes it, signs and commas included; omit when the text does not state it"
+)
+
+
+class DescribedTrack(_Args):
+    name: str | None = Field(
+        default=None,
+        description="The track's name or number as the text writes it, when it has one",
+    )
+    rate_kind: DescribedKind = Field(
+        description="'fixed' for a rate fixed for the whole term, 'prime' for prime plus or minus "
+        "a margin, 'changing' for a rate fixed until a change date (משתנה כל 5 שנים)"
+    )
+    rate_today: str | None = Field(
+        default=None, description=f"The track's annual interest today, in percent, {_AS_WRITTEN}"
+    )
+    prime_margin: str | None = Field(
+        default=None,
+        description=f"A prime track's margin over prime, in percent ('-0.5'), {_AS_WRITTEN}",
+    )
+    cpi_linked: bool = Field(description="true when the text says the track is linked to the CPI")
+    amount_left: str | None = Field(
+        default=None, description=f"The principal still owed, ₪, {_AS_WRITTEN}"
+    )
+    linkage_on_principal: str | None = Field(
+        default=None,
+        description=f"The CPI linkage added to the principal still owed, ₪, {_AS_WRITTEN}",
+    )
+    end_month: str | None = Field(
+        default=None,
+        description="The month of the track's last payment, as YYYY-MM ('12/2038' is 2038-12); "
+        "omit when the text does not state it",
+    )
+    months_left: int | None = Field(
+        default=None, description="The payments left, when the text states them; never computed"
+    )
+    next_change_month: str | None = Field(
+        default=None,
+        description="A changing track's next rate change, as YYYY-MM; omit when the text does "
+        "not state it",
+    )
+    next_payment: str | None = Field(
+        default=None, description=f"The bank's next monthly payment, ₪, {_AS_WRITTEN}"
+    )
+    lender: str | None = Field(
+        default=None, description="The bank that holds the mortgage, when the text names it"
+    )
+    excerpt: str = Field(
+        description="Only the whole lines of the person's message that describe this track, "
+        "copied word for word, with no line about the whole mortgage"
+    )
+
+
+class AddMortgageTracksArgs(_Args):
+    tracks: list[DescribedTrack] = Field(
+        description="Every track the person described, in their order, each with only the "
+        "figures the text states: nothing computed"
+    )
+    # Filled by the tool node from the graph state and hidden from the model's schema.
+    state: Annotated[MessagesState, InjectedState]
+
+
 class ShowScenarioArgs(_Args):
     cpi_per_year: str | None = Field(
         default=None,
@@ -578,6 +646,16 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
 
     async def show_status(config: RunnableConfig) -> str:
         return await _tools_for(config, deps).show_status()
+
+    async def add_mortgage_tracks(
+        tracks: list[DescribedTrack],
+        config: RunnableConfig,
+        state: Annotated[MessagesState, InjectedState],
+    ) -> str:
+        described = [track.model_dump(exclude_none=True) for track in tracks]
+        # The turn's own message: on a retry it is the message retried, not the retry phrase.
+        pasted = people_said(state["messages"])[-1]
+        return await _tools_for(config, deps).add_mortgage_tracks(described, pasted)
 
     async def show_scenario(
         config: RunnableConfig,
@@ -760,6 +838,16 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "real offer, and the next step, and the turn ends; write nothing beside it.",
             args_schema=ShowStatusArgs,
         ),
+        StructuredTool.from_function(
+            coroutine=add_mortgage_tracks,
+            name="add_mortgage_tracks",
+            description="Call this when the person describes the tracks of a mortgage they "
+            "already hold, in any check: creates a mortgage check of theirs per track, holding "
+            "it as their bank's offer with its evaluation. Pass only the figures the text "
+            "states; code computes the rest. The screen shows the checks created and every "
+            "track not loaded with its reason, and the turn ends; write nothing beside it.",
+            args_schema=AddMortgageTracksArgs,
+        ),
     ]
 
 
@@ -897,14 +985,15 @@ def _correction_for(
 
 
 # The results of a tool whose showing on the screen is the whole answer.
-_SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN})
+_SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN, TRACKS_ON_SCREEN})
 
 
 def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
     """Ends the turn once ask, ask_term, ask_offer or compare_terms put a question on the person's
     screen, or when every result of the reply's calls is a reading on the screen, which the person
-    answers there, or the check's status, which needs no words beside it. A refused question, an
-    identified offer, a refusal and any other tool's result go back to the model."""
+    answers there, or the check's status or the checks created for mortgage tracks, which need no
+    words beside them. A refused question, an identified offer, a refusal and any other tool's
+    result go back to the model."""
     asked = _question_call_ids(state)
     results: list[ToolMessage] = []
     for message in reversed(state["messages"]):

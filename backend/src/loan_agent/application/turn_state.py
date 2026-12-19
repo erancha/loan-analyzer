@@ -1,15 +1,15 @@
 """The truth about the check, built from the stores at every model call and never stored, so the
 model reads what the page saved even when no tool was called to fetch it.
 
-- turn_state: the loan, its confirmed term, the payment ceiling and its source, the two caps a
-  ceiling derived from the finances is the lower of, the check's finances with what is still
-  missing, the finances of the person's latest other check, how many real offers and examples
-  the check holds, the saved options with their price, the offers awaiting their lender (one
-  whose quote does not cover the check's loan amount and term says so), whether the
-  recommendation was checked against a ceiling and whether it holds one option alone, the
-  scenarios already shown on the current options with the option each found cheapest, and what
-  a steady payment's certainty costs against each option of its term whose payment moves, as
-  one short English block
+- turn_state: the loan, or that the check is a mortgage folder with none, its confirmed term,
+  the payment ceiling and its source, the two caps a ceiling derived from the finances is the
+  lower of, the check's finances with what is still missing, the finances of the person's latest
+  other check, how many real offers and examples the check holds, the saved options with their
+  price, the offers awaiting their lender (one whose quote does not cover the check's loan amount
+  and term says so), whether the recommendation was checked against a ceiling and whether it
+  holds one option alone, the scenarios already shown on the current options with the option each
+  found cheapest, and what a steady payment's certainty costs against each option of its term
+  whose payment moves, as one short English block
 """
 
 from collections.abc import Mapping
@@ -45,7 +45,7 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
     options = await deps.options.list(check_id)
     return summary(
         {
-            "loan": "none yet" if check.loan is None else _one_line(asdict(check.loan)),
+            **_loan_state(check),
             "term_months": check.term_months,
             "payment_ceiling": check.payment_ceiling,
             "ceiling_source": check.ceiling_source,
@@ -68,6 +68,12 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
     )
 
 
+def _loan_state(check: Check) -> dict[str, str]:
+    if check.folder:
+        return {"mortgage folder": "no loan; tracks pasted here open as checks of their own"}
+    return {"loan": "none yet" if check.loan is None else _one_line(asdict(check.loan))}
+
+
 async def _ceiling_basis(check: Check, deps: ToolDeps) -> str | None:
     """The engine's two caps behind a ceiling derived from the finances, so the model can show
     the person the calculation; None for a stated ceiling or no ceiling. The engine is asked at
@@ -87,10 +93,11 @@ def _one_line(values: Mapping[str, object]) -> str:
 
 
 def _option_clause(option: Option) -> str:
-    """The option's single track, with its payments, its total and, for a payment that moves,
-    the range of its total across the historical windows, all to the shekel. The payments are
-    the first one, the highest on today's assumptions when the payment grows, and the highest in
-    the worst historical window, so a steady payment is never set beside a first payment alone."""
+    """The option's single track, marked when it is the person's existing loan, with its
+    payments, its total and, for a payment that moves, the range of its total across the
+    historical windows, all to the shekel. The payments are the first one, the highest on today's
+    assumptions when the payment grows, and the highest in the worst historical window, so a
+    steady payment is never set beside a first payment alone."""
     figures = option.summary
     payments = f"first_payment {shekels(figures.first_payment)}"
     if figures.peak_payment != figures.first_payment:
@@ -115,8 +122,9 @@ def _option_clause(option: Option) -> str:
             history += ", every one above total_paid"
         elif figures.total_paid_high < figures.total_paid:
             history += ", every one below total_paid"
+    held = "the person's existing loan, " if option.existing else ""
     return (
-        f"{option.id}: source {option.source}, lender {_or_none(option.lender)}, "
+        f"{option.id}: {held}source {option.source}, lender {_or_none(option.lender)}, "
         f"rate {track_text(option)}, term_months {_term(option)}, {payments}, "
         f"total_paid {shekels(figures.total_paid)}, {history}, price ({price_text(option)})"
     )

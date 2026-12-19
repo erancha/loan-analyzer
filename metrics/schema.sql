@@ -177,8 +177,10 @@ FROM decided;
 -- the latest step it stopped at. A check cloned in the app is a check like any other. It opens
 -- when it is cloned, which the check.cloned event its source keeps tells, so that event is read
 -- as the clone's, and it has the steps its copied events hold. A check with copied events alone
--- and no such event is not listed. An offer awaits its lender while the latest event naming its
--- id is offer.awaiting: a later offer.settled or offer.dropped ends the wait.
+-- and no such event is not listed. A mortgage folder, marked by its mortgage.folder event, copied
+-- or not, is not listed either: it holds no loan, so none of the steps apply to it. An offer
+-- awaits its lender while the latest event naming its id is offer.awaiting: a later
+-- offer.settled or offer.dropped ends the wait.
 CREATE VIEW metrics.checks AS
 WITH placed AS (
   SELECT *, CASE WHEN type = 'check.cloned' THEN data->>'clone_id' ELSE check_id END AS subject
@@ -196,7 +198,8 @@ steps AS (
          bool_or(type = 'recommendation.presented'
                  AND 'offer' IN (data->'preferred'->>'source', data->'alternative'->>'source'))
            AS has_recommendation,
-         bool_or(type = 'scenario.shown') AS has_simulation
+         bool_or(type = 'scenario.shown') AS has_simulation,
+         bool_or(type = 'mortgage.folder') AS folder
   FROM placed
   GROUP BY subject
 ),
@@ -219,7 +222,7 @@ SELECT check_id, user_id, opened, metrics_public.day_of(opened) AS day,
             WHEN has_loan THEN 'loan'
             ELSE 'opened' END AS stopped_at
 FROM steps LEFT JOIN awaiting USING (check_id)
-WHERE opened IS NOT NULL;
+WHERE opened IS NOT NULL AND NOT folder;
 
 CREATE VIEW metrics.people AS
 SELECT user_id, min(created_at) AS first_event,

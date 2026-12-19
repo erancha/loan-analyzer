@@ -264,7 +264,7 @@
 .landing .landing-card .landing-new {
   margin: 0 0 15px;
   color: var(--mute);
-  font-size: 0.9rem;
+  font-size: calc(0.9rem - 1px);
   line-height: 1.5;
 }
 

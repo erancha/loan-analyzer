@@ -15,10 +15,12 @@ import {
   OPENING_PURPOSE_LABEL,
   OPENING_TITLE,
   openingLoanLine,
+  SKIP_TO_FOLDER,
   OPENING_PURPOSE_CHOICES,
   OPENING_PURPOSE_HINTS,
 } from './copy.ts'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
+import { ApiException } from '../api/client.ts'
 import { isRefusal } from './rejection.ts'
 
 type Mode = keyof typeof OPENING_MODE
@@ -45,6 +47,11 @@ interface Props {
    * model, so the card logs it and shows its own line.
    */
   onSubmit: (purpose: string, amount: string, mortgage: boolean) => Promise<boolean>
+  /**
+   * Makes the check a mortgage folder; resolves and disables the card as onSubmit does. Rejects
+   * with a 409 ApiException when the check is no longer new, as another tab may have made it.
+   */
+  onSkip: () => Promise<boolean>
   /** The account's first check, whose card says what it settles and what the check does next. */
   explained: boolean
 }
@@ -57,9 +64,11 @@ interface Props {
  * stay, since a chosen goal can change but not be unset.
  * The button is enabled only while the amount is valid: own capital that covers the price is
  * marked as it is typed, and an amount out of range once the person leaves its boxes. A valid
- * card is sent once, with the amount as a decimal string.
+ * card is sent once, with the amount as a decimal string. Beside a mortgage goal a skip button,
+ * enabled with no amount, makes the check a mortgage folder instead, where the person pastes the
+ * tracks of a whole mortgage.
  */
-export function OpeningCard({ onSubmit, explained }: Props) {
+export function OpeningCard({ onSubmit, onSkip, explained }: Props) {
   const id = useId()
   const [purpose, setPurpose] = useState<string | null>(null)
   const [chosenMode, setMode] = useState<Mode>('loan')
@@ -97,6 +106,18 @@ export function OpeningCard({ onSubmit, explained }: Props) {
       if (!isRefusal(caught)) throw caught
       console.warn(`the opening loan was refused: ${caught.message}`)
       setRejection(OPENING_AMOUNT_INVALID)
+    }
+  }
+
+  async function skip() {
+    setRejection(null)
+    setBusy(true)
+    try {
+      if (!(await onSkip())) setBusy(false)
+    } catch (caught) {
+      setBusy(false)
+      if (!(caught instanceof ApiException && caught.status === 409)) throw caught
+      console.warn(`the mortgage folder was refused: ${caught.message}`)
     }
   }
 
@@ -197,6 +218,11 @@ export function OpeningCard({ onSubmit, explained }: Props) {
             <button type="submit" className="primary" disabled={busy || !amountValid}>
               {CONTINUE}
             </button>
+            {mortgage && (
+              <button type="button" disabled={busy} onClick={() => void skip()}>
+                {SKIP_TO_FOLDER}
+              </button>
+            )}
           </div>
         </>
       )}

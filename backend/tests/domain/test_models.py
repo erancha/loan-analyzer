@@ -21,6 +21,7 @@ from loan_agent.domain.models import (
     OptionSource,
     Reading,
     Recommendation,
+    UntilChange,
     quote_covers,
 )
 
@@ -39,6 +40,7 @@ def figures(worst: Decimal | None) -> OptionFigures:
         rate_as_of=date(2026, 10, 1),
         cpi_as_of=date(2026, 9, 1),
         price=None,
+        until_change=None,
     )
 
 
@@ -159,6 +161,7 @@ def test_option_figures_encode_as_json_ready_text_and_decode_back() -> None:
             market_rate=Decimal("7.9"),
             market_rate_month=date(2026, 8, 1),
         ),
+        until_change=None,
     )
 
     assert worst.to_json() == {
@@ -179,6 +182,7 @@ def test_option_figures_encode_as_json_ready_text_and_decode_back() -> None:
             "market_rate": "7.9",
             "market_rate_month": "2026-08-01",
         },
+        "until_change": None,
     }
     for value in (worst, figures(None)):
         assert OptionFigures.from_json(value.to_json()) == value
@@ -187,6 +191,24 @@ def test_option_figures_encode_as_json_ready_text_and_decode_back() -> None:
 def test_option_figures_stored_before_the_engine_priced_rates_decode_without_a_price() -> None:
     stored = {key: value for key, value in figures(None).to_json().items() if key != "price"}
     assert OptionFigures.from_json(stored).price is None
+
+
+def test_option_figures_of_a_rate_that_changes_round_trip_until_the_change() -> None:
+    changing = dataclasses.replace(
+        figures(None), until_change=UntilChange(36, Decimal(42000), Decimal(90000))
+    )
+
+    assert changing.to_json()["until_change"] == {
+        "months": 36,
+        "paid": "42000",
+        "balance": "90000",
+    }
+    assert OptionFigures.from_json(changing.to_json()) == changing
+
+
+def test_option_figures_stored_without_a_rate_change_decode_with_none() -> None:
+    stored = {key: value for key, value in figures(None).to_json().items() if key != "until_change"}
+    assert OptionFigures.from_json(stored).until_change is None
 
 
 def test_an_offer_costs_its_total_minus_the_principal() -> None:

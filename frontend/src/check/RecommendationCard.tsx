@@ -8,7 +8,7 @@ import {
   FOLD_TITLE,
   NEXT_STEP,
   NEXT_STEP_TITLE,
-  NO_RANGE,
+  NO_FIGURE,
   OFFER_DETAILS,
   RANGE_HINT,
   REASONING_LEAD,
@@ -91,7 +91,8 @@ export function revealOption(optionId: string) {
 
 /**
  * The figures behind the recommendation; open when it first renders, closable by the person. Each
- * option's total today is a link to its repayment schedule, which the chat shows.
+ * option's total today is a link to its repayment schedule, which the chat shows; a track whose
+ * rate changes to one not known today has no total, since its card says what it pays up to then.
  */
 function Fold({ fold, options, onShowSchedule }: FoldProps) {
   return (
@@ -117,19 +118,23 @@ function Fold({ fold, options, onShowSchedule }: FoldProps) {
                   <OptionLender lender={option.lender} isExample={option.isExample} onOpen={null} />
                 </span>
               </th>
-              <td>
-                <button
-                  type="button"
-                  className="underline-link"
-                  title={TO_SCHEDULE}
-                  disabled={onShowSchedule === null}
-                  onClick={onShowSchedule === null ? undefined : () => onShowSchedule(option)}
-                >
-                  {withValues(option.totalToday)}
-                </button>
-              </td>
+              {option.totalToday === null ? (
+                <td>{NO_FIGURE}</td>
+              ) : (
+                <td>
+                  <button
+                    type="button"
+                    className="underline-link"
+                    title={TO_SCHEDULE}
+                    disabled={onShowSchedule === null}
+                    onClick={onShowSchedule === null ? undefined : () => onShowSchedule(option)}
+                  >
+                    {withValues(option.totalToday)}
+                  </button>
+                </td>
+              )}
               {option.totalRange === null ? (
-                <td>{NO_RANGE}</td>
+                <td>{NO_FIGURE}</td>
               ) : (
                 <td title={option.totalRange.basis}>{withValues(option.totalRange.range)}</td>
               )}

@@ -34,6 +34,9 @@ import {
   recommendationPrime,
   turnFailed,
   termSet,
+  mortgageFolder,
+  trackLoaded,
+  tracksAdded,
   turnStatus,
   userMessage,
   withSeq,
@@ -484,6 +487,37 @@ test('a clone hands the conversation over with a note naming the copy, which clo
   ])
   expect(state.messages.at(-1)).toEqual({ id: 'c-2', role: 'cloned', cloneId: 'copy' })
   expect(liveQuestion(state)).toBeNull()
+})
+
+test('added mortgage tracks become one entry of the checks created and tracks skipped', () => {
+  const added = tracksAdded(5)
+  const state = play([userMessage(4, 'המסלולים שלי'), added])
+  expect(state.messages.at(-1)).toEqual({
+    id: 'ta-5',
+    role: 'tracksAdded',
+    added: added.data,
+    at: added.at,
+  })
+})
+
+test("a loaded track's opening becomes an entry of its own", () => {
+  const state = play([trackLoaded])
+  expect(state.messages).toEqual([
+    { id: 'tl-1', role: 'trackLoaded', track: trackLoaded.data, at: trackLoaded.at },
+  ])
+})
+
+test("a folder's mark becomes the note that opens its conversation", () => {
+  const state = play([mortgageFolder])
+  expect(state.messages).toEqual([{ id: 'mf-1', role: 'folder', at: mortgageFolder.at }])
+  expect(state.folder).toBe(true)
+  expect(play([]).folder).toBe(false)
+})
+
+test('a stored track event without its time fails loudly', () => {
+  expect(() => play([{ ...trackLoaded, at: undefined }])).toThrow('track.loaded')
+  expect(() => play([{ ...tracksAdded(5), at: undefined }])).toThrow('mortgage_tracks.added')
+  expect(() => play([{ ...mortgageFolder, at: undefined }])).toThrow('mortgage.folder')
 })
 
 test('messages and questions keep the time of their stored event; a streaming reply has none', () => {

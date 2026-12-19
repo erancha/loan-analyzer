@@ -77,6 +77,33 @@ async def test_downgrade_removes_the_agent_tables_and_upgrade_restores_them(
         assert await _scalar(pg_url, f"SELECT to_regclass('{table}')") == table
 
 
+async def test_an_option_is_not_the_persons_existing_loan_unless_marked(pg_url: str) -> None:
+    column = await _scalar(
+        pg_url,
+        "SELECT row(data_type, is_nullable, column_default)::text FROM information_schema.columns "
+        "WHERE table_name = 'candidate_loans' AND column_name = 'existing'",
+    )
+    assert column == "(boolean,NO,false)"
+
+
+async def test_a_check_is_not_a_folder_unless_marked(pg_url: str) -> None:
+    column = await _scalar(
+        pg_url,
+        "SELECT row(data_type, is_nullable, column_default)::text FROM information_schema.columns "
+        "WHERE table_name = 'checks' AND column_name = 'folder'",
+    )
+    assert column == "(boolean,NO,false)"
+
+
+async def test_a_folder_names_no_lender_until_set(pg_url: str) -> None:
+    column = await _scalar(
+        pg_url,
+        "SELECT row(data_type, is_nullable, column_default)::text FROM information_schema.columns "
+        "WHERE table_name = 'checks' AND column_name = 'folder_lender'",
+    )
+    assert column == "(text,YES,)"
+
+
 async def test_migration_0004_refuses_a_database_with_checks(
     pg_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

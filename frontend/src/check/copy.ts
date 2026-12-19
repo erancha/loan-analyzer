@@ -3,6 +3,7 @@ import type {
   CeilingBasis,
   CeilingSource,
   ChartShown,
+  CheckSummary,
   Finances,
   FormMethod,
   LoanRequest,
@@ -19,11 +20,14 @@ import type {
   TermBasis,
   TermMarket,
   Track,
+  TrackLoaded,
+  TrackSkipped,
   TypeWord,
 } from '../api/types.ts'
 import { OFFER_SOURCES } from '../copy.ts'
 import type { CheckStatus } from './events.ts'
 import {
+  decimalText,
   exceeds,
   formatAmount,
   formatDate,
@@ -44,6 +48,7 @@ export const RATE_KIND = {
 } as const satisfies Record<Track['rate_kind'], string>
 
 export const CPI_LINKED = 'צמוד למדד'
+const NOT_LINKED = 'לא צמוד'
 
 const SPITZER = 'שפיצר'
 const EQUAL_PRINCIPAL = 'קרן שווה'
@@ -234,6 +239,19 @@ export function checkTitle(loan: LoanRequest): string {
   return `${loan.purpose ?? GENERAL_PURPOSE} - ${loanNoun(false)} ${amount}`
 }
 
+export const UNTITLED_CHECK = 'בדיקה חדשה'
+
+/** A check's title in the checks list and in a link to it: a mortgage folder's own, one built
+ * from its loan, or the new-check title until it has one. */
+export function listedTitle(
+  check: Pick<CheckSummary, 'folder' | 'folder_lender' | 'loan'>,
+): string {
+  if (check.folder) {
+    return check.folder_lender === null ? FOLDER_TITLE : `${FOLDER_TITLE} - ${check.folder_lender}`
+  }
+  return check.loan === null ? UNTITLED_CHECK : checkTitle(check.loan)
+}
+
 export const OTHERS_TITLE = {
   checked: 'האפשרויות שנבדקו',
   newSinceRecommendation: 'הצעות חדשות, עוד לא נכללו בהמלצה',
@@ -307,8 +325,9 @@ export const RANGE_HINT =
   'הטווח יכול להתחיל מתחת לסכום בתנאי היום: חישוב היום מניח שהמדד עולה 2% בשנה ושהפריים קבוע, ' +
   'ובחלק מהתקופות בעבר המדד עלה פחות מזה או שהפריים ירד'
 
-/** In the range column, for an option whose total cannot change. */
-export const NO_RANGE = '—'
+/** In the totals table, a figure an option has none of: the range of a total that cannot change,
+ * or the total of a track whose rate after a change is unknown. */
+export const NO_FIGURE = '—'
 
 export function monthlyPayment(amount: string): string {
   return `${amount} בחודש`
@@ -461,18 +480,40 @@ export const OPENING_PURPOSE_HINTS: Record<string, string> = {
 /** The goals on the opening card. */
 export const OPENING_PURPOSE_CHOICES = [...PURPOSE_CHOICES, MORTGAGE_PURPOSE]
 export const SKIP = 'דילוג'
+/** The opening card's button beside a mortgage goal, which makes the check a mortgage folder
+ * with no loan. */
+export const SKIP_TO_FOLDER = SKIP
+export const FOLDER_TITLE = MORTGAGE_PURPOSE
+/** The note that opens a mortgage folder's conversation: what the person does there. */
+export const FOLDER_NOTE =
+  'תיק משכנתא. הדביקו כאן את פרטי המסלולים מהבנק, וכל מסלול ייפתח כבדיקה משלו.'
+/** The folder note's invitation, while the folder holds no track, to try a made-up mortgage; its
+ * chip fills the chat box with the sample, which the person may edit before sending. */
+export const FOLDER_SAMPLE_INVITE = 'רוצים להתנסות קודם? אפשר להתחיל ממשכנתא לדוגמא ולשנות בה מה שרוצים.'
+export const FOLDER_SAMPLE_CHIP = 'משכנתא לדוגמא'
+/** The sample mortgage's text, served as is from public/; the agent reads the same file and loads
+ * it, sent unchanged in a folder, with no model call. */
+export const MORTGAGE_SAMPLE_PATH = '/mortgage-sample.txt'
 export const ANSWER = 'אישור'
 export const CONTINUE = 'המשך'
 
-export const TERM_MIN_MONTHS = 6
-const LOAN_TERM_MAX_MONTHS = 84
-const MORTGAGE_TERM_MAX_MONTHS = 360
-/** The longest term the analyzer prices: a loan's, or a mortgage track's. */
-export function termMaxMonths(mortgage: boolean): number {
-  return mortgage ? MORTGAGE_TERM_MAX_MONTHS : LOAN_TERM_MAX_MONTHS
+/** The shortest and longest term the analyzer prices, in months. */
+export interface TermRange {
+  min: number
+  max: number
 }
+const LOAN_TERMS: TermRange = { min: 6, max: 84 }
+// A mortgage track near its end still runs its last months, so the analyzer prices it from one.
+const MORTGAGE_TERMS: TermRange = { min: 1, max: 360 }
+/** The terms the analyzer prices: a loan's, or a mortgage track's. */
+export function termRange(mortgage: boolean): TermRange {
+  return mortgage ? MORTGAGE_TERMS : LOAN_TERMS
+}
+/** The shortest term the term searches compare, a mortgage check's too: lenders quote terms in
+ * steps of 6 months. */
+export const COMPARED_TERM_MIN_MONTHS = LOAN_TERMS.min
 export const TERM_BOX_LABEL = 'מספר חודשים'
-export const termBoxPlaceholder = (maxMonths: number) => `${TERM_MIN_MONTHS}–${maxMonths}`
+export const termBoxPlaceholder = (range: TermRange) => `${range.min}–${range.max}`
 /** The term card's choice of what to work the term out from, a maximum payment or a term. */
 export const CALCULATE_BY = 'לפי מה לחשב בפועל?'
 /** The fewest digits of a maximum payment the term card accepts: 100 ₪ and up. */
@@ -485,8 +526,8 @@ export function confirmedTermLine(months: number, ceiling: string | null): strin
   const term = `אישור: ${termText(months)}`
   return ceiling === null ? term : `${term}, ${CEILING_LABEL}: ${amountText(ceiling)}`
 }
-export const termOutOfRange = (maxMonths: number) =>
-  `אפשר להקליד מספר חודשים שלם בין ${TERM_MIN_MONTHS} ל-${maxMonths}`
+export const termOutOfRange = (range: TermRange) =>
+  `אפשר להקליד מספר חודשים שלם בין ${range.min} ל-${range.max}`
 
 /**
  * The person's message for an answered question; the agent's prompt quotes this form. A label
@@ -909,8 +950,8 @@ export const OFFER_LENDER_MISSING = 'חסר שם הגורם המממן'
 export const offerRateInvalid = (kind: OfferKind) => `צריך אחוז בין 0 ל-${OFFER_MAX_RATE[kind]}`
 export const OFFER_FIX_ABOVE = 'צריך לתקן את המסומן למעלה'
 export const OFFER_TRACK_REPEATED = 'המסלול הזה כבר מופיע למעלה'
-export const offerMonthsInvalid = (maxMonths: number) =>
-  `צריך מספר חודשים שלם בין ${TERM_MIN_MONTHS} ל-${maxMonths}`
+export const offerMonthsInvalid = (range: TermRange) =>
+  `צריך מספר חודשים שלם בין ${range.min} ל-${range.max}`
 
 /** A track of the offer form once valid: `rate` is an unsigned decimal string. */
 export interface OfferTrack {
@@ -1106,6 +1147,91 @@ export const RESIZE_CARD = 'שינוי רוחב חלונית ההמלצה'
 export const ARCHIVED_TITLE = 'הבדיקה נסגרה והועברה לארכיון.'
 export const CLONED_TITLE = 'הבדיקה שוכפלה לבדיקה נפרדת.'
 export const OPEN_CLONE = 'מעבר לבדיקה החדשה'
+
+/** The line over the checks created for the tracks of the person's existing mortgage. */
+export const TRACKS_ADDED = 'מסלולי משכנתא נוספו:'
+/** The hover text of a created track's link: what the check holds. */
+export const createdTrackTitle = (name: string, amount: string, months: number) =>
+  `${name}: ${amount}, ${termText(months)}`
+/** A skipped track by the person's name for it, else by its place in their text. */
+export const trackSkipped = (name: string | null, position: number, why: string) =>
+  `${name ?? `מסלול ${position}`} לא נוסף: ${why}`
+export const SKIP_REASONS = {
+  ended: 'המסלול הסתיים',
+  amount: 'היתרה מחוץ לטווח 1,000 עד 10,000,000 ₪',
+  rate: 'הריבית מחוץ לטווח שהמערכת מחשבת',
+  term: 'נותרו יותר מ-360 חודשים',
+  change: 'מועד שינוי הריבית חל עד התשלום הקרוב',
+  failed: 'לא ניתן היה ליצור את הבדיקה',
+} as const satisfies Record<Exclude<TrackSkipped['reason'], 'missing'>, string>
+export const MISSING_FIELDS = {
+  rate: 'ריבית',
+  amount_left: 'יתרת קרן',
+  end: 'מועד סיום',
+  next_change_month: 'מועד שינוי הריבית',
+} as const satisfies Record<TrackSkipped['missing'][number], string>
+export const missingText = (fields: string[]) => `חסר: ${fields.join(', ')}`
+
+/** Why a described track was not loaded: the figures it lacks, or the limit it passes. */
+export function skipReasonText(track: TrackSkipped): string {
+  if (track.reason === 'missing') return missingText(track.missing.map((f) => MISSING_FIELDS[f]))
+  return SKIP_REASONS[track.reason]
+}
+
+/** A track loaded with no name of its own in the person's text. */
+export const TRACK_LOADED_DEFAULT_NAME = 'מסלול משכנתא'
+export const trackLoaded = (
+  name: string,
+  amount: string,
+  months: number,
+  rateText: string,
+  linkedText: string,
+) => `נטען ${name}: ${amount}, ${termText(months)}, ${rateText}, ${linkedText}.`
+export const rateChangesOn = (month: string) => ` הריבית תתעדכן ב-${month}.`
+export const paymentDiffers = (computed: string, bank: string) =>
+  ` ההחזר שחישבתי, ${computed} ₪, שונה מההחזר שמסר הבנק, ${bank} ₪; כדאי לבדוק את הנתונים שנקראו.`
+
+/** The line under a loaded track's note naming the check it was pasted into; the page renders
+ * the title after the prefix as a link to that check. */
+export const TRACK_SOURCE_PREFIX = 'מתוך: '
+
+export function trackSourceLine(title: string): string {
+  return `${TRACK_SOURCE_PREFIX}${title}`
+}
+
+export const TRACK_SOURCE_DELETED = 'מתוך בדיקה שנמחקה'
+
+/**
+ * The opening line of a check loaded from a track of the person's mortgage: its rate in the
+ * option card's words, a changing rate as the fixed rate it holds until its change month, and
+ * both first payments when code's differs from the bank's.
+ */
+export function loadedTrackText(track: TrackLoaded): string {
+  const rate =
+    track.rate_kind === 'prime'
+      ? `${RATE_KIND.prime}, ${rateTodayLine(track.rate_today)}`
+      : `${RATE_KIND.fixed} ${decimalText(track.rate_today)}%`
+  let text = trackLoaded(
+    track.name ?? TRACK_LOADED_DEFAULT_NAME,
+    formatShekels(track.amount),
+    track.term_months,
+    rate,
+    track.cpi_linked ? CPI_LINKED : NOT_LINKED,
+  )
+  if (track.rate_kind === 'changing') {
+    if (track.next_change_month === null) throw new Error('a changing track has no change month')
+    text += rateChangesOn(formatMonth(track.next_change_month))
+  }
+  if (track.payment !== null) {
+    text += paymentDiffers(formatAmount(track.payment.computed), formatAmount(track.payment.bank))
+  }
+  return text
+}
+
+/** In place of a total, on the card of a track whose rate changes to one not known today. */
+export const untilChangeLine = (months: number, paid: string, balance: string) =>
+  `ב-${months} החודשים עד שינוי הריבית ישולמו ${paid} ₪, והיתרה אז ${balance} ₪. ` +
+  'הריבית לאחר מכן אינה ידועה.'
 
 /** The closing line of a check the person archived. */
 export function manualArchiveLine(at: Date): string {

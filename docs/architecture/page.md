@@ -35,9 +35,9 @@ after 5 seconds and the sign-in button once after 9; on a later visit the button
 3 seconds and the demo link once after 6. The demo link's tooltip states the demo's length in
 seconds at the speed it starts at, says it is a recorded check best seen on a computer, and adds
 that the demo starts at double speed while its clock counts at normal speed. Under the card, one
-line of links holds a WhatsApp invite and the GitHub source. The invite is three paragraphs: the
-pitch, the page's own address and the demo's. Under the card's steps a small muted line says what is
-new and what is due next: a mortgage track today, a whole mix later.
+line of links holds a WhatsApp invite, then the GitHub source. The invite is three paragraphs: the
+pitch, the page's own address and the demo's. Under the card's steps a small muted line says
+what is new and what is due next: a mortgage track today, a whole mix later.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
@@ -252,7 +252,12 @@ typed, and an amount outside 10,000 to 10,000,000 ₪ once the person leaves its
 goes once to `POST /api/checks/<id>/opening` with the goal, the amount as a decimal string and the
 line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and answers with the term card. A refused
 loan shows the card's own Hebrew line and keeps the card; any other failure shows the page's notice.
-Once the check has events, the conversation and its chat box take the card's place.
+With the משכנתא goal chosen, a "דילוג" button beside המשך, enabled with no amount, makes the check a
+mortgage folder (`POST /api/checks/<id>/folder`), a check with no loan where the person pastes the
+tracks of a whole mortgage; the checks list is refreshed after it. A check that is no longer new, as
+another tab may have made it, is refused with a 409, which is logged and leaves the button enabled.
+Once the check has events, the conversation and its chat box take the card's place; a check the list
+marks as a folder never shows the card.
 
 The chat box is two rows tall when empty and grows with its text up to five, so a chip's
 sentence shows whole on a phone; a longer text scrolls inside it.
@@ -368,9 +373,10 @@ that term exactly as the term card's אישור does; a marked term stays a choi
 payment today is marked confirms its term with that payment, rounded up, as the new ceiling, as
 the note under the table says. A closed card keeps its table without the buttons.
 
-A term outside 6 to 84 months is refused in the bubble. The card's own term typed in the chat ("60"
-or "60 חודשים") while the card is open confirms it the same way; another number typed there goes to
-the model, which answers with a card for that term.
+A term outside 6 to 84 months, or 1 to 360 for a mortgage check (`termRange` of `check/copy.ts`),
+is refused in the bubble. The card's own term typed in the chat ("60" or "60 חודשים") while the card
+is open confirms it the same way; another number typed there goes to the model, which answers with a
+card for that term.
 
 The offer form (`check/OfferForm.tsx`), titled "פרטי הצעה מגורם מממן", is in the conversation only
 while it is open, as its last message: once the person sends an offer from it or any other message,
@@ -387,9 +393,9 @@ the chat box, as a chip does, with a sample offer quoted the way lenders tend to
 amount, period and monthly payment with no rate, each a blank for the person to fill in before
 sending ([Offers described in words](#offers-described-in-words)). It asks for the lender, up to
 four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and the
-longest term the lender allows. It refuses what the engine does not price: a period outside 6 to 84
-months, a margin over prime above 20, one under prime above 1.5, or a fixed rate above 30%. An empty
-box shows an example of what goes in it. A rate box's example follows the market, from the
+longest term the lender allows. It refuses what the engine does not price: a period outside the
+check's terms, a margin over prime above 20, one under prime above 1.5, or a fixed rate above 30%.
+An empty box shows an example of what goes in it. A rate box's example follows the market, from the
 `market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a percent for
 fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down the same way, for
 a margin over prime; a margin under prime shows 0.5. A mortgage check takes them from
@@ -505,6 +511,7 @@ from the model's text. `check/card.ts` maps the state to a model the card render
 | Balloon line | The option's balloon due |
 | A real offer's price under its payment: "ריבית: כ-13,368 ₪ על 45,000 ₪", and its rate today against the market ("10.75% היום — מעל הריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)", or "4% מעל המדד" for a linked one). The rate is dark red when the comparison is "מעל" and bright red from twice the average, a linked rate included | The option's total paid minus its principal, and its stored price: the rate today, the comparison and the average with its month; an offer stored before the engine priced rates has the interest line alone |
 | Total cost today, and the range across history | The option's total paid, and the range of its simulation's historical windows with their count |
+| For a mortgage track whose rate changes to one not known today, in place of its total, its interest line and its row's totals in the fold (shown as "—"): "ב-28 החודשים עד שינוי הריבית ישולמו 24,920 ₪, והיתרה אז 5,000 ₪. הריבית לאחר מכן אינה ידועה." | The option's `until_change` figures: the months up to the change, what they pay and the balance then |
 | Data dates and assumptions | The dates the option's figures rest on |
 | A line per awaiting offer: its lender, and that it is not in the comparison | The offers awaiting their lender |
 
@@ -600,60 +607,91 @@ goes with the last one.
 ## Refreshing the checks list
 
 The list titles each check by its loan, "<purpose> - הלוואה בסך <amount>₪", with "אחר" for a loan
-with no purpose, "משכנתא - מסלול בסך <amount>₪" for a mortgage check, and "בדיקה חדשה" before the
-loan is known. It marks whether the check has a recommendation, with a "דוגמא" chip when that
-recommendation names only examples, whether its finances hold a figure, and whether it is archived,
-so a turn can change it. The page loads it on start and after it creates a check. It refetches it
-when a turn this page started has ended, and after a finances save. The reducer counts a turn end
-when a running turn goes idle. The page records that count when a send is accepted and refetches
-once when the count passes it, so the replay of old turns on opening a check, and a turn another tab
-started, change nothing. A turn the page did not start, such as a clone's first turn, which the
-shell sends before it opens the clone, is caught by a second rule: once the stream has events and no
-turn runs, a list entry whose loan, term, recommendation, finances flag or number of awaiting offers
-differs from the check's own events is refetched. Refetches are numbered when sent, and an answer
-older than one already applied is dropped.
+with no purpose, "משכנתא - מסלול בסך <amount>₪" for a mortgage check, "משכנתא - <bank>" for a
+mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`), and
+"בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
+"דוגמא" chip when that recommendation names only examples, whether its finances hold a figure, and
+whether it is archived, so a turn can change it. The page loads it on start and after it creates a
+check. It refetches it when a turn this page started has ended, and after a finances save. The
+reducer counts a turn end when a running turn goes idle. The page records that count when a send is
+accepted and refetches once when the count passes it, so the replay of old turns on opening a check,
+and a turn another tab started, change nothing. A turn the page did not start, such as a clone's
+first turn, which the shell sends before it opens the clone, is caught by a second rule: once the
+stream has events and no turn runs, a list entry whose loan, term, recommendation, finances flag or
+number of awaiting offers differs from the check's own events is refetched. A third rule refetches
+the list once when the tracks of the person's existing mortgage were added to checks of their own
+while the check is open, by a `mortgage_tracks.added` stored after the page opened (`storedSince` of
+`check/events.ts`); one replayed from before is already listed. Refetches are numbered when sent,
+and an answer older than one already applied is dropped.
 
 A person who holds both mortgage checks and others has a "משכנתאות" checkbox beside the list's
-heading. Ticked, it leaves only the mortgage checks in the list, live and archived, with any check
-that has no loan yet; the open check stays open. Ticking it fetches the archived checks, and the
-archived group then shows only when one of them is a mortgage check, counting those. The tick lasts
-until the page reloads.
+heading. Ticked, it leaves only the mortgage checks in the list, mortgage folders among them, live
+and archived, with any check that has no loan yet; the open check stays open. Ticking it fetches the
+archived checks, and the archived group then shows only when one of them is a mortgage check,
+counting those. The tick lasts until the page reloads.
 
 ## Archiving and deleting a check
 
 An entry in the checks list the person has sent a message to (the list's `started` flag) has a
 duplicate icon, which clones the check beside it, and when live an archive icon. An entry's icons
 stand under its card, at the far end of the line that holds its dates, so the card has the list's
-whole width. A live check not yet started, which shows only its opening card and holds no finances,
-has neither, since it has nothing to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that
-deletes it at once through `DELETE /api/checks/<id>`, unless it is the person's only check, and
-while one exists the plus icon beside the list's heading, which opens a new check, is disabled,
-since that check is already a new one, so unused checks do not pile up. An entry shows its loan as
-its title and, once confirmed, its term on a second line. A clone, from the icon or the clone offer,
-adds a handoff note to the source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to
-the copy; the source stays open. The clone offer's choice sends the copy its first line with the
-request that brought the offer ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that
-request rather than reading it back from the copied conversation. Two kinds of live check are
-pinned, so they always show: the newest one the person has used, and a check not yet started. The
-other live checks show on every load, and a chevron under the live checks folds them away and shows
-them again. Folding them while the open check is one of them opens the first pinned check in its
-place. Archived checks follow the live ones in a group of their own, folded until the person opens
-it. The group's heading counts them from the load's `archived_count`, and its items are fetched when
-it first unfolds, when the check the address names is not a live one, or when the person has no live
-check. An archived check is read-only, with a note closing its conversation. Archiving the open
-check opens the newest live check in its place, or a new check when none is left, so the open check
-is never one hidden in the folded group. An archived check has a restore icon. A check the person
-has used is never deleted from the page, since its events feed the dashboard's past days; a check
-not yet started has no events.
+whole width. A mortgage folder has both icons from the moment it is made. A live check not yet
+started, which shows only its opening card and holds no finances, has neither, since it has nothing
+to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that deletes it at once through
+`DELETE /api/checks/<id>`, unless it is the person's only check, and while one exists the plus icon
+beside the list's heading, which opens a new check, is disabled, since that check is already a new
+one, so unused checks do not pile up. An entry shows its loan as its title and, once confirmed, its
+term on a second line. A clone, from the icon or the clone offer, adds a handoff note to the
+source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to the copy; the source stays
+open. The clone offer's choice sends the copy its first line with the request that brought the offer
+("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading it back
+from the copied conversation.
+
+The tracks of a mortgage the person already holds, described in a mortgage folder's chat, each
+become a mortgage check of their own. The folder shows a note (`TracksAddedNote` in
+`check/`): "מסלולי משכנתא נוספו: 1, 2, 3", each number a button to the check of the track at that
+place in the description, then a line per track not loaded with its reason, named by the person's
+name for it or else by its place ("מסלול 4 לא נוסף: חסר: מועד סיום"); with no check created only
+those lines show. Each created check opens with a note of
+what was loaded (`TrackLoadedNote`): "נטען מסלול 9: 617,517 ₪, 144 חודשים, ריבית קבועה 3.99%, לא
+צמוד.", with the month a changing rate is updated and, when code's first payment differs from the
+bank's, both payments and a suggestion to check what was read. Under it a line links back to the
+check the track was pasted into, titled as the checks list titles it ("מתוך: משכנתא" for a
+mortgage folder); the note requests that check (`GET /api/checks/{check_id}`), and shows the line
+once it answers. An archived source still links; a deleted one shows "מתוך בדיקה שנמחקה" with no
+link, and a track loaded before its source was kept shows no line.
+
+A mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
+`mortgage.folder` event: "תיק משכנתא. הדביקו כאן את פרטי המסלולים מהבנק, וכל מסלול ייפתח כבדיקה
+משלו." Until the folder holds a loaded track, the note adds an invitation to try a sample mortgage
+first, with the chip "משכנתא לדוגמא": it fetches `public/mortgage-sample.txt` and fills the chat
+box with it, unsent, so the person may change any figure before sending. Sent as given, the agent
+loads it with no model call ([agent](agent.md)). The sample holds three made-up tracks given by
+months left and a prime margin, so their figures do not drift with the calendar or the prime; it
+states the next payment of its two fixed tracks only, and an engine test holds each to the
+engine's first payment. Its card pane shows what a new check's does.
+
+Two kinds of live check are pinned, so they always show: the newest one the person has used, and a
+check not yet started. The other live checks show on every load, and a chevron under the live checks
+folds them away and shows them again. Folding them while the open check is one of them opens the
+first pinned check in its place. Archived checks follow the live ones in a group of their own,
+folded until the person opens it. The group's heading counts them from the load's `archived_count`,
+and its items are fetched when it first unfolds, when the check the address names is not a live one,
+or when the person has no live check. An archived check is read-only, with a note closing its
+conversation. Archiving the open check opens the newest live check in its place, or a new check when
+none is left, so the open check is never one hidden in the folded group. An archived check has a
+restore icon. A check the person has used is never deleted from the page, since its events feed the
+dashboard's past days; a check not yet started has no events.
 
 ## Serving
 
 The agent serves the built page. When `AGENT_FRONTEND_DIST` names a folder, `_mount_frontend` in
 `platform/app.py` mounts it at `/` after the API routers, so API paths win, and refuses to start
-when the folder has no `index.html`. Its HTML goes out with `Cache-Control: no-cache`, so the
-first load after a deploy runs the new build; the other files carry a content hash in their
-names, so a cached copy is never stale. The page and the API share one origin, which the sign-in
-cookie needs ([sign-in.md](../sign-in.md)).
+when the folder has no `index.html`. Its HTML and its plain text files (the sample mortgage) go
+out with `Cache-Control: no-cache`, so the first load after a deploy gets the new copies; the
+scripts and styles the build makes carry a content hash in their names, so a cached copy is never
+stale, and the icon is left to the browser's own caching. The page and the API share one origin,
+which the sign-in cookie needs ([sign-in.md](../sign-in.md)).
 
 `backend/Dockerfile` has a Node stage that installs the lockfile and runs the build, and copies the
 result into the agent image at `/app/frontend`, where `ENV AGENT_FRONTEND_DIST` points. The stage

@@ -45,6 +45,8 @@ test('the open list closes with its title when the last awaiting offer is answer
     messages: { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' },
     has_finances: false,
     awaiting_offers,
+    folder: false,
+    folder_lender: null,
   })
   const list = (awaiting_offers: CheckSummary['awaiting_offers']) => (
     <ChecksList
@@ -59,6 +61,8 @@ test('the open list closes with its title when the last awaiting offer is answer
       archivedOpen={false}
       onArchivedToggle={() => {}}
       onArchivedWanted={() => {}}
+      mortgagesTicked={false}
+      onMortgagesTick={() => {}}
       onClone={() => {}}
       onArchive={() => {}}
       onRestore={() => {}}

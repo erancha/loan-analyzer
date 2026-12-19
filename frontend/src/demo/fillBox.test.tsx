@@ -35,7 +35,13 @@ test('a box missing from the page throws, naming it', () => {
 })
 
 test("ticks the opening card's goal and types its amount, which enables its button", () => {
-  render(<OpeningCard onSubmit={() => Promise.resolve(true)} explained={false} />)
+  render(
+    <OpeningCard
+      onSubmit={() => Promise.resolve(true)}
+      onSkip={() => Promise.resolve(true)}
+      explained={false}
+    />,
+  )
   fillBox({ tick: 0, within: '.opening-card' })
   fillBox({ box: 'סכום ההלוואה', value: '45000' })
 
@@ -56,7 +62,7 @@ test("fills the offer form: its lender, a second track's kind, rate and linkage,
       entry={{ id: 'q-1', role: 'question', question, leadIn: null, answered: false }}
       question={question}
       market={MARKET_RATES}
-      maxTermMonths={84}
+      termRange={{ min: 6, max: 84 }}
       onAnswer={() => Promise.resolve(true)}
       onSkip={() => Promise.resolve(true)}
       onNoOffer={null}

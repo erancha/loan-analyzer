@@ -7,18 +7,18 @@ Core building blocks:
   set against; GET /api/archived-checks, the archived checks, which the page asks for when it
   shows them
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
-  /archive and /restore, POST /api/checks/{id}/messages, /market-sample, /methods-question,
+  /archive, /restore and /folder, POST /api/checks/{id}/messages, /market-sample, /methods-question,
   /offer-sample, /schedule, /term-ceiling, /opening, /term-confirmation and /unanswered, PUT
   /api/checks/{id}/finances and /term, PUT /api/checks/{id}/awaiting-offers/{awaiting_id} and
   its /amount
 - register_error_handlers: another person's check answers 404 like an unknown one, as does an
-  awaiting offer the check does not hold; a message, a clone, an archive, a delete, a finances
-  save, a term save, a reading or an amount answer while a turn runs answers 409, as do a
-  message, a finances save, a term save, a reading or an amount answer to an archived check, a
-  second archive, and a restore of a check that is open; figures, a term, a reading, an amount
-  answer, an opening's loan, a form's offer that cannot be saved or the schedule of an option the
-  check does not hold answer 422 with the reason; a message over the cap answers 429 with
-  Retry-After
+  awaiting offer the check does not hold; a message, a clone, an archive, a folder, a delete, a
+  finances save, a term save, a reading or an amount answer while a turn runs answers 409, as do
+  a message, a folder, a finances save, a term save, a reading or an amount answer to an archived
+  check, a second archive, a restore of a check that is open, a folder of a check that holds a
+  loan or a message, and an opening on a folder; figures, a term, a reading, an amount answer, an
+  opening's loan, a form's offer that cannot be saved or the schedule of an option the check does
+  not hold answer 422 with the reason; a message over the cap answers 429 with Retry-After
 """
 
 import math
@@ -33,8 +33,10 @@ from loan_agent.domain.errors import (
     AwaitingOfferNotFoundError,
     CheckArchivedError,
     CheckNotFoundError,
+    CheckNotFreshError,
     CheckNotRestorableError,
     FinancesError,
+    FolderHoldsNoLoanError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -177,6 +179,13 @@ async def archive_check(check_id: str, user: CurrentUser, runner: Runner) -> Non
 @router.post("/{check_id}/restore", status_code=status.HTTP_204_NO_CONTENT)
 async def restore_check(check_id: str, user: CurrentUser, runner: Runner) -> None:
     await runner.restore(user, check_id)
+
+
+@router.post("/{check_id}/folder", status_code=status.HTTP_204_NO_CONTENT)
+async def make_folder(check_id: str, user: CurrentUser, runner: Runner) -> None:
+    """The person's skip of the opening card on a mortgage check: the check becomes a mortgage
+    folder, which holds no loan, and a mortgage.folder event follows on its stream."""
+    await runner.make_folder(user, check_id)
 
 
 @router.put("/{check_id}/finances")
@@ -325,7 +334,14 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     async def conflict(request: Request, error: Exception) -> JSONResponse:
-        assert isinstance(error, TurnConflictError | CheckArchivedError | CheckNotRestorableError)
+        assert isinstance(
+            error,
+            TurnConflictError
+            | CheckArchivedError
+            | CheckNotRestorableError
+            | CheckNotFreshError
+            | FolderHoldsNoLoanError,
+        )
         return JSONResponse(
             {"detail": str(error), "check_id": error.check_id},
             status_code=status.HTTP_409_CONFLICT,
@@ -352,6 +368,8 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(TurnConflictError, conflict)
     app.add_exception_handler(CheckArchivedError, conflict)
     app.add_exception_handler(CheckNotRestorableError, conflict)
+    app.add_exception_handler(CheckNotFreshError, conflict)
+    app.add_exception_handler(FolderHoldsNoLoanError, conflict)
     app.add_exception_handler(FinancesError, unsavable)
     app.add_exception_handler(EngineError, unsavable)
     app.add_exception_handler(ToolError, unsavable)

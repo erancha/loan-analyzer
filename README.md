@@ -28,16 +28,17 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   the people it lists by email address a limit of their own.
 - **Offers first**: a check opens with a card for the loan's goal (car, other or mortgage) and its
   amount, typed or worked out from a price less the money put in. The mortgage goal makes the loan a
-  track of a mortgage, which may run up to 360 months and shows no worst case. A terms card proposes
-  a term with its first payment (with a stated monthly limit, the shortest term that fits it;
-  otherwise the shortest term whose first payment is under 1,000 ₪, up to 84 months, or 360 for a
-  mortgage), and the person confirms or changes it. The offer form follows. An offer entered there
-  is saved as it is; one described in words is read back in the analyzer's terms ("prime + 6.45%,
-  which is 11.2% today"). When its words fit several loans and its payment does not tell them apart,
-  the person sees each and the exact question to ask the lender, and the offer waits for that
-  answer, out of the comparison, while other offers are entered. Three example tracks, fixed and
-  prime as most lenders offer and a pension fund's fixed loan linked to the CPI, are priced only on
-  request, before any offer exists.
+  track of a mortgage, which may owe from 1,000 ₪, runs from 1 to 360 months and shows no worst
+  case. A person can also paste the tracks of the mortgage they already hold into the chat and get a
+  check per track. A terms card proposes a term with its first payment (with a stated monthly limit,
+  the shortest term that fits it; otherwise the shortest term whose first payment is under 1,000 ₪,
+  up to 84 months, or 360 for a mortgage), and the person confirms or changes it. The offer form
+  follows. An offer entered there is saved as it is; one described in words is read back in the
+  analyzer's terms ("prime + 6.45%, which is 11.2% today"). When its words fit several loans and its
+  payment does not tell them apart, the person sees each and the exact question to ask the lender,
+  and the offer waits for that answer, out of the comparison, while other offers are entered. Three
+  example tracks, fixed and prime as most lenders offer and a pension fund's fixed loan linked to
+  the CPI, are priced only on request, before any offer exists.
 - **An optional payment ceiling**: the person may state the highest monthly payment that suits
   them, or ask for help, and the engine derives one from their net income and fixed expenses.
   These figures belong to the check and show as one line above its conversation once given. A

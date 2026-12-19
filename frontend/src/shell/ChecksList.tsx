@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import type { CheckSummary } from '../api/types.ts'
-import { CHIP_EXAMPLE, checkTitle, termText } from '../check/copy.ts'
+import { CHIP_EXAMPLE, listedTitle, termText } from '../check/copy.ts'
 import { withValues } from '../check/emphasis.tsx'
 import {
   ARCHIVED,
@@ -14,7 +14,6 @@ import {
   OFFER_EVALUATED,
   RECOMMENDATION_READY,
   SHOW_FEWER_CHECKS,
-  UNTITLED_CHECK,
   archiveLabel,
   awaitingLabel,
   awaitingLink,
@@ -64,14 +63,16 @@ export function AwaitingCount({
   )
 }
 
-/** A check's title: built from its loan, or the new-check title until it has one. */
-function titleOf(check: CheckSummary): string {
-  return check.loan === null ? UNTITLED_CHECK : checkTitle(check.loan)
+/** Whether the check holds the person's work: a message, a loan, as a loaded mortgage track
+ * holds with no message of the person, or the folder mark, which a mortgage folder holds before
+ * any message. */
+function holdsWork(check: CheckSummary): boolean {
+  return check.messages !== null || check.loan !== null || check.folder
 }
 
-/** A live check with no message and no finances: it shows the opening card and holds no work. */
+/** A live check with no work and no finances: it shows the opening card and holds nothing. */
 export function isUnused(check: CheckSummary): boolean {
-  return !check.archived && check.messages === null && !check.has_finances
+  return !check.archived && !holdsWork(check) && !check.has_finances
 }
 
 /**
@@ -103,6 +104,10 @@ interface Props {
   onArchivedToggle: (open: boolean) => void
   /** Asks for the archived checks before their group is unfolded. */
   onArchivedWanted: () => void
+  /** Whether only the mortgage checks are listed. Its owner keeps the tick across a switch of
+   * checks. */
+  mortgagesTicked: boolean
+  onMortgagesTick: (ticked: boolean) => void
   onClone: (id: string) => void
   onArchive: (id: string) => void
   onRestore: (id: string) => void
@@ -141,7 +146,9 @@ interface Props {
  * text as its name. A person who holds both mortgage checks and others has a checkbox beside the
  * heading that leaves only the mortgage checks in the list, live and archived; a live check with no
  * loan yet stays, since a new check may become either. The archived group then shows only when an
- * archived check is a mortgage check. The tick lasts until the page reloads.
+ * archived check is a mortgage check. The tick lasts until the page reloads. A mortgage folder is
+ * titled as one and counts as a mortgage check; like a check written to, it has the duplicate and
+ * archive icons and no cancel icon.
  */
 export function ChecksList({
   checks,
@@ -155,6 +162,8 @@ export function ChecksList({
   archivedOpen,
   onArchivedToggle,
   onArchivedWanted,
+  mortgagesTicked,
+  onMortgagesTick,
   onClone,
   onArchive,
   onRestore,
@@ -165,8 +174,8 @@ export function ChecksList({
 }: Props) {
   const idPrefix = useId()
   const [awaitingOpenId, setAwaitingOpenId] = useState<string | null>(null)
-  const [mortgagesTicked, setMortgagesTicked] = useState(false)
-  const isMortgage = (check: CheckSummary) => check.loan !== null && check.loan.mortgage
+  const isMortgage = (check: CheckSummary) =>
+    check.folder || (check.loan !== null && check.loan.mortgage)
   const isOtherLoan = (check: CheckSummary) => check.loan !== null && !check.loan.mortgage
   const canFilter = checks.some(isMortgage) && checks.some(isOtherLoan)
   const mortgagesOnly = canFilter && mortgagesTicked
@@ -187,7 +196,7 @@ export function ChecksList({
     run: () => void,
     check: CheckSummary,
   ) => {
-    const name = label(titleOf(check))
+    const name = label(listedTitle(check))
     return (
       <button
         type="button"
@@ -223,7 +232,7 @@ export function ChecksList({
             onClick={() => onSelect(check.id)}
           >
             <span id={id('title')} className="check-title">
-              {withValues(titleOf(check))}
+              {withValues(listedTitle(check))}
             </span>
           </button>
           {(hasTerm || financesLink) && (
@@ -277,12 +286,12 @@ export function ChecksList({
                 onToggle={() => setAwaitingOpenId(awaitingOpenId === check.id ? null : check.id)}
               />
             )}
-            {check.messages !== null &&
+            {holdsWork(check) &&
               action('copy', 'check-primary', cloneLabel, () => onClone(check.id), check)}
             {check.archived &&
               action('restore', 'check-primary', restoreLabel, () => onRestore(check.id), check)}
             {!check.archived &&
-              check.messages !== null &&
+              holdsWork(check) &&
               action('archive', 'check-archive', archiveLabel, () => onArchive(check.id), check)}
             {isUnused(check) &&
               checks.filter((each) => !each.archived).length + archivedCount > 1 &&
@@ -324,7 +333,7 @@ export function ChecksList({
               type="checkbox"
               checked={mortgagesTicked}
               onChange={(event) => {
-                setMortgagesTicked(event.target.checked)
+                onMortgagesTick(event.target.checked)
                 if (event.target.checked) onArchivedWanted()
               }}
             />

@@ -22,6 +22,14 @@ def make_track(**overrides: object) -> Track:
     return Track(**{**fields, **overrides})  # type: ignore[arg-type]
 
 
+def consumer_track(**overrides: object) -> Track:
+    return make_track(**overrides)
+
+
+def mortgage_track(**overrides: object) -> Track:
+    return make_track(mortgage=True, **overrides)
+
+
 def test_fixed_track_requires_annual_rate_and_rejects_spread() -> None:
     with pytest.raises(ValidationError, match="annual_rate"):
         make_track(annual_rate=None)
@@ -151,3 +159,40 @@ def test_a_scenario_takes_a_movement_as_a_rise_or_as_the_last_years_not_both() -
     assert Scenario(prime_like_last_years=10).prime_like_last_years == 10
     with pytest.raises(ValidationError, match="prime_like_last_years"):
         Scenario(prime_like_last_years=11)
+
+
+def test_a_mortgage_track_may_owe_1000_and_run_one_month() -> None:
+    track = Track(
+        principal=Decimal(1000),
+        term_months=1,
+        rate_kind="fixed",
+        annual_rate=Decimal("3.99"),
+        cpi_linked=False,
+        method="spitzer",
+        mortgage=True,
+    )
+    assert Loan(tracks=[track]).principal == Decimal(1000)
+
+
+@pytest.mark.parametrize(("field", "value"), [("principal", Decimal(8000)), ("term_months", 3)])
+def test_a_consumer_loan_keeps_its_limits(field: str, value: object) -> None:
+    with pytest.raises(ValidationError):
+        Loan(tracks=[consumer_track(**{field: value})])
+
+
+def test_a_mortgage_loan_below_1000_is_refused() -> None:
+    with pytest.raises(ValidationError, match="1000"):
+        Loan(tracks=[mortgage_track(principal=Decimal(999))])
+
+
+def test_a_rate_change_belongs_to_a_fixed_mortgage_track_within_its_term() -> None:
+    ok = mortgage_track(term_months=156, rate_changes_after_months=36)
+    assert ok.rate_changes_after_months == 36
+    for bad in (
+        {"mortgage": False, "term_months": 60},
+        {"rate_kind": "prime", "annual_rate": None, "prime_spread": Decimal(-1)},
+        {"term_months": 36},
+        {"rate_changes_after_months": 0},
+    ):
+        with pytest.raises(ValidationError, match="rate_changes_after_months"):
+            make_track(**{"mortgage": True, "rate_changes_after_months": 36, **bad})

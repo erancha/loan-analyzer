@@ -236,6 +236,22 @@ def test_a_check_with_no_step_stopped_when_opened(metrics_db: str, seed: Seed) -
     assert check["opened"] == at(0)
 
 
+def test_a_mortgage_folder_is_not_a_check(metrics_db: str, seed: Seed) -> None:
+    seed(
+        [
+            Event("c-folder", "u1", "mortgage.folder", at(0)),
+            Event("c-folder", "u1", "message.user", at(1)),
+            Event("c-folder", "u1", "turn.status", at(1), RUNNING),
+            Event("c-folder", "u1", "turn.status", at(2), IDLE),
+            Event("c-folder", "u1", "check.cloned", at(3), {"clone_id": "c-folder-copy"}),
+            Event("c-folder-copy", "u1", "mortgage.folder", at(0), copied=True),
+        ]
+    )
+    listed = "SELECT 1 FROM metrics.checks WHERE check_id IN ('c-folder', 'c-folder-copy')"
+    assert rows(metrics_db, listed) == []
+    assert len(round_trips_of(metrics_db, "c-folder")) == 1
+
+
 def test_copied_events_are_left_out(metrics_db: str, seed: Seed) -> None:
     seed(
         [

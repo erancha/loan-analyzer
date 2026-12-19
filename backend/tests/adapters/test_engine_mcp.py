@@ -23,8 +23,8 @@ from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from loan_agent.adapters.engine_mcp import MODEL_ENGINE_TOOLS, McpLoanEngine
-from loan_agent.domain.models import OptionPrice
+from loan_agent.adapters.engine_mcp import MODEL_ENGINE_TOOLS, McpLoanEngine, _figures
+from loan_agent.domain.models import OptionPrice, UntilChange
 from loan_agent.ports.engine import (
     Bounds,
     EngineError,
@@ -370,6 +370,17 @@ async def test_simulate_parses_figures_and_keeps_structured(engine: McpLoanEngin
         market_rate_month=date(2026, 8, 1),
     )
     assert simulation.structured == _fixture("simulate_loan_unlinked_prime")
+
+
+def test_figures_carry_the_tracks_payments_until_its_rate_changes() -> None:
+    captured = _fixture("simulate_loan_unlinked_prime")
+    (track,) = captured["tracks"]
+    changing = {"months": 36, "paid": "42000.00", "balance": "90000.00"}
+
+    figures = _figures({**captured, "tracks": [{**track, "until_change": changing}]})
+
+    assert figures.until_change == UntilChange(36, Decimal("42000.00"), Decimal("90000.00"))
+    assert _figures(captured).until_change is None
 
 
 async def test_balloon_due_parsed(engine: McpLoanEngine) -> None:

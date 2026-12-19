@@ -15,6 +15,10 @@
  * A `schedule.shown` becomes an entry holding an option's repayment schedule as the event
  * stored it, so a later reprice or removal of the option leaves the table as it was shown.
  *
+ * Tracks of the person's existing mortgage become notes: `mortgage_tracks.added` in the check they
+ * were described in, with the checks created and the tracks skipped, and `track.loaded` at the
+ * start of each created check. `mortgage.folder` becomes the note that opens a mortgage folder.
+ *
  * A `status.shown` becomes a status entry that holds the check as the state held it at that
  * event, and the state records where the conversation last resumed after a quiet period, for
  * the status a returning person sees.
@@ -32,6 +36,7 @@ import type {
   CheckEvent,
   Finances,
   LoanRequest,
+  MortgageTracksAdded,
   OfferDropped,
   OfferIdentified,
   OptionSaved,
@@ -41,10 +46,16 @@ import type {
   OptionData,
   ScenarioShown,
   ScheduleShown,
+  TrackLoaded,
   TurnStep,
 } from '../api/types.ts'
 import { exceeds } from '../money.ts'
-import { aboveCeilingText, termMaxMonths, TERM_MIN_MONTHS, type LenderGap } from './copy.ts'
+import {
+  aboveCeilingText,
+  COMPARED_TERM_MIN_MONTHS,
+  termRange,
+  type LenderGap,
+} from './copy.ts'
 
 export interface ChatMessage {
   id: string
@@ -177,6 +188,30 @@ export interface CloneEntry {
   cloneId: string
 }
 
+/** The checks created for the tracks of the person's existing mortgage, with the tracks not
+ * loaded; it sits where the person described them. */
+export interface TracksAddedEntry {
+  id: string
+  role: 'tracksAdded'
+  added: MortgageTracksAdded
+  at: string
+}
+
+/** What a check loaded from a track of an existing mortgage holds; it opens the conversation. */
+export interface TrackLoadedEntry {
+  id: string
+  role: 'trackLoaded'
+  track: TrackLoaded
+  at: string
+}
+
+/** The mark of a mortgage folder; it opens the conversation. */
+export interface FolderEntry {
+  id: string
+  role: 'folder'
+  at: string
+}
+
 /** An offer whose loan type waits on the lender's answer: the card of its readings. */
 export interface ReadingsEntry {
   /** `r-${awaiting_id}`, so a later emit of the same offer finds its card. */
@@ -225,6 +260,9 @@ export type ChatEntry =
   | ScheduleEntry
   | ArchiveEntry
   | CloneEntry
+  | TracksAddedEntry
+  | TrackLoadedEntry
+  | FolderEntry
   | ReadingsEntry
   | IdentifiedEntry
   | UnrecognizedEntry
@@ -300,6 +338,8 @@ export interface CheckState {
   /** Ids of options saved after the latest recommendation, excluding the ones it names. */
   optionsSinceRecommendation: string[]
   loan: LoanRequest | null
+  /** A mortgage folder, marked by `mortgage.folder`: it never holds a loan. */
+  folder: boolean
   /** The term the person confirmed, in months. */
   termMonths: number | null
   /** The payment ceiling the check holds, with where it came from and, when derived from the
@@ -336,6 +376,7 @@ export const initialState: CheckState = {
   recommendationAt: null,
   optionsSinceRecommendation: [],
   loan: null,
+  folder: false,
   termMonths: null,
   ceiling: null,
   finances: { net_fixed_income: null, fixed_expenses: null },
@@ -567,6 +608,36 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
           { id: `c-${event.seq}`, role: 'cloned', cloneId: event.data.clone_id },
         ],
       }
+    case 'mortgage_tracks.added':
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          {
+            id: `ta-${event.seq}`,
+            role: 'tracksAdded',
+            added: event.data,
+            at: storedAt(event),
+          },
+        ],
+      }
+    case 'track.loaded':
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          { id: `tl-${event.seq}`, role: 'trackLoaded', track: event.data, at: storedAt(event) },
+        ],
+      }
+    case 'mortgage.folder':
+      return {
+        ...state,
+        folder: true,
+        messages: [
+          ...state.messages,
+          { id: `mf-${event.seq}`, role: 'folder', at: storedAt(event) },
+        ],
+      }
     case 'check.restored':
       return { ...state, messages: state.messages.filter((entry) => entry.role !== 'archived') }
     case 'offer.awaiting': {
@@ -739,17 +810,17 @@ export function optionsKind(state: CheckState): 'offers' | 'examples' | null {
   return options.some((option) => option.source === 'offer') ? 'offers' : 'examples'
 }
 
-/**
- * Which terms cards the chips offer. None until a recommendation names an option whose term can
- * move: an example, or an offer that leaves its term open. Shorter while a term above the
- * shortest the analyzer prices remains; longer below the longest the option's lender allows.
- * The agent refuses, saying why, a card whose every compared shorter term is above the ceiling.
- */
 /** Whether the check's loan is a track of a mortgage; a check with no loan yet holds none. */
 export function isMortgage(state: CheckState): boolean {
   return state.loan !== null && state.loan.mortgage
 }
 
+/**
+ * Which terms cards the chips offer. None until a recommendation names an option whose term can
+ * move: an example, or an offer that leaves its term open. Shorter while a term above the
+ * shortest the term searches compare remains; longer below the longest the option's lender allows.
+ * The agent refuses, saying why, a card whose every compared shorter term is above the ceiling.
+ */
 export function termComparisons(state: CheckState): { shorter: boolean; longer: boolean } {
   if (state.recommendation === null) return { shorter: false, longer: false }
   const id = state.recommendation.preferred.option_id
@@ -761,9 +832,12 @@ export function termComparisons(state: CheckState): { shorter: boolean; longer: 
   const [track] = preferred.loan.tracks
   const longest =
     preferred.max_term_months === null
-      ? termMaxMonths(isMortgage(state))
+      ? termRange(isMortgage(state)).max
       : preferred.max_term_months
-  return { shorter: track.term_months > TERM_MIN_MONTHS, longer: track.term_months < longest }
+  return {
+    shorter: track.term_months > COMPARED_TERM_MIN_MONTHS,
+    longer: track.term_months < longest,
+  }
 }
 
 /** How long a check stays quiet before opening it shows where it stopped. */
@@ -836,13 +910,18 @@ export function returnStatus(state: CheckState, openedAt: Date): ReturnStatus | 
       afterId: settledIdBefore(state, state.messages.length),
     }
   }
-  if (resumed === null) return null
-  if (new Date(resumed.at).getTime() < openedAt.getTime() - CLOCK_SLACK_MS) return null
+  if (resumed === null || !storedSince(resumed.at, openedAt)) return null
   return {
     status: resumed.status,
     at: openedAt.toISOString(),
     afterId: settledIdBefore(state, resumed.after),
   }
+}
+
+/** Whether an event stored at `at` was stored while the page was open, rather than replayed from
+ * before; the page's clock may run up to CLOCK_SLACK_MS ahead of the server's. */
+export function storedSince(at: string, openedAt: Date): boolean {
+  return new Date(at).getTime() >= openedAt.getTime() - CLOCK_SLACK_MS
 }
 
 /** The check's status as the state holds it: the one composer behind a status the person asked
@@ -875,6 +954,13 @@ function statusOf(state: CheckState): CheckStatus {
 export function liveQuestion(state: CheckState): QuestionEntry | null {
   const last = state.messages.at(-1)
   return last?.role === 'question' && !last.answered && state.turn === 'idle' ? last : null
+}
+
+/** The time the server stored the event at. Only the demo's recording holds events without
+ * one, and it holds none of the types read through here. */
+function storedAt(event: { type: string; at?: string }): string {
+  if (event.at === undefined) throw new Error(`${event.type} event without its stored time`)
+  return event.at
 }
 
 export function reduce(state: CheckState, event: CheckEvent): CheckState {

@@ -11,6 +11,7 @@ import {
   checkArchived,
   financesUpdated,
   loanSet,
+  mortgageFolder,
   offerAwaiting,
   offerDropped,
   avisReading,
@@ -21,6 +22,7 @@ import {
   recommendationPrime,
   REFERENCE_DECISION,
   termSet,
+  tracksAdded,
   statusShown,
   turnStatus,
   userMessage,
@@ -45,10 +47,15 @@ import {
   TO_SCHEDULE,
   RETURN_STATUS_TITLE,
   TO_CARD_PANE,
+  FOLDER_NOTE,
+  FOLDER_SAMPLE_CHIP,
+  MORTGAGE_SAMPLE_PATH,
+  SKIP_TO_FOLDER,
 } from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
 const MESSAGES = '/api/checks/c1/messages'
+const SAMPLE_MORTGAGE = 'מסלולי המשכנתא שלי בבנק לדוגמא.\n\nמסלול 1: ריבית קבועה, לא צמוד.'
 const FINANCES = '/api/checks/c1/finances'
 const MARKET = '/api/checks/c1/market-sample'
 const OFFER = '/api/checks/c1/offer-sample'
@@ -61,6 +68,7 @@ const TERM_CONFIRMATION = '/api/checks/c1/term-confirmation'
 const UNANSWERED = '/api/checks/c1/unanswered'
 const SCHEDULE = '/api/checks/c1/schedule'
 const METHODS = '/api/checks/c1/methods-question'
+const FOLDER = '/api/checks/c1/folder'
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
@@ -84,9 +92,11 @@ function stubApi(
     if (path === UNANSWERED && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === SCHEDULE && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === METHODS && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === FOLDER && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === TERM && init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
     if (path === AWAITING && init?.method === 'PUT') return Promise.resolve(onReading())
     if (path === MAX_AMOUNT && init?.method === 'PUT') return Promise.resolve(onReading())
+    if (path === MORTGAGE_SAMPLE_PATH) return Promise.resolve(new Response(`${SAMPLE_MORTGAGE}\n`))
     return Promise.reject(new Error(`unexpected request ${init?.method ?? 'GET'} ${path}`))
   })
   vi.stubGlobal('fetch', fetchStub)
@@ -130,6 +140,8 @@ const NEW_CHECK: CheckSummary = {
   messages: { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' },
   has_finances: false,
   awaiting_offers: [],
+  folder: false,
+  folder_lender: null,
 }
 
 function renderPage(
@@ -917,6 +929,27 @@ test('an archived check shows the figures read-only', () => {
   expect(financesPuts(fetchStub)).toEqual([])
 })
 
+test('mortgage tracks added while the check is open refresh the list once', () => {
+  const onChecksChanged = vi.fn()
+  renderPage(onChecksChanged)
+  emit(userMessage(1, 'המסלולים שלי'), turnStatus(2, 'running'))
+  const added = tracksAdded(3)
+  emit({ ...added, data: { ...added.data, at: new Date().toISOString() } } as unknown as CheckEvent)
+  expect(onChecksChanged).toHaveBeenCalledOnce()
+})
+
+test('mortgage tracks added before the check was opened leave the list as it is', () => {
+  const onChecksChanged = vi.fn()
+  renderPage(onChecksChanged)
+  const added = tracksAdded(3)
+  emit(
+    userMessage(1, 'המסלולים שלי'),
+    turnStatus(2, 'running'),
+    { ...added, data: { ...added.data, at: '2020-01-01T08:00:00Z' } } as unknown as CheckEvent,
+  )
+  expect(onChecksChanged).not.toHaveBeenCalled()
+})
+
 test('figures the list does not show refresh the list once', () => {
   const onChecksChanged = vi.fn()
   renderPage(onChecksChanged)
@@ -1080,6 +1113,119 @@ test('once the check has events the card gives way to the conversation and its i
   expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).toBeInTheDocument()
   // The chat shows the opening card's line as the person's sentence (spokenLine.ts).
   expect(screen.getByText('אני רוצה הלוואה לרכב בסך 45,000 ₪.')).toBeInTheDocument()
+})
+
+/** The folder's mark as the stream sends it, its stored time in its data. */
+const FOLDER_MARKED = {
+  ...mortgageFolder,
+  data: { at: mortgageFolder.at },
+} as unknown as CheckEvent
+
+test('the skip makes a folder: the card gives way to its note and the list is told', async () => {
+  const fetchStub = stubApi(() => new Response(null, { status: 204 }))
+  const { onChecksChanged } = renderPage(undefined, undefined, NOT_STARTED)
+  await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
+  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  await waitFor(() => expect(requests(fetchStub)).toEqual([`POST ${FOLDER} {}`]))
+  await waitFor(() => expect(onChecksChanged).toHaveBeenCalled())
+  emit(FOLDER_MARKED)
+  expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
+  expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE)
+  expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).toBeInTheDocument()
+})
+
+test('a listed folder shows its note and no opening card; its card pane is a new check\'s', () => {
+  stubApi()
+  renderPage(undefined, undefined, NOT_STARTED)
+  const newCheckPane = document.querySelector('.pane-card')!.innerHTML
+  cleanup()
+  FakeEventSource.reset()
+
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
+  emit(FOLDER_MARKED)
+  expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE)
+  expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
+  expect(document.querySelector('.pane-card')!.innerHTML).toBe(newCheckPane)
+})
+
+test('an empty folder offers the sample mortgage, which fills the box unsent, until it holds a track', async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+
+  await userEvent.click(screen.getByRole('button', { name: FOLDER_SAMPLE_CHIP }))
+
+  const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
+  await waitFor(() => expect(box).toHaveValue(`${SAMPLE_MORTGAGE} `))
+  expect(box).toHaveFocus()
+  expect(requests(fetchStub)).toEqual([`GET ${MORTGAGE_SAMPLE_PATH}`])
+  const added = tracksAdded(2)
+  emit({ ...added, data: { ...added.data, at: added.at } } as unknown as CheckEvent)
+  expect(screen.queryByRole('button', { name: FOLDER_SAMPLE_CHIP })).not.toBeInTheDocument()
+  // The folder's note stays, above the note of the tracks added.
+  expect(screen.getAllByRole('note')[0]).toHaveTextContent(FOLDER_NOTE)
+})
+
+test('a skip waits on no turn: the list is told once and the message status is untouched', async () => {
+  stubApi(() => new Response(null, { status: 204 }))
+  const onChecksChanged = vi.fn()
+  const onMessagesChanged = vi.fn()
+  const unset = undefined
+  renderPage(
+    onChecksChanged,
+    unset,
+    NOT_STARTED,
+    unset,
+    unset,
+    unset,
+    unset,
+    unset,
+    onMessagesChanged,
+  )
+  await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
+  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  await waitFor(() => expect(onChecksChanged).toHaveBeenCalledTimes(1))
+  expect(onMessagesChanged).not.toHaveBeenCalled()
+})
+
+test('a failed skip shows the failure and leaves the card for another press', async () => {
+  stubApi(() => jsonResponse(500, { detail: 'boom' }))
+  const { onChecksChanged } = renderPage(undefined, undefined, NOT_STARTED)
+  await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
+  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  expect(await screen.findByText('ההודעה לא נשלחה: boom')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: SKIP_TO_FOLDER })).toBeEnabled()
+  expect(onChecksChanged).not.toHaveBeenCalled()
+})
+
+test('a folder made in another tab refreshes a list that shows the check as new', async () => {
+  stubApi()
+  const { onChecksChanged } = renderPage(undefined, undefined, NOT_STARTED)
+  emit(FOLDER_MARKED)
+  await waitFor(() => expect(onChecksChanged).toHaveBeenCalledTimes(1))
+})
+
+test('a listed folder does not refresh the list', () => {
+  stubApi()
+  const { onChecksChanged } = renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  expect(onChecksChanged).not.toHaveBeenCalled()
+})
+
+test('a refused skip sends once and leaves the card for another press', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const fetchStub = stubApi(() => jsonResponse(409, { detail: 'not a fresh check' }))
+  renderPage(undefined, undefined, NOT_STARTED)
+  await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
+  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: SKIP_TO_FOLDER })).toBeEnabled(),
+  )
+  expect(requests(fetchStub)).toEqual([`POST ${FOLDER} {}`])
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('not a fresh check'))
+  warn.mockRestore()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
 })
 
 test('a check with stored messages and no loan shows its conversation, not the card', () => {

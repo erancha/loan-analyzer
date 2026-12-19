@@ -296,3 +296,17 @@ def test_a_linked_rate_is_not_set_against_the_unlinked_average() -> None:
     history = FLAT
     linked = {"rate_kind": "fixed", "annual_rate": Decimal(4), "cpi_linked": True}
     assert _priced_against(history, **linked) is None
+
+
+def test_a_track_whose_rate_changes_has_no_market_average() -> None:
+    changing = Track(
+        **_track_fields(
+            mortgage=True,
+            term_months=240,
+            rate_kind="fixed",
+            annual_rate=Decimal("4.88"),
+            rate_changes_after_months=60,
+        )
+    )
+    assert market_average(changing, FLAT) is None
+    assert rate_against_market(changing, FLAT) is None

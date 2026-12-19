@@ -290,7 +290,7 @@ test('the lender words of the offers step open the details at where offers come 
   expect(screen.getByRole('button', { name: 'פחות' })).toHaveAttribute('aria-expanded', 'true')
 })
 
-test('signed out links to the demo, the WhatsApp invite and the source', async () => {
+test('signed out links to the demo, the WhatsApp invite, the source and the sample', async () => {
   stubApi(signedOut)
   render(<App />)
   await screen.findByRole('button', { name: SIGN_IN })
@@ -316,14 +316,14 @@ test('signed out links to the demo, the WhatsApp invite and the source', async (
   const paragraphs = message.split('\n\n')
   expect(paragraphs).toEqual([
     "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית" +
-      ' משווה ביניהן, מסביר וממליץ. 🏠 חדש: גם מסלול במשכנתא.',
+      ' משווה ביניהן, מסביר וממליץ. 🏠 חדש: תיק משכנתא עם מסלולים.',
     `🎁 השימוש בחינם:\n${window.location.origin}`,
     `▶️ יש גם הדגמה קצרה, בלי להירשם:\n${window.location.origin}/demo.html`,
   ])
-  expect(screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })).toHaveAttribute(
-    'href',
-    'https://github.com/erancha/loan-analyzer',
-  )
+  const source = screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })
+  expect(source).toHaveAttribute('href', 'https://github.com/erancha/loan-analyzer')
+  expect(source.parentElement).toHaveClass('landing-links')
+  expect(screen.queryByRole('link', { name: 'משכנתא לדוגמא' })).not.toBeInTheDocument()
 })
 
 test('the more toggle adds the details under the pitch', async () => {

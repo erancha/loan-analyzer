@@ -6,7 +6,8 @@ schedule without calling the model, stores a skipped question with no reply, sav
 reading or an amount answer before any message, and saves an offer from the form before its turn.
 It ends a model turn with the shorter-term card, the next scenario form or the ceiling question
 when one is due, reruns the previous message on the stronger model when a listed person sends the
-retry phrase, and clones, archives, restores and deletes a check."""
+retry phrase, makes a new check a mortgage folder that takes no loan, and clones, archives,
+restores and deletes a check."""
 
 import asyncio
 from collections.abc import AsyncIterator, Mapping
@@ -25,9 +26,12 @@ from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
 
 from fakes import (
+    MORTGAGE_FIXED_SIMULATION,
+    MORTGAGE_SAMPLE,
     NOW,
     PRIME_SIMULATION,
     PRIME_TRACK,
+    SAMPLE_SIMULATIONS,
     Clock,
     FakeLoanEngine,
     Ids,
@@ -54,7 +58,9 @@ from loan_agent.application.methods_answer import METHODS_ANSWER
 from loan_agent.domain.errors import (
     CheckArchivedError,
     CheckNotFoundError,
+    CheckNotFreshError,
     CheckNotRestorableError,
+    FolderHoldsNoLoanError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -69,9 +75,11 @@ from loan_agent.domain.models import (
 )
 from loan_agent.platform.check_runner import (
     FAILURE_MESSAGE,
+    LOADED_TRACK_SAVED,
     LONGER_TERMS_OFFERED,
     OFFER_FORM_SHOWN,
     OPENING_CARD_ANSWERED,
+    SAMPLE_TRACKS_LOADED,
     SCHEDULE_SHOWN_NOTE,
     SHORTER_TERM_OFFERED,
     TERM_CONFIRMED_FOR_CEILING,
@@ -174,6 +182,7 @@ def runner(
         window=WINDOW,
         clock=world.clock,
         retry=retry,
+        mortgage_sample=MORTGAGE_SAMPLE,
     )
 
 
@@ -1388,6 +1397,189 @@ async def test_no_ceiling_question_with_a_ceiling_or_without_a_recommendation(
         assert "question.asked" not in [type for type, _ in await stored(world, check.id)]
 
 
+TRACK_TEXT = "מסלול 9, קבועה צמודה, ריבית 4.27%, יתרה 141,780.15 ₪, עוד 144 חודשים"
+TRACKS_TEXT = f"אלה המסלולים שלי:\n{TRACK_TEXT}"
+DESCRIBED_TRACK = {
+    "name": "מסלול 9",
+    "rate_kind": "fixed",
+    "rate_today": "4.27%",
+    "cpi_linked": True,
+    "amount_left": "141,780.15 ₪",
+    "months_left": 144,
+    "excerpt": TRACK_TEXT,
+}
+
+
+def calls_add_mortgage_tracks(described: Mapping[str, object] = DESCRIBED_TRACK) -> AIMessage:
+    call = {"name": "add_mortgage_tracks", "args": {"tracks": [described]}, "id": "call-1"}
+    return AIMessage(content="", tool_calls=[{**call, "type": "tool_call"}])
+
+
+async def loaded_track_check(world: World, checks: CheckRunner) -> str:
+    """Sends a described track in a new mortgage folder's chat, whose model loads it; returns the
+    id of the check created for it."""
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
+    source = await checks.create(PERSON)
+    await checks.make_folder(PERSON, source.id)
+    await checks.send(PERSON, source.id, TRACKS_TEXT)
+    await checks.drain()
+    events = await stored(world, source.id)
+    (added,) = [data for type, data in events if type == "mortgage_tracks.added"]
+    (created,) = added["created"]
+    return cast(str, created["check_id"])
+
+
+async def test_a_loaded_tracks_check_starts_its_conversation_with_the_track_saved(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(), AIMessage(REPLY)])
+    checks = runner(world, model)
+    loaded = await loaded_track_check(world, checks)
+
+    await checks.send(PERSON, loaded, "כמה נשאר לי לשלם?")
+    await checks.drain()
+
+    (option,) = await world.options.list(loaded)
+    said = [message for message in model.received[1] if not isinstance(message, SystemMessage)]
+    opening, call, result, closing, asked = said
+    assert isinstance(opening, HumanMessage)
+    assert isinstance(call, AIMessage)
+    assert [(c["name"], c["args"]) for c in call.tool_calls] == [
+        ("save_offer", {"tracks": option.loan["tracks"], "lender": option.lender})
+    ]
+    assert isinstance(result, ToolMessage)
+    assert result.content == LOADED_TRACK_SAVED
+    assert isinstance(closing, AIMessage)
+    assert closing.tool_calls == []
+    assert asked.content == "כמה נשאר לי לשלם?"
+
+
+@pytest.mark.parametrize(
+    ("described", "line"),
+    [
+        (DESCRIBED_TRACK, "מסלול 9 מהמשכנתא הקיימת שלי: 141,780.15 ₪ ל-144 חודשים."),
+        (
+            {key: value for key, value in DESCRIBED_TRACK.items() if key != "name"},
+            "מסלול 1 מהמשכנתא הקיימת שלי: 141,780.15 ₪ ל-144 חודשים.",
+        ),
+    ],
+)
+async def test_a_loaded_tracks_check_opens_with_its_lines_and_a_line_naming_the_track(
+    world: World, described: Mapping[str, object], line: str
+) -> None:
+    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(described), AIMessage(REPLY)])
+    checks = runner(world, model)
+    loaded = await loaded_track_check(world, checks)
+
+    await checks.send(PERSON, loaded, "כמה נשאר לי לשלם?")
+    await checks.drain()
+
+    said = [message for message in model.received[1] if not isinstance(message, SystemMessage)]
+    assert isinstance(said[0], HumanMessage)
+    assert said[0].content == f"{TRACK_TEXT}\n\n{line}"
+
+
+async def test_a_loaded_tracks_check_is_not_asked_for_a_ceiling(world: World) -> None:
+    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(), AIMessage(REPLY)])
+    checks = runner(world, model)
+    loaded = await loaded_track_check(world, checks)
+
+    await checks.send(PERSON, loaded, "כמה נשאר לי לשלם?")
+    await checks.drain()
+
+    assert (await world.checks.get(PERSON.id, loaded)).payment_ceiling is None
+    assert await world.deps.recommendations.latest(loaded) is not None
+    assert "question.asked" not in [type for type, _ in await stored(world, loaded)]
+
+
+async def test_a_loaded_tracks_change_past_its_stated_ceiling_asks_the_ceiling_again(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(), AIMessage(REPLY)])
+    checks = runner(world, model)
+    loaded = await loaded_track_check(world, checks)
+    await world.checks.set_ceiling(loaded, Decimal(1000), "stated")
+    await world.store.append(loaded, "ceiling.set", {"payment_ceiling": "1000"})
+    await world.store.append(loaded, "term.set", {"term_months": 120})
+    await world.store.append(
+        loaded, "options.removed", {"option_ids": [], "recommendation_removed": True}
+    )
+
+    # The turn recommends the track again, its highest payment above the ceiling of 1,000.
+    await checks.send(PERSON, loaded, "מה עכשיו?")
+    await checks.drain()
+
+    asked = [data for type, data in await stored(world, loaded) if type == "question.asked"]
+    (question,) = [data["question"] for data in asked]
+    assert question["field"] == "payment_ceiling"
+    assert question["above"]["ceiling"] == "1000"
+    assert Decimal(question["above"]["peak_payment"]) > 1000
+
+
+async def test_the_message_that_loads_tracks_counts_once(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[calls_add_mortgage_tracks()]))
+
+    loaded = await loaded_track_check(world, checks)
+
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT - 1
+    assert "message.counted" not in [type for type, _ in await stored(world, loaded)]
+
+
+async def a_folder(checks: CheckRunner) -> Check:
+    folder = await checks.create(PERSON)
+    await checks.make_folder(PERSON, folder.id)
+    return folder
+
+
+async def test_the_sample_mortgage_sent_as_given_in_a_folder_loads_with_no_model_call(
+    world: World,
+) -> None:
+    """The page fills the box with the sample and a trailing space, and the person sends it; the
+    folder's next model turn reads the sample and its load."""
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    sent = f"{MORTGAGE_SAMPLE.strip()} "
+
+    await checks.send(PERSON, folder.id, sent)
+    await checks.drain()
+
+    assert model.received == []
+    events = await stored(world, folder.id)
+    assert "message.counted" not in [type for type, _ in events]
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT
+    (added,) = [data for type, data in events if type == "mortgage_tracks.added"]
+    assert [created["name"] for created in added["created"]] == ["מסלול 1", "מסלול 2", "מסלול 3"]
+    assert events[-1] == ("turn.status", {"status": "idle"})
+
+    await checks.send(PERSON, folder.id, "מה עכשיו?")
+    await checks.drain()
+
+    said = [message for message in model.received[0] if not isinstance(message, SystemMessage)]
+    assert [(type(message), message.content) for message in said] == [
+        (HumanMessage, sent),
+        (AIMessage, SAMPLE_TRACKS_LOADED),
+        (HumanMessage, "מה עכשיו?"),
+    ]
+
+
+@pytest.mark.parametrize("edited", [False, True])
+async def test_the_sample_mortgage_reaches_the_model_when_edited_or_outside_a_folder(
+    world: World, edited: bool
+) -> None:
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await a_folder(checks) if edited else await checks.create(PERSON)
+    text = MORTGAGE_SAMPLE.replace("250,000", "260,000") if edited else MORTGAGE_SAMPLE
+
+    await checks.send(PERSON, check.id, text)
+    await checks.drain()
+
+    assert len(model.received) == 1
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT - 1
+
+
 async def recommended_above_the_ceiling(
     world: World, checks: CheckRunner, *, changed: bool
 ) -> Check:
@@ -1703,6 +1895,93 @@ async def test_an_opening_on_a_check_that_has_a_loan_is_refused(world: World) ->
 
     assert (await world.checks.get(PERSON.id, check.id)).loan == LOAN
     assert await stored(world, check.id) == []
+
+
+async def test_a_new_check_becomes_a_mortgage_folder(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await checks.create(PERSON)
+
+    await checks.make_folder(PERSON, check.id)
+
+    assert (await world.checks.get(PERSON.id, check.id)).folder is True
+    assert (await stored(world, check.id))[-1] == ("mortgage.folder", {})
+
+
+async def test_a_check_with_finances_and_no_message_may_become_a_folder(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await checks.create(PERSON)
+    await checks.save_finances(PERSON, check.id, {"net_fixed_income": "8000"})
+
+    await checks.make_folder(PERSON, check.id)
+
+    assert (await world.checks.get(PERSON.id, check.id)).folder is True
+
+
+async def test_a_check_with_a_loan_or_a_message_does_not_become_a_folder(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    with_loan = await checks.create(PERSON)
+    await world.checks.set_loan(with_loan.id, LOAN)
+    with_message = await checks.create(PERSON)
+    await checks.send_unanswered(PERSON, with_message.id, "שלום")
+    await checks.drain()
+
+    for check in (with_loan, with_message):
+        before = await stored(world, check.id)
+        with pytest.raises(CheckNotFreshError):
+            await checks.make_folder(PERSON, check.id)
+        assert (await world.checks.get(PERSON.id, check.id)).folder is False
+        assert await stored(world, check.id) == before
+
+
+async def test_a_folder_is_not_made_a_folder_again(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await checks.create(PERSON)
+    await checks.make_folder(PERSON, check.id)
+
+    with pytest.raises(CheckNotFreshError):
+        await checks.make_folder(PERSON, check.id)
+
+    assert await stored(world, check.id) == [("mortgage.folder", {})]
+
+
+async def test_a_folder_is_not_made_of_an_archived_or_another_persons_check(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    archived = await checks.create(PERSON)
+    await world.checks.archive(archived.id, NOW)
+    omers = await checks.create(OTHER_PERSON)
+
+    with pytest.raises(CheckArchivedError):
+        await checks.make_folder(PERSON, archived.id)
+    with pytest.raises(CheckNotFoundError):
+        await checks.make_folder(PERSON, omers.id)
+    assert await stored(world, archived.id) == []
+    assert await stored(world, omers.id) == []
+
+
+async def test_an_opening_on_a_folder_is_refused(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await checks.create(PERSON)
+    await checks.make_folder(PERSON, check.id)
+    before = await stored(world, check.id)
+
+    with pytest.raises(FolderHoldsNoLoanError):
+        await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000), mortgage=True)
+
+    assert (await world.checks.get(PERSON.id, check.id)).loan is None
+    assert await stored(world, check.id) == before
+
+
+async def test_a_folder_is_copied_as_a_folder(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    source = await checks.create(PERSON)
+    await checks.make_folder(PERSON, source.id)
+
+    clone = await checks.clone(PERSON, source.id)
+
+    assert clone.folder is True
+    assert (await world.checks.get(PERSON.id, clone.id)).folder is True
 
 
 OFFER_LINE = "קיבלתי הצעה. הגורם המממן: בנק. (1) פריים פלוס 1.5%, לא צמוד למדד."

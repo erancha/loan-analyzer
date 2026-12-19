@@ -8,7 +8,7 @@ market chart or the options on a scenario on the person's screen."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
@@ -18,21 +18,29 @@ from fakes import (
     ASSESSED_BOUNDS,
     BALLOON_SIMULATION,
     LEUMI_READINGS,
+    MORTGAGE_CHANGING_SIMULATION,
+    MORTGAGE_FIXED_SIMULATION,
+    MORTGAGE_PRIME_SIMULATION,
+    MORTGAGE_SAMPLE,
     NOW,
     PRIME_SIMULATION,
+    SAMPLE_SIMULATIONS,
     Clock,
     FakeLoanEngine,
     Ids,
     InMemoryAwaitingOfferRepository,
+    InMemoryCheckEventStore,
     InMemoryCheckRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
+    RecordedEvent,
     RecordingSink,
     engine_fixture,
     reading,
     readings_of,
 )
 from loan_agent.application.check_tools import (
+    _REPRICED,
     _WHY_CHEAPEST,
     _WHY_CHEAPEST_FITTING,
     _WHY_CHOSEN,
@@ -42,16 +50,21 @@ from loan_agent.application.check_tools import (
     _WHY_ONLY_ABOVE,
     _WHY_ONLY_FITS,
     ASKED_RESULT,
+    MORTGAGE_PURPOSE,
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
+    TRACKS_ON_SCREEN,
     CheckTools,
     TermDirection,
     ToolDeps,
     ToolError,
     _compared_terms,
+    _money_figures,
     is_mortgage,
     scenario_offer_next,
 )
+from loan_agent.application.loaded_tracks import DEFAULT_LENDER, MAX_TRACKS
+from loan_agent.application.mortgage_sample import sample_tracks
 from loan_agent.domain.errors import AwaitingOfferNotFoundError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
@@ -59,6 +72,7 @@ from loan_agent.domain.models import (
     Finances,
     LoanRequest,
     Option,
+    UntilChange,
 )
 from loan_agent.ports.engine import (
     EngineError,
@@ -72,6 +86,8 @@ from loan_agent.ports.events import (
     EXAMPLES_REMOVED,
     FINANCES_UPDATED,
     LOAN_SET,
+    MESSAGE_USER,
+    MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_DROPPED,
     OFFER_IDENTIFIED,
@@ -85,6 +101,7 @@ from loan_agent.ports.events import (
     SCENARIO_SHOWN,
     STATUS_SHOWN,
     TERM_SET,
+    TRACK_LOADED,
 )
 
 PERSON = "1001"
@@ -255,6 +272,44 @@ async def test_set_loan_refuses_an_amount_below_the_minimum(world: World) -> Non
         await world.tools.set_loan(None, "5000")
 
     assert (await world.check()).loan is None
+    assert world.sink.events == []
+
+
+@pytest.mark.parametrize("mortgage", [None, True])
+async def test_set_loan_refuses_a_folder(world: World, mortgage: bool | None) -> None:
+    await world.checks.set_folder(CHECK)
+
+    with pytest.raises(ToolError, match="mortgage folder"):
+        await world.tools.set_loan(MORTGAGE_PURPOSE, "900000", "5000", mortgage=mortgage)
+
+    check = await world.check()
+    assert (check.loan, check.payment_ceiling) == (None, None)
+    assert world.sink.events == []
+
+
+async def test_save_offer_refuses_a_folder(world: World) -> None:
+    """A tool that needs the loan tells the model the folder holds none, rather than asking the
+    person for an amount."""
+    await world.checks.set_folder(CHECK)
+
+    with pytest.raises(ToolError, match="mortgage folder") as refused:
+        await world.tools.save_offer([PRIME_TRACK], lender="Bank", offer_date="2026-10-20")
+
+    assert "ask the person for the amount" not in str(refused.value)
+    assert await world.options.list(CHECK) == []
+    assert world.sink.events == []
+
+
+@pytest.mark.parametrize("field", ["amount", "purpose"])
+async def test_ask_refuses_a_loan_field_in_a_folder(world: World, field: str) -> None:
+    """A folder never holds a loan, so a question set_loan would answer leads nowhere."""
+    await world.checks.set_folder(CHECK)
+
+    with pytest.raises(ToolError, match="mortgage folder"):
+        await world.tools.ask(
+            {"field": field, "text": None, "choices": None, "offer_clone": False}, None
+        )
+
     assert world.sink.events == []
 
 
@@ -668,7 +723,7 @@ async def test_a_mortgage_takes_a_term_up_to_360_months(world: World) -> None:
     await world.tools.set_loan(None, "900000", mortgage=True)
 
     await world.tools.set_term(240)
-    with pytest.raises(ToolError, match="between 6 and 360"):
+    with pytest.raises(ToolError, match="between 1 and 360"):
         await world.tools.set_term(361)
 
     assert (await world.check()).term_months == 240
@@ -1329,6 +1384,20 @@ async def test_an_offer_with_a_fixed_term_is_not_offered_a_shorter_one(world: Wo
 
     assert "offer_term" not in [name for name, _ in world.engine.calls]
     assert "next_step" not in result
+
+
+def test_the_model_reads_figures_up_to_a_rate_change_only_for_a_rate_that_changes() -> None:
+    track = {**PRIME_TRACK, "rate_kind": "fixed", "mortgage": True}
+    change = UntilChange(36, Decimal("42000.40"), Decimal("90000.60"))
+    figures = replace(PRIME_SIMULATION.figures, until_change=change)
+    option = Option("o1", CHECK, {"tracks": [track]}, "offer", None, None, None, figures, NOW)
+
+    assert _money_figures(option)["until_change"] == {
+        "months": 36,
+        "paid": Decimal(42000),
+        "balance": Decimal(90001),
+    }
+    assert "until_change" not in _money_figures(replace(option, summary=PRIME_SIMULATION.figures))
 
 
 async def test_a_recommendation_gives_the_named_options_current_figures(world: World) -> None:
@@ -3081,3 +3150,718 @@ async def test_schedule_table_reads_the_simulation_of_the_options_latest_save(
 async def test_schedule_table_refuses_an_option_the_check_does_not_hold(world: World) -> None:
     with pytest.raises(ToolError, match="no option option-9"):
         await world.tools.schedule_table("option-9")
+
+
+# Three tracks of an existing mortgage as the model extracts them from the person's text, on
+# 2026-12-18 (the clock of track_world): fixed linked, 141,780.15 over 144 months; prime minus 0.5
+# at today's prime of 4.75, 200,000 over 222 months; fixed linked whose rate changes in 2030-01,
+# 90,000 over 180 months.
+LOADED_ON = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
+# The person's message the tracks were read of: a line every track shares, then one per track.
+STATEMENT_HEADER = "המשכנתא שלי בבנק לדוגמא:"
+FIXED_LINE = "מסלול 9: קבועה צמודה, 4.27%, יתרה 118,511.28 ₪, הפרשי הצמדה 23,268.87 ₪, עד 12/2038"
+PRIME_LINE = "פריים: 4.25%, יתרה 200,000, עד 06/2045"
+CHANGING_LINE = "משתנה כל 5 שנים, צמודה: 3.9%, יתרה 90,000, עד 12/2041, שינוי הבא 01/2030"
+PASTED = f"{STATEMENT_HEADER}\n{FIXED_LINE}\n{PRIME_LINE}\n{CHANGING_LINE}"
+DESCRIBED_FIXED: Mapping[str, object] = {
+    "name": "מסלול 9",
+    "rate_kind": "fixed",
+    "rate_today": "4.270000%",
+    "cpi_linked": True,
+    "amount_left": "118,511.28 ₪",
+    "linkage_on_principal": "23,268.87 ₪",
+    "end_month": "2038-12",
+    "excerpt": FIXED_LINE,
+}
+DESCRIBED_PRIME: Mapping[str, object] = {
+    "name": "פריים",
+    "rate_kind": "prime",
+    "rate_today": "4.25%",
+    "cpi_linked": False,
+    "amount_left": "200,000",
+    "end_month": "2045-06",
+    "excerpt": PRIME_LINE,
+}
+DESCRIBED_CHANGING: Mapping[str, object] = {
+    "rate_kind": "changing",
+    "rate_today": "3.9%",
+    "cpi_linked": True,
+    "amount_left": "90,000",
+    "end_month": "2041-12",
+    "next_change_month": "2030-01",
+    "excerpt": CHANGING_LINE,
+}
+THREE_TRACKS = [DESCRIBED_FIXED, DESCRIBED_PRIME, DESCRIBED_CHANGING]
+THREE_SIMULATIONS = [
+    MORTGAGE_FIXED_SIMULATION,
+    MORTGAGE_PRIME_SIMULATION,
+    MORTGAGE_CHANGING_SIMULATION,
+]
+
+
+@pytest.fixture
+async def track_world(world: World) -> World:
+    """A mortgage folder, the only check tracks load in, on the day the tracks are loaded."""
+    world.clock.value = LOADED_ON
+    await world.checks.set_folder(CHECK)
+    return world
+
+
+def created_checks(world: World) -> list[Check]:
+    return [check for check in world.checks.rows.values() if check.id != CHECK]
+
+
+def events_on(world: World, check_id: str) -> list[RecordedEvent]:
+    return [event for event in world.sink.events if event.check_id == check_id]
+
+
+def added(world: World) -> Mapping[str, Any]:
+    (event,) = events_on(world, CHECK)
+    assert event.type == MORTGAGE_TRACKS_ADDED
+    return cast(Mapping[str, Any], event.data)
+
+
+def simulated_tracks(world: World) -> list[Mapping[str, Any]]:
+    return [
+        cast(Mapping[str, Any], loan)["tracks"][0]
+        for name, loan in world.engine.calls
+        if name == "simulate"
+    ]
+
+
+async def test_add_mortgage_tracks_creates_a_mortgage_check_per_track(
+    track_world: World,
+) -> None:
+    world = track_world
+    before = await world.check()
+    world.engine.simulations = list(THREE_SIMULATIONS)
+
+    result = await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
+
+    assert result == TRACKS_ON_SCREEN
+    checks = created_checks(world)
+    assert [check.user_id for check in checks] == [PERSON] * 3
+    assert [(check.loan, check.term_months) for check in checks] == [
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal("141780.15"), True), 144),
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal(200000), True), 222),
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal(90000), True), 180),
+    ]
+    for check in checks:
+        (option,) = await world.options.list(check.id)
+        assert option.source == "offer"
+        assert option.existing is True
+        assert option.max_term_months is None
+        assert option.lender == DEFAULT_LENDER
+        recommendation = await world.recommendations.latest(check.id)
+        assert recommendation is not None
+        assert recommendation.preferred_option_id == option.id
+        assert [event.type for event in events_on(world, check.id)] == [
+            MESSAGE_USER,
+            TRACK_LOADED,
+            LOAN_SET,
+            TERM_SET,
+            OPTION_SAVED,
+            RECOMMENDATION_PRESENTED,
+        ]
+    assert added(world) == {
+        "created": [
+            {
+                "check_id": check.id,
+                "position": position,
+                "name": name,
+                "amount": amount,
+                "term_months": term,
+            }
+            for check, position, name, amount, term in zip(
+                checks,
+                (1, 2, 3),
+                ("מסלול 9", "פריים", None),
+                ("141780.15", "200000", "90000"),
+                (144, 222, 180),
+                strict=True,
+            )
+        ],
+        "skipped": [],
+    }
+    assert await world.check() == before
+    assert await world.options.list(CHECK) == []
+    assert await world.recommendations.latest(CHECK) is None
+
+
+async def test_a_loaded_track_check_opens_with_its_own_lines(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(THREE_SIMULATIONS)
+
+    await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
+
+    assert [events_on(world, check.id)[0].data for check in created_checks(world)] == [
+        {"text": line} for line in (FIXED_LINE, PRIME_LINE, CHANGING_LINE)
+    ]
+
+
+async def test_a_bad_excerpt_refuses_the_call_before_any_check(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(THREE_SIMULATIONS)
+    asked = list(world.engine.calls)
+    rewritten = {**DESCRIBED_PRIME, "excerpt": "פריים: 4.35%, יתרה 200,000, עד 06/2045"}
+
+    with pytest.raises(ToolError, match="track 2.*4.35%.*word for word"):
+        await world.tools.add_mortgage_tracks([DESCRIBED_FIXED, rewritten], PASTED)
+
+    assert created_checks(world) == []
+    assert world.sink.events == []
+    assert world.engine.calls == asked
+
+
+async def test_a_loaded_track_tells_its_check_what_was_loaded(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(THREE_SIMULATIONS)
+
+    await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
+
+    loaded = [events_on(world, check.id)[1].data for check in created_checks(world)]
+    assert loaded == [
+        {
+            "name": "מסלול 9",
+            "amount": "141780.15",
+            "term_months": 144,
+            "rate_kind": "fixed",
+            "rate_today": "4.27",
+            "cpi_linked": True,
+            "next_change_month": None,
+            "lender": DEFAULT_LENDER,
+            "payment": None,
+            "source_check_id": CHECK,
+        },
+        {
+            "name": "פריים",
+            "amount": "200000",
+            "term_months": 222,
+            "rate_kind": "prime",
+            "rate_today": "4.25",
+            "cpi_linked": False,
+            "next_change_month": None,
+            "lender": DEFAULT_LENDER,
+            "payment": None,
+            "source_check_id": CHECK,
+        },
+        {
+            "name": None,
+            "amount": "90000",
+            "term_months": 180,
+            "rate_kind": "changing",
+            "rate_today": "3.9",
+            "cpi_linked": True,
+            "next_change_month": "2030-01-01",
+            "lender": DEFAULT_LENDER,
+            "payment": None,
+            "source_check_id": CHECK,
+        },
+    ]
+
+
+async def test_a_changing_track_keeps_its_change_and_the_figures_up_to_it(
+    track_world: World,
+) -> None:
+    world = track_world
+    world.engine.simulations = [MORTGAGE_CHANGING_SIMULATION]
+
+    await world.tools.add_mortgage_tracks([DESCRIBED_CHANGING], PASTED)
+
+    (check,) = created_checks(world)
+    (option,) = await world.options.list(check.id)
+    (track,) = cast(list[Mapping[str, object]], option.loan["tracks"])
+    assert track["rate_changes_after_months"] == 36
+    assert option.summary.until_change == UntilChange(
+        months=36, paid=Decimal("24545.37"), balance=Decimal("80590.93")
+    )
+
+
+async def test_a_small_track_and_one_near_its_end_are_loaded(track_world: World) -> None:
+    world = track_world
+    small = {**DESCRIBED_FIXED, "amount_left": "8,210.51 ₪", "linkage_on_principal": "0"}
+    ending = {**DESCRIBED_FIXED, "months_left": 3}
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION, MORTGAGE_FIXED_SIMULATION]
+
+    await world.tools.add_mortgage_tracks([small, ending], PASTED)
+
+    assert [(check.loan, check.term_months) for check in created_checks(world)] == [
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal("8210.51"), True), 144),
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal("141780.15"), True), 3),
+    ]
+    assert len(added(world)["created"]) == 2
+
+
+async def test_the_banks_payment_is_shown_only_when_it_differs_from_codes(
+    track_world: World,
+) -> None:
+    world = track_world
+    close = {**DESCRIBED_FIXED, "next_payment": "1,255.00 ₪"}
+    apart = {**DESCRIBED_FIXED, "next_payment": "1,400 ₪"}
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION, MORTGAGE_FIXED_SIMULATION]
+
+    await world.tools.add_mortgage_tracks([close, apart], PASTED)
+
+    payments = [events_on(world, check.id)[1].data["payment"] for check in created_checks(world)]
+    assert payments == [None, {"bank": "1400", "computed": "1262.08"}]
+
+
+# The sample text a mortgage folder offers, and its tracks as the model extracts them.
+SAMPLE_TRACKS = sample_tracks(MORTGAGE_SAMPLE)
+
+
+async def test_the_sample_files_tracks_create_three_checks(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    checks = created_checks(world)
+    assert [(check.loan, check.term_months) for check in checks] == [
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal(250000), True), 168),
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal(180000), True), 240),
+        (LoanRequest(MORTGAGE_PURPOSE, Decimal(134500), True), 120),
+    ]
+    assert [events_on(world, check.id)[1].data["payment"] for check in checks] == [None] * 3
+    assert added(world)["skipped"] == []
+
+
+async def test_the_first_loaded_tracks_name_the_folders_lender(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    assert world.checks.rows[CHECK].folder_lender == "בנק לדוגמא"
+
+
+async def test_tracks_of_two_banks_create_no_check(track_world: World) -> None:
+    world = track_world
+    tracks = [{**DESCRIBED_FIXED, "lender": "לאומי"}, {**DESCRIBED_PRIME, "lender": "הפועלים"}]
+
+    with pytest.raises(ToolError, match="more than one bank"):
+        await world.tools.add_mortgage_tracks(tracks, PASTED)
+
+    assert created_checks(world) == []
+    assert world.checks.rows[CHECK].folder_lender is None
+
+
+async def test_tracks_of_another_bank_load_in_no_named_folder(track_world: World) -> None:
+    world = track_world
+    await world.checks.set_folder_lender(CHECK, "לאומי")
+
+    with pytest.raises(ToolError, match="new mortgage folder"):
+        await world.tools.add_mortgage_tracks([{**DESCRIBED_FIXED, "lender": "הפועלים"}], PASTED)
+
+    assert created_checks(world) == []
+
+
+async def test_an_incomplete_track_is_named_and_the_others_are_loaded(
+    track_world: World,
+) -> None:
+    world = track_world
+    incomplete = {key: value for key, value in DESCRIBED_PRIME.items() if key != "end_month"}
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
+
+    await world.tools.add_mortgage_tracks([DESCRIBED_FIXED, incomplete], PASTED)
+
+    assert len(created_checks(world)) == 1
+    assert added(world)["skipped"] == [
+        {"position": 2, "name": "פריים", "reason": "missing", "missing": ["end"]}
+    ]
+
+
+async def test_a_prime_track_is_priced_at_its_margin_over_todays_prime(
+    track_world: World,
+) -> None:
+    world = track_world
+    by_margin = {**DESCRIBED_PRIME, "prime_margin": "-0.6"}
+    world.engine.simulations = [MORTGAGE_PRIME_SIMULATION, MORTGAGE_PRIME_SIMULATION]
+
+    await world.tools.add_mortgage_tracks([DESCRIBED_PRIME, by_margin], PASTED)
+
+    spreads = [Decimal(track["prime_spread"]) for track in simulated_tracks(world)[:2]]
+    assert spreads == [Decimal("-0.5"), Decimal("-0.6")]
+
+
+async def test_the_banks_printed_numbers_reach_the_engine_as_numbers(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
+
+    await world.tools.add_mortgage_tracks([DESCRIBED_FIXED], PASTED)
+
+    (priced,) = simulated_tracks(world)
+    assert priced == {
+        "principal": "141780.15",
+        "term_months": 144,
+        "rate_kind": "fixed",
+        "annual_rate": "4.270000",
+        "cpi_linked": True,
+        "method": "spitzer",
+        "mortgage": True,
+    }
+
+
+async def test_when_every_track_is_skipped_no_check_is_created(track_world: World) -> None:
+    world = track_world
+    ended = {**DESCRIBED_FIXED, "end_month": "2026-12"}
+
+    result = await world.tools.add_mortgage_tracks([ended], PASTED)
+
+    assert result == TRACKS_ON_SCREEN
+    assert created_checks(world) == []
+    assert added(world) == {
+        "created": [],
+        "skipped": [{"position": 1, "name": "מסלול 9", "reason": "ended", "missing": []}],
+    }
+
+
+async def test_a_track_the_engine_refuses_is_skipped_and_the_others_are_loaded(
+    track_world: World,
+) -> None:
+    world = track_world
+    six = [{**DESCRIBED_FIXED, "name": f"מסלול {n}"} for n in range(1, 7)]
+    refused = EngineError("loan.tracks.0.annual_rate: Input should be less than or equal to 30")
+    first = [MORTGAGE_FIXED_SIMULATION] * 2
+    rest = [MORTGAGE_FIXED_SIMULATION] * 3
+    world.engine.simulations = [*first, refused, *rest]
+
+    await world.tools.add_mortgage_tracks(six, PASTED)
+
+    assert len(created_checks(world)) == 5
+    assert [created["position"] for created in added(world)["created"]] == [1, 2, 4, 5, 6]
+    assert added(world)["skipped"] == [
+        {"position": 3, "name": "מסלול 3", "reason": "rate", "missing": []}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("message", "reason"),
+    [
+        ("loan.tracks.0.principal: Input should be less than or equal to 10000000", "amount"),
+        ("loan.tracks.0.term_months: Input should be less than or equal to 360", "term"),
+        ("rate_changes_after_months is 144, must be below term_months (144)", "change"),
+        ("the engine could not price this track", "rate"),
+    ],
+)
+async def test_a_refusal_is_reported_by_the_field_it_names(
+    track_world: World, message: str, reason: str
+) -> None:
+    world = track_world
+    world.engine.simulations = [EngineError(message)]
+
+    await world.tools.add_mortgage_tracks([DESCRIBED_FIXED], PASTED)
+
+    assert added(world)["skipped"][0]["reason"] == reason
+
+
+async def test_add_mortgage_tracks_refuses_a_check_that_is_not_a_folder(world: World) -> None:
+    """Tracks pasted into a loan's check stay out of it: the model points the person to a folder."""
+    world.clock.value = LOADED_ON
+    await world.tools.set_loan(None, "80000")
+
+    with pytest.raises(ToolError, match="not a mortgage folder"):
+        await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
+
+    assert created_checks(world) == []
+
+
+@pytest.mark.parametrize("count", [0, MAX_TRACKS + 1])
+async def test_add_mortgage_tracks_refuses_no_tracks_or_too_many(
+    track_world: World, count: int
+) -> None:
+    with pytest.raises(ToolError, match="tracks"):
+        await track_world.tools.add_mortgage_tracks([DESCRIBED_FIXED] * count, PASTED)
+    assert created_checks(track_world) == []
+
+
+async def test_add_mortgage_tracks_refuses_a_lender_that_is_the_word_for_one(
+    track_world: World,
+) -> None:
+    world = track_world
+    generic = {**DESCRIBED_PRIME, "lender": "המלווה"}
+
+    with pytest.raises(ToolError, match="means 'a lender'"):
+        await world.tools.add_mortgage_tracks([DESCRIBED_FIXED, generic], PASTED)
+
+    assert created_checks(world) == []
+    assert world.sink.events == []
+
+
+def failing_suggest_on_the_second_track(
+    world: World, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """Makes the engine's suggest, which each track's check calls once as it is built, raise
+    error for the second track."""
+    suggest = world.engine.suggest
+    asked: list[Decimal] = []
+
+    async def failing(
+        principal: Decimal, term_months: int, *, mortgage: bool
+    ) -> list[Mapping[str, object]]:
+        asked.append(principal)
+        if len(asked) == 2:
+            raise error
+        return await suggest(principal, term_months, mortgage=mortgage)
+
+    monkeypatch.setattr(world.engine, "suggest", failing)
+
+
+async def test_a_track_whose_check_fails_is_reported_and_the_others_are_loaded(
+    track_world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = track_world
+    InMemoryCheckEventStore(world.checks, world.clock)
+    world.engine.simulations = list(THREE_SIMULATIONS)
+    failing_suggest_on_the_second_track(world, monkeypatch, EngineError("the engine is down"))
+    emit = world.sink.emit
+    listed_when_recorded: list[list[Check]] = []
+
+    async def recording(check_id: str, type: str, data: Mapping[str, object]) -> None:
+        if type == MORTGAGE_TRACKS_ADDED:
+            listed_when_recorded.append(created_checks(world))
+        await emit(check_id, type, data)
+
+    monkeypatch.setattr(world.sink, "emit", recording)
+
+    result = await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
+
+    assert result == TRACKS_ON_SCREEN
+    first, third = created_checks(world)
+    assert [first.loan, third.loan] == [
+        LoanRequest(MORTGAGE_PURPOSE, Decimal("141780.15"), True),
+        LoanRequest(MORTGAGE_PURPOSE, Decimal(90000), True),
+    ]
+    assert listed_when_recorded == [[first, third]]
+    assert [(c["check_id"], c["position"]) for c in added(world)["created"]] == [
+        (first.id, 1),
+        (third.id, 3),
+    ]
+    assert added(world)["skipped"] == [
+        {"position": 2, "name": "פריים", "reason": "failed", "missing": []}
+    ]
+
+
+async def test_a_failure_that_is_no_refusal_stops_the_loading(
+    track_world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = track_world
+    InMemoryCheckEventStore(world.checks, world.clock)
+    world.engine.simulations = list(THREE_SIMULATIONS)
+    failing_suggest_on_the_second_track(world, monkeypatch, RuntimeError("a bug"))
+
+    with pytest.raises(RuntimeError, match="a bug"):
+        await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
+
+
+# A fixed linked track of 120,000 over 144 months, loaded as the person's existing loan.
+DESCRIBED_120K = {**DESCRIBED_FIXED, "amount_left": "120,000", "linkage_on_principal": "0"}
+
+
+async def loaded_check(
+    world: World, described: Mapping[str, object], simulation: Simulation
+) -> tuple[str, CheckTools]:
+    """The check add_mortgage_tracks created for the described track, and its tools, with the
+    events and engine calls of its loading cleared."""
+    world.engine.simulations = [simulation]
+    await world.tools.add_mortgage_tracks([described], PASTED)
+    (check,) = created_checks(world)
+    world.sink.events.clear()
+    world.engine.calls.clear()
+    deps = ToolDeps(
+        checks=world.checks,
+        options=world.options,
+        awaiting=world.awaiting,
+        recommendations=world.recommendations,
+        engine=world.engine,
+        sink=world.sink,
+        clock=world.clock,
+        new_id=world.new_id,
+    )
+    return check.id, CheckTools(PERSON, check.id, deps)
+
+
+def only_track(option: Option) -> Mapping[str, Any]:
+    (track,) = cast(list[Mapping[str, Any]], option.loan["tracks"])
+    return track
+
+
+async def test_a_new_term_reprices_the_existing_loan_in_place(track_world: World) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    (before,) = await world.options.list(check_id)
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
+
+    result = await tools.set_term(132)
+
+    (after,) = await world.options.list(check_id)
+    assert (after.id, after.existing, only_track(after)["term_months"]) == (before.id, True, 132)
+    assert f"offers_repriced: {before.id}" in result
+    assert await world.awaiting.list(check_id) == []
+    assert OFFER_AWAITING not in [event.type for event in world.sink.events]
+
+
+@pytest.mark.parametrize("amount", ["125000", "110000"])
+async def test_a_new_amount_reprices_the_existing_loan_in_place(
+    track_world: World, amount: str
+) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    (before,) = await world.options.list(check_id)
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
+
+    result = await tools.set_loan(None, amount)
+
+    (after,) = await world.options.list(check_id)
+    assert (after.id, after.existing) == (before.id, True)
+    assert only_track(after)["principal"] == amount
+    assert _REPRICED in result
+    assert await world.awaiting.list(check_id) == []
+    assert OFFER_AWAITING not in [event.type for event in world.sink.events]
+
+
+async def test_a_new_amount_the_engine_refuses_to_reprice_leaves_the_check_as_it_was(
+    track_world: World,
+) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    before = await world.checks.get(PERSON, check_id)
+    options = await world.options.list(check_id)
+    recommendation = await world.recommendations.latest(check_id)
+    assert recommendation is not None
+    world.engine.simulations = [EngineError("the engine could not price this track")]
+
+    with pytest.raises(ToolError, match="could not price this track"):
+        await tools.set_loan(None, "125000")
+
+    assert await world.checks.get(PERSON, check_id) == before
+    assert await world.options.list(check_id) == options
+    assert await world.recommendations.latest(check_id) == recommendation
+    assert world.sink.events == []
+
+
+async def test_a_correction_of_the_existing_loan_is_one_track(track_world: World) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    (loaded,) = await world.options.list(check_id)
+    corrected = {**only_track(loaded), "annual_rate": "4.5"}
+    other = {**corrected, "annual_rate": "4.6"}
+
+    with pytest.raises(ToolError, match="existing loan is one track"):
+        await tools.save_offer([corrected, other], DEFAULT_LENDER, replaces=[loaded.id])
+
+    assert await world.options.list(check_id) == [loaded]
+    assert world.engine.calls == []
+
+
+async def test_a_correction_names_one_existing_loan(track_world: World) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    (loaded,) = await world.options.list(check_id)
+    second = replace(loaded, id="opt-second")
+    await world.options.add(second)
+    corrected = {**only_track(loaded), "annual_rate": "4.5"}
+
+    with pytest.raises(ToolError, match="one existing loan"):
+        await tools.save_offer([corrected], DEFAULT_LENDER, replaces=[loaded.id, second.id])
+
+    assert await world.options.list(check_id) == [loaded, second]
+    assert world.engine.calls == []
+
+
+async def test_an_ordinary_offer_beside_the_existing_loan_still_awaits_a_new_term(
+    track_world: World,
+) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    (existing,) = await world.options.list(check_id)
+    prime = {
+        "principal": "120000",
+        "term_months": 144,
+        "rate_kind": "prime",
+        "prime_spread": "-0.5",
+        "cpi_linked": False,
+        "method": "spitzer",
+    }
+    world.engine.simulations = [MORTGAGE_PRIME_SIMULATION]
+    await tools.save_offer([prime], "בנק לאומי")
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
+
+    await tools.set_term(132)
+
+    (repriced,) = await world.options.list(check_id)
+    assert (repriced.id, repriced.existing) == (existing.id, True)
+    (held,) = await world.awaiting.list(check_id)
+    assert held.lender == "בנק לאומי"
+
+
+async def test_a_correction_of_the_existing_loan_stays_the_existing_loan(
+    track_world: World,
+) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    (loaded,) = await world.options.list(check_id)
+    corrected = {**only_track(loaded), "annual_rate": "4.5"}
+    world.engine.simulations = [peak_at(MORTGAGE_FIXED_SIMULATION, "1300")]
+
+    await tools.save_offer([corrected], DEFAULT_LENDER, replaces=[loaded.id])
+
+    (saved,) = await world.options.list(check_id)
+    assert saved.id != loaded.id
+    assert saved.existing is True
+    assert only_track(saved)["annual_rate"] == "4.5"
+
+
+async def test_a_changing_tracks_correction_keeps_its_change(track_world: World) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_CHANGING, MORTGAGE_CHANGING_SIMULATION)
+    (loaded,) = await world.options.list(check_id)
+    corrected = {
+        key: value
+        for key, value in {**only_track(loaded), "annual_rate": "4.1"}.items()
+        if key != "rate_changes_after_months"
+    }
+    world.engine.simulations = [peak_at(MORTGAGE_CHANGING_SIMULATION, "800")]
+
+    await tools.save_offer([corrected], DEFAULT_LENDER, replaces=[loaded.id])
+
+    (saved,) = await world.options.list(check_id)
+    assert saved.existing is True
+    assert only_track(saved)["rate_changes_after_months"] == 36
+    assert simulated_tracks(world)[-1]["rate_changes_after_months"] == 36
+
+
+async def test_a_mortgage_check_takes_a_term_of_months_a_consumer_check_refuses(
+    track_world: World,
+) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
+
+    await tools.set_term(3)
+
+    assert (await world.checks.get(PERSON, check_id)).term_months == 3
+    consumer_id = "consumer-check"
+    await world.checks.add(
+        Check(consumer_id, PERSON, world.clock(), None, None, None, None, Finances())
+    )
+    consumer = CheckTools(PERSON, consumer_id, tools._deps)
+    await consumer.set_loan(None, "80000")
+    with pytest.raises(ToolError, match="between 6 and 84"):
+        await consumer.set_term(3)
+
+
+async def test_a_changing_track_refuses_a_term_not_past_its_change(track_world: World) -> None:
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_CHANGING, MORTGAGE_CHANGING_SIMULATION)
+    (before,) = await world.options.list(check_id)
+    world.engine.simulations = [
+        EngineError("rate_changes_after_months is 36, must be below term_months (24)")
+    ]
+
+    with pytest.raises(ToolError, match="rate_changes_after_months is 36"):
+        await tools.set_term(24)
+
+    assert (await world.checks.get(PERSON, check_id)).term_months == 180
+    assert await world.options.list(check_id) == [before]
+    assert await world.awaiting.list(check_id) == []

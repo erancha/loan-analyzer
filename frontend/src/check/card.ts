@@ -16,6 +16,7 @@ import {
   decimalText,
   exceeds,
   exceedsByPercent,
+  formatAmount,
   formatDate,
   formatMonth,
   formatShekelRange,
@@ -57,6 +58,7 @@ import {
   rateOverIndexLine,
   rateTodayLine,
   termText,
+  untilChangeLine,
 } from './copy.ts'
 import { lenderGap, type CheckState } from './events.ts'
 import { rateLevel, type RateLevel } from './rateLevel.ts'
@@ -97,15 +99,20 @@ export interface OptionCard {
     exact: boolean
   }
   balloon: string | null
-  totalToday: string
+  /** Null for a track whose rate changes to one not known today, which has no total. */
+  totalToday: string | null
   /** The range of totals over past periods, with how many periods it was replayed over. */
   totalRange: { range: string; basis: string } | null
+  /** What a track whose rate changes to one not known today pays up to the change, and the
+   * balance then, in place of its total; null for any other track. */
+  untilChange: string | null
   /**
-   * A real offer's price; null for an example. The rate line is null for an offer stored before
-   * the engine reported the rates. rateLevel is how the rate stands against the bank average; a
-   * linked rate, which the engine does not set against it, is marked only from twice the average.
+   * A real offer's price; null for an example. The interest line is null where the total is.
+   * The rate line is null for an offer stored before the engine reported the rates. rateLevel is
+   * how the rate stands against the bank average; a linked rate, which the engine does not set
+   * against it, is marked only from twice the average.
    */
-  price: { interest: string; rate: string | null; rateLevel: RateLevel } | null
+  price: { interest: string | null; rate: string | null; rateLevel: RateLevel } | null
 }
 
 export interface CardModel {
@@ -226,6 +233,13 @@ function optionCard(
 ): OptionCard {
   const track = option.loan.tracks[0]
   const payment = option.figures.first_payment
+  const change = option.figures.until_change
+  const untilChange =
+    change === undefined || change === null
+      ? null
+      : untilChangeLine(change.months, formatAmount(change.paid), formatAmount(change.balance))
+  // A total that assumes today's rate past a change to an unknown one is no forecast to show.
+  const total = untilChange === null
   return {
     id: option.option_id,
     label,
@@ -246,20 +260,23 @@ function optionCard(
       option.figures.balloon_due === null
         ? null
         : balloonLine(formatShekels(option.figures.balloon_due)),
-    totalToday: formatShekels(option.figures.total_paid),
-    totalRange: totalRangeOf(option),
-    price: priceOf(option, track),
+    totalToday: total ? formatShekels(option.figures.total_paid) : null,
+    totalRange: total ? totalRangeOf(option) : null,
+    untilChange,
+    price: priceOf(option, track, total),
   }
 }
 
-function priceOf(option: OptionSaved, track: Track): OptionCard['price'] {
+function priceOf(option: OptionSaved, track: Track, total: boolean): OptionCard['price'] {
   if (option.source === 'example') return null
   const principal = decimalText(track.principal)
-  const interest = interestLine(
-    formatShekels(subtractAmounts(option.figures.total_paid, principal)),
-    formatShekels(principal),
-    track.cpi_linked,
-  )
+  const interest = total
+    ? interestLine(
+        formatShekels(subtractAmounts(option.figures.total_paid, principal)),
+        formatShekels(principal),
+        track.cpi_linked,
+      )
+    : null
   const price = option.figures.price
   if (price === undefined || price === null) return { interest, rate: null, rateLevel: 'usual' }
   const rate = decimalText(price.rate_today)

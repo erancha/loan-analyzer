@@ -40,6 +40,22 @@ class CheckArchivedError(Exception):
         self.check_id = check_id
 
 
+class CheckNotFreshError(Exception):
+    """The check holds a loan or a message of the person's, so it cannot become a folder."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"check {check_id!r} is already under way")
+        self.check_id = check_id
+
+
+class FolderHoldsNoLoanError(Exception):
+    """The check is a mortgage folder, which never holds a loan."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"check {check_id!r} is a mortgage folder and holds no loan")
+        self.check_id = check_id
+
+
 class CheckNotRestorableError(Exception):
     """The check is not archived."""
 

@@ -13,9 +13,10 @@ route under `/api/checks`, and `GET /api/account-data`, needs the session cookie
 `POST /api/auth/session` sets, and acts only on the signed-in person's checks;
 [Sign-in](sign-in.md#how-it-works) has the cookie's lifetime and the 401 that ends it. The check
 routes share their errors: 404 for a check, or an awaiting offer, the person does not hold; 409
-while the check runs a turn, on an archived check, and for a restore of a check that is open; 422
-naming the figure, or what the engine or a tool refused; 429 over the message cap, with the time
-of the next allowed message in the body and in `Retry-After`
+while the check runs a turn, on an archived check, for a restore of a check that is open, for a
+folder of a check that holds a loan or a message of the person's, and for an opening on a folder;
+422 naming the figure, or what the engine or a tool refused; 429 over the message cap, with the
+time of the next allowed message in the body and in `Retry-After`
 ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
 
 ### Sign-in
@@ -35,27 +36,33 @@ of the next allowed message in the body and in `Retry-After`
 - `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`, the
   person's live checks, newest first, each with its loan, term, latest recommendation (with whether
   it names only examples and whether it ranks more than one option), awaiting offers, whether it is
-  archived, whether it holds a ceiling or a finances figure, and `messages`, the times of the
-  person's first message and of the latest message (null before the first); `archived_count`, how
-  many archived checks the person holds; and `market_rates`, the same for every check: the engine's
-  latest average bank rate on consumer loans (`average`), the rate over which a rate is above it
-  (`above_from`), and the examples the offer form's empty rate boxes show: the average rounded down
-  to half a percent (`fixed_example`), and the average less today's prime, rounded down the same way
-  and half a percent at least (`prime_margin_example`). `mortgage_market_rates` holds the same
-  four for a mortgage check, from the average rate on new housing loans at a fixed unlinked rate.
+  archived, whether it holds a ceiling or a finances figure, `folder`, whether it is a mortgage
+  folder, `folder_lender`, the bank its tracks come from (null until one is named), and `messages`,
+  the times of the person's first message and of the latest message (null before the first);
+  `archived_count`, how many archived checks the person holds; and `market_rates`, the same for
+  every check: the engine's latest average bank rate on consumer loans (`average`), the rate over
+  which a rate is above it (`above_from`), and the examples the offer form's empty rate boxes show:
+  the average rounded down to half a percent (`fixed_example`), and the average less today's prime,
+  rounded down the same way and half a percent at least (`prime_margin_example`).
+  `mortgage_market_rates` holds the same four for a mortgage check, from the average rate on new
+  housing loans at a fixed unlinked rate.
 - `GET /api/archived-checks` — the person's archived checks, newest first, each as in `checks`
-  above. The page asks for them when it shows them (the archived group unfolded, an archived
-  check opened, or no live check), so its load does not pay for checks kept folded away.
-- `GET /api/checks/{check_id}` — one check with its finances, options and recommendation.
+  above. The page asks for them when it shows them (the archived group unfolded, an archived check
+  opened, or no live check), so its load does not pay for checks kept folded away.
+- `GET /api/checks/{check_id}` — one check with its finances, options and recommendation, and
+  whether it is archived or a mortgage folder, with the folder's lender; 404 for a deleted or
+  unknown check.
 - `POST /api/checks/{check_id}/clone` — copies an idle check, its conversation and all it
   produced into a new check, and answers the copy's id (201).
 - `POST /api/checks/{check_id}/archive` — closes an idle check (204).
 - `POST /api/checks/{check_id}/restore` — reopens an archived check (204).
+- `POST /api/checks/{check_id}/folder` — makes an idle, open check with no loan and no message of
+  the person's a mortgage folder, which holds no loan, and stores `mortgage.folder` (204).
 - `DELETE /api/checks/{check_id}` — removes an idle check, its conversation and all it produced
   (204); [Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap) has the order.
 - `PUT /api/checks/{check_id}/finances` — replaces the figures the body names (net fixed income,
   fixed expenses) and answers the check, with the ceiling derived once both are known.
-- `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 84 months (to
+- `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 84 months (1 to
   360 for a mortgage), with a ceiling typed beside it (204).
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}` — the reading the person confirms
   on an awaiting offer's card, saved as their offer (204).
@@ -78,7 +85,8 @@ that holds an option or an awaiting offer, reach the model, and only those count
   events, so the card of an offer that waits for its lender shows under the person's message; 422
   with the reason when it cannot be saved.
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose`, `amount` and `mortgage`
-  (whether the loan is a track of a mortgage), saved as the loan before the line is stored.
+  (whether the loan is a track of a mortgage), saved as the loan before the line is stored; a
+  mortgage folder refuses it.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
   on a check that holds an option or an awaiting offer, a model turn.
@@ -120,13 +128,21 @@ only caller, with the bearer token `ENGINE_BEARER_TOKEN`; the Host header allow-
 same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-with-mcp-inspector)).
 
 - `simulate_loan` — a short text summary for the model; the full result, schedule included, as
-  structured content. A track marked `mortgage` may run up to 360 months and gets no historical
-  window. Each track carries the published average its rate is shown beside (`average_rate`,
-  `average_rate_month`) and how the rate stands against it (`against_average`).
+  structured content. Every track borrows from 1,000 ₪ to 10,000,000 ₪. A loan with a track
+  marked `mortgage` owes from 1,000 ₪ in all, and such a track may run 1 to 360 months and gets
+  no historical window; a consumer loan's tracks run 6 to 84 months and owe from 10,000 ₪ in all.
+  No loan owes more than 10,000,000 ₪ in all. Each
+  track carries the published average its rate is shown beside (`average_rate`,
+  `average_rate_month`) and how the rate stands against it (`against_average`). A fixed mortgage
+  track whose rate changes after some months (`rate_changes_after_months`, below its term) gets
+  no average; its `until_change` holds those months, what is paid over them and the balance left
+  then ([A rate that changes](domain-rules.md#a-rate-that-changes)).
 - `simulate_scenario` — a loan priced on a scenario the person named (a yearly CPI rise and a
   yearly prime rise, each given as a figure or as the average of the last N years, either one
   defaulting to today's assumption): today's payment, the highest payment and the total repaid,
   with no historical window.
+- The tools below that take a `mortgage` flag take a mortgage's amounts and terms with it, and
+  refuse a consumer loan below 10,000 ₪ or 6 months.
 - `suggest_tracks` — a fixed and a prime track priced from the published average bank rate, and a
   pension fund's fixed track linked to the CPI; with `mortgage`, a fixed unlinked track and a
   fixed track linked to the CPI, each at the published average of mortgage tracks of its kind.
