@@ -150,6 +150,8 @@ class Check:
     archived_at: datetime | None = None
     folder: bool = False
     folder_lender: str | None = None
+    folder_id: str | None = None
+    """The mortgage folder whose chat this check's track was loaded in."""
 
     def __post_init__(self) -> None:
         _require_utc("created_at", self.created_at)
@@ -160,6 +162,7 @@ class Check:
         )
         assert not (self.folder and self.loan is not None), "a folder holds no loan"
         assert self.folder or self.folder_lender is None, "only a folder has a folder lender"
+        assert not (self.folder and self.folder_id is not None), "a folder sits in no folder"
 
 
 # An example illustrates a loan before any lender's offer; nobody can take it, and a check that

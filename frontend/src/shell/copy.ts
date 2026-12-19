@@ -1,6 +1,14 @@
+import type { CheckSummary } from '../api/types.ts'
 /** Every Hebrew label and sentence of the signed-in shell: header, checks list and tabs. */
-import { monthlyPayment as monthlyPaymentText } from '../check/copy.ts'
-import { formatDayOf, formatMinute, formatShekels } from '../money.ts'
+import { monthlyPayment as monthlyPaymentText, termText } from '../check/copy.ts'
+import {
+  decimalText,
+  formatAmount,
+  formatDayOf,
+  formatMinute,
+  formatMonthAfter,
+  formatShekels,
+} from '../money.ts'
 
 export const SIGN_OUT = 'התנתקות'
 export const MENU_LABEL = 'תפריט חשבון'
@@ -39,6 +47,49 @@ export const createFailed = (message: string) => `לא הצלחנו לפתוח �
 export const showMoreChecks = (count: number) =>
   count === 1 ? 'הצגת בדיקה נוספת' : `הצגת ${count} בדיקות נוספות`
 export const SHOW_FEWER_CHECKS = 'הצגת פחות בדיקות'
+/** How many tracks a mortgage folder holds, on its months row. */
+export const tracksCount = (count: number) => (count === 1 ? 'מסלול אחד' : `${count} מסלולים`)
+type ListedTrack = NonNullable<CheckSummary['track']>
+/** A loaded track's kind on its line under its folder, in the abbreviation banks use for it, and
+ * in full for the line's tooltip. Key: the rate kind, then whether the track is linked to the
+ * CPI. */
+const TRACK_KIND = {
+  fixed: {
+    linked: ['ק"צ', 'קבועה צמודה'],
+    unlinked: ['קל"צ', 'קבועה לא צמודה'],
+  },
+  changing: {
+    linked: ['מ"צ', 'משתנה צמודה'],
+    unlinked: ['מל"צ', 'משתנה לא צמודה'],
+  },
+  prime: {
+    linked: ['פריים', 'פריים צמודה'],
+    unlinked: ['פריים', 'פריים'],
+  },
+} as const
+const trackKindNames = (track: ListedTrack) =>
+  TRACK_KIND[track.rate_kind][track.cpi_linked ? 'linked' : 'unlinked']
+export const trackKind = (track: ListedTrack) => trackKindNames(track)[0]
+export const trackKindFull = (track: ListedTrack) => trackKindNames(track)[1]
+export const trackRate = (track: ListedTrack) => `${decimalText(track.rate_today)}%`
+/** A loaded track's kind on its card: the abbreviation with the full words after it where they
+ * differ, then its rate. */
+export function trackKindLine(track: ListedTrack): string {
+  const [short, full] = trackKindNames(track)
+  return `${short === full ? short : `${short} (${full})`} · ${trackRate(track)}`
+}
+/** A loaded track's amount on its line under its folder. */
+export const trackAmount = (amount: string) => `${formatAmount(amount)}₪`
+/** When a loaded track ends, on its line under its folder: a track is loaded as one that starts
+ * on the day its check was made, so it ends its term's months after that month. */
+export const trackEnds = (createdAt: string, termMonths: number) =>
+  `עד ${formatMonthAfter(createdAt, termMonths)}`
+/** A loaded track's end on its card, with its months after it. */
+export const trackEndsLine = (createdAt: string, termMonths: number) =>
+  `${trackEnds(createdAt, termMonths)} (${termText(termMonths)})`
+/** The names of the chevron that shows or hides a mortgage folder's tracks. */
+export const showTracks = (title: string) => `הצגת המסלולים: ${title}`
+export const hideTracks = (title: string) => `הסתרת המסלולים: ${title}`
 /** The name of the icon that removes a new check the person has done nothing in. */
 export const CANCEL_NEW_CHECK = 'ביטול הבדיקה החדשה'
 export const cancelFailed = (message: string) => `לא הצלחנו לבטל את הבדיקה החדשה: ${message}`

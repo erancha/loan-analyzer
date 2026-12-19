@@ -3435,6 +3435,20 @@ async def test_the_first_loaded_tracks_name_the_folders_lender(track_world: Worl
     assert world.checks.rows[CHECK].folder_lender == "בנק לדוגמא"
 
 
+async def test_each_loaded_tracks_check_names_the_folder_it_was_loaded_in(
+    track_world: World,
+) -> None:
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    created = created_checks(world)
+    assert created
+    assert {check.folder_id for check in created} == {CHECK}
+    assert world.checks.rows[CHECK].folder_id is None
+
+
 async def test_tracks_of_two_banks_create_no_check(track_world: World) -> None:
     world = track_world
     tracks = [{**DESCRIBED_FIXED, "lender": "לאומי"}, {**DESCRIBED_PRIME, "lender": "הפועלים"}]

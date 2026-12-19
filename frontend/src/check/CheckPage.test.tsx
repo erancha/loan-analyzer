@@ -142,6 +142,8 @@ const NEW_CHECK: CheckSummary = {
   awaiting_offers: [],
   folder: false,
   folder_lender: null,
+  folder_id: null,
+  track: null,
 }
 
 function renderPage(

@@ -37,7 +37,9 @@ time of the next allowed message in the body and in `Retry-After`
   person's live checks, newest first, each with its loan, term, latest recommendation (with whether
   it names only examples and whether it ranks more than one option), awaiting offers, whether it is
   archived, whether it holds a ceiling or a finances figure, `folder`, whether it is a mortgage
-  folder, `folder_lender`, the bank its tracks come from (null until one is named), and `messages`,
+  folder, `folder_lender`, the bank its tracks come from (null until one is named), `folder_id`,
+  the folder a loaded track's check belongs to, `track`, that track's rate kind (`fixed`,
+  `prime`, or `changing`), rate today and CPI linkage (null for any other check), and `messages`,
   the times of the person's first message and of the latest message (null before the first);
   `archived_count`, how many archived checks the person holds; and `market_rates`, the same for
   every check: the engine's latest average bank rate on consumer loans (`average`), the rate over
@@ -54,8 +56,10 @@ time of the next allowed message in the body and in `Retry-After`
   unknown check.
 - `POST /api/checks/{check_id}/clone` — copies an idle check, its conversation and all it
   produced into a new check, and answers the copy's id (201).
-- `POST /api/checks/{check_id}/archive` — closes an idle check (204).
-- `POST /api/checks/{check_id}/restore` — reopens an archived check (204).
+- `POST /api/checks/{check_id}/archive` — closes an idle check (204). A mortgage folder closes
+  with the open checks of its tracks, and is refused (409) while one of them runs a turn.
+- `POST /api/checks/{check_id}/restore` — reopens an archived check (204). A mortgage folder
+  reopens with the tracks closed with it; a track archived on its own stays archived.
 - `POST /api/checks/{check_id}/folder` — makes an idle, open check with no loan and no message of
   the person's a mortgage folder, which holds no loan, and stores `mortgage.folder` (204).
 - `DELETE /api/checks/{check_id}` — removes an idle check, its conversation and all it produced

@@ -51,6 +51,9 @@ class CheckRow(Base):
     """A mortgage folder, which holds no loan."""
     folder_lender: Mapped[str | None] = mapped_column(Text)
     """The one bank a folder's tracks name; null until a loaded track names one."""
+    folder_id: Mapped[str | None] = mapped_column(Text, index=True)
+    """The folder a loaded track's check belongs to; no foreign key, as a folder that holds
+    tracks is never deleted alone."""
 
 
 class OptionRow(Base):

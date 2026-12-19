@@ -1802,7 +1802,15 @@ class CheckTools:
             check_id = self._deps.new_id()
             await self._deps.checks.add(
                 Check(
-                    check_id, self._user_id, self._deps.clock(), None, None, None, None, Finances()
+                    check_id,
+                    self._user_id,
+                    self._deps.clock(),
+                    None,
+                    None,
+                    None,
+                    None,
+                    Finances(),
+                    folder_id=self._check_id,
                 )
             )
             try:

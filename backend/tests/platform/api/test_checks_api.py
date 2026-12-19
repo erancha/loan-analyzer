@@ -12,7 +12,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from app_world import (
@@ -87,6 +87,8 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
             "awaiting_offers": [],
             "folder": False,
             "folder_lender": None,
+            "folder_id": None,
+            "track": None,
         },
         {
             "id": "c-rec",
@@ -109,6 +111,8 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
             "awaiting_offers": [],
             "folder": False,
             "folder_lender": None,
+            "folder_id": None,
+            "track": None,
         },
     ]
 
@@ -200,6 +204,34 @@ def test_list_says_whether_the_recommendation_names_only_examples(
     [listed] = client.get("/api/account-data").json()["checks"]
 
     assert listed["recommends_examples_only"] is examples_only
+
+
+def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
+    world: World, client: TestClient
+) -> None:
+    seed_recommended_check(world)
+    seeded = world.options.rows["c-rec"][0]
+    assert seeded.summary.price is not None
+    track = cast(list[dict[str, object]], seeded.loan["tracks"])[0]
+    world.options.rows["c-rec"] = [
+        replace(
+            seeded,
+            existing=True,
+            loan={"tracks": [{**track, "rate_changes_after_months": 36}]},
+        )
+    ]
+
+    [listed] = client.get("/api/account-data").json()["checks"]
+    assert listed["track"] is None
+
+    world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
+    [listed] = client.get("/api/account-data").json()["checks"]
+
+    assert listed["track"] == {
+        "rate_kind": "changing",
+        "rate_today": str(seeded.summary.price.rate_today),
+        "cpi_linked": track["cpi_linked"],
+    }
 
 
 @pytest.mark.parametrize(

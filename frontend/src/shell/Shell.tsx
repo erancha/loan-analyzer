@@ -92,6 +92,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const [archivedOpen, setArchivedOpen] = useState(false)
   // Whether the list shows only the mortgage checks; it lasts until the page reloads.
   const [mortgagesTicked, setMortgagesTicked] = useState(false)
+  const [closedFolders, setClosedFolders] = useState<ReadonlySet<string>>(new Set())
   const [moreOpen, setMoreOpen] = useState(true)
   // Whether the open check shows its finances line; each check opens with it hidden.
   const [showFinances, setShowFinances] = useState(false)
@@ -236,6 +237,16 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     if (!pinned.includes(selected)) open(pinned[0].id)
   }
 
+  // Hiding a folder's tracks would hide the open check when it is one of them, so the folder
+  // opens in its place.
+  function toggleFolder(id: string, shown: boolean) {
+    const closed = new Set(closedFolders)
+    if (shown) closed.delete(id)
+    else closed.add(id)
+    setClosedFolders(closed)
+    if (!shown && selected?.folder_id === id) open(id)
+  }
+
   // An unused check is already a new one, so it is opened instead of adding another.
   async function create() {
     const unused = checks?.find(isUnused)
@@ -361,6 +372,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         onArchivedWanted={fetchArchived}
         mortgagesTicked={mortgagesTicked}
         onMortgagesTick={setMortgagesTicked}
+        closedFolders={closedFolders}
+        onFolderToggle={toggleFolder}
         onClone={(id) => void duplicate(id, null)}
         onArchive={(id) => void archive(id)}
         onRestore={(id) => void restore(id)}

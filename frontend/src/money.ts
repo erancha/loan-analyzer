@@ -185,6 +185,14 @@ export function formatMonth(iso: string): string {
   return `${month}/${year}`
 }
 
+/** The month that falls months after an ISO time's month, by the UTC date the backend dates a
+ * check by, "12/2038". */
+export function formatMonthAfter(iso: string, months: number): string {
+  const at = new Date(iso)
+  const end = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + months, 1))
+  return `${twoDigits(end.getUTCMonth() + 1)}/${end.getUTCFullYear()}`
+}
+
 /** The calendar years two dates fall in, as one year when they match. */
 export function formatYearRange(start: string, end: string): string {
   assertIsoDate(start)

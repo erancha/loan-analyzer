@@ -981,6 +981,51 @@ async def test_the_person_archives_a_check_and_restores_it(world: World) -> None
     await checks.drain()
 
 
+async def _folder_with_tracks(
+    world: World, checks: CheckRunner, count: int
+) -> tuple[str, list[str]]:
+    folder = await checks.create(PERSON)
+    await checks.make_folder(PERSON, folder.id)
+    tracks = [f"track-{n}" for n in range(count)]
+    for track in tracks:
+        await world.checks.add(
+            Check(track, PERSON.id, NOW, None, None, None, None, Finances(), folder_id=folder.id)
+        )
+    return folder.id, tracks
+
+
+async def test_a_folder_is_archived_and_restored_with_its_tracks(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder, (kept, alone) = await _folder_with_tracks(world, checks, 2)
+    await checks.archive(PERSON, alone)
+    world.clock.value = NOW + timedelta(minutes=1)
+
+    await checks.archive(PERSON, folder)
+
+    assert (await world.checks.get(PERSON.id, kept)).archived_at == world.clock.value
+    assert (await world.checks.get(PERSON.id, alone)).archived_at == NOW
+    assert await stored(world, kept) == [
+        ("check.archived", {"archived_at": world.clock.value.isoformat()})
+    ]
+
+    await checks.restore(PERSON, folder)
+
+    assert (await world.checks.get(PERSON.id, folder)).archived_at is None
+    assert (await world.checks.get(PERSON.id, kept)).archived_at is None
+    assert (await stored(world, kept))[-1] == ("check.restored", {})
+    assert (await world.checks.get(PERSON.id, alone)).archived_at == NOW
+
+
+async def test_archiving_a_track_leaves_its_folder_and_the_other_tracks_open(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder, (first, second) = await _folder_with_tracks(world, checks, 2)
+
+    await checks.archive(PERSON, first)
+
+    assert (await world.checks.get(PERSON.id, folder)).archived_at is None
+    assert (await world.checks.get(PERSON.id, second)).archived_at is None
+
+
 async def test_a_check_that_is_not_archived_is_not_restored(world: World) -> None:
     checks = runner(world, ScriptedChatModel(replies=[]))
     open_check = await checks.create(PERSON)

@@ -7,8 +7,9 @@ export const MIN_CARD_WIDTH = 380
 /** The card pane's width until the person drags it: room for an option's figures on one line. */
 export const DEFAULT_CARD_WIDTH = 470
 /** The checks list's column; wide enough that an entry's title fits its first line and its term
- * its second. The page grid reads it from --side-width. */
-const SIDE_WIDTH = 300
+ * its second, and that a mortgage track's line shows an amount of six figures whole. The page
+ * grid reads it from --side-width. */
+const SIDE_WIDTH = 320
 /** What the card may never take from the page: the sidebar and a readable chat. */
 const RESERVED_WIDTH = SIDE_WIDTH + 360
 const STEP = 20

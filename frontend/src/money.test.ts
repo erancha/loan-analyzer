@@ -5,6 +5,7 @@ import {
   formatAmount,
   formatDate,
   formatMonth,
+  formatMonthAfter,
   formatShekelRange,
   formatShekels,
   formatDayOf,
@@ -168,4 +169,10 @@ describe('wholeShekelsUp', () => {
     expect(wholeShekelsUp('1805')).toBe('1805')
     expect(wholeShekelsUp('1805.00')).toBe('1805')
   })
+})
+
+test('a month after an ISO time counts whole months past its UTC month', () => {
+  expect(formatMonthAfter('2026-12-19T12:25:00+00:00', 144)).toBe('12/2038')
+  expect(formatMonthAfter('2026-12-31T23:30:00+00:00', 1)).toBe('01/2027')
+  expect(formatMonthAfter('2026-03-02T00:00:00Z', 120)).toBe('03/2036')
 })

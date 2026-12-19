@@ -27,9 +27,11 @@ Each table, with its primary key and its index:
 
 - `checks` (`id`; `user_id`) — the check's loan (its purpose, its amount and whether it is a track
   of a mortgage), term, ceiling with its source, finances, when it was archived, `folder`, which
-  marks a mortgage folder, a check that holds no loan, and `folder_lender`, the one bank its
-  tracks come from, null until a loaded track names one; a clone, and a copy
-  `sql-helper.sh --clone` makes, keeps both.
+  marks a mortgage folder, a check that holds no loan, `folder_lender`, the one bank its tracks
+  come from, null until a loaded track names one, and `folder_id`, the folder a loaded track's
+  check belongs to (indexed, no foreign key); a clone keeps the first two and stands outside any
+  folder, and a copy `sql-helper.sh --clone` makes keeps all three, each track under the copy of
+  its folder.
 - `candidate_loans` (`check_id`, `id`; `check_id`) — one priced track of a check, a real offer
   or an example, which the code calls an option: its loan, source, lender, offer date, longest
   term, the engine's figures (for a fixed mortgage track whose rate changes, with what is paid up

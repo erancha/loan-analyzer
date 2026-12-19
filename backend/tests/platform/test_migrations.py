@@ -104,6 +104,49 @@ async def test_a_folder_names_no_lender_until_set(pg_url: str) -> None:
     assert column == "(text,YES,)"
 
 
+async def test_migration_0016_files_each_loaded_tracks_check_under_its_folder(
+    pg_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    command.downgrade(config, "0015")
+    engine = create_engine(pg_url)
+    at = datetime(2026, 12, 19, tzinfo=UTC)
+    try:
+        with engine.begin() as connection:
+            for check_id, folder in (("holder", True), ("track", False), ("loan", False)):
+                connection.execute(
+                    text(
+                        "INSERT INTO checks (id, user_id, created_at, folder) "
+                        "VALUES (:id, 'p', :at, :folder)"
+                    ),
+                    {"id": check_id, "at": at, "folder": folder},
+                )
+            connection.execute(
+                text(
+                    "INSERT INTO check_events (check_id, seq, type, data, user_id) "
+                    "VALUES ('track', 1, 'track.loaded', CAST(:data AS jsonb), 'p')"
+                ),
+                {"data": json.dumps({"source_check_id": "holder"})},
+            )
+        command.upgrade(config, "head")
+        with engine.begin() as connection:
+            filed = connection.execute(
+                text("SELECT id, folder_id FROM checks ORDER BY id")
+            ).fetchall()
+        assert [tuple(row) for row in filed] == [
+            ("holder", None),
+            ("loan", None),
+            ("track", "holder"),
+        ]
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM check_events"))
+            connection.execute(text("DELETE FROM checks"))
+        engine.dispose()
+
+
 async def test_migration_0004_refuses_a_database_with_checks(
     pg_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

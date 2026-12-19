@@ -44,7 +44,7 @@ test('the card never takes the room the sidebar and the chat need', () => {
   const { page, border } = renderPage(1200)
 
   for (let i = 0; i < 40; i++) fireEvent.keyDown(border, { key: 'ArrowRight' })
-  expect(page.style.getPropertyValue('--card-width')).toBe(`${1200 - 300 - 360}px`)
+  expect(page.style.getPropertyValue('--card-width')).toBe(`${1200 - 320 - 360}px`)
 })
 
 test('the chosen width is kept for the next visit', () => {

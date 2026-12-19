@@ -165,6 +165,9 @@ interface Props {
   opening: ReactNode | null
   /** The check's loan is a track of a mortgage: its terms run longer, and it is named as one. */
   mortgage: boolean
+  /** The check is a track loaded in a mortgage folder: its bank set its terms, so the chat offers
+   * neither the offer chip nor the ceiling chip, and a status invites no offer. */
+  loadedTrack: boolean
   /** The check has a loan and a term, so real offers can be brought. */
   offersOpen: boolean
   /** The check has a loan, a term, no option and no awaiting offer, so its examples can be
@@ -275,6 +278,7 @@ export function Chat({
   marketRates,
   opening,
   mortgage,
+  loadedTrack,
   offersOpen,
   samplesOffered,
   scenarioSample,
@@ -324,9 +328,9 @@ export function Chat({
   const stepChips = [
     ...(stepsOffered && termChips.shorter ? [SHORTER_TERMS_CHIP] : []),
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
-    ...((stepsOffered || offerChipDeclines) && offersOpen ? [OFFER_SAMPLE] : []),
+    ...((stepsOffered || offerChipDeclines) && offersOpen && !loadedTrack ? [OFFER_SAMPLE] : []),
     ...(stepsOffered && scenarioSample !== null ? [scenarioSample] : []),
-    ...(stepsOffered && ceilingOffered ? [CEILING_CHIP] : []),
+    ...(stepsOffered && ceilingOffered && !loadedTrack ? [CEILING_CHIP] : []),
   ]
   // The examples teach and analyze nothing of the person's own, so their chip closes the row,
   // after every chip that does.
@@ -553,6 +557,7 @@ export function Chat({
             at={entry.at}
             title={null}
             mortgage={mortgage}
+            loadedTrack={loadedTrack}
             cardShown={cardShown}
             onShowCardPane={onShowCardPane}
           />
@@ -641,6 +646,7 @@ export function Chat({
         at={returnStatus.at}
         title={RETURN_STATUS_TITLE}
         mortgage={mortgage}
+        loadedTrack={loadedTrack}
         cardShown={cardShown}
         onShowCardPane={onShowCardPane}
       />

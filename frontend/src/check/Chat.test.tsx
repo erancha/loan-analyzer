@@ -57,6 +57,7 @@ const noQuestion = {
   marketRates: MARKET_RATES,
   opening: null,
   mortgage: false,
+  loadedTrack: false,
   offersOpen: false,
   samplesOffered: false,
   scenarioSample: null,
@@ -84,6 +85,7 @@ interface Options {
   samplesOffered?: boolean
   scenarioSample?: typeof SCENARIO_SAMPLES.offers | null
   ceilingOffered?: boolean
+  loadedTrack?: boolean
   onShowOption?: (optionId: string) => void
   termChips?: { shorter: boolean; longer: boolean }
 }
@@ -99,6 +101,7 @@ function renderChat({
   samplesOffered = false,
   scenarioSample = null,
   ceilingOffered = false,
+  loadedTrack = false,
   onShowOption = vi.fn(),
   termChips = { shorter: false, longer: false },
 }: Options = {}) {
@@ -115,6 +118,7 @@ function renderChat({
       samplesOffered={samplesOffered}
       scenarioSample={scenarioSample}
       ceilingOffered={ceilingOffered}
+      loadedTrack={loadedTrack}
       onShowOption={onShowOption}
       termChips={termChips}
     />,
@@ -870,6 +874,22 @@ test('forms the offer chip opened and the person declined show as one line that 
 test('no samples chip once an offer is saved or awaits', () => {
   renderChat({ offersOpen: true, samplesOffered: false })
   expect(chipLabels()).toEqual(['קיבלתי הצעה', 'פריים ומדדים'])
+})
+
+test('a track loaded in a mortgage folder has no offer chip and no monthly payment chip', () => {
+  const scenarioSample = SCENARIO_SAMPLES.offers
+  renderChat({ loadedTrack: true, offersOpen: true, ceilingOffered: true, scenarioSample })
+  expect(chipLabels()).toEqual([scenarioSample.label, 'פריים ומדדים'])
+})
+
+test('the status of a track loaded in a mortgage folder invites no offer', () => {
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  const status = { ...statusPrime, real_offers: 1 }
+  render(<Chat {...props} loadedTrack messages={[{ id: 's-1', role: 'status', status }]} />)
+
+  const bubble = screen.getByText(/עם הצעה אמיתית אחת/).closest('.bubble')
+  expect(bubble).toHaveTextContent('ההמלצה כרגע:')
+  expect(bubble).not.toHaveTextContent('קיבלתי הצעה')
 })
 
 test('with no ceiling yet, a monthly payment chip sits beside the market chip and fills the input', async () => {

@@ -39,3 +39,38 @@ def test_a_cloned_folder_is_a_folder_and_a_cloned_check_is_not(pg_url: str) -> N
             "SELECT folder, folder_lender FROM checks WHERE user_id = 'to'"
         ).fetchall()
     assert sorted(copied, key=lambda row: row[0]) == [(False, None), (True, "לאומי")]
+
+
+def test_a_cloned_tracks_check_sits_in_the_copy_of_its_folder(pg_url: str) -> None:
+    dsn = libpq_dsn(pg_url)
+    folder, track = str(uuid.uuid4()), str(uuid.uuid4())
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO checks (id, user_id, created_at, folder) VALUES (%s, 'filed', %s, true)",
+            (folder, AT),
+        )
+        conn.execute(
+            "INSERT INTO checks (id, user_id, created_at, folder_id) VALUES (%s, 'filed', %s, %s)",
+            (track, AT, folder),
+        )
+
+    in_database_container(
+        dsn,
+        *("psql", "-U", database_user(dsn), "-d", database_name(dsn), "-v", "ON_ERROR_STOP=1"),
+        *("-v", "from=filed", "-v", "to=filed-copy"),
+        stdin=CLONE_SQL.read_bytes(),
+    )
+
+    with psycopg.connect(dsn) as conn:
+        copied = dict(
+            conn.execute(
+                "SELECT folder, folder_id FROM checks WHERE user_id = 'filed-copy'"
+            ).fetchall()
+        )
+    new_folder = copied[False]
+    assert new_folder not in (None, folder)
+    assert copied[True] is None
+    with psycopg.connect(dsn) as conn:
+        assert conn.execute(
+            "SELECT folder FROM checks WHERE id = %s AND user_id = 'filed-copy'", (new_folder,)
+        ).fetchone() == (True,)

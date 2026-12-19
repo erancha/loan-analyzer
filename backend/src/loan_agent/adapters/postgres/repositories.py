@@ -281,6 +281,7 @@ def _check_row(check: Check) -> CheckRow:
         archived_at=check.archived_at,
         folder=check.folder,
         folder_lender=check.folder_lender,
+        folder_id=check.folder_id,
     )
 
 
@@ -297,6 +298,7 @@ def _check(row: CheckRow) -> Check:
         archived_at=_optional_utc(row.archived_at),
         folder=row.folder,
         folder_lender=row.folder_lender,
+        folder_id=row.folder_id,
     )
 
 

@@ -1,9 +1,10 @@
 """The JSON bodies of the checks routes. Money travels as decimal strings, both ways,
 so no amount passes through a binary float; dates and datetimes are ISO strings."""
 
+from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -57,6 +58,31 @@ class AwaitingSummary(BaseModel):
         return cls(id=offer.id, lender=offer.lender, monthly_payment=offer.monthly_payment)
 
 
+class TrackSummary(BaseModel):
+    """A loaded mortgage track as its line under its folder shows it."""
+
+    rate_kind: Literal["fixed", "prime", "changing"]
+    """changing for a rate fixed until a change month within the track's term."""
+    rate_today: Decimal
+    """The annual percent charged in the first month."""
+    cpi_linked: bool
+
+    @classmethod
+    def of(cls, existing: Option) -> Self | None:
+        """existing is the option a loaded track's check holds of the person's own loan; None
+        when its stored figures hold no price."""
+        price = existing.summary.price
+        if price is None:
+            return None
+        (track,) = cast(list[Mapping[str, object]], existing.loan["tracks"])
+        kind = "changing" if "rate_changes_after_months" in track else track["rate_kind"]
+        return cls(
+            rate_kind=cast(Any, kind),
+            rate_today=price.rate_today,
+            cpi_linked=cast(bool, track["cpi_linked"]),
+        )
+
+
 class MessageSpanView(BaseModel):
     """When a check's conversation began and when it last moved, as the checks list dates it."""
 
@@ -96,6 +122,11 @@ class CheckSummary(BaseModel):
     folder_lender: str | None
     """The one bank a folder's tracks come from, which titles it in the list; None until a loaded
     track names one."""
+    folder_id: str | None
+    """The mortgage folder this check's track was loaded in, which the list nests it under; None
+    for a folder and for a check the person opened."""
+    track: TrackSummary | None
+    """The loaded track of a check that sits in a folder; None for any other check."""
 
     @classmethod
     def of(
@@ -106,6 +137,7 @@ class CheckSummary(BaseModel):
         compares_options: bool,
         messages: MessageSpan | None,
         awaiting: list[AwaitingOffer],
+        track: TrackSummary | None,
     ) -> Self:
         return cls(
             id=check.id,
@@ -123,6 +155,8 @@ class CheckSummary(BaseModel):
             awaiting_offers=[AwaitingSummary.of(offer) for offer in awaiting],
             folder=check.folder,
             folder_lender=check.folder_lender,
+            folder_id=check.folder_id,
+            track=track,
         )
 
 

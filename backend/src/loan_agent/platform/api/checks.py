@@ -58,6 +58,7 @@ from loan_agent.platform.api.schemas import (
     Schedule,
     TermCeiling,
     TermConfirmation,
+    TrackSummary,
 )
 from loan_agent.platform.dependencies import AppDeps, Deps, Runner, get_deps
 from loan_agent.ports.engine import EngineError
@@ -81,18 +82,17 @@ async def _recommends_examples_only(
 
 async def _summary(deps: AppDeps, check: Check, messages: MessageSpan | None) -> CheckSummary:
     recommendation = await deps.recommendations.latest(check.id)
+    options = await deps.options.list(check.id)
+    existing = next((option for option in options if option.existing), None)
     return CheckSummary.of(
         check,
         recommendation,
         await _recommends_examples_only(deps, recommendation),
         recommendation is not None
-        and compares_options(
-            await deps.options.list(check.id),
-            recommendation.named_option_ids,
-            check.term_months,
-        ),
+        and compares_options(options, recommendation.named_option_ids, check.term_months),
         messages,
         await deps.awaiting.list(check.id),
+        None if check.folder_id is None or existing is None else TrackSummary.of(existing),
     )
 
 

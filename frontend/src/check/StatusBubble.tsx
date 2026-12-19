@@ -11,6 +11,8 @@ interface Props {
   title: string | null
   /** The check's loan is a track of a mortgage, which the status names as one. */
   mortgage: boolean
+  /** The check is a track loaded in a mortgage folder, which the status invites no offer to. */
+  loadedTrack: boolean
   /** The check has a recommendation now, so its card has something to show. */
   cardShown: boolean
   /** Shows the recommendation card's pane on a screen that shows one pane at a time. */
@@ -23,12 +25,21 @@ interface Props {
  * check that had a recommendation leads to the recommendation card, while the check still has
  * one, on the line that says when the status was shown.
  */
-export function StatusBubble({ status, at, title, mortgage, cardShown, onShowCardPane }: Props) {
+export function StatusBubble({
+  status,
+  at,
+  title,
+  mortgage,
+  loadedTrack,
+  cardShown,
+  onShowCardPane,
+}: Props) {
   const { recommended } = status
   const lines = statusLines(
     status,
     recommended === null ? null : optionName(recommended),
     mortgage,
+    loadedTrack,
   )
   return (
     <>

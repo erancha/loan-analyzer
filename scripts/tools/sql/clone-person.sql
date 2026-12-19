@@ -73,9 +73,10 @@ CREATE FUNCTION pg_temp.new_id(old text) RETURNS text LANGUAGE sql AS $$
 $$;
 
 INSERT INTO checks (id, user_id, created_at, archived_at, loan, term_months, payment_ceiling,
-                    ceiling_source, finances, folder, folder_lender)
+                    ceiling_source, finances, folder, folder_lender, folder_id)
 SELECT pg_temp.new_id(id), current_setting('clone.to'), created_at, archived_at, loan,
-       term_months, payment_ceiling, ceiling_source, finances, folder, folder_lender
+       term_months, payment_ceiling, ceiling_source, finances, folder, folder_lender,
+       pg_temp.new_id(folder_id)
 FROM checks WHERE id IN (SELECT id FROM source_checks);
 
 INSERT INTO candidate_loans (id, check_id, loan, source, lender, offer_date, figures, created_at,

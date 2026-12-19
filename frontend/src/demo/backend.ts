@@ -194,6 +194,8 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
     awaiting_offers: awaitingOf(events),
     folder: events.some((event) => event.type === 'mortgage.folder'),
     folder_lender: null,
+    folder_id: null,
+    track: null,
   }
 }
 

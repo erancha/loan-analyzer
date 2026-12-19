@@ -234,10 +234,11 @@ export function loanNoun(mortgage: boolean): string {
 /** A check's title in the checks list: its purpose, or the general label, and its amount; a
  * mortgage check is of one track, so its title says track where a loan's says loan. */
 export function checkTitle(loan: LoanRequest): string {
-  const amount = `בסך ${formatAmount(loan.amount)}₪`
-  if (loan.mortgage) return `${MORTGAGE_PURPOSE} - מסלול ${amount}`
-  return `${loan.purpose ?? GENERAL_PURPOSE} - ${loanNoun(false)} ${amount}`
+  if (loan.mortgage) return `${MORTGAGE_PURPOSE} - מסלול ${loanAmountText(loan)}`
+  return `${loan.purpose ?? GENERAL_PURPOSE} - ${loanNoun(false)} ${loanAmountText(loan)}`
 }
+
+const loanAmountText = (loan: LoanRequest) => `בסך ${formatAmount(loan.amount)}₪`
 
 export const UNTITLED_CHECK = 'בדיקה חדשה'
 
@@ -847,12 +848,14 @@ function statusOffers(realOffers: number, awaitingOffers: number): string {
 
 /** The one step a status names: the term while the check has none, then the offer that waits on
  * its lender, and otherwise an offer to bring, worded as a condition since the check cannot tell
- * whether the person holds one. */
-function statusNextStep(status: CheckStatus): string {
+ * whether the person holds one. A track loaded in a mortgage folder invites no offer, so its
+ * status then names no step. */
+function statusNextStep(status: CheckStatus, loadedTrack: boolean): string | null {
   if (status.term_months === null) return 'הצעד הבא: לקבוע לכמה חודשים ההלוואה.'
   if (status.awaiting_offers > 0) {
     return 'הצעד הבא: לענות בכרטיס של ההצעה שמחכה לתשובת הגורם המממן, כאן בשיחה.'
   }
+  if (loadedTrack) return null
   const another = status.real_offers === 0 ? '' : ' נוספת'
   return (
     `לכשתהיה הצעה${another} מגורם מממן, אפשר לתאר אותה ${IN_CHAT_BELOW} או ללחוץ על` +
@@ -870,6 +873,7 @@ export function statusLines(
   status: CheckStatus,
   recommended: { track: string; lender: string } | null,
   mortgage: boolean,
+  loadedTrack: boolean,
 ): string[] {
   const noun = loanNoun(mortgage)
   const loan = `הבדיקה הנוכחית היא של ${noun} בסך ${formatShekels(status.loan_amount)}`
@@ -883,7 +887,8 @@ export function statusLines(
     const payment = formatShekels(status.recommended.first_payment)
     lines.push(`ההמלצה כרגע: ${recommended.track}, ${recommended.lender}, ${payment} בחודש.`)
   }
-  return [...lines, statusNextStep(status)]
+  const next = statusNextStep(status, loadedTrack)
+  return next === null ? lines : [...lines, next]
 }
 
 /** Where a lender's chip in a scenario's table, or a lender named in the reply presenting the

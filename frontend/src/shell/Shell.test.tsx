@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { CheckSummary, User } from '../api/types.ts'
 import { FakeEventSource } from '../test/fakeEventSource.ts'
 import { checkTitle, FOLD_TITLE, FOLDER_TITLE, TO_CARD } from '../check/copy.ts'
@@ -48,6 +48,8 @@ function summary(id: string, created_at: string, over: Partial<CheckSummary> = {
     awaiting_offers: [],
     folder: false,
     folder_lender: null,
+    folder_id: null,
+    track: null,
     ...over,
   }
 }
@@ -1210,7 +1212,7 @@ test('a loaded track with no message of the person has duplicate and archive ico
   expect(within(track).queryByRole('button', { name: /^ביטול/ })).not.toBeInTheDocument()
 })
 
-test('a mortgage folder is titled as one, stays under the tick and can be kept', async () => {
+test('a mortgage folder is titled as one, stays under the tick and has no duplicate icon', async () => {
   stubApi([
     [
       summary('folder', '2026-03-01T00:00:00Z', { folder: true, messages: null }),
@@ -1222,7 +1224,8 @@ test('a mortgage folder is titled as one, stays under the tick and can be kept',
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
   const [folder] = within(list).getAllByRole('listitem')
   expect(within(folder).getByRole('button', { name: FOLDER_TITLE })).toBeInTheDocument()
-  expect(within(folder).getByRole('button', { name: /^שכפול/ })).toBeInTheDocument()
+  expect(within(folder).queryByRole('button', { name: /^שכפול/ })).not.toBeInTheDocument()
+  expect(within(folder).queryByRole('button', { name: /^הצגת המסלולים|^הסתרת המסלולים/ })).toBeNull()
   expect(within(folder).getByRole('button', { name: /^העברה לארכיון/ })).toBeInTheDocument()
   expect(within(folder).queryByRole('button', { name: /^ביטול/ })).not.toBeInTheDocument()
 
@@ -1236,4 +1239,104 @@ test('a mortgage folder is titled by the bank its tracks come from', async () =>
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
   expect(within(list).getByRole('button', { name: `${FOLDER_TITLE} - לאומי` })).toBeInTheDocument()
+})
+
+describe('a mortgage folder with tracks', () => {
+  const FOLDER_NAME = `${FOLDER_TITLE} - לאומי`
+  const track = (id: string, amount: string, over: Partial<CheckSummary> = {}) =>
+    summary(id, '2026-03-02T00:00:00Z', {
+      loan: { ...MORTGAGE, amount },
+      term_months: 120,
+      messages: null,
+      folder_id: 'folder',
+      track: { rate_kind: 'fixed', rate_today: '4.10', cpi_linked: false },
+      ...over,
+    })
+  const folder = (over: Partial<CheckSummary> = {}) =>
+    summary('folder', '2026-03-01T00:00:00Z', { folder: true, folder_lender: 'לאומי', ...over })
+
+  async function renderList(checks: CheckSummary[], hash = '#check=folder') {
+    location.hash = hash
+    stubApi([checks])
+    render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+    return screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  }
+  /** The list as it stands: opening another check draws it anew. */
+  const shownList = () => screen.getByRole('navigation', { name: 'הבדיקות שלי' })
+
+  test('lists its tracks under it, a line each, and counts them', async () => {
+    const list = await renderList([
+      track('t1', '141780'),
+      track('t2', '56313'),
+      folder(),
+      summary('car', '2026-02-01T00:00:00Z', { loan }),
+    ])
+
+    const [entry, , , car] = within(list).getAllByRole('listitem')
+    expect(within(entry).getByRole('button', { name: new RegExp(`^${FOLDER_NAME}`) })).toHaveTextContent(
+      FOLDER_NAME,
+    )
+    expect(entry).toHaveTextContent('2 מסלולים')
+    expect(entry).toHaveTextContent('קל"צ4.10%141,780₪עד 03/2036')
+    expect(within(entry).getAllByTitle('קבועה לא צמודה')).toHaveLength(2)
+    expect(within(entry).getAllByTitle('120 חודשים')).toHaveLength(2)
+    expect(within(entry).getByRole('button', { name: /141,780₪/ })).toBeVisible()
+    expect(within(entry).getByRole('button', { name: /56,313₪/ })).toBeVisible()
+    expect(within(entry).queryAllByRole('button', { name: /^העברה לארכיון/ })).toHaveLength(1)
+    expect(car).toHaveTextContent(LOAN_TITLE)
+  })
+
+  test('shows the open track as a usual item, with archive and no duplicate', async () => {
+    const user = userEvent.setup()
+    const list = await renderList([track('t1', '141780'), track('t2', '56313'), folder()])
+
+    await user.click(within(list).getByRole('button', { name: /56,313₪/ }))
+
+    const open = within(shownList()).getByRole('button', { current: true })
+    expect(open).toHaveTextContent('משכנתא - מסלול בסך 56,313₪')
+    expect(open.closest('li')).toHaveTextContent('קל"צ (קבועה לא צמודה) · 4.10%')
+    expect(open.closest('li')).toHaveTextContent('עד 03/2036 (120 חודשים)')
+    const item = open.closest('li')!
+    expect(within(item).getByRole('button', { name: /^העברה לארכיון: משכנתא - מסלול/ })).toBeVisible()
+    expect(within(item).queryByRole('button', { name: /^שכפול/ })).toBeNull()
+    expect(within(shownList()).getByRole('button', { name: /141,780₪/ })).toBeVisible()
+  })
+
+  test('hides its tracks with the chevron, and opens in place of an open track', async () => {
+    const user = userEvent.setup()
+    const list = await renderList([track('t1', '141780'), folder()], '#check=t1')
+    await within(list).findByRole('button', { current: true })
+
+    await user.click(within(list).getByRole('button', { name: `הסתרת המסלולים: ${FOLDER_NAME}` }))
+
+    expect(shownList()).not.toHaveTextContent('141,780₪')
+    expect(within(shownList()).getByRole('button', { current: true })).toHaveTextContent(FOLDER_NAME)
+    await user.click(
+      within(shownList()).getByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` }),
+    )
+    expect(within(shownList()).getByRole('button', { name: /141,780₪/ })).toBeVisible()
+  })
+
+  test('archived, holds its tracks with one restore; a track archived alone stands alone', async () => {
+    const user = userEvent.setup()
+    const list = await renderList(
+      [
+        summary('car', '2026-04-01T00:00:00Z', { loan }),
+        track('t1', '141780', { archived: true }),
+        folder({ archived: true }),
+        track('solo', '8210', { archived: true, folder_id: 'live-folder' }),
+        summary('live-folder', '2026-01-01T00:00:00Z', { folder: true }),
+      ],
+      '#check=car',
+    )
+
+    await user.click(within(list).getByText(/^בדיקות בארכיון/))
+
+    const group = (await within(list).findByText(/^בדיקות בארכיון/)).closest('details')!
+    await within(group).findByRole('button', { name: /141,780₪/ })
+    const restores = within(group).getAllByRole('button', { name: /^שחזור מהארכיון/ })
+    expect(restores.map((button) => button.getAttribute('aria-label')).sort()).toEqual(
+      [`שחזור מהארכיון: ${FOLDER_NAME}`, 'שחזור מהארכיון: משכנתא - מסלול בסך 8,210₪'].sort(),
+    )
+  })
 })

@@ -47,6 +47,8 @@ test('the open list closes with its title when the last awaiting offer is answer
     awaiting_offers,
     folder: false,
     folder_lender: null,
+    folder_id: null,
+    track: null,
   })
   const list = (awaiting_offers: CheckSummary['awaiting_offers']) => (
     <ChecksList
@@ -70,6 +72,8 @@ test('the open list closes with its title when the last awaiting offer is answer
       financesShown={false}
       financesLocked={false}
       onFinancesToggle={() => {}}
+      closedFolders={new Set()}
+      onFolderToggle={() => {}}
     />
   )
   const { rerender } = render(list([{ id: 'a-1', lender: 'מימון ישיר', monthly_payment: null }]))

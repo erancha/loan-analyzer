@@ -128,7 +128,8 @@ the recommended option as its card names it with its first payment, once the che
 offer (before that the recommendation names an example), and one next step. The step is the term
 while the check has none, then the offer that waits on its lender, and otherwise an offer to bring,
 worded as a condition ("לכשתהיה הצעה מגורם מממן…"), since the check cannot tell whether the person
-holds one. Under a status of a check that had a recommendation, while the check still has one, the
+holds one; a track loaded in a mortgage folder is invited to bring none, so its status then names
+no step. Under a status of a check that had a recommendation, while the check still has one, the
 link "לכרטיס ההמלצה" switches to the "המלצה" pane; it shows only where there are tabs, since a wide
 screen shows the card beside the chat. A status asked for again with only the person's messages
 since the one before replaces it (`withoutSupersededStatuses`), so asking several times in a row
@@ -288,6 +289,8 @@ makes that button's choice:
 - "החזר חודשי", while the check has no ceiling: "ההחזר החודשי המקסימלי שלי הוא:", for the person
   to finish with the amount, which the model saves as the ceiling.
 - "פריים ומדדים", whenever the line has room for it: the market-data question.
+- A track loaded in a mortgage folder offers neither "קיבלתי הצעה" nor "החזר חודשי": its bank set
+  its terms and its payment.
 - "דוגמאות", while the check has a loan, a term, no option, example or offer, and no awaiting
   offer: its sentence goes to the model, which prices the example tracks.
 
@@ -635,7 +638,9 @@ counting those. The tick lasts until the page reloads.
 An entry in the checks list the person has sent a message to (the list's `started` flag) has a
 duplicate icon, which clones the check beside it, and when live an archive icon. An entry's icons
 stand under its card, at the far end of the line that holds its dates, so the card has the list's
-whole width. A mortgage folder has both icons from the moment it is made. A live check not yet
+whole width. A mortgage folder has the archive icon from the moment it is made, and neither it
+nor a track loaded in one has the duplicate icon: a copy of a folder would hold none of its
+tracks, and a track's terms come from the bank. A live check not yet
 started, which shows only its opening card and holds no finances, has neither, since it has nothing
 to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that deletes it at once through
 `DELETE /api/checks/<id>`, unless it is the person's only check, and while one exists the plus icon
@@ -646,6 +651,23 @@ source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") wit
 open. The clone offer's choice sends the copy its first line with the request that brought the offer
 ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading it back
 from the copied conversation.
+
+A mortgage folder lists the checks of the tracks loaded in it under it (`folder_id` of each),
+set in from it and joined by a line. Each track is one line of four columns that never wraps, a
+value too long for its column cut with an ellipsis: its kind as banks abbreviate it (קל"צ for a
+fixed rate not linked to the CPI, ק"צ linked, מל"צ and מ"צ for a rate that changes, פריים), with
+the full words ("קבועה לא צמודה") in a tooltip; its rate today; its amount; and the month it ends
+("עד 12/2038", the term's months after the month its check was made), with its months in a
+tooltip. The list's `track` of the check gives the kind, the rate and the linkage. The folder's
+months row counts them ("3 מסלולים"). The track that is open shows in place as a check's usual
+entry, with its chip, its dates and its archive icon; a row of its own gives the kind in full
+with the rate ("קל"צ (קבועה לא צמודה) · 4.27%"), and its months row gives the end month with
+the months ("עד 12/2039 (156 חודשים)"), so
+one track at most is unfolded. A chevron before the folder's title hides the tracks and shows
+them again; hiding them while one is open opens the folder in its place. Archiving a folder
+archives its tracks and restoring it restores them, so a track under an archived folder has no
+restore icon; a track archived on its own stands among the archived checks as an entry of its
+own. The fold of the live checks past the pinned ones counts a folder with its tracks as one.
 
 The tracks of a mortgage the person already holds, described in a mortgage folder's chat, each
 become a mortgage check of their own. The folder shows a note (`TracksAddedNote` in

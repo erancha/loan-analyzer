@@ -2010,7 +2010,7 @@ button.primary.looks-disabled,
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-inline: auto 8px;
+  margin-inline: auto 16px;
   color: var(--mute);
   font-size: 0.85rem;
   cursor: pointer;
@@ -2040,8 +2040,13 @@ button.checks-new {
 .check-dates {
   margin: 0;
   color: var(--mute);
-  font-size: 0.75rem;
+  font-size: calc(0.75rem - 1px);
   white-space: nowrap;
+}
+
+.check-foot .icon {
+  width: calc(1.25rem - 1px);
+  height: calc(1.25rem - 1px);
 }
 
 .check-actions {
@@ -2216,6 +2221,90 @@ button.checks-new {
 .check-finances {
   position: relative;
   z-index: 1;
+}
+
+/* The chevron before a mortgage folder's title, raised above the select button's click area;
+   the title starts past it. */
+.check-fold {
+  display: flex;
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 9px;
+  inset-inline-start: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.check-fold .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.check-folder > .check-select {
+  padding-inline-start: 1.25rem;
+}
+
+/* A folder's tracks, set in from the folder and joined to it by a line. */
+.checks-list ul.check-tracks {
+  margin: 4px 0 10px;
+  margin-inline-start: 14px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.checks-list .check-tracks li + li {
+  margin-block-start: 0;
+}
+
+.check-tracks .check-entry {
+  padding: 4px 0;
+  padding-inline-start: 8px;
+}
+
+/* A track that is not open: one line of its kind, its rate, its amount and the month it ends. */
+.check-line {
+  display: grid;
+  grid-template-columns: 3em 3.4em minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.check-line:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* The columns stand under one another down the folder's tracks, and a value too long for its
+   column is cut with an ellipsis, so a line never wraps. */
+.check-line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-line .check-term {
+  color: var(--mute);
+}
+
+/* A list wide enough, as on a phone past the narrowest, spaces the line's columns further. */
+.checks-list {
+  container-type: inline-size;
+}
+
+@container (min-width: 360px) {
+  .check-line {
+    grid-template-columns: 3.4em 4em minmax(0, 1fr) auto;
+    gap: 14px;
+  }
 }
 
 .check-chips {

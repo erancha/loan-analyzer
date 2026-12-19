@@ -17,6 +17,7 @@ const GLYPHS = {
   ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
   chevronUp: <path d="m6 15 6-6 6 6" />,
+  chevronLeft: <path d="m15 6-6 6 6 6" />,
   close: (
     <>
       <path d="M18 6 6 18" />

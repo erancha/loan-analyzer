@@ -213,6 +213,15 @@ async def test_a_folder_names_its_lender_and_its_clone_keeps_it(repos: Repos) ->
     assert (await repos.checks.get("lender-cloner", "c-lender-copy")).folder_lender == "לאומי"
 
 
+async def test_a_tracks_check_names_its_folder(repos: Repos) -> None:
+    await repos.checks.add(make_check("c-holder", "holder"))
+    await repos.checks.set_folder("c-holder")
+    await repos.checks.add(replace(make_check("c-track", "holder"), folder_id="c-holder"))
+
+    assert (await repos.checks.get("holder", "c-track")).folder_id == "c-holder"
+    assert (await repos.checks.get("holder", "c-holder")).folder_id is None
+
+
 async def test_latest_finances_skips_the_current_check_and_incomplete_ones(repos: Repos) -> None:
     person = "reuser"
     complete_old = Finances(Decimal("10000.00"), Decimal("4000.00"))

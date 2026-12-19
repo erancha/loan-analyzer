@@ -490,6 +490,7 @@ export function CheckPage({
                 />
               ) : null
             }
+            loadedTrack={listed.folder_id !== null}
             offersOpen={offersOpen}
             samplesOffered={offersOpen && !holdsOption(state)}
             scenarioSample={scenarioKind === null ? null : SCENARIO_SAMPLES[scenarioKind]}

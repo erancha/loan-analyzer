@@ -692,13 +692,28 @@ class CheckRunner:
         return check
 
     async def archive(self, user: User, check_id: str) -> None:
-        """Raises CheckNotFoundError for an unknown check or another person's, CheckArchivedError
-        for an archived one, and TurnConflictError while the check runs a turn."""
+        """A mortgage folder is archived with the open checks of its tracks, all at one time,
+        which restore tells them by. Raises CheckNotFoundError for an unknown check or another
+        person's, CheckArchivedError for an archived one, and TurnConflictError while the check,
+        or a track of the folder, runs a turn; nothing is archived then."""
         async with self._send_lock:
-            await self._idle_open_check(user, check_id)
+            check = await self._idle_open_check(user, check_id)
+            tracks = [
+                track for track in await self._tracks_of(user, check) if track.archived_at is None
+            ]
+            for track in tracks:
+                if track.id in self._turns:
+                    raise TurnConflictError(track.id)
             now = self._clock()
-            await self._checks.archive(check_id, now)
-            await self._sink.emit(check_id, CHECK_ARCHIVED, {"archived_at": now.isoformat()})
+            for each in (check, *tracks):
+                await self._checks.archive(each.id, now)
+                await self._sink.emit(each.id, CHECK_ARCHIVED, {"archived_at": now.isoformat()})
+
+    async def _tracks_of(self, user: User, check: Check) -> list[Check]:
+        """The checks of the tracks loaded in check, a mortgage folder; none for any other."""
+        if not check.folder:
+            return []
+        return [each for each in await self._checks.list(user.id) if each.folder_id == check.id]
 
     async def make_folder(self, user: User, check_id: str) -> None:
         """Raises as archive does, and CheckNotFreshError for a folder, or a check that holds a
@@ -715,14 +730,21 @@ class CheckRunner:
             await self._sink.emit(check_id, MORTGAGE_FOLDER, {})
 
     async def restore(self, user: User, check_id: str) -> None:
-        """Raises CheckNotFoundError for an unknown check or another person's, and
-        CheckNotRestorableError for a check that is not archived."""
+        """A mortgage folder is restored with the tracks archived with it; a track the person
+        archived on its own stays archived. Raises CheckNotFoundError for an unknown check or
+        another person's, and CheckNotRestorableError for a check that is not archived."""
         async with self._send_lock:
             check = await self._checks.get(user.id, check_id)
             if check.archived_at is None:
                 raise CheckNotRestorableError(check_id)
-            await self._checks.restore(check_id)
-            await self._sink.emit(check_id, CHECK_RESTORED, {})
+            tracks = [
+                track
+                for track in await self._tracks_of(user, check)
+                if track.archived_at == check.archived_at
+            ]
+            for each in (check, *tracks):
+                await self._checks.restore(each.id)
+                await self._sink.emit(each.id, CHECK_RESTORED, {})
 
     async def _start(
         self,
