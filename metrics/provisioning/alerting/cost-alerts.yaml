@@ -22,9 +22,13 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: OK
+        # Which deployment the email is about: local or production, written in by the image's
+        # build, as a label beside the alert's name and at the head of the summary.
+        labels:
+          stack: ${METRICS_STACK_LABEL}
         annotations:
           summary: >-
-            Model spend passed {{ $labels.passed_usd }} USD: {{ printf "%.2f" $values.A.Value }}
+            [${METRICS_STACK_LABEL}] Model spend passed {{ $labels.passed_usd }} USD: {{ printf "%.2f" $values.A.Value }}
             in total, {{ printf "%.2f" $values.B.Value }} this month,
             {{ printf "%.2f" $values.D.Value }} today
         data:

@@ -19,10 +19,13 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: OK
+        # Which deployment the email is about, as in cost-alerts.yaml.
+        labels:
+          stack: ${METRICS_STACK_LABEL}
         annotations:
           summary: >-
-            The AI's {{ printf "%.0f" $values.B.Value }} answers of the last
-            ${METRICS_LATENCY_ALERT_WINDOW_MINUTES} minutes took
+            [${METRICS_STACK_LABEL}] The AI's {{ printf "%.0f" $values.B.Value }} answers of the
+            last ${METRICS_LATENCY_ALERT_WINDOW_MINUTES} minutes took
             {{ printf "%.1f" $values.A.Value }} seconds on average
         data:
           - refId: A

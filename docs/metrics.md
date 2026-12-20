@@ -162,7 +162,9 @@ deployment's owner when one fires. The rules, the email contact point and the po
 every alert to it are files in the image (`metrics/provisioning/alerting/`). Each rule reads one
 function of `metrics/schema.sql`, which holds its arithmetic, and each threshold is a setting of
 `scripts/lib/stack-params.sh` that the image's build writes into the rule, since Grafana fills
-no environment value inside a rule's query.
+no environment value inside a rule's query. The build also writes the deployment's name, `local`
+or `production` (`docker-compose.metrics.ec2.yml`), into each rule as its `stack` label and at
+the head of its summary, so an email says which stack it is about.
 
 | Alert | Fires when | Settings |
 | --- | --- | --- |

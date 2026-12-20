@@ -6,6 +6,10 @@
 # after the instance stops and starts.
 services:
   grafana:
+    # The name each alert email carries, so the owner tells production's from a workstation's.
+    build:
+      args:
+        METRICS_STACK_LABEL: production
     image: loan-metrics:ec2
     platform: linux/arm64
     restart: unless-stopped

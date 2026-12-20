@@ -12,8 +12,10 @@ services:
   grafana:
     build:
       context: metrics
-      # The alert thresholds, written into the rule files of the image.
+      # The alert thresholds and the deployment's name, written into the rule files of the
+      # image; docker-compose.metrics.ec2.yml names production.
       args:
+        METRICS_STACK_LABEL: local
         METRICS_COST_ALERT_STEP_USD: ${METRICS_COST_ALERT_STEP_USD:?set in stack-params.sh}
         METRICS_LATENCY_ALERT_SECONDS: ${METRICS_LATENCY_ALERT_SECONDS:?set in stack-params.sh}
         METRICS_LATENCY_ALERT_MIN_RESPONSES: "${METRICS_LATENCY_ALERT_MIN_RESPONSES:?set in \

@@ -57,11 +57,26 @@ def test_nothing_of_the_workstation_is_mounted() -> None:
 def test_the_alert_thresholds_are_required_and_built_into_the_image() -> None:
     """Grafana fills no environment value inside a rule's query, so each threshold the image's
     build writes into the rule files comes from stack-params.sh as a build argument."""
-    arguments = GRAFANA["build"]["args"]
+    arguments = dict(GRAFANA["build"]["args"])
     dockerfile = (ROOT / "metrics" / "Dockerfile").read_text(encoding="utf-8")
     assert set(arguments) == set(re.findall(r"^ARG (\w+)$", dockerfile, re.MULTILINE))
+    del arguments["METRICS_STACK_LABEL"]
     for name, value in arguments.items():
         assert value.startswith(f"${{{name}:?set in"), name
+
+
+def test_each_alert_email_names_its_deployment() -> None:
+    """The owner gets the alerts of a workstation's stack and of production at one address."""
+    assert GRAFANA["build"]["args"]["METRICS_STACK_LABEL"] == "local"
+    assert EC2["services"]["grafana"]["build"]["args"] == {"METRICS_STACK_LABEL": "production"}
+    for name in ("cost-alerts.yaml", "latency-alerts.yaml"):
+        rules = yaml.safe_load(
+            (ROOT / "metrics/provisioning/alerting" / name).read_text(encoding="utf-8")
+        )
+        for group in rules["groups"]:
+            for rule in group["rules"]:
+                assert rule["labels"] == {"stack": "${METRICS_STACK_LABEL}"}
+                assert rule["annotations"]["summary"].startswith("[${METRICS_STACK_LABEL}] ")
 
 
 def test_alert_email_is_sent_as_the_account_of_the_settings() -> None:
