@@ -19,6 +19,7 @@ import {
   NO_OFFER_YET,
   OFFER_IN_WORDS_SAMPLE,
   OFFER_SAMPLE,
+  REFINANCE_CHIP,
   samplesChipOf,
   SEND_BUTTON,
   SHORTER_TERMS_CHIP,
@@ -325,7 +326,11 @@ export function Chat({
   const offerFormWaits = liveEntry?.role === 'question' && liveEntry.question.kind === 'offer'
   const stepsOffered = !offerFormWaits
   const offerChipDeclines = offerFormWaits && samplesOffered
+  const holdsTracks = entries.some(
+    (entry) => entry.role === 'tracksAdded' && entry.added.created.length > 0,
+  )
   const stepChips = [
+    ...(holdsTracks ? [REFINANCE_CHIP] : []),
     ...(stepsOffered && termChips.shorter ? [SHORTER_TERMS_CHIP] : []),
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
     ...((stepsOffered || offerChipDeclines) && offersOpen && !loadedTrack ? [OFFER_SAMPLE] : []),
@@ -432,10 +437,6 @@ export function Chat({
     if (!response.ok) throw new Error(`the sample mortgage answered ${response.status}`)
     fillInput((await response.text()).trim())
   }
-  const holdsTracks = entries.some(
-    (entry) => entry.role === 'tracksAdded' && entry.added.created.length > 0,
-  )
-
   /** Empties the chat box and leaves the cursor in it: a sample filled in by mistake, or a text
    * the person gave up on. */
   function clearInput() {

@@ -187,8 +187,8 @@ class OptionPrice:
     market_rate: Decimal | None
     """The Bank of Israel average annual percent the rate is shown beside: on new unlinked
     household consumer loans, or for a mortgage's fixed track on new housing loans at a fixed
-    rate linked as it is. None, with its month, for a mortgage's prime track, whose average is
-    not published."""
+    rate linked as it is. None, with its month, for a mortgage's prime track, which the
+    engine sets against no average."""
     market_rate_month: date | None
 
     def to_json(self) -> dict[str, str | None]:

@@ -75,6 +75,8 @@ from loan_agent.domain.models import (
     Finances,
     LoanRequest,
     Option,
+    OptionPrice,
+    RateAgainstMarket,
     UntilChange,
 )
 from loan_agent.ports.engine import (
@@ -3676,6 +3678,91 @@ async def test_track_statement_refuses_a_check_that_is_not_a_folder(world: World
 
     with pytest.raises(ToolError, match="not a mortgage folder"):
         await world.tools.track_statement(["מסלול 1"])
+
+
+def _against_market(
+    simulation: Simulation, rate: str, against: RateAgainstMarket | None, average: str | None
+) -> Simulation:
+    """simulation with its rate set beside the market's average the way the engine prices it."""
+    price = OptionPrice(
+        rate_today=Decimal(rate),
+        against_market=against,
+        market_rate=None if average is None else Decimal(average),
+        market_rate_month=None if average is None else LOADED_ON.date().replace(day=1),
+    )
+    return replace(simulation, figures=replace(simulation.figures, price=price))
+
+
+async def test_refinance_at_average_prices_each_track_above_the_average_at_that_average(
+    track_world: World,
+) -> None:
+    """The difference in the total is code's, each total to the shekel, and only for a track
+    whose rate the engine called above the average."""
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    cheaper = replace(
+        fixed,
+        figures=replace(
+            fixed.figures, total_paid=Decimal("325000.40"), first_payment=Decimal("1934.60")
+        ),
+    )
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "above", "3.9"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+        cheaper,
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    world.engine.calls.clear()
+
+    result = await world.tools.refinance_at_average(["מסלול 1", "מסלול 2", "מסלול 3"])
+
+    month = LOADED_ON.date().replace(day=1)
+    assert result.splitlines()[:5] == [
+        (
+            f"above_average: מסלול 1: rate_today 4.2%, average 3.9% as of {month:%Y-%m}, "
+            "first_payment 1971, first_payment_at_average 1935, "
+            "total_paid 331087, total_paid_at_average 325000, difference 6087"
+        ),
+        "difference_total: 6087",
+        "mortgage_first_payment: 4393 today, 4357 with those tracks at the average",
+        "not_above_average: מסלול 3",
+        "not_compared: מסלול 2",
+    ]
+    assert result.splitlines()[5].startswith("basis: ")
+    (call,) = world.engine.calls
+    (track,) = cast(dict[str, Any], call[1])["tracks"]
+    assert (call[0], track["annual_rate"], track["term_months"]) == ("simulate", "3.9", 168)
+
+
+async def test_refinance_at_average_prices_nothing_when_no_named_track_is_above_the_average(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "above", "3.9"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "below", "3.6"),
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    result = await world.tools.refinance_at_average(["מסלול 3", "מסלול 2"])
+
+    assert result.splitlines()[:5] == [
+        "above_average: none",
+        "difference_total: none",
+        "mortgage_first_payment: 4393 today, and the same at the average",
+        "not_above_average: מסלול 3",
+        "not_compared: מסלול 2",
+    ]
+
+
+async def test_refinance_at_average_refuses_a_check_that_is_not_a_folder(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+
+    with pytest.raises(ToolError, match="not a mortgage folder"):
+        await world.tools.refinance_at_average(["מסלול 1"])
 
 
 async def test_sum_tracks_refuses_a_check_that_is_not_a_folder(world: World) -> None:

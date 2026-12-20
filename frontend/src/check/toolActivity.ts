@@ -23,6 +23,7 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   add_mortgage_tracks: 'טוען את מסלולי המשכנתא',
   sum_tracks: 'מסכם את המסלולים',
   track_statement: 'קורא את פירוט המסלול',
+  refinance_at_average: 'מחשב מיחזור לריבית הממוצעת',
   simulate_loan: 'מחשב את ההלוואה',
   market_series: 'קורא את נתוני השוק',
 }

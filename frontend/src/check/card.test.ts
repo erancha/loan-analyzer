@@ -219,7 +219,7 @@ describe("a real offer's price", () => {
     )
   })
 
-  test('a mortgage prime track, which has no published average, shows its rate alone', () => {
+  test('a mortgage prime track, whose average is not held, shows its rate alone', () => {
     const prime = offerAt(
       { rate_today: '5.1', against_market: null, market_rate: null, market_rate_month: null },
       { mortgage: true },

@@ -111,6 +111,7 @@ CHECK_TOOL_NAMES = {
     "show_status",
     "add_mortgage_tracks",
     "sum_tracks",
+    "refinance_at_average",
     "track_statement",
 }
 
@@ -614,6 +615,11 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "next_step",
         "others_total",
         "chosen_total",
+        "above_average",
+        "difference_total",
+        "mortgage_first_payment",
+        "not_above_average",
+        "not_compared",
     }
     named_tools = (
         (identifiers - set(get_args(OptionSource)) - set(get_args(QuestionField)) - tool_fields)

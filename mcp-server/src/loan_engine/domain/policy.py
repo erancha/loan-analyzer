@@ -49,7 +49,7 @@ def lender_tracks(
     principal: Decimal, term_months: int, history: MarketHistory, *, mortgage: bool = False
 ) -> list[Track]:
     """Unlinked tracks only: no published series covers CPI-linked consumer loans. A mortgage
-    gets the fixed track alone, since no average is published for a mortgage's prime track."""
+    gets the fixed track alone, since no fetched series prices a mortgage's prime track."""
     common = {
         "principal": principal,
         "term_months": term_months,

@@ -643,6 +643,23 @@ describe('added mortgage tracks', () => {
     return onOpenCheck
   }
 
+  test('offer the refinancing chip, which fills the box with its question', async () => {
+    renderAdded(added)
+    expect(chipLabels()).toEqual(['כדאיות מיחזור', 'פריים ומדדים'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'כדאיות מיחזור' }))
+
+    expect(screen.getByRole('textbox')).toHaveValue(
+      'אם אמחזר את המסלולים שלי לריבית הממוצעת בשוק, מה יהיה ההחזר החודשי, ' +
+        'וכמה אחסוך בסך התשלומים, אם בכלל? ',
+    )
+  })
+
+  test('offer no refinancing chip while no track was created', () => {
+    renderAdded({ ...added, created: [] })
+    expect(chipLabels()).toEqual(['פריים ומדדים'])
+  })
+
   test('name the checks created, each a button that opens its check', async () => {
     const onOpenCheck = renderAdded(added)
     const note = screen.getByRole('note')

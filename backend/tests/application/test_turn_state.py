@@ -291,7 +291,7 @@ def test_a_mortgage_tracks_rate_is_set_against_the_average_of_its_kind() -> None
         "this kind of 3.29% as of 2026-08"
     )
     assert price_text(prime).endswith(
-        "rate_today 5.1%, with no published average for a mortgage's prime track"
+        "rate_today 5.1%, with no comparison made here for a mortgage's prime track"
     )
 
 

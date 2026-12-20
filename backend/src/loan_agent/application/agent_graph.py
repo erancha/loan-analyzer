@@ -429,6 +429,14 @@ class SumTracksArgs(_Args):
     )
 
 
+class RefinanceAtAverageArgs(_Args):
+    names: list[str] = Field(
+        min_length=1,
+        description="The tracks the question is about, each name exactly as the tracks line "
+        "writes it; every open track when the question names none",
+    )
+
+
 class TrackStatementArgs(_Args):
     names: list[str] = Field(
         min_length=1,
@@ -686,6 +694,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         conditions = [TrackCondition(each.field, each.op, each.value) for each in where]
         return await _tools_for(config, deps).sum_tracks(names, conditions)
 
+    async def refinance_at_average(names: list[str], config: RunnableConfig) -> str:
+        return await _tools_for(config, deps).refinance_at_average(names)
+
     async def track_statement(names: list[str], config: RunnableConfig) -> str:
         return await _tools_for(config, deps).track_statement(names)
 
@@ -900,6 +911,18 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "a payment or a balance. Never add the tracks' figures or compare one with an amount "
             "yourself, and never answer that a total is not computed: this tool computes it.",
             args_schema=SumTracksArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=refinance_at_average,
+            name="refinance_at_average",
+            description="In a mortgage folder, prices each open track named whose rate is above "
+            "the average bank rate on new tracks of its kind at that average, over its months "
+            "left, and returns the difference in the total paid per track and in all, with the "
+            "mortgage's first payment today and after. Call it "
+            "for every question about what refinancing to the market's average would change. "
+            "State each difference as an estimate before the early repayment fee, never as a "
+            "saving, and never compute a total at another rate yourself.",
+            args_schema=RefinanceAtAverageArgs,
         ),
         StructuredTool.from_function(
             coroutine=track_statement,

@@ -26,6 +26,8 @@ chart or a table on the person's screen, with the recommendation code makes from
   which the tool compares so that it totals only the named tracks within every limit; the
   folder's open tracks as their own checks hold them; and the balance, first payment and total
   paid of a set of tracks added in code
+- refinance_at_average: for a mortgage folder, the tool that prices each named track whose rate
+  is above the market's average at that average, with the difference in the total paid
 - track_statement, track_statements: the tool that returns the lines the person pasted about
   the open tracks the model names, and each track's lines as its check stores them
 - holds_option, scenario_offer_next, scenario_outcome: what the runner and the turn state read
@@ -334,6 +336,14 @@ _EXAMPLES_REFUSED = (
 )
 
 
+# What every answer from refinance_at_average rests on, so the model never states a difference
+# as a saving the person would keep.
+_REFINANCE_BASIS = (
+    "each difference is the total paid over the track's months left at its rate today minus "
+    "the same at the average rate, an estimate and not a bank's offer, before the early "
+    "repayment fee and any other cost of refinancing; a linked track's totals include the "
+    "CPI's rise as assumed today"
+)
 _TRACK_FIGURES: Mapping[TrackFigure, Callable[[Option], Decimal]] = {
     "balance": lambda held: shekels(held.principal),
     "months_left": lambda held: Decimal(_single_term(held)),
@@ -1899,6 +1909,80 @@ class CheckTools:
             }
         )
 
+    async def refinance_at_average(self, names: Sequence[str]) -> str:
+        """What refinancing the open tracks the model names to the market's average would change
+        in the total paid: each named track whose rate the engine called above the average bank
+        rate on new tracks of its kind is priced at that average over its months left, and the
+        difference in the total is code's, each total rounded to the shekel first, as is the
+        first payment of all the folder's open tracks with those tracks at the average. A track
+        whose rate is not above the average is named without a price, and so is a track with
+        no figure to compare: a prime track, whose average the engine does not hold, and a track
+        whose rate changes, whose total past the change is not known. Refuses a check that is not a
+        mortgage folder, and a name that is not exactly one open track's."""
+        folder = await self._check()
+        if not folder.folder:
+            raise ToolError(
+                "this check is not a mortgage folder and holds no tracks; answer without "
+                "refinance_at_average"
+            )
+        tracks = await open_tracks(folder, self._deps)
+        _require_open_tracks(names, [name for name, _ in tracks])
+        above: list[str] = []
+        not_above: list[str] = []
+        not_compared: list[str] = []
+        difference_total = Decimal(0)
+        payment = payment_at_average = sum(
+            (shekels(held.summary.first_payment) for _, held in tracks), Decimal(0)
+        )
+        for name, held in tracks:
+            if name not in names:
+                continue
+            (track,) = cast(list[Mapping[str, object]], held.loan["tracks"])
+            price = held.summary.price
+            if (
+                price is None
+                or price.against_market is None
+                or "rate_changes_after_months" in track
+            ):
+                not_compared.append(name)
+                continue
+            if price.against_market != "above":
+                not_above.append(name)
+                continue
+            assert price.market_rate_month is not None, "a compared rate has its average"
+            replaced = {**track, "annual_rate": str(price.market_rate)}
+            at_average = (await self._deps.engine.simulate({"tracks": [replaced]})).figures
+            paid, paid_at_average = (
+                shekels(held.summary.total_paid),
+                shekels(at_average.total_paid),
+            )
+            difference_total += paid - paid_at_average
+            first, first_at_average = (
+                shekels(held.summary.first_payment),
+                shekels(at_average.first_payment),
+            )
+            payment_at_average += first_at_average - first
+            above.append(
+                f"{name}: rate_today {price.rate_today}%, average {price.market_rate}% as of "
+                f"{price.market_rate_month:%Y-%m}, first_payment {first}, "
+                f"first_payment_at_average {first_at_average}, total_paid {paid}, "
+                f"total_paid_at_average {paid_at_average}, difference {paid - paid_at_average}"
+            )
+        return summary(
+            {
+                "above_average": "; ".join(above) if above else None,
+                "difference_total": difference_total if above else None,
+                "mortgage_first_payment": (
+                    f"{payment} today, {payment_at_average} with those tracks at the average"
+                    if above
+                    else f"{payment} today, and the same at the average"
+                ),
+                "not_above_average": ", ".join(not_above) if not_above else None,
+                "not_compared": ", ".join(not_compared) if not_compared else None,
+                "basis": _REFINANCE_BASIS,
+            }
+        )
+
     async def track_statement(self, names: Sequence[str]) -> str:
         """The lines the person pasted about each open track the model names, as the lender's
         statement gave them on its date, for a detail the tracks line of the state message does
@@ -2735,7 +2819,7 @@ def price_text(option: Option) -> str:
     rate = f"rate_today {price.rate_today}%" + (" on top of the CPI" if linked else "")
     if price.against_market is None:
         rate += (
-            ", with no published average for a mortgage's prime track"
+            ", with no comparison made here for a mortgage's prime track"
             if mortgage
             else ", not comparable with the unlinked average"
         )

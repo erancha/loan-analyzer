@@ -265,7 +265,7 @@ good one, so every real offer is shown with its price, worked out in code and ne
   unlike rates: it is stated as "4% מעל המדד", with no comparison.
 - A mortgage track is set against the average of mortgage tracks of its kind instead
   (`market_average` in `domain/policy.py`), a linked one against the linked average, and a
-  mortgage's prime track, which has no average, states its rate alone.
+  mortgage's prime track, which the engine sets against no average, states its rate alone.
 
 `simulate_loan` returns each track's rate today, its comparison and its average with the average's
 month, and the agent stores them with the option's figures. An option saved before the engine
@@ -301,6 +301,17 @@ folder holds one bank's tracks: the first bank a loaded track names becomes the 
 and tracks that name two banks, or a bank other than the folder's, are refused with no check
 created. A check stays a folder, and a copy of it, made in the app or by `sql-helper.sh --clone`,
 is one too, with the same lender.
+
+A question in a folder about refinancing its tracks to the market's average is answered by the
+agent's `refinance_at_average`. A track is compared only when the engine called its rate above
+the average bank rate on new tracks of its kind: fixed unlinked, or fixed and linked to the CPI.
+Code prices that track at the average over its months left and gives the difference in the total
+paid, each total rounded to the shekel first, per track and for all of them, and the first
+payment of the whole mortgage today and with those tracks at the average. The engine sets
+a prime track against no average, and a track whose rate changes has no known total past the
+change, so neither is compared. Every difference is an estimate at the average rate, before the
+early repayment fee and any other cost of refinancing, and the model is told to say so and never
+to call it a saving.
 
 ### Loading an existing mortgage track
 

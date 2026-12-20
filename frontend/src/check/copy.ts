@@ -1392,6 +1392,15 @@ export const CEILING_CHIP = {
   text: 'ההחזר החודשי המקסימלי שלי הוא:',
 }
 
+/** The refinancing chip of a mortgage folder that holds tracks; a tap fills the input, for the
+ * person to send or to narrow to some tracks, since the model answers it. */
+export const REFINANCE_CHIP = {
+  label: 'כדאיות מיחזור',
+  text:
+    'אם אמחזר את המסלולים שלי לריבית הממוצעת בשוק, מה יהיה ההחזר החודשי, ' +
+    'וכמה אחסוך בסך התשלומים, אם בכלל?',
+}
+
 /** The margin of a prime reading; a prime reading always carries one. */
 function primeSpread(reading: Reading): string {
   const { prime_spread: spread } = reading.track
