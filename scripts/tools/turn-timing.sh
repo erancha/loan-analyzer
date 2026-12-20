@@ -4,8 +4,8 @@
 # real model, and check the facts of each recommendation a run reaches. The logic is in
 # turn_timing.py beside this script.
 #
-#   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers]
-#                                  [--ask TEXT] [--replies] [--runs N] [--pause S]
+#   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers|
+#                                  mortgage-folder] [--ask TEXT] [--replies] [--runs N] [--pause S]
 #                                  [--keep-as ACCOUNT_ID]
 #
 # Options:
@@ -25,6 +25,11 @@
 #                 years, first typed as a wish to borrow and then corrected. Each of the three
 #                 waits on its lender, since none covers the check's loan for its term; Nativ and
 #                 Ofek then answer yes on their cards, and Lamens no
+#                 mortgage-folder: a mortgage folder loaded from the page's sample mortgage of
+#                 three tracks. The person then asks for the balance of the fixed-rate tracks,
+#                 for the balance of the tracks that pay over 1,500 ₪ a month, and for the
+#                 linkage differences of track 3, which only its pasted lines hold; --ask does
+#                 not combine with it
 #   --ask TEXT    after the scenario's last turn, the person types TEXT in the chat, such as a
 #                 question about the recommendation; the run prints the tools the model called in
 #                 that turn and its answer, and flags each shekel amount in the answer that no
@@ -45,8 +50,10 @@
 # the card is made for the check's ceiling, and each recommendation prefers the cheapest option in
 # total among those that fit the ceiling. In five-offers, the Bank ABGD offer that passes the
 # ceiling must end its turn with the card of longer terms, and an offer that never waited on its
-# lender is reported in place of its answer. A summary gives each turn's median and slowest time
-# across the runs.
+# lender is reported in place of its answer. In mortgage-folder, the turn that loads the tracks must
+# call add_mortgage_tracks, each total must come through sum_tracks and state the sum of the
+# balances the checks list shows for the tracks that fit, and the linkage differences must come
+# through track_statement. A summary gives each turn's median and slowest time across the runs.
 #
 # The script starts an agent of its own on this machine, at 127.0.0.1:8111, on the Compose stack's
 # database and engine, so the stack must be up (./scripts/deploy.sh). That agent verifies sign-ins
@@ -56,10 +63,10 @@
 # left running in the database.
 #
 # A run makes real model calls on LLM_API_KEY: a one-track run 1 call, a two-tracks run about 5, a
-# words-60 or words-36 run 2, a five-offers run about 12, and --ask adds 1 or 2. With
-# gpt-6.1-terra a call costs under half a cent while the provider's cache holds the fixed
-# instructions, and about 3 cents when it has to write them: a turn's first call and a later call
-# of a turn keep an entry each, which lives 30 minutes after its last use.
+# words-60 or words-36 run 2, a five-offers run about 12, a mortgage-folder run 7, and --ask adds
+# 1 or 2. With gpt-6.1-terra a call costs under half a cent while the provider's cache holds the
+# fixed instructions, and about 3 cents when it has to write them: a turn's first call and a later
+# call of a turn keep an entry each, which lives 30 minutes after its last use.
 #
 # Examples:
 #   ./scripts/tools/turn-timing.sh
@@ -90,7 +97,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --scenario)
-      [[ "${2:-}" =~ ^(one-track|two-tracks|words-60|words-36|five-offers)$ ]] ||
+      [[ "${2:-}" =~ ^(one-track|two-tracks|words-60|words-36|five-offers|mortgage-folder)$ ]] ||
         { print_help >&2; exit 2; }
       SCENARIO="$2"
       shift 2

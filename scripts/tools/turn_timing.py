@@ -12,7 +12,9 @@ Core building blocks:
   recorded model calls
 - SCENARIOS and steps_of: the scenarios a run can follow, each the requests the page would send
   for an offer from the offer form or for one described in words, or for five offers that
-  reach one check both ways, with a question the person types after them when the run asks one
+  reach one check both ways, with a question the person types after them when the run asks one;
+  or a mortgage folder loaded from the sample mortgage, with questions code must answer
+- _folder_problems: whether a folder's turn called its tool and stated the amount code computes
 - _answer_problems: the amounts in the answer to that question that no stored figure explains
 - run_once: one run of the scenario on a new check, with its turns' times, calls and facts
 - report: each run's turns, then each turn's median and slowest time across the runs
@@ -28,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -66,7 +69,9 @@ class Step:
     the turn must end with the card of longer terms instead; options is how many options the
     check holds after the step, when that is not the scenario's count; checks_answer marks the
     question typed after the scenario, whose reply's amounts are checked against the stored
-    figures."""
+    figures. In a mortgage folder: tool is the tool the step's turn must call; states gives,
+    from the folder's tracks as the checks list shows them, the shekel amount its reply must
+    state."""
 
     name: str
     method: str
@@ -79,6 +84,8 @@ class Step:
     lender: str | None = None
     fits: bool = True
     options: int | None = None
+    tool: str | None = None
+    states: Callable[[list[dict[str, Any]]], Decimal] | None = None
 
 
 @dataclass(frozen=True)
@@ -251,6 +258,51 @@ def _typed(name: str, text: str, **checks: Any) -> Step:
     return Step(name, "POST", "/messages", {"text": text}, takes_turn=True, **checks)
 
 
+def _balance(
+    fits: Callable[[dict[str, Any]], bool],
+) -> Callable[[list[dict[str, Any]]], Decimal]:
+    """The total balance of a folder's tracks that fit, each a row of the checks list."""
+    return lambda tracks: sum(
+        (Decimal(track["loan"]["amount"]) for track in tracks if fits(track)),
+        Decimal(0),
+    )
+
+
+def _mortgage_folder() -> Scenario:
+    """A folder loaded from the sample mortgage the page offers, three tracks, then questions
+    whose answers code computes."""
+    sample = (
+        Path(__file__).parents[2] / "frontend/public/mortgage-sample.txt"
+    ).read_text(encoding="utf-8")
+    return Scenario(
+        [
+            Step("folder", "POST", "/folder", None, takes_turn=False),
+            _typed("tracks", sample, tool="add_mortgage_tracks"),
+            _typed(
+                "fixed total",
+                "מה היתרה במסלולים בריבית קבועה?",
+                tool="sum_tracks",
+                states=_balance(lambda track: track["track"]["rate_kind"] == "fixed"),
+            ),
+            _typed(
+                "payment limit",
+                "מה סכום היתרות של המסלולים שההחזר החודשי שלהם מעל 1,500 ₪?",
+                tool="sum_tracks",
+                states=_balance(
+                    lambda track: Decimal(track["track"]["first_payment"]) > 1500
+                ),
+            ),
+            _typed(
+                "statement detail",
+                "כמה הפרשי הצמדה על הקרן יש במסלול 3?",
+                tool="track_statement",
+                states=lambda tracks: Decimal(14500),
+            ),
+        ],
+        options=0,
+    )
+
+
 def _lender_answer(
     name: str, lender: str, answer: dict[str, Any], line: str, **checks: Any
 ) -> list[Step]:
@@ -386,6 +438,7 @@ SCENARIOS = {
     "words-60": _offer_in_words(30000, 1000, 60, 700, "14.13"),
     "words-36": _offer_in_words(30000, 1000, 36, 950, "8.71"),
     "five-offers": _five_offers(),
+    "mortgage-folder": _mortgage_folder(),
 }
 
 
@@ -704,16 +757,42 @@ def _answer_problems(view: dict[str, Any], replies: list[str]) -> list[str]:
         if recommendation[key] is not None:
             known.add(Decimal(recommendation[key]).quantize(Decimal(1)))
     explained = known | {abs(a - b) for a, b in itertools.combinations(known, 2)}
-    amounts = [
+    return [
+        f"{amount:,} ₪ matches no stored figure"
+        for amount in _amounts_in(replies)
+        if not any(abs(amount - value) <= 1 for value in explained)
+    ]
+
+
+def _amounts_in(replies: list[str]) -> list[Decimal]:
+    return [
         Decimal((match.group(1) or match.group(2)).replace(",", ""))
         for reply in replies
         for match in _SHEKELS.finditer(reply)
     ]
-    return [
-        f"{amount:,} ₪ matches no stored figure"
-        for amount in amounts
-        if not any(abs(amount - value) <= 1 for value in explained)
-    ]
+
+
+def _folder_tracks(client: httpx.Client, folder_id: str) -> list[dict[str, Any]]:
+    """The rows of the checks list that are tracks of the folder."""
+    checks = client.get("/api/account-data").raise_for_status().json()["checks"]
+    return [check for check in checks if check["folder_id"] == folder_id]
+
+
+def _folder_problems(
+    step: Step, events: TurnEvents, tracks: list[dict[str, Any]]
+) -> list[str]:
+    """What a folder's turn got wrong: the tool it had to call, and the amount its reply had to
+    state, to the whole shekel."""
+    problems = []
+    if step.tool is not None and step.tool not in events.tools:
+        problems.append(
+            f"called {', '.join(events.tools) or 'no tool'}, not {step.tool}"
+        )
+    if step.states is not None:
+        amount = step.states(tracks)
+        if not any(abs(amount - stated) <= 1 for stated in _amounts_in(events.replies)):
+            problems.append(f"the reply does not state {amount:,} ₪")
+    return problems
 
 
 def _track(option: dict[str, Any]) -> str:
@@ -800,11 +879,17 @@ def run_once(
                     )
                 if step.checks_answer:
                     turn.problems += _answer_problems(view, events.replies)
+            if step.tool is not None or step.states is not None:
+                turn.problems = _folder_problems(
+                    step, events, _folder_tracks(client, check_id)
+                )
             turns.append(turn)
     finally:
         if keep:
             print(f"check {check_id} is kept")
         else:
+            for track in _folder_tracks(client, check_id):
+                client.delete(f"/api/checks/{track['id']}")
             client.delete(f"/api/checks/{check_id}")
     return turns, log_offset
 
@@ -867,6 +952,10 @@ def main(argv: list[str]) -> int:
     arguments = parser.parse_args(argv)
     runs_wanted = arguments.runs
     scenario = SCENARIOS[arguments.scenario]
+    if arguments.ask is not None and arguments.scenario == "mortgage-folder":
+        parser.error(
+            "--ask checks its answer against a loan's options, which a folder lacks"
+        )
     with tempfile.TemporaryDirectory(prefix="turn-timing-") as workdir:
         agent = TestAgent(Path(workdir))
         try:
