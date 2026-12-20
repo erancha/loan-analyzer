@@ -295,6 +295,7 @@ function priceOf(option: OptionSaved, track: Track, total: boolean): OptionCard[
     rateLevel: level,
     rate: rateAgainstMarketLine(rate, against, decimalText(average), formatMonth(month), {
       mortgage: track.mortgage === true,
+      prime: track.rate_kind === 'prime',
       cpiLinked: track.cpi_linked,
     }),
   }

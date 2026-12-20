@@ -178,9 +178,10 @@ whole amount on one rate. Its tracks are marked `mortgage`, and for them:
 - no worst case is calculated;
 - a fixed rate is compared with the Bank of Israel's average rate on new housing loans at a
   fixed rate, the unlinked average (4.62% in 2026-08) for an unlinked track and the CPI-linked
-  one (3.29%) for a linked track; a prime track gets no comparison: the average margin over
-  prime that an admin enters ([Market data](market-data.md#the-entered-prime-margin)) is stated
-  when asked for, and no track is set against it;
+  one (3.29%) for a linked track; an unlinked prime track is compared with today's prime plus
+  the average margin over prime that an admin enters
+  ([Market data](market-data.md#the-entered-prime-margin)), and gets no comparison while none
+  is entered, as a linked prime track never does;
 - the examples are two fixed tracks, one unlinked and one linked to the CPI, each at the average
   of its kind, and the term and loan searches below price the unlinked one alone.
 
@@ -265,8 +266,9 @@ good one, so every real offer is shown with its price, worked out in code and ne
 - A CPI-linked rate is on top of the CPI, so setting it against an unlinked average would compare
   unlike rates: it is stated as "4% מעל המדד", with no comparison.
 - A mortgage track is set against the average of mortgage tracks of its kind instead
-  (`market_average` in `domain/policy.py`), a linked one against the linked average, and a
-  mortgage's prime track, which the engine sets against no average, states its rate alone.
+  (`market_average` in `domain/policy.py`), a linked one against the linked average, and an
+  unlinked prime track against today's prime plus the entered average margin. A prime track
+  with no margin entered, or linked to the CPI, states its rate alone.
 
 `simulate_loan` returns each track's rate today, its comparison and its average with the average's
 month, and the agent stores them with the option's figures. An option saved before the engine
@@ -304,15 +306,17 @@ created. A check stays a folder, and a copy of it, made in the app or by `sql-he
 is one too, with the same lender.
 
 A question in a folder about refinancing its tracks to the market's average is answered by the
-agent's `refinance_at_average`. A track is compared only when the engine called its rate above
-the average bank rate on new tracks of its kind: fixed unlinked, or fixed and linked to the CPI.
-Code prices that track at the average over its months left and gives the difference in the total
-paid, each total rounded to the shekel first, per track and for all of them, and the first
-payment of the whole mortgage today and with those tracks at the average. The engine sets
-a prime track against no average, and a track whose rate changes has no known total past the
-change, so neither is compared. Every difference is an estimate at the average rate, before the
-early repayment fee and any other cost of refinancing, and the model is told to say so and never
-to call it a saving.
+agent's `refinance_at_average`. A track is compared only when the engine called its rate above the
+average on new tracks of its kind: fixed unlinked, fixed and linked to the CPI, or prime at the
+entered average margin. Code prices that track at the average over its months left and gives the
+difference in the total paid, each total rounded to the shekel first, per track and for all of them,
+and the first payment of the whole mortgage today and with those tracks at the average. A prime
+track has no average while no margin is entered, and a track whose rate changes has no known total
+past the change, so neither is compared. A prime track loaded before a margin was entered is priced
+again the first time its folder is read after one is (`open_tracks` in
+`application/check_tools.py`), and its check keeps that price. Every difference is an estimate at
+the average rate, before the early repayment fee and any other cost of refinancing, and the model is
+told to say so and never to call it a saving.
 
 ### Loading an existing mortgage track
 

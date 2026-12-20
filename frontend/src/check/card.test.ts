@@ -227,6 +227,16 @@ describe("a real offer's price", () => {
     expect(priceOf(prime)).toMatchObject({ rate: '5.1% היום', rateLevel: 'usual' })
   })
 
+  test('a mortgage prime track is set against the average of mortgage prime tracks', () => {
+    const prime = offerAt(
+      { rate_today: '6.25', against_market: 'above', market_rate: '5.35' },
+      { mortgage: true, rate_kind: 'prime', annual_rate: null, prime_spread: '1.5' },
+    )
+    expect(priceOf(prime)?.rate).toBe(
+      '6.25% היום — מעל הריבית הממוצעת בבנקים למשכנתא במסלול פריים, כ-5.35% (נכון ל-08/2026)',
+    )
+  })
+
   test('an offer stored before the engine priced rates shows its interest cost only', () => {
     const { price: _, ...figures } = optionOfferFixed.data.figures
     const old = { ...optionOfferFixed, data: { ...optionOfferFixed.data, figures } }

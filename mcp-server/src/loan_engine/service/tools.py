@@ -227,8 +227,10 @@ class TrackSimulation(_Output):
     )
     average_rate: Decimal | None = Field(
         description=f"The average the track's rate is shown beside: {_CONSUMER_RATE}; for a "
-        f"mortgage's fixed track, {_MORTGAGE_RATES}, as the track is; null for a mortgage's "
-        "prime track and for a track whose rate changes, which are set against no average"
+        f"mortgage's fixed track, {_MORTGAGE_RATES}, as the track is; for a mortgage's unlinked "
+        "prime track, today's prime plus the entered average margin on such tracks; null for "
+        "that track while no margin is entered, for a mortgage's linked prime track and for a "
+        "track whose rate changes, which are set against no average"
     )
     average_rate_month: date | None = Field(description="Month of average_rate")
     against_average: policy.RateAgainstMarket | None = Field(

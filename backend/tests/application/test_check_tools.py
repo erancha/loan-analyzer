@@ -8,7 +8,7 @@ market chart or the options on a scenario on the person's screen."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
@@ -82,6 +82,7 @@ from loan_agent.domain.models import (
 from loan_agent.ports.engine import (
     EngineError,
     OfferTerm,
+    PrimeMargin,
     ScenarioFigures,
     Simulation,
 )
@@ -3730,7 +3731,9 @@ async def test_refinance_at_average_prices_each_track_above_the_average_at_that_
         "not_compared: מסלול 2",
     ]
     assert result.splitlines()[5].startswith("basis: ")
-    (call,) = world.engine.calls
+    # The folder's prime track has no comparison, so the entered margin is looked for first.
+    asked, call = world.engine.calls
+    assert asked[0] == "market_series"
     (track,) = cast(dict[str, Any], call[1])["tracks"]
     assert (call[0], track["annual_rate"], track["term_months"]) == ("simulate", "3.9", 168)
 
@@ -4071,3 +4074,59 @@ async def test_a_changing_track_refuses_a_term_not_past_its_change(track_world: 
     assert (await world.checks.get(PERSON, check_id)).term_months == 180
     assert await world.options.list(check_id) == [before]
     assert await world.awaiting.list(check_id) == []
+
+
+async def test_refinance_at_average_prices_a_prime_track_at_the_average_margin(
+    track_world: World,
+) -> None:
+    """A prime track above the entered average margin is priced at prime plus that margin: its
+    own margin less the gap between its rate today and the average."""
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "similar", "4.1"),
+        _against_market(prime, "4.5", "above", "4.2"),
+        _against_market(linked, "3.1", "similar", "3.2"),
+        prime,
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    world.engine.calls.clear()
+
+    result = await world.tools.refinance_at_average(["מסלול 2"])
+
+    assert result.splitlines()[0].startswith(
+        "above_average: מסלול 2: rate_today 4.5%, average 4.2%"
+    )
+    assert "not_compared: none" in result.splitlines()
+    (call,) = world.engine.calls
+    (track,) = cast(dict[str, Any], call[1])["tracks"]
+    assert (call[0], track["rate_kind"], track["prime_spread"]) == ("simulate", "prime", "-0.80")
+
+
+async def test_a_prime_track_loaded_before_a_margin_was_entered_is_priced_against_it_once(
+    track_world: World,
+) -> None:
+    """The folder reads its tracks with the comparison a margin entered since makes possible,
+    and the track's check keeps it, so the engine prices the track again one time only."""
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "similar", "4.1"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+        _against_market(prime, "4.5", "below", "5.35"),
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    world.engine.prime_margin = PrimeMargin(Decimal("0.6"), date(2026, 11, 1))
+
+    first = await world.tools.refinance_at_average(["מסלול 2"])
+    world.engine.calls.clear()
+    second = await world.tools.refinance_at_average(["מסלול 2"])
+
+    assert "not_above_average: מסלול 2" in first.splitlines()
+    assert second == first
+    assert [name for name, _ in world.engine.calls] == []
+    prime_check = created_checks(world)[1]
+    (held,) = await world.options.list(prime_check.id)
+    assert held.summary.price is not None and held.summary.price.against_market == "below"
+    assert [event.type for event in events_on(world, prime_check.id)].count("option.saved") == 2

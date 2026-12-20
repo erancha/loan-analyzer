@@ -22,7 +22,8 @@ the last good copy on disk.
 The Bank of Israel base URL is `https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow`.
 The consumer-loan series excludes overdrafts and housing-secured credit and mixes fixed and
 variable rates. The housing-loan dataflow serves no average for a variable unlinked rate, the
-prime track of a mortgage, so the engine holds none.
+prime track of a mortgage, so the engine fetches none and compares such a track with
+[the entered prime margin](#the-entered-prime-margin).
 
 ## Request quirks
 

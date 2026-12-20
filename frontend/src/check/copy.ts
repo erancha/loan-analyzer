@@ -154,17 +154,20 @@ const AGAINST_MARKET = {
 } as const satisfies Record<NonNullable<OptionPrice['against_market']>, string>
 
 /** An offer's rate today against the bank average of its kind, with its month: on consumer
- * loans, or for a mortgage's fixed track on mortgage tracks linked as it is. */
+ * loans, for a mortgage's fixed track on mortgage tracks linked as it is, or for a mortgage's
+ * prime track on mortgage prime tracks. */
 export function rateAgainstMarketLine(
   rate: string,
   against: keyof typeof AGAINST_MARKET,
   marketRate: string,
   month: string,
-  track: { mortgage: boolean; cpiLinked: boolean },
+  track: { mortgage: boolean; prime: boolean; cpiLinked: boolean },
 ): string {
   const kind = !track.mortgage
     ? 'להלוואה צרכנית'
-    : `למשכנתא בריבית קבועה ${track.cpiLinked ? 'צמודה למדד' : 'לא צמודה'}`
+    : track.prime
+      ? 'למשכנתא במסלול פריים'
+      : `למשכנתא בריבית קבועה ${track.cpiLinked ? 'צמודה למדד' : 'לא צמודה'}`
   const today = track.cpiLinked ? rateOverIndexLine(rate) : rateTodayLine(rate)
   return `${today} — ${AGAINST_MARKET[against]} בבנקים ${kind}, כ-${marketRate}% (נכון ל-${month})`
 }

@@ -282,16 +282,25 @@ def _mortgage_offer(track: dict[str, object], price: OptionPrice) -> Option:
 def test_a_mortgage_tracks_rate_is_set_against_the_average_of_its_kind() -> None:
     average = {"market_rate": Decimal("3.29"), "market_rate_month": date(2026, 8, 1)}
     linked = _mortgage_offer(
-        {"cpi_linked": True}, OptionPrice(Decimal("3.6"), against_market="above", **average)
+        {"cpi_linked": True, "rate_kind": "fixed", "annual_rate": "3.6"},
+        OptionPrice(Decimal("3.6"), against_market="above", **average),
     )
     prime = _mortgage_offer({}, OptionPrice(Decimal("5.1"), None, None, None))
+    compared = _mortgage_offer(
+        {},
+        OptionPrice(Decimal("6.25"), "above", Decimal("5.35"), date(2026, 11, 1)),
+    )
 
     assert price_text(linked).endswith(
         "rate_today 3.6% on top of the CPI, above the average bank rate on mortgage tracks of "
         "this kind of 3.29% as of 2026-08"
     )
     assert price_text(prime).endswith(
-        "rate_today 5.1%, with no comparison made here for a mortgage's prime track"
+        "rate_today 5.1%, with no comparison made here for this mortgage track"
+    )
+    assert price_text(compared).endswith(
+        "rate_today 6.25%, above the average on mortgage prime tracks of prime +0.60%, which is "
+        "5.35% today, as of 2026-11"
     )
 
 

@@ -83,6 +83,7 @@ from loan_agent.domain.models import (
     LoanRequest,
     Option,
     OptionFigures,
+    OptionPrice,
     OptionSource,
     RateAgainstMarket,
     Reading,
@@ -1934,9 +1935,10 @@ class CheckTools:
         rate on new tracks of its kind is priced at that average over its months left, and the
         difference in the total is code's, each total rounded to the shekel first, as is the
         first payment of all the folder's open tracks with those tracks at the average. A track
-        whose rate is not above the average is named without a price, and so is a track with
-        no figure to compare: a prime track, whose average the engine does not hold, and a track
-        whose rate changes, whose total past the change is not known. Refuses a check that is not a
+        prime track is priced at prime plus the entered average margin. A track whose rate is
+        not above the average is named without a price, and so is a track with no figure to
+        compare: a prime track while no average margin is entered, and a track whose rate
+        changes, whose total past the change is not known. Refuses a check that is not a
         mortgage folder, and a name that is not exactly one open track's."""
         folder = await self._check()
         if not folder.folder:
@@ -1969,7 +1971,8 @@ class CheckTools:
                 not_above.append(name)
                 continue
             assert price.market_rate_month is not None, "a compared rate has its average"
-            replaced = {**track, "annual_rate": str(price.market_rate)}
+            assert price.market_rate is not None, "a compared rate has its average"
+            replaced = {**track, **_at_average(track, price)}
             at_average = (await self._deps.engine.simulate({"tracks": [replaced]})).figures
             paid, paid_at_average = (
                 shekels(held.summary.total_paid),
@@ -2778,7 +2781,55 @@ async def open_tracks(check: Check, deps: ToolDeps) -> list[tuple[str, Option]]:
     for name, track_id in await _loaded_tracks(check, deps, archived=False):
         (held,) = [option for option in await deps.options.list(track_id) if option.existing]
         tracks.append((name, held))
-    return tracks
+    return await _set_against_entered_margin(tracks, deps)
+
+
+def _awaits_prime_margin(held: Option) -> bool:
+    """Whether held is an unlinked prime track at one rate that the engine priced against no
+    average: the track it sets against the entered average margin once one is entered."""
+    (track,) = cast(list[Mapping[str, object]], held.loan["tracks"])
+    price = held.summary.price
+    return (
+        track["rate_kind"] == "prime"
+        and not track["cpi_linked"]
+        and "rate_changes_after_months" not in track
+        and price is not None
+        and price.against_market is None
+    )
+
+
+async def _set_against_entered_margin(
+    tracks: list[tuple[str, Option]], deps: ToolDeps
+) -> list[tuple[str, Option]]:
+    """A folder's tracks with each prime track that was loaded before an average margin was
+    entered priced again, once a margin is: its check keeps the new price, as it keeps one a
+    new term brings, so the engine prices the track again one time only."""
+    if not any(_awaits_prime_margin(held) for _, held in tracks):
+        return tracks
+    if (await deps.engine.market_series(1)).mortgage_prime_margin is None:
+        return tracks
+    priced = []
+    for name, held in tracks:
+        if _awaits_prime_margin(held):
+            simulation = await deps.engine.simulate(held.loan)
+            held = replace(held, summary=simulation.figures)
+            await deps.options.replace(held)
+            await deps.sink.emit(
+                held.check_id, OPTION_SAVED, {**_option_data(held), "result": simulation.structured}
+            )
+        priced.append((name, held))
+    return priced
+
+
+def _at_average(track: Mapping[str, object], price: OptionPrice) -> dict[str, str]:
+    """The rate fields of track at the average its price is set against: the average rate for a
+    fixed track, and for a prime track its margin less the gap between its rate today and the
+    average, which is the average margin."""
+    assert price.market_rate is not None, "a compared rate has its average"
+    if track["rate_kind"] == "prime":
+        margin = Decimal(cast(str, track["prime_spread"])) - (price.rate_today - price.market_rate)
+        return {"prime_spread": str(margin)}
+    return {"annual_rate": str(price.market_rate)}
 
 
 async def track_statements(
@@ -2838,9 +2889,17 @@ def price_text(option: Option) -> str:
     rate = f"rate_today {price.rate_today}%" + (" on top of the CPI" if linked else "")
     if price.against_market is None:
         rate += (
-            ", with no comparison made here for a mortgage's prime track"
+            ", with no comparison made here for this mortgage track"
             if mortgage
             else ", not comparable with the unlinked average"
+        )
+    elif mortgage and tracks[0]["rate_kind"] == "prime":
+        assert price.market_rate_month is not None, "a compared rate has its average"
+        margin = Decimal(_at_average(tracks[0], price)["prime_spread"])
+        rate += (
+            f", {_AGAINST_MARKET[price.against_market]} the average on mortgage prime tracks of "
+            f"prime {margin:+}%, which is {price.market_rate}% today, as of "
+            f"{price.market_rate_month:%Y-%m}"
         )
     else:
         assert price.market_rate_month is not None, "a compared rate has its average"

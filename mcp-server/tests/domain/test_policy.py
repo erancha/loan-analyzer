@@ -12,6 +12,7 @@ from loan_engine.domain.history import MarketHistory, simulate
 from loan_engine.domain.limits import MAX_MORTGAGE_TERM, MAX_TERM
 from loan_engine.domain.models import Track
 from loan_engine.domain.policy import (
+    MarketAverage,
     largest_comfortable_loan,
     lender_tracks,
     market_average,
@@ -253,9 +254,32 @@ def test_a_mortgage_track_is_set_against_the_average_of_its_kind() -> None:
     linked = {**mortgage, "cpi_linked": True}
     assert _priced_against(FLAT, **linked, annual_rate=Decimal("3.6")) == "above"
     assert _priced_against(FLAT, **linked, annual_rate=Decimal("3.3")) == "similar"
-    prime = {"mortgage": True, "term_months": 240, "rate_kind": "prime"}
-    assert _priced_against(FLAT, **prime, prime_spread=Decimal(-1)) is None
-    assert market_average(Track(**_track_fields(**prime, prime_spread=Decimal(-1))), FLAT) is None
+
+
+_MORTGAGE_PRIME = {"mortgage": True, "term_months": 240, "rate_kind": "prime"}
+
+
+def test_a_mortgage_prime_track_has_no_average_until_a_margin_is_entered() -> None:
+    assert _priced_against(FLAT, **_MORTGAGE_PRIME, prime_spread=Decimal(-1)) is None
+    track = Track(**_track_fields(**_MORTGAGE_PRIME, prime_spread=Decimal(-1)))
+    assert market_average(track, FLAT) is None
+
+
+def test_a_mortgage_prime_track_is_set_against_prime_plus_the_entered_margin() -> None:
+    entered = dataclasses.replace(
+        FLAT,
+        mortgage_prime_margin=Decimal("-0.59"),
+        mortgage_prime_margin_month=date(2026, 9, 1),
+    )
+    # Prime today is 5.0, so the average prime track charges 4.41.
+    track = Track(**_track_fields(**_MORTGAGE_PRIME, prime_spread=Decimal("0.5")))
+    assert market_average(track, entered) == MarketAverage(Decimal("4.41"), date(2026, 9, 1))
+    assert _priced_against(entered, **_MORTGAGE_PRIME, prime_spread=Decimal("0.5")) == "above"
+    assert _priced_against(entered, **_MORTGAGE_PRIME, prime_spread=Decimal("-0.5")) == "similar"
+    assert _priced_against(entered, **_MORTGAGE_PRIME, prime_spread=Decimal(-1)) == "below"
+    # The entered margin is of unlinked prime tracks, so a linked one is set against nothing.
+    linked = {**_MORTGAGE_PRIME, "cpi_linked": True, "prime_spread": Decimal("0.5")}
+    assert _priced_against(entered, **linked) is None
 
 
 def test_an_offer_proposes_its_own_maximum_when_nothing_is_under_the_limit() -> None:
