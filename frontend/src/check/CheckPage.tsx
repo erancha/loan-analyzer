@@ -10,6 +10,7 @@ import {
   sendMethodsQuestion,
   sendMessage,
   sendOffer,
+  sendPrimeAverage,
   sendUnanswered,
   sendOfferSample,
   sendOpening,
@@ -350,6 +351,9 @@ export function CheckPage({
       return deliver(() => sendTermCeiling(checkId, given.line, given.ceiling))
     } else if ('offer' in given) {
       return deliver(() => sendOffer(checkId, given.line, given.offer))
+    } else if ('primeAverage' in given) {
+      const { margin, month } = given.primeAverage
+      return deliver(() => sendPrimeAverage(checkId, given.line, margin, month))
     } else if (given.update !== null) {
       await saveFinances(checkId, given.update)
       onChecksChanged()

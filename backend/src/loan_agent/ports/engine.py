@@ -3,8 +3,8 @@ ceiling searches (terms and the largest loan), the readings of an offer of open 
 market data, with money as Decimal.
 
 - LoanEngine: the engine calls
-- Bounds, Simulation, ScenarioFigures, OfferTerm, ProposedTerm, OfferReadings, MarketSeries:
-  their parsed results
+- Bounds, Simulation, ScenarioFigures, OfferTerm, ProposedTerm, OfferReadings, MarketSeries,
+  PrimeMargin: their parsed results
 - EngineError: a call the engine refused, or a loan of more than one track, which the agent does
   not price; the message names the fault
 """
@@ -91,6 +91,15 @@ class MarketPoint:
 
 
 @dataclass(frozen=True)
+class PrimeMargin:
+    """The average margin over prime on new housing loans at a prime rate, in percentage points
+    (negative under prime), for a month: the Bank of Israel's figure as an admin entered it."""
+
+    margin: Decimal
+    month: date
+
+
+@dataclass(frozen=True)
 class MarketSeries:
     """The latest months of each series, oldest first."""
 
@@ -116,6 +125,8 @@ class MarketSeries:
     mortgage_rate_month: date
     above_mortgage_fixed_rate_from: Decimal
     """The annual percent over which the engine calls a rate above mortgage_fixed_rate."""
+    mortgage_prime_margin: PrimeMargin | None
+    """None until an admin enters one."""
 
 
 @runtime_checkable
@@ -178,6 +189,11 @@ class LoanEngine(Protocol):
 
     async def market_series(self, months: int) -> MarketSeries:
         """The latest months of the prime and of the CPI's monthly change."""
+        ...
+
+    async def set_mortgage_prime_margin(self, entered: PrimeMargin) -> PrimeMargin | None:
+        """Records the margin an admin entered and returns the one it replaces, None when there
+        was none. Raises EngineError for a margin or a month the engine refuses."""
         ...
 
     async def simulate_scenario(

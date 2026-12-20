@@ -8,7 +8,8 @@ Core building blocks:
   shows them
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
   /archive, /restore and /folder, POST /api/checks/{id}/messages, /market-sample, /methods-question,
-  /offer-sample, /schedule, /term-ceiling, /opening, /term-confirmation and /unanswered, PUT
+  /offer-sample, /prime-average, /schedule, /term-ceiling, /opening, /term-confirmation and
+  /unanswered, PUT
   /api/checks/{id}/finances and /term, PUT /api/checks/{id}/awaiting-offers/{awaiting_id} and
   its /amount
 - register_error_handlers: another person's check answers 404 like an unknown one, as does an
@@ -18,7 +19,9 @@ Core building blocks:
   check, a second archive, a restore of a check that is open, a folder of a check that holds a
   loan or a message, and an opening on a folder; figures, a term, a reading, an amount answer, an
   opening's loan, a form's offer that cannot be saved or the schedule of an option the check does
-  not hold answer 422 with the reason; a message over the cap answers 429 with Retry-After
+  not hold answer 422 with the reason, as does a prime average the engine refuses; a prime
+  average from anyone but an admin answers 403; a message over the cap answers 429 with
+  Retry-After
 """
 
 import math
@@ -37,6 +40,7 @@ from loan_agent.domain.errors import (
     CheckNotRestorableError,
     FinancesError,
     FolderHoldsNoLoanError,
+    NotAdminError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -54,6 +58,7 @@ from loan_agent.platform.api.schemas import (
     MarketRates,
     Message,
     Opening,
+    PrimeAverage,
     ReadingConfirmation,
     Schedule,
     TermCeiling,
@@ -61,7 +66,7 @@ from loan_agent.platform.api.schemas import (
     TrackSummary,
 )
 from loan_agent.platform.dependencies import AppDeps, Deps, Runner, get_deps
-from loan_agent.ports.engine import EngineError
+from loan_agent.ports.engine import EngineError, PrimeMargin
 from loan_agent.ports.repositories import MessageSpan
 
 router = APIRouter(prefix="/api/checks")
@@ -288,6 +293,16 @@ async def send_methods_question(
     await runner.send_methods_question(user, check_id, body.text)
 
 
+@router.post("/{check_id}/prime-average", status_code=status.HTTP_202_ACCEPTED)
+async def send_prime_average(
+    check_id: str, body: PrimeAverage, user: CurrentUser, runner: Runner
+) -> None:
+    """The prime average form's margin and month, from an admin: the engine records them and a
+    fixed reply follows on the event stream with no model call. The errors are a message's, 403
+    for anyone but an admin, and 422 with the reason for a figure the engine refuses."""
+    await runner.send_prime_average(user, check_id, body.text, PrimeMargin(body.margin, body.month))
+
+
 @router.post("/{check_id}/schedule", status_code=status.HTTP_202_ACCEPTED)
 async def send_schedule(check_id: str, body: Schedule, user: CurrentUser, runner: Runner) -> None:
     """The person's click on an option's total, answered with its repayment schedule and no
@@ -363,6 +378,11 @@ def register_error_handlers(app: FastAPI) -> None:
             headers={"Retry-After": str(math.ceil(wait.total_seconds()))},
         )
 
+    async def not_admin(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, NotAdminError)
+        return JSONResponse({"detail": "admins only"}, status_code=status.HTTP_403_FORBIDDEN)
+
+    app.add_exception_handler(NotAdminError, not_admin)
     app.add_exception_handler(CheckNotFoundError, not_found)
     app.add_exception_handler(AwaitingOfferNotFoundError, awaiting_not_found)
     app.add_exception_handler(TurnConflictError, conflict)

@@ -17,6 +17,7 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   ask: 'מנסח שאלה',
   ask_term: 'מחשב את מספר החודשים',
   ask_offer: 'מכין את טופס ההצעה',
+  ask_prime_average: 'מכין את טופס הממוצע',
   show_chart: 'מכין גרף של נתוני השוק',
   show_scenario: 'מחשב תרחיש',
   show_status: 'מסכם את מצב הבדיקה',

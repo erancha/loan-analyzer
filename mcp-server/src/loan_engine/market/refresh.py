@@ -2,11 +2,12 @@
 
 - build_history(): aligns the daily rate, the CPI and the average-rate series into a
   MarketHistory
-- refresh(): fetches, saves on success, and returns the stored history when a fetch or the
-  alignment fails
+- refresh(): fetches, saves on success with the entered prime margin of the stored history, and
+  returns the stored history when a fetch or the alignment fails
 """
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -125,13 +126,20 @@ async def refresh(store: SeriesStore, client: httpx2.AsyncClient) -> MarketHisto
             )
         except ValueError as error:
             failed["series_alignment"] = error
+    stored = store.load()
     if history is not None:
+        if stored is not None:
+            # No fetched series holds the margin a person entered, so it lives only in the store.
+            history = replace(
+                history,
+                mortgage_prime_margin=stored.mortgage_prime_margin,
+                mortgage_prime_margin_month=stored.mortgage_prime_margin_month,
+            )
         store.save(history, datetime.now(UTC))
         _log.info("market data refreshed", **_data_dates(history))
         return history
 
     names = sorted(failed)
-    stored = store.load()
     if stored is None:
         raise MarketDataUnavailableError(
             f"no stored market data and these series failed: {', '.join(names)}"

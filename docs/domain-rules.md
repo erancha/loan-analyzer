@@ -178,8 +178,9 @@ whole amount on one rate. Its tracks are marked `mortgage`, and for them:
 - no worst case is calculated;
 - a fixed rate is compared with the Bank of Israel's average rate on new housing loans at a
   fixed rate, the unlinked average (4.62% in 2026-08) for an unlinked track and the CPI-linked
-  one (3.29%) for a linked track; a prime track gets no comparison, since no average is
-  published for it;
+  one (3.29%) for a linked track; a prime track gets no comparison: the average margin over
+  prime that an admin enters ([Market data](market-data.md#the-entered-prime-margin)) is stated
+  when asked for, and no track is set against it;
 - the examples are two fixed tracks, one unlinked and one linked to the CPI, each at the average
   of its kind, and the term and loan searches below price the unlinked one alone.
 

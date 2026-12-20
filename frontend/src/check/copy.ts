@@ -755,7 +755,8 @@ export function termsCeilingNote(ceiling: string): string {
 }
 
 /** The question a bubble shows: a field's question, the term card's line, the title of the terms
- * card, the offer form or a scenario form, the clone offer, or the model's own sentence. */
+ * card, the offer form, a scenario form or the prime average form, the clone offer, or the
+ * model's own sentence. */
 export function questionText(question: Question): string {
   if (question.kind === 'term') {
     return termLine(question.term_months, question.first_payment, question.basis)
@@ -763,6 +764,7 @@ export function questionText(question: Question): string {
   if (question.kind === 'terms') return termsTitle(question.rows.map((row) => row.term_months))
   if (question.kind === 'offer') return OFFER_FORM_TITLE
   if (question.kind === 'scenario') return SCENARIO_FORM[question.movement].title
+  if (question.kind === 'prime_average') return PRIME_AVERAGE_FORM.title
   if (question.offer_clone === true) return CLONE_QUESTION
   const { field } = question
   return field === null ? question.text : FIELD_COPY[field].text
@@ -1103,6 +1105,25 @@ export const SCENARIO_FORM: Record<
     subject: 'המדד',
   },
 }
+/** The form an admin enters the Bank of Israel's average margin on mortgage prime tracks in. */
+export const PRIME_AVERAGE_FORM = {
+  title: 'ממוצע המרווח במסלולי פריים במשכנתאות',
+  intro:
+    'הערך מהדוח החודשי של בנק ישראל על הלוואות לדיור: המרווח הממוצע מהפריים במסלול בריבית משתנה לא צמודה. מרווח מתחת לפריים נכתב עם מינוס, למשל ‎-0.59.',
+  margin: 'מרווח מהפריים',
+  month: 'חודש הדוח',
+  save: 'שמירה',
+  marginRefused: 'יש לכתוב מספר עם עד שתי ספרות אחרי הנקודה, למשל ‎-0.59',
+  monthRefused: 'יש לבחור את חודש הדוח',
+}
+
+/** The line the prime average form sends: the margin with its sign, and the month as MM/YYYY. */
+export function primeAverageLine(margin: string, month: string): string {
+  const [year, monthOfYear] = month.split('-')
+  const signed = margin.startsWith('-') ? margin : `+${margin}`
+  return `ממוצע משכנתאות פריים: פריים ${signed}% לחודש ${monthOfYear}/${year}`
+}
+
 export const SCENARIO_RUN = 'בדיקה'
 export const SCENARIO_RISE_REFUSED = 'יש לכתוב מספר, למשל 1 או 2.5'
 

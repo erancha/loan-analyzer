@@ -48,6 +48,10 @@ class CheckNotFreshError(Exception):
         self.check_id = check_id
 
 
+class NotAdminError(Exception):
+    """The person is not an admin, and asked for what only an admin may do."""
+
+
 class FolderHoldsNoLoanError(Exception):
     """The check is a mortgage folder, which never holds a loan."""
 

@@ -388,6 +388,21 @@ async def test_system_prompt_is_hebrew_and_first(world: World) -> None:
     assert len(hebrew) > 0.8 * len(letters)
 
 
+async def test_only_an_admin_s_graph_binds_the_prime_average_form(world: World) -> None:
+    model = ScriptedChatModel(replies=[])
+    build_agent_graph(
+        model,
+        follow_up_model=model,
+        instructions=SystemMessage(SYSTEM_PROMPT),
+        engine_tools=[],
+        tool_deps=world.deps,
+        checkpointer=world.saver,
+        admin=True,
+    )
+
+    assert {tool.name for tool in model.tools} == {*CHECK_TOOL_NAMES, "ask_prime_average"}
+
+
 async def test_model_is_bound_to_engine_and_check_tools(world: World) -> None:
     model = ScriptedChatModel(replies=[])
     run(world, model)
@@ -544,7 +559,8 @@ async def test_tool_activity_names_every_agent_tool(world: World) -> None:
         encoding="utf-8"
     )
     named = set(re.findall(r"^  ([a-z_]+): '", activity, re.MULTILINE))
-    assert named == {tool.name for tool in model.tools} | MODEL_ENGINE_TOOLS
+    # The admins' tool is bound on their graph alone.
+    assert named == {tool.name for tool in model.tools} | MODEL_ENGINE_TOOLS | {"ask_prime_average"}
 
 
 async def test_each_model_call_publishes_its_step_and_the_tools_it_chose(world: World) -> None:

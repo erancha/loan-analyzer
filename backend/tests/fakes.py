@@ -54,6 +54,7 @@ from loan_agent.ports.engine import (
     MarketSeries,
     OfferReadings,
     OfferTerm,
+    PrimeMargin,
     ProposedTerm,
     ScenarioFigures,
     Simulation,
@@ -519,6 +520,8 @@ class FakeLoanEngine:
     suggest_error: EngineError | None = None
     assess_error: EngineError | None = None
     market_error: EngineError | None = None
+    prime_margin: PrimeMargin | None = None
+    prime_margin_error: EngineError | None = None
     scenarios: list[ScenarioFigures] = field(default_factory=list)
     scenario_error: EngineError | None = None
     offer_terms: OfferTerm = COMFORTABLE_OFFER_TERM
@@ -642,7 +645,17 @@ class FakeLoanEngine:
         self.calls.append(("market_series", {"months": months}))
         if self.market_error is not None:
             raise self.market_error
-        return market_series_of(engine_fixture("market_series"))
+        return replace(
+            market_series_of(engine_fixture("market_series")),
+            mortgage_prime_margin=self.prime_margin,
+        )
+
+    async def set_mortgage_prime_margin(self, entered: PrimeMargin) -> PrimeMargin | None:
+        self.calls.append(("set_mortgage_prime_margin", {"entered": entered}))
+        if self.prime_margin_error is not None:
+            raise self.prime_margin_error
+        previous, self.prime_margin = self.prime_margin, entered
+        return previous
 
 
 @dataclass(frozen=True)

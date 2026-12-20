@@ -42,9 +42,10 @@ class Settings(BaseSettings):
     llm_retry_model: str | None = None
     """provider:model of the model the retry phrase switches a turn to, of llm_model's provider,
     since it calls with the same llm_api_key."""
-    llm_retry_emails: frozenset[str] = frozenset()
-    """The lowercase emails of the people whose retry phrase reruns their previous message on
-    llm_retry_model; for everyone else the phrase is an ordinary message."""
+    admin_emails: str = ""
+    """The comma-separated emails of the admins: the people whose retry phrase reruns their
+    previous message on llm_retry_model, and who may enter the average margin on mortgage prime
+    tracks. For everyone else the phrase is an ordinary message and the form does not exist."""
     google_client_id: str
     """The OAuth client of the page's Sign in with Google button; the audience every token must
     name."""
@@ -84,21 +85,20 @@ class Settings(BaseSettings):
             raise ValueError(f"AGENT_TURN_LIMIT_OVERRIDES keys must be lowercase: {mixed}")
         return overrides
 
-    @field_validator("llm_retry_emails")
-    @classmethod
-    def _require_lowercase_retry_emails(cls, emails: frozenset[str]) -> frozenset[str]:
-        mixed = sorted(email for email in emails if email != email.lower())
-        if mixed:
-            raise ValueError(f"LLM_RETRY_EMAILS must be lowercase: {mixed}")
-        return emails
+    @property
+    def admin_email_set(self) -> frozenset[str]:
+        """admin_emails as lowercase addresses."""
+        return frozenset(
+            part.strip().lower() for part in self.admin_emails.split(",") if part.strip()
+        )
 
     @model_validator(mode="after")
     def _require_supported_model(self) -> Self:
         provider = _provider_of("LLM_MODEL", self.llm_model)
-        if self.llm_retry_model is None:
-            if self.llm_retry_emails:
-                raise ValueError("LLM_RETRY_EMAILS needs LLM_RETRY_MODEL")
-        elif _provider_of("LLM_RETRY_MODEL", self.llm_retry_model) != provider:
+        if (
+            self.llm_retry_model is not None
+            and _provider_of("LLM_RETRY_MODEL", self.llm_retry_model) != provider
+        ):
             raise ValueError(
                 f"LLM_RETRY_MODEL={self.llm_retry_model!r} must be of LLM_MODEL's provider "
                 f"{provider!r}, since it calls with the same LLM_API_KEY"

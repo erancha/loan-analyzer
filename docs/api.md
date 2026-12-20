@@ -92,6 +92,11 @@ that holds an option or an awaiting offer, reach the model, and only those count
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose`, `amount` and `mortgage`
   (whether the loan is a track of a mortgage), saved as the loan before the line is stored; a
   mortgage folder refuses it.
+- `POST /api/checks/{check_id}/prime-average` — admins only (`ADMIN_EMAILS`): the `margin`, in
+  percentage points over prime, and the `month`, its first day, of the average margin on mortgage
+  prime tracks, entered on the form an admin's request shows. The engine records them and a fixed
+  reply names the margin recorded and the one it replaces, with no model call; 403 for anyone
+  else, 422 with the reason for a figure the engine refuses.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
   on a check that holds an option or an awaiting offer, a model turn.

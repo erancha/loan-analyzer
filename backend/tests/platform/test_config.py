@@ -23,7 +23,7 @@ OPTIONAL = (
     "AGENT_TURN_LIMIT",
     "AGENT_TURN_LIMIT_OVERRIDES",
     "LLM_RETRY_MODEL",
-    "LLM_RETRY_EMAILS",
+    "ADMIN_EMAILS",
     "AGENT_TURN_WINDOW_HOURS",
     "AGENT_LOG_LEVEL",
     "AGENT_HTTPS_ONLY",
@@ -96,29 +96,23 @@ def test_openai_is_a_supported_provider(env: pytest.MonkeyPatch) -> None:
     assert Settings().llm_model == "openai:gpt-5.4"
 
 
-def test_the_retry_model_and_its_emails_are_read(env: pytest.MonkeyPatch) -> None:
+def test_the_retry_model_is_read(env: pytest.MonkeyPatch) -> None:
     env.setenv("LLM_RETRY_MODEL", "anthropic:claude-opus-5-5")
-    env.setenv("LLM_RETRY_EMAILS", '["dana@example.com"]')
-    settings = Settings()
-    assert settings.llm_retry_model == "anthropic:claude-opus-5-5"
-    assert settings.llm_retry_emails == frozenset({"dana@example.com"})
+    assert Settings().llm_retry_model == "anthropic:claude-opus-5-5"
 
 
-@pytest.mark.parametrize(
-    ("model", "emails", "reason"),
-    [
-        ("openai:gpt-6.2-astra", '["dana@example.com"]', "LLM_API_KEY"),
-        (None, '["dana@example.com"]', "LLM_RETRY_MODEL"),
-        ("anthropic:claude-opus-5-5", '["Dana@Example.com"]', "lowercase"),
-    ],
-)
-def test_the_retry_settings_refuse_what_could_never_apply(
-    env: pytest.MonkeyPatch, model: str | None, emails: str, reason: str
-) -> None:
-    if model is not None:
-        env.setenv("LLM_RETRY_MODEL", model)
-    env.setenv("LLM_RETRY_EMAILS", emails)
-    with pytest.raises(ValidationError, match=reason):
+def test_the_admin_emails_are_read_as_lowercase_addresses(env: pytest.MonkeyPatch) -> None:
+    env.setenv("ADMIN_EMAILS", "Dana@Example.com, omer@example.com,")
+    assert Settings().admin_email_set == frozenset({"dana@example.com", "omer@example.com"})
+
+
+def test_no_admin_emails_names_no_admin(env: pytest.MonkeyPatch) -> None:
+    assert Settings().admin_email_set == frozenset()
+
+
+def test_the_retry_model_of_another_provider_is_refused(env: pytest.MonkeyPatch) -> None:
+    env.setenv("LLM_RETRY_MODEL", "openai:gpt-6.2-astra")
+    with pytest.raises(ValidationError, match="LLM_API_KEY"):
         Settings()
 
 

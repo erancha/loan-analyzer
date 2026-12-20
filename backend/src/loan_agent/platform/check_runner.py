@@ -2,10 +2,10 @@
 
 Core building blocks:
 - CheckRunner.create: a new, empty check for the signed-in person
-- CheckRunner.send: records the person's message and runs the turn as a background task; the
-  retry phrase of a person RetryRoute lists reruns their last other message on its stronger
-  model, and the page's sample mortgage sent as given in a mortgage folder loads its tracks with
-  no model call
+- CheckRunner.send: records the person's message and runs the turn as a background task; an
+  admin's turns run on AdminRoute's graph, an admin's retry phrase reruns their last other
+  message on RetryRoute's stronger model, and the page's sample mortgage sent as given in a
+  mortgage folder loads its tracks with no model call
 - CheckRunner.send_term_ceiling: records the payment ceiling the person typed on the term card,
   saves it, shows the term card for it and saves its term, then shows the offer form with no
   model call, or, on a check with options, runs a model turn as a confirmed term does
@@ -17,6 +17,9 @@ Core building blocks:
   differ and answers it with one fixed text, with no model call, as a turn the conversation keeps
 - CheckRunner.send_schedule: records the line of a click on an option's total and answers it with
   the option's repayment schedule as a table, with no model call
+- CheckRunner.send_prime_average: records through the engine the average margin on mortgage prime
+  tracks that an admin entered on its form, and answers with the margin recorded and the one it
+  replaces, with no model call
 - CheckRunner.send_opening: saves the opening card's goal and amount as the check's loan, records
   the card's line and shows the term card, with no model call; a mortgage folder refuses it
 - CheckRunner.make_folder: makes a check with no loan and no message of the person's a mortgage
@@ -122,15 +125,18 @@ from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
 from loan_agent.application.methods_answer import METHODS_ANSWER
 from loan_agent.application.mortgage_sample import is_sample, sample_tracks
+from loan_agent.application.prime_average import margin_text
 from loan_agent.domain.errors import (
     CheckArchivedError,
     CheckNotFreshError,
     CheckNotRestorableError,
     FolderHoldsNoLoanError,
+    NotAdminError,
     TurnConflictError,
     TurnLimitError,
 )
 from loan_agent.domain.models import Check, Finances, MessageStatus, ReadingKind, User
+from loan_agent.ports.engine import PrimeMargin
 from loan_agent.ports.events import (
     CEILING_SET,
     CHART_SHOWN,
@@ -246,6 +252,11 @@ SLOW_TURN = timedelta(seconds=15)
 RETRY_PHRASE = "נסה שוב אח שלי"
 """Compared with commas, periods, exclamation and question marks dropped and spaces collapsed."""
 
+# What an admin reads after the prime average form recorded their figure.
+PRIME_AVERAGE_RECORDED = "הממוצע נשמר: {margin}. {previous}"
+PRIME_AVERAGE_PREVIOUS = "הערך הקודם היה {margin}."
+PRIME_AVERAGE_FIRST = "לא היה ערך קודם."
+
 # The model reads this as the result of each unanswered tool call. The tool node runs one model
 # message's calls concurrently, so another call from that message may have saved before one failed.
 TOOL_CALL_OUTCOME_UNKNOWN = (
@@ -274,13 +285,30 @@ class _Draft:
 
 @dataclass(frozen=True)
 class RetryRoute:
-    """A graph on a stronger model over the same conversations, the provider:model name of that
-    model, and the lowercase emails of the people whose retry phrase reruns their previous
-    message on it. The old reply stays; the rerun answers below it."""
+    """A graph on a stronger model over the same conversations and the provider:model name of
+    that model. An admin's retry phrase reruns their previous message on it; the old reply stays
+    and the rerun answers below it."""
 
     graph: AgentGraph
     model: str
+
+
+@dataclass(frozen=True)
+class AdminRoute:
+    """The lowercase emails of the admins, and the graph their turns run on: the people's graph
+    over the same conversations, which also offers the tools of an admin alone."""
+
+    graph: AgentGraph
     emails: frozenset[str]
+
+
+def _prime_average_reply(entered: PrimeMargin, previous: PrimeMargin | None) -> str:
+    was = (
+        PRIME_AVERAGE_FIRST
+        if previous is None
+        else PRIME_AVERAGE_PREVIOUS.format(margin=margin_text(previous))
+    )
+    return PRIME_AVERAGE_RECORDED.format(margin=margin_text(entered), previous=was)
 
 
 _RETRY_PUNCTUATION = str.maketrans(",.!?", "    ")
@@ -334,12 +362,17 @@ class CheckRunner:
         window: timedelta,
         clock: Callable[[], datetime],
         retry: RetryRoute | None,
+        admins: AdminRoute | None,
         mortgage_sample: str | None,
     ) -> None:
         """mortgage_sample: the page's sample mortgage text, None when the agent serves no page."""
         self._graph = graph
         self._mortgage_sample = mortgage_sample
         self._retry_route = retry
+        self._admin_route = admins
+        # The ids of the admins who sent anything since the process started. A turn is handed
+        # its person's id alone, and every turn starts from a send that sees the person.
+        self._admin_ids: set[str] = set()
         self._checks = checks
         self._events = events
         self._sink = sink
@@ -381,12 +414,44 @@ class CheckRunner:
         )
 
     def _may_retry(self, user: User, text: str) -> bool:
+        return self._retry_route is not None and self._is_admin(user) and _is_retry_phrase(text)
+
+    def _is_admin(self, user: User) -> bool:
         return (
-            self._retry_route is not None
+            self._admin_route is not None
             and user.email is not None
-            and user.email.lower() in self._retry_route.emails
-            and _is_retry_phrase(text)
+            and user.email.lower() in self._admin_route.emails
         )
+
+    async def send_prime_average(
+        self, user: User, check_id: str, text: str, entered: PrimeMargin
+    ) -> None:
+        """The average margin on mortgage prime tracks an admin entered on its form: the engine
+        records it before the line is stored, and a fixed reply names it and the one it replaces,
+        with no model call. It raises as send does, the cap aside, NotAdminError for anyone but
+        an admin, and EngineError for a margin or a month the engine refuses; nothing is
+        recorded then."""
+        if not self._is_admin(user):
+            raise NotAdminError
+        replaced: list[PrimeMargin | None] = []
+
+        async def record() -> None:
+            replaced.append(await self._tool_deps.engine.set_mortgage_prime_margin(entered))
+            # A warning, so the shipped log level shows it: every person's answers read it.
+            log.warning(
+                "prime average recorded",
+                user_id=user.id,
+                margin=str(entered.margin),
+                month=entered.month.isoformat(),
+            )
+
+        async def answer(user_id: str, check_id: str, text: str) -> None:
+            async def reply(tools: CheckTools) -> AIMessage:
+                return await self._say(check_id, _prime_average_reply(entered, replaced[0]))
+
+            await self._answer_without_model(user_id, check_id, text, "prime average", reply)
+
+        await self._start(user, check_id, text, answer, reaches_model=False, before=record)
 
     async def send_term_ceiling(
         self, user: User, check_id: str, text: str, payment_ceiling: Decimal
@@ -514,7 +579,7 @@ class CheckRunner:
             recorded.extend(code_call(SAVE_OFFER, arguments, result))
 
         async def answer(user_id: str, check_id: str, text: str) -> None:
-            await self._run_on(self._graph, user_id, check_id, text, recorded)
+            await self._run_on(self._graph_of(user_id), user_id, check_id, text, recorded)
 
         await self._start(user, check_id, text, answer, reaches_model=True, before=save, held=held)
 
@@ -764,6 +829,8 @@ class CheckRunner:
         held are stored right after the message."""
         async with self._send_lock:
             await self._idle_open_check(user, check_id)
+            if self._is_admin(user):
+                self._admin_ids.add(user.id)
             counted = reaches_model if isinstance(reaches_model, bool) else await reaches_model()
             if counted:
                 await self._require_message_left(user)
@@ -780,7 +847,15 @@ class CheckRunner:
             turn.add_done_callback(lambda done: self._forget(check_id, done))
 
     async def _run(self, user_id: str, check_id: str, text: str) -> None:
-        await self._run_on(self._graph, user_id, check_id, text)
+        await self._run_on(self._graph_of(user_id), user_id, check_id, text)
+
+    def _graph_of(self, user_id: str) -> AgentGraph:
+        """The graph the person's turns run on: the admins' for an admin, so that a conversation
+        that holds a call of an admin's tool is never read with that tool missing."""
+        if user_id in self._admin_ids:
+            assert self._admin_route is not None, "an admin id is noted only with an admin route"
+            return self._admin_route.graph
+        return self._graph
 
     async def _retry(self, user_id: str, check_id: str, text: str) -> None:
         """Sends the person's last message that is not itself the retry phrase again, on the retry

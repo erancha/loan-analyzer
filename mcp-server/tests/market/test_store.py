@@ -1,6 +1,8 @@
-"""SeriesStore restores the history it saved and keeps the stored file when a save fails."""
+"""SeriesStore restores the history it saved, with the average margin on mortgage prime tracks
+entered into it, and keeps the stored file when a save fails."""
 
 import os
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -40,6 +42,19 @@ def test_store_round_trip(tmp_path: Path):
     store.save(_history(), FETCHED_AT)
 
     assert store.load() == _history()
+
+
+def test_a_recorded_prime_margin_is_stored_beside_the_history(tmp_path: Path):
+    store = SeriesStore(tmp_path / "series.json")
+    store.save(_history(), FETCHED_AT)
+
+    store.save_prime_margin(Decimal("-0.59"), date(2026, 11, 1))
+
+    assert store.load() == replace(
+        _history(),
+        mortgage_prime_margin=Decimal("-0.59"),
+        mortgage_prime_margin_month=date(2026, 11, 1),
+    )
 
 
 def test_store_write_is_atomic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

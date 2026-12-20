@@ -4,8 +4,10 @@
 - Output models: Bounds, LoanSimulation (TrackSimulation, UntilChange, Window, MoneyRange,
   MonthRow),
   ScenarioSimulation (PricedScenario, ScenarioTrack), ComfortableTerm, OfferTerm, ProposedTerm,
-  LargestLoan, TrackSuggestions, MarketSeries (PrimeMonth, CpiMonth), OfferReadings (Reading)
-- register_tools(): adds the tools to a server; each reads market data from history_provider
+  LargestLoan, TrackSuggestions, MarketSeries (PrimeMonth, CpiMonth), PrimeMarginRecorded,
+  OfferReadings (Reading)
+- register_tools(): adds the tools to a server; each reads market data from history_provider,
+  and set_mortgage_prime_margin hands the margin a person entered to record_prime_margin
 
 simulate_loan and simulate_scenario return their simulation as structured content and only a short
 summary as text, so simulate_loan's month-by-month schedule reaches the agent without filling the
@@ -436,6 +438,23 @@ class MarketSeries(_Output):
         description="The annual percent over which a rate is above mortgage_fixed_rate, not "
         "similar to it"
     )
+    mortgage_prime_margin: Decimal | None = Field(
+        description="The average margin over prime on new housing loans at a prime rate, in "
+        "percentage points (-0.59 is prime minus 0.59), as a person entered it from the Bank of "
+        "Israel's monthly report; null when none was entered"
+    )
+    mortgage_prime_margin_month: date | None = Field(
+        description="Month of mortgage_prime_margin; null with it"
+    )
+
+
+class PrimeMarginRecorded(_Output):
+    margin: Decimal = Field(description="The margin recorded, percentage points over prime")
+    month: date = Field(description="Its month")
+    previous_margin: Decimal | None = Field(
+        description="The margin it replaces; null when none was entered before"
+    )
+    previous_month: date | None = Field(description="Month of previous_margin; null with it")
 
 
 class Reading(_Output):
@@ -560,7 +579,9 @@ def _monthly_totals(schedules: Sequence[schedule.Schedule]) -> list[Decimal]:
 
 
 def register_tools(
-    server: MCPServer[Any], history_provider: Callable[[], history.MarketHistory]
+    server: MCPServer[Any],
+    history_provider: Callable[[], history.MarketHistory],
+    record_prime_margin: Callable[[Decimal, date], None],
 ) -> None:
     @server.tool()
     def assess_affordability(profile: Annotated[Profile, Field(description=_PROFILE)]) -> Bounds:
@@ -687,6 +708,43 @@ def register_tools(
             mortgage_linked_rate=market.mortgage_linked_rate,
             mortgage_rate_month=market.mortgage_rate_month,
             above_mortgage_fixed_rate_from=market.mortgage_fixed_rate + SIMILAR_RATE_POINTS,
+            mortgage_prime_margin=market.mortgage_prime_margin,
+            mortgage_prime_margin_month=market.mortgage_prime_margin_month,
+        )
+
+    @server.tool()
+    def set_mortgage_prime_margin(
+        margin: Annotated[
+            Decimal,
+            Field(
+                ge=MIN_PRIME_SPREAD,
+                le=MAX_PRIME_SPREAD,
+                decimal_places=2,
+                description="The average margin over prime, percentage points; negative under "
+                "prime",
+            ),
+        ],
+        month: Annotated[date, Field(description="The month the average is for, its first day")],
+    ) -> PrimeMarginRecorded:
+        """Call this to record the average margin over prime on new housing loans at a prime rate
+        that the Bank of Israel published for a month, which no fetched series holds. Returns the
+        margin and month recorded and the ones they replace. Refuses a month after the month of
+        the latest Bank of Israel rate.
+        """
+        market = history_provider()
+        if month.day != 1:
+            raise ToolError(f"month must be the first day of its month, not {month}")
+        if month > market.rate_as_of.replace(day=1):
+            raise ToolError(
+                f"month {month:%Y-%m} is after {market.rate_as_of:%Y-%m}, the month of the "
+                "latest Bank of Israel rate"
+            )
+        record_prime_margin(margin, month)
+        return PrimeMarginRecorded(
+            margin=margin,
+            month=month,
+            previous_margin=market.mortgage_prime_margin,
+            previous_month=market.mortgage_prime_margin_month,
         )
 
     @server.tool()

@@ -1,8 +1,8 @@
 """The agent loop: a language model leads the Hebrew conversation and calls the engine's tools and
 the check tools until it has a reply for the person, has asked them a question through ask,
-ask_term, ask_offer or compare_terms, or read_offer has put an offer's readings, show_status the
-check's status, or add_mortgage_tracks the checks it created, on their screen; each check's
-conversation is one checkpoint thread.
+ask_term, ask_offer, compare_terms or an admin's ask_prime_average, or read_offer has put an
+offer's readings, show_status the check's status, or add_mortgage_tracks the checks it created,
+on their screen; each check's conversation is one checkpoint thread.
 
 - build_agent_graph: the model node and the tool node over the thread's messages, as an
   AgentGraph; a reply's tool calls skip the tool node and are refused when an argument holds a
@@ -16,7 +16,8 @@ conversation is one checkpoint thread.
   chooses tools; a reply that states a recommendation the check lacks, promises results later,
   holds a NUL character or has English words the person did not write is discarded and asked for
   once more, and a model that asks for the same tool calls more than SAME_CALLS_LIMIT times in a
-  row fails the turn with RepeatedToolCallsError
+  row fails the turn with RepeatedToolCallsError; a graph built for the admins also offers
+  ask_prime_average, the form that takes the average margin on mortgage prime tracks
 - code_call: a call code made, with its result, recorded in the conversation as if the model had
   made it, so the model reads it as its own
 - check_config: the run configuration naming the person and the check, with the turn's step
@@ -225,6 +226,11 @@ class AskTermArgs(_Args):
         description="The number of months the person typed, for a card with that term's first "
         "payment; omit for the card's proposed term",
     )
+    # Filled by the tool node from the graph state and hidden from the model's schema.
+    state: Annotated[MessagesState, InjectedState]
+
+
+class AskPrimeAverageArgs(_Args):
     # Filled by the tool node from the graph state and hidden from the model's schema.
     state: Annotated[MessagesState, InjectedState]
 
@@ -595,6 +601,35 @@ def _tools_for(config: RunnableConfig, deps: ToolDeps) -> CheckTools:
     return CheckTools(configurable[_USER_ID], configurable[_CHECK_ID], deps)
 
 
+ASK_PRIME_AVERAGE = "ask_prime_average"
+
+
+def _admin_model_tools(deps: ToolDeps) -> list[BaseTool]:
+    """The tools of an admin's turns alone. Everything the model knows of them is in their
+    descriptions, since the instructions are the same for every person."""
+
+    async def ask_prime_average(
+        config: RunnableConfig, state: Annotated[MessagesState, InjectedState]
+    ) -> str:
+        _require_one_question(state)
+        return await _tools_for(config, deps).ask_prime_average()
+
+    return [
+        StructuredTool.from_function(
+            coroutine=ask_prime_average,
+            name=ASK_PRIME_AVERAGE,
+            description="This person is an admin of the app. Call this when they ask to set, "
+            "enter, update or correct the average margin on mortgage prime tracks that the Bank "
+            'of Israel publishes each month ("קבע מרווח ממוצע למשכנתאות פריים", "עדכן את ממוצע '
+            'הפריים"). It shows a form with the margin and its month, starting at the stored '
+            "ones, and the turn ends; the form records what they enter, so never read a figure "
+            "from their message and never state one as recorded. A question about the average, "
+            "with no wish to change it, is answered as any other.",
+            args_schema=AskPrimeAverageArgs,
+        )
+    ]
+
+
 def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
     async def set_loan(
         amount: str,
@@ -938,7 +973,7 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
 
 
 # The tools that put a question on the person's screen and end the turn.
-_QUESTION_TOOLS = frozenset({"ask", "ask_term", "ask_offer", "compare_terms"})
+_QUESTION_TOOLS = frozenset({"ask", "ask_term", "ask_offer", "compare_terms", ASK_PRIME_AVERAGE})
 
 
 def _require_one_question(state: MessagesState) -> None:
@@ -1132,7 +1167,7 @@ _SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN, TRACKS_ON
 
 
 def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
-    """Ends the turn once ask, ask_term, ask_offer or compare_terms put a question on the person's
+    """Ends the turn once a tool of _QUESTION_TOOLS put a question on the person's
     screen, or when every result of the reply's calls is a reading on the screen, which the person
     answers there, or the check's status or the checks created for mortgage tracks, which need no
     words beside them. A refused question, an identified offer, a refusal and any other tool's
@@ -1238,8 +1273,12 @@ def build_agent_graph(
     engine_tools: Sequence[BaseTool],
     tool_deps: ToolDeps,
     checkpointer: BaseCheckpointSaver[Any],
+    admin: bool = False,
 ) -> AgentGraph:
+    """admin: whether the graph runs an admin's turns, and so offers the admin's tools too."""
     tools = [*engine_tools, *_check_model_tools(tool_deps)]
+    if admin:
+        tools += _admin_model_tools(tool_deps)
     # Only a turn's first call reads what the person wrote, which may be anything. Every other
     # call acts on tool results and refusals already in the conversation, so it runs on
     # follow_up_model, built to think less.

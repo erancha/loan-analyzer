@@ -19,7 +19,7 @@ HttpClient = Callable[[str], AbstractAsyncContextManager[httpx2.AsyncClient]]
 @pytest.fixture
 def http_client(settings: Settings, history: MarketHistory) -> HttpClient:
     """A client of the running app that sends requests with the given Host."""
-    app = build_app(build_server(settings, lambda: history), settings)
+    app = build_app(build_server(settings, lambda: history, lambda margin, month: None), settings)
 
     @asynccontextmanager
     async def connect(host: str) -> AsyncIterator[httpx2.AsyncClient]:

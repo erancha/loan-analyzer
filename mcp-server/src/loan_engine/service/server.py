@@ -65,6 +65,7 @@ class CurrentRates(_Resource):
 def build_server(
     settings: Settings,
     history_provider: Callable[[], MarketHistory],
+    record_prime_margin: Callable[[Decimal, date], None],
 ) -> MCPServer[Any]:
     server: MCPServer[Any] = MCPServer(
         "loan-engine",
@@ -77,7 +78,7 @@ def build_server(
         ),
     )
     server.middleware.append(ToolMetrics(server))
-    register_tools(server, history_provider)
+    register_tools(server, history_provider, record_prime_margin)
 
     @server.resource(
         "rates://boi/history",

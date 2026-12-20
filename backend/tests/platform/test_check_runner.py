@@ -12,7 +12,7 @@ restores and deletes a check."""
 import asyncio
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from itertools import pairwise
 from typing import Any, cast
@@ -61,6 +61,7 @@ from loan_agent.domain.errors import (
     CheckNotFreshError,
     CheckNotRestorableError,
     FolderHoldsNoLoanError,
+    NotAdminError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -86,11 +87,12 @@ from loan_agent.platform.check_runner import (
     TOOL_CALL_OUTCOME_UNKNOWN,
     TYPED_TERM_NO_CEILING,
     TYPED_TERM_SHOWN,
+    AdminRoute,
     CheckRunner,
     RetryRoute,
 )
 from loan_agent.platform.checkpointer import checkpoint_serde
-from loan_agent.ports.engine import EngineError, OfferTerm, ScenarioFigures
+from loan_agent.ports.engine import EngineError, OfferTerm, PrimeMargin, ScenarioFigures
 
 PERSON = User("1001", "dana@example.com", "Dana")
 OTHER_PERSON = User("2002", "omer@example.com", "Omer")
@@ -144,7 +146,9 @@ def runner(
     engine_tools: list[BaseTool] | None = None,
     turn_limit_overrides: Mapping[str, int] | None = None,
     retry_model: ScriptedChatModel | None = None,
+    admin: bool = False,
 ) -> CheckRunner:
+    """PERSON is an admin with a retry model or with admin; OTHER_PERSON never is."""
     checkpointer = InMemorySaver(serde=checkpoint_serde())
 
     graph = build_agent_graph(
@@ -168,8 +172,23 @@ def runner(
                 checkpointer=checkpointer,
             ),
             RETRY_MODEL,
+        )
+    )
+    admins = (
+        AdminRoute(
+            build_agent_graph(
+                model,
+                follow_up_model=model,
+                instructions=SystemMessage(SYSTEM_PROMPT),
+                engine_tools=[] if engine_tools is None else engine_tools,
+                tool_deps=world.deps,
+                checkpointer=checkpointer,
+                admin=True,
+            ),
             frozenset({PERSON.email}),
         )
+        if admin or retry_model is not None
+        else None
     )
     return CheckRunner(
         graph,
@@ -182,6 +201,7 @@ def runner(
         window=WINDOW,
         clock=world.clock,
         retry=retry,
+        admins=admins,
         mortgage_sample=MORTGAGE_SAMPLE,
     )
 
@@ -379,6 +399,86 @@ async def test_the_retry_phrase_of_an_unlisted_person_is_an_ordinary_message(
 
     assert strong.received == []
     assert model.received[0][-1].content == "נסה שוב, אח שלי"
+
+
+ENTERED = PrimeMargin(Decimal("-0.59"), date(2026, 9, 1))
+
+
+async def test_an_admin_s_request_shows_the_prime_average_form_starting_at_the_stored_margin(
+    world: World,
+) -> None:
+    world.engine.prime_margin = PrimeMargin(Decimal("-0.61"), date(2026, 8, 1))
+    asks = AIMessage("", tool_calls=[{"name": "ask_prime_average", "args": {}, "id": "call-1"}])
+    checks = runner(world, ScriptedChatModel(replies=[asks]), admin=True)
+    check = await checks.create(PERSON)
+
+    await checks.send(PERSON, check.id, "קבע מרווח ממוצע למשכנתאות פריים")
+    await checks.drain()
+
+    asked = [data for kind, data in await stored(world, check.id) if kind == "question.asked"]
+    assert asked == [
+        {
+            "question": {"kind": "prime_average", "margin": "-0.61", "month": "2026-08-01"},
+            "lead_in": None,
+        }
+    ]
+
+
+async def test_the_prime_average_form_is_no_tool_of_a_person_who_is_not_an_admin(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await checks.create(OTHER_PERSON)
+
+    await checks.send(OTHER_PERSON, check.id, "קבע מרווח ממוצע למשכנתאות פריים")
+    await checks.drain()
+
+    assert "ask_prime_average" not in {tool.name for tool in model.tools}
+
+
+async def test_an_admin_s_prime_average_is_recorded_and_answered_with_no_model_call(
+    world: World,
+) -> None:
+    world.engine.prime_margin = PrimeMargin(Decimal("-0.61"), date(2026, 8, 1))
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model, admin=True)
+    check = await checks.create(PERSON)
+
+    await checks.send_prime_average(PERSON, check.id, "ממוצע פריים", ENTERED)
+    await checks.drain()
+
+    assert world.engine.prime_margin == ENTERED
+    assert model.received == []
+    events = await stored(world, check.id)
+    assert events[0] == ("message.user", {"text": "ממוצע פריים"})
+    assert events[-2][1]["text"] == (
+        "הממוצע נשמר: פריים -0.59% לחודש 09/2026. הערך הקודם היה פריים -0.61% לחודש 08/2026."
+    )
+
+
+async def test_a_prime_average_from_a_person_who_is_not_an_admin_is_refused_and_records_nothing(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]), admin=True)
+    check = await checks.create(OTHER_PERSON)
+
+    with pytest.raises(NotAdminError):
+        await checks.send_prime_average(OTHER_PERSON, check.id, "ממוצע פריים", ENTERED)
+
+    assert world.engine.prime_margin is None
+    assert await stored(world, check.id) == []
+
+
+async def test_a_prime_average_the_engine_refuses_records_nothing(world: World) -> None:
+    world.engine.prime_margin_error = EngineError("month 2027-01 is after 2026-10")
+    checks = runner(world, ScriptedChatModel(replies=[]), admin=True)
+    check = await checks.create(PERSON)
+
+    with pytest.raises(EngineError, match="2027-01"):
+        await checks.send_prime_average(PERSON, check.id, "ממוצע פריים", ENTERED)
+
+    assert await stored(world, check.id) == []
 
 
 async def test_the_retry_phrase_with_no_earlier_message_is_an_ordinary_message(

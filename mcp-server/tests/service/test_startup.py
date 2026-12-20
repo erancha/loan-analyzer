@@ -2,7 +2,8 @@
 day, ends the run with the error."""
 
 import asyncio
-from datetime import timedelta
+from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 from starlette.applications import Starlette
@@ -13,6 +14,10 @@ from loan_engine.market.refresh import MarketDataUnavailableError
 from loan_engine.service.config import Settings
 
 HOURLY = timedelta(hours=1)
+
+
+def _record(margin: Decimal, month: date) -> None:
+    raise AssertionError("no test here records a prime margin")
 
 
 async def test_refreshes_once_before_serving(settings: Settings, history: MarketHistory) -> None:
@@ -28,7 +33,7 @@ async def test_refreshes_once_before_serving(settings: Settings, history: Market
         assert isinstance(app, Starlette)
         refreshes_before_serving.append(calls)
 
-    await run(settings, refresher, serve, HOURLY)
+    await run(settings, refresher, _record, serve, HOURLY)
     assert refreshes_before_serving == [1]
 
 
@@ -43,7 +48,7 @@ async def test_unavailable_market_data_aborts_startup(settings: Settings) -> Non
         served = True
 
     with pytest.raises(MarketDataUnavailableError, match="cpi"):
-        await run(settings, refresher, serve, HOURLY)
+        await run(settings, refresher, _record, serve, HOURLY)
     assert not served
 
 
@@ -63,5 +68,7 @@ async def test_failing_daily_refresh_ends_the_server(
         await asyncio.Event().wait()
 
     with pytest.raises(ExceptionGroup) as error:
-        await asyncio.wait_for(run(settings, refresher, serve_forever, timedelta(0)), timeout=5)
+        await asyncio.wait_for(
+            run(settings, refresher, _record, serve_forever, timedelta(0)), timeout=5
+        )
     assert error.group_contains(OSError, match="disk full")

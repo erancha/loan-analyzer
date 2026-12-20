@@ -28,6 +28,7 @@ chart or a table on the person's screen, with the recommendation code makes from
   paid of a set of tracks added in code
 - refinance_at_average: for a mortgage folder, the tool that prices each named track whose rate
   is above the market's average at that average, with the difference in the total paid
+- ask_prime_average: the form an admin enters the average margin on mortgage prime tracks in
 - track_statement, track_statements: the tool that returns the lines the person pasted about
   the open tracks the model names, and each track's lines as its check stores them
 - holds_option, scenario_offer_next, scenario_outcome: what the runner and the turn state read
@@ -616,6 +617,21 @@ class CheckTools:
         else:
             proposed, basis = await self._explicit_term(check, loan, term_months)
         await self._show_term_card(loan, proposed, basis)
+        return ASKED_RESULT
+
+    async def ask_prime_average(self) -> str:
+        """Puts on an admin's screen the form that takes the average margin on mortgage prime
+        tracks and its month, starting at the ones the engine holds. The form's own request
+        records what the admin enters, so the model never passes a figure."""
+        held = (await self._deps.engine.market_series(1)).mortgage_prime_margin
+        question: dict[str, object] = {
+            "kind": "prime_average",
+            "margin": None if held is None else str(held.margin),
+            "month": None if held is None else held.month.isoformat(),
+        }
+        await self._deps.sink.emit(
+            self._check_id, QUESTION_ASKED, {"question": question, "lead_in": None}
+        )
         return ASKED_RESULT
 
     async def confirm_term_for_ceiling(self) -> int:

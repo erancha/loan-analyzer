@@ -102,6 +102,21 @@ async def test_refresh_saves_fresh_history(make_client, fixture_text, tmp_path: 
     assert store.load() == history
 
 
+async def test_refresh_keeps_the_prime_margin_entered_into_the_store(
+    make_client, fixture_text, tmp_path: Path
+):
+    store = SeriesStore(tmp_path / "series.json")
+    client = make_client(_serve(fixture_text))
+    await refresh(store, client)
+    store.save_prime_margin(Decimal("-0.59"), date(2026, 11, 1))
+
+    history = await refresh(store, client)
+
+    assert history.mortgage_prime_margin == Decimal("-0.59")
+    assert history.mortgage_prime_margin_month == date(2026, 11, 1)
+    assert store.load() == history
+
+
 async def test_refresh_falls_back_to_stored_history(make_client, fixture_text, tmp_path: Path):
     store = SeriesStore(tmp_path / "series.json")
     stored = await refresh(store, make_client(_serve(fixture_text)))

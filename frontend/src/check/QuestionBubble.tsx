@@ -55,6 +55,7 @@ import type { QuestionEntry } from './events.ts'
 import { FieldHint } from './FieldHint.tsx'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 import { OfferForm } from './OfferForm.tsx'
+import { PrimeAverageForm } from './PrimeAverageForm.tsx'
 import { ScenarioForm } from './ScenarioForm.tsx'
 import { rejectionText } from './rejection.ts'
 
@@ -70,6 +71,7 @@ export type Answer =
   | { line: string; term: number; ceiling: string | null }
   | { line: string; ceiling: string }
   | { line: string; offer: FormOffer }
+  | { line: string; primeAverage: { margin: string; month: string } }
 
 /**
  * The answer that confirms a term, and a new ceiling when one is given: saved by the page, so
@@ -93,9 +95,12 @@ function isFinancesField(field: QuestionField): field is keyof Finances {
 
 /**
  * A question with a field of its own or the model's own sentence: everything but the term card,
- * the terms card, the offer form and the scenario form.
+ * the terms card, the offer form, the scenario form and the prime average form.
  */
-type FieldQuestion = Exclude<Question, { kind: 'term' | 'terms' | 'offer' | 'scenario' }>
+type FieldQuestion = Exclude<
+  Question,
+  { kind: 'term' | 'terms' | 'offer' | 'scenario' | 'prime_average' }
+>
 
 interface Props {
   entry: QuestionEntry
@@ -175,8 +180,8 @@ function MoneyBox(props: {
  * A question the agent asked, as an assistant bubble: the lead-in, the label and, while live, a
  * control fitted to the question. The term card confirms or changes the calculated term, the
  * terms card chooses among the recommendation's term and the terms beside it, the offer form
- * takes a lender's offer and the scenario form a movement to simulate; every other question is a
- * field's, handled by FieldBubble.
+ * takes a lender's offer, the scenario form a movement to simulate and the prime average form an
+ * admin's figure; every other question is a field's, handled by FieldBubble.
  */
 export function QuestionBubble(props: Props) {
   const { question } = props.entry
@@ -217,6 +222,16 @@ export function QuestionBubble(props: Props) {
         live={props.live}
         onAnswer={props.onAnswer}
         onSkip={props.onSkip}
+      />
+    )
+  }
+  if (question.kind === 'prime_average') {
+    return (
+      <PrimeAverageForm
+        entry={props.entry}
+        question={question}
+        live={props.live}
+        onAnswer={props.onAnswer}
       />
     )
   }

@@ -2,6 +2,8 @@
 process: structured results with money in agorot, and tool errors that name the fault."""
 
 import json
+from dataclasses import replace
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -25,6 +27,7 @@ TOOLS = {
     "suggest_tracks",
     "market_series",
     "offer_readings",
+    "set_mortgage_prime_margin",
 }
 RESOURCES = {"rates://boi/history", "rates://cpi/history", "rates://current"}
 
@@ -43,7 +46,7 @@ def cents(value: Decimal) -> str:
 
 
 def client(settings: Settings, history: MarketHistory) -> Client:
-    return Client(build_server(settings, lambda: history))
+    return Client(build_server(settings, lambda: history, lambda margin, month: None))
 
 
 async def test_lists_tools_and_resources(settings: Settings, history: MarketHistory) -> None:
@@ -424,7 +427,73 @@ async def test_market_series_returns_the_latest_months_ending_with_today_s_prime
         "mortgage_linked_rate": "3.29",
         "mortgage_rate_month": "2026-08-01",
         "above_mortgage_fixed_rate_from": "4.87",
+        "mortgage_prime_margin": None,
+        "mortgage_prime_margin_month": None,
     }
+
+
+async def test_market_series_returns_the_prime_margin_entered(
+    settings: Settings, history: MarketHistory
+) -> None:
+    entered = replace(
+        history,
+        mortgage_prime_margin=Decimal("-0.59"),
+        mortgage_prime_margin_month=date(2026, 9, 1),
+    )
+    async with client(settings, entered) as c:
+        result = await c.call_tool("market_series", {"prime_months": 1, "cpi_months": 1})
+    assert result.structured_content["mortgage_prime_margin"] == "-0.59"
+    assert result.structured_content["mortgage_prime_margin_month"] == "2026-09-01"
+
+
+async def test_set_mortgage_prime_margin_records_the_margin_and_returns_the_one_it_replaces(
+    settings: Settings, history: MarketHistory
+) -> None:
+    recorded: list[tuple[Decimal, date]] = []
+    entered = replace(
+        history,
+        mortgage_prime_margin=Decimal("-0.61"),
+        mortgage_prime_margin_month=date(2026, 8, 1),
+    )
+    server = build_server(
+        settings, lambda: entered, lambda margin, month: recorded.append((margin, month))
+    )
+    async with Client(server) as c:
+        result = await c.call_tool(
+            "set_mortgage_prime_margin", {"margin": "-0.59", "month": "2026-09-01"}
+        )
+    assert not result.is_error, result.content
+    assert recorded == [(Decimal("-0.59"), date(2026, 9, 1))]
+    assert result.structured_content == {
+        "margin": "-0.59",
+        "month": "2026-09-01",
+        "previous_margin": "-0.61",
+        "previous_month": "2026-08-01",
+    }
+
+
+@pytest.mark.parametrize(
+    ("month", "named"),
+    [("2026-11-01", "after"), ("2026-09-15", "first day")],
+)
+async def test_set_mortgage_prime_margin_refuses_a_month_that_cannot_be_published(
+    settings: Settings, history: MarketHistory, month: str, named: str
+) -> None:
+    async with client(settings, history) as c:
+        result = await c.call_tool("set_mortgage_prime_margin", {"margin": "-0.59", "month": month})
+    assert result.is_error
+    assert named in result.content[0].text
+
+
+async def test_set_mortgage_prime_margin_refuses_a_margin_out_of_range(
+    settings: Settings, history: MarketHistory
+) -> None:
+    async with client(settings, history) as c:
+        result = await c.call_tool(
+            "set_mortgage_prime_margin", {"margin": "-2", "month": "2026-09-01"}
+        )
+    assert result.is_error
+    assert "margin" in result.content[0].text
 
 
 async def test_market_series_refuses_more_months_than_the_history_holds(

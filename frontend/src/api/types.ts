@@ -307,8 +307,9 @@ export interface TermRow {
 /**
  * A field the page asks for, free text with optional choices, the offer to clone the check, which
  * the page words itself, the term to confirm with the first payment it gives, the recommended
- * option priced at its term and at the next terms shorter or longer, or a lender's offer to fill
- * in, with what the person already said about it. A stored question of the first two kinds may
+ * option priced at its term and at the next terms shorter or longer, a lender's offer to fill
+ * in, with what the person already said about it, a movement to simulate, or, for an admin, the
+ * average margin on mortgage prime tracks to enter. A stored question of the first two kinds may
  * carry no `offer_clone`: the log keeps each question as the app version that asked it wrote it.
  */
 export type Question =
@@ -354,6 +355,10 @@ export type Question =
     }
   /** The form that simulates a movement not yet simulated on the check's offers. */
   | { kind: 'scenario'; movement: ScenarioMovement }
+  /** The form an admin enters the average margin on mortgage prime tracks in. `margin`, in
+   * percentage points over prime, and `month`, its first day, are the stored ones; both null
+   * when none is stored. */
+  | { kind: 'prime_average'; margin: string | null; month: string | null }
 
 /** A movement a scenario simulates: prime's yearly rise, or the CPI's. */
 export type ScenarioMovement = 'prime' | 'cpi'

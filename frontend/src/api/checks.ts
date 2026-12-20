@@ -133,6 +133,17 @@ export function sendOpening(
   return apiPost(`/api/checks/${id}/opening`, { text, purpose, amount, mortgage })
 }
 
+/** The average margin on mortgage prime tracks an admin entered on its form, in percentage
+ * points over prime, with the first day of its month; the server refuses anyone else (403). */
+export function sendPrimeAverage(
+  id: string,
+  text: string,
+  margin: string,
+  month: string,
+): Promise<void> {
+  return apiPost(`/api/checks/${id}/prime-average`, { text, margin, month })
+}
+
 /** A line nothing answers (a skip of the ceiling question, the offer form's no-offer choice), as
  * the person's message; the server stores it and answers nothing. */
 export function sendUnanswered(id: string, text: string): Promise<void> {

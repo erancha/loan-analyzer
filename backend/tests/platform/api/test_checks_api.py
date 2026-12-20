@@ -9,7 +9,7 @@ import asyncio
 import threading
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -33,7 +33,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from fakes import NOW, PRIME_SIMULATION, PRIME_TRACK, awaiting_offer
 from loan_agent.domain.models import Check, Finances, LoanRequest, OptionSource
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
-from loan_agent.ports.engine import EngineError
+from loan_agent.ports.engine import EngineError, PrimeMargin
 
 TIMEOUT_SECONDS = 5.0
 
@@ -399,6 +399,34 @@ OPENING = {
     "amount": "45000",
     "mortgage": False,
 }
+
+
+PRIME_AVERAGE = {"text": "ממוצע פריים", "margin": "-0.59", "month": "2026-09-01"}
+
+
+def test_an_admin_s_prime_average_is_accepted_with_202_and_recorded(
+    world: World, public_key: Path
+) -> None:
+    with world.client(public_key, admin_emails=DANA.email) as client:
+        check_id = client.post("/api/checks").json()["id"]
+
+        response = client.post(f"/api/checks/{check_id}/prime-average", json=PRIME_AVERAGE)
+        world.drain(client)
+
+    assert response.status_code == 202
+    assert world.engine.prime_margin == PrimeMargin(Decimal("-0.59"), date(2026, 9, 1))
+
+
+def test_a_prime_average_from_a_person_who_is_not_an_admin_is_403(
+    world: World, public_key: Path
+) -> None:
+    with world.client(public_key, token=OMER_TOKEN, admin_emails=DANA.email) as client:
+        check_id = client.post("/api/checks").json()["id"]
+
+        response = client.post(f"/api/checks/{check_id}/prime-average", json=PRIME_AVERAGE)
+
+    assert response.status_code == 403
+    assert world.engine.prime_margin is None
 
 
 def test_the_opening_is_accepted_with_202_and_saves_the_loan(

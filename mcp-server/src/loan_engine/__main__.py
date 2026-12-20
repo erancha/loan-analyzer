@@ -1,6 +1,7 @@
 """Startup: load settings, refresh market data, keep it fresh daily and serve the MCP app.
 
-- run(): one refresh, then the server and the daily refresh side by side
+- run(): one refresh, then the server and the daily refresh side by side; a prime margin a
+  person enters through the server is stored and joins the history the tools read
 - main(): wires run() to the market data sources and uvicorn, and serves the tool metrics on
   their own port when ENGINE_METRICS_PORT is set
 
@@ -11,7 +12,9 @@ ends the server, so the process exits with the error instead of serving on witho
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
-from datetime import timedelta
+from dataclasses import replace
+from datetime import date, timedelta
+from decimal import Decimal
 
 import httpx2
 import uvicorn
@@ -31,6 +34,8 @@ _FETCH_TIMEOUT = timedelta(seconds=60)
 _LISTEN_HOST = "0.0.0.0"
 
 Refresher = Callable[[], Awaitable[MarketHistory]]
+# Stores the average margin on mortgage prime tracks and its month.
+PrimeMarginStore = Callable[[Decimal, date], None]
 
 
 class LatestHistory:
@@ -52,12 +57,20 @@ async def _refresh_daily(refresher: Refresher, latest: LatestHistory, interval: 
 async def run(
     settings: Settings,
     refresher: Refresher,
+    store_prime_margin: PrimeMarginStore,
     serve: Callable[[Starlette], Awaitable[None]],
     interval: timedelta = _REFRESH_INTERVAL,
 ) -> None:
     """Serve until serve returns; a failing refresh cancels serve and raises an ExceptionGroup."""
     latest = LatestHistory(await refresher())
-    app = build_app(build_server(settings, latest), settings)
+
+    def record_prime_margin(margin: Decimal, month: date) -> None:
+        store_prime_margin(margin, month)
+        latest.history = replace(
+            latest.history, mortgage_prime_margin=margin, mortgage_prime_margin_month=month
+        )
+
+    app = build_app(build_server(settings, latest, record_prime_margin), settings)
     async with asyncio.TaskGroup() as tasks:
         refreshing = tasks.create_task(_refresh_daily(refresher, latest, interval))
         await serve(app)
@@ -78,7 +91,7 @@ async def main() -> None:
             config = uvicorn.Config(app, host=_LISTEN_HOST, port=settings.port)
             await uvicorn.Server(config).serve()
 
-        await run(settings, lambda: refresh(store, client), serve)
+        await run(settings, lambda: refresh(store, client), store.save_prime_margin, serve)
 
 
 if __name__ == "__main__":

@@ -315,6 +315,14 @@ class Opening(Message):
     mortgage: bool
 
 
+class PrimeAverage(Message):
+    """The average margin on mortgage prime tracks an admin entered on its form, in percentage
+    points over prime, and the first day of its month, with the line that tells them."""
+
+    margin: Decimal
+    month: date
+
+
 class Schedule(Message):
     """The option whose repayment schedule the person asked for by clicking its total, with the
     line that asks for it."""

@@ -300,5 +300,7 @@
   "mortgage_fixed_rate": "4.62",
   "mortgage_linked_rate": "3.29",
   "mortgage_rate_month": "2026-08-01",
-  "above_mortgage_fixed_rate_from": "4.87"
+  "above_mortgage_fixed_rate_from": "4.87",
+  "mortgage_prime_margin": null,
+  "mortgage_prime_margin_month": null
 }

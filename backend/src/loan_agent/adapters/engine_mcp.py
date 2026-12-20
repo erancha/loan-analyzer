@@ -25,6 +25,7 @@ from loan_agent.ports.engine import (
     MarketSeries,
     OfferReadings,
     OfferTerm,
+    PrimeMargin,
     ProposedTerm,
     ScenarioFigures,
     Simulation,
@@ -156,6 +157,13 @@ class McpLoanEngine:
         result = await self._call("market_series", {"prime_months": months, "cpi_months": months})
         return market_series_of(result)
 
+    async def set_mortgage_prime_margin(self, entered: PrimeMargin) -> PrimeMargin | None:
+        result = await self._call(
+            "set_mortgage_prime_margin",
+            {"margin": str(entered.margin), "month": entered.month.isoformat()},
+        )
+        return _prime_margin(result["previous_margin"], result["previous_month"])
+
     async def simulate_scenario(
         self, loan: Mapping[str, object], scenario: Mapping[str, object]
     ) -> ScenarioFigures:
@@ -210,7 +218,18 @@ def market_series_of(result: Mapping[str, Any]) -> MarketSeries:
         mortgage_linked_rate=_money(result, "mortgage_linked_rate"),
         mortgage_rate_month=date.fromisoformat(result["mortgage_rate_month"]),
         above_mortgage_fixed_rate_from=_money(result, "above_mortgage_fixed_rate_from"),
+        mortgage_prime_margin=_prime_margin(
+            result["mortgage_prime_margin"], result["mortgage_prime_margin_month"]
+        ),
     )
+
+
+def _prime_margin(margin: str | None, month: str | None) -> PrimeMargin | None:
+    """The engine's margin and its month, which are null together until one is entered."""
+    if margin is None:
+        return None
+    assert month is not None, "the engine gives a margin its month"
+    return PrimeMargin(Decimal(margin), date.fromisoformat(month))
 
 
 def offer_readings_of(result: Mapping[str, Any]) -> OfferReadings:

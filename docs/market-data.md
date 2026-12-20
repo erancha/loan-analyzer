@@ -6,8 +6,8 @@ series below. `loan_engine.market` fetches them, aligns them into one `MarketHis
 the last good copy on disk.
 
 **Contents:** [Series](#series) · [Request quirks](#request-quirks) · [Parsing](#parsing) ·
-[Monthly alignment](#monthly-alignment) · [Refresh and fallback](#refresh-and-fallback) ·
-[Storage](#storage)
+[Monthly alignment](#monthly-alignment) · [The entered prime margin](#the-entered-prime-margin) ·
+[Refresh and fallback](#refresh-and-fallback) · [Storage](#storage)
 
 ## Series
 
@@ -62,9 +62,26 @@ prime track of a mortgage, so the engine holds none.
   series, fetched over the same 24 months, and `mortgage_rate_month` their month. The two come
   from one publication, so latest points of different months fail the build.
 
+## The entered prime margin
+
+The Bank of Israel publishes the average margin over prime on new housing loans at a prime rate
+only in its monthly report on housing loans (table 877-2, the unlinked variable rate that changes
+within a month), a spreadsheet on a site that refuses automated requests; none of the series
+above holds it. So an admin enters it: `mortgage_prime_margin`, in percentage points over prime
+(-0.59 is prime minus 0.59), and `mortgage_prime_margin_month`, both absent until the first
+entry.
+
+The engine's `set_mortgage_prime_margin` tool records the two. It takes a margin a prime track
+may have (from -1.5, where the rate is the Bank of Israel rate itself, to 20, with at most two
+decimals) and the first day of a month no later than the month of the latest Bank of Israel
+rate, stores them in the file and puts them in the history the tools read; `market_series`
+returns them. The agent calls it for an admin alone
+([the prime average form](architecture/agent.md#the-admins)).
+
 ## Refresh and fallback
 
-`refresh(store, client)` fetches all five series, builds the history and saves it; when it runs
+`refresh(store, client)` fetches all five series, builds the history and saves it with the
+entered prime margin of the stored history, which no fetch can supply; when it runs
 is in [Workers' responsibilities and flows](workers.md#_refresh_daily).
 
 If any fetch fails (an HTTP error, or a response that does not parse) or the series do not align

@@ -6,7 +6,8 @@ layers are in [Design patterns](../design-patterns.md#layers-whose-imports-point
 tables in [Data model](../data-model.md) and the sign-in in [sign-in.md](../sign-in.md). The page
 that renders the conversation is described in [page.md](page.md).
 
-**Contents:** [The loop](#the-loop) · [Tools](#tools) · [The recommendation](#the-recommendation) ·
+**Contents:** [The loop](#the-loop) · [Tools](#tools) · [The admins](#the-admins) ·
+[The recommendation](#the-recommendation) ·
 [Turns and the turn cap](#turns-and-the-turn-cap) · [Events](#events) ·
 [Failure and restart](#failure-and-restart) ·
 [An assistant, not an agent](#an-assistant-not-an-agent)
@@ -147,7 +148,7 @@ The model sees two sets of tools. An agent tool's result is a compact `key: valu
 | Source | Tool | Does |
 |---|---|---|
 | Engine | `simulate_loan` | Cost and worst-case figures of a loan. |
-| Engine | `market_series` | Today's prime and the latest months of the prime and of the CPI's monthly change. |
+| Engine | `market_series` | Today's prime and the latest months of the prime and of the CPI's monthly change, the Bank of Israel's latest average rates, and the average margin on mortgage prime tracks an admin entered. |
 | Agent | `set_loan` | Saves the loan: its amount and an optional purpose, and a payment ceiling the person named in the same message, saved as stated before the term card proposes a term. Refuses an empty purpose, a ceiling of 0 or less, an amount of 0 or less, and an amount outside the principal limits the engine prices, naming them. A new amount withdraws a recommendation of another amount and removes every option of another amount: the examples, which the result tells the model to save again; a real offer of a smaller amount, which awaits its lender's answer on the new amount under the same id; and a real offer of a larger amount, saved again at the new amount at the same terms. The person's existing loan is saved again at any new amount, under the same id, since no lender is asked. Code then recommends on the options of the new amount. |
 | Agent | `ask_term` | Puts the term card on the person's screen. Without a term it proposes one (below); with a number of months, it shows that term's first payment, and marks the card as the recommendation's suggested shorter term when the number is that term, as the person's typed term otherwise. Refuses a term outside 6 to 84 months, a check with no loan, and the term the last card already showed, which the person's answer confirms, so the model calls `set_term` instead of showing the same card again. |
 | Agent | `compare_terms` | Puts the terms card on the person's screen when they ask for a shorter or longer term without a number: the recommended option priced at its own term and at the next two terms 6 months apart in that direction, each with its payment today, its worst-case payment and its total. A shorter term whose payment passes the ceiling by more than 1% of it is left out, and a longer one stops at the longest term the option's lender allows. Refuses a check with no loan, no confirmed term or no recommendation, an offer whose lender fixed its term, a direction with no term left to price, and a shorter direction whose nearest term already passes the ceiling by more than that. |
@@ -234,6 +235,29 @@ tools the text is the result as JSON. Money is a decimal string in both directio
 A tool that refuses (a missing field, an unknown option id, an option above the ceiling) raises an
 error whose message tells the model what is wrong and what to do next, and the model reads it as
 the tool's result and corrects the call.
+
+## The admins
+
+An admin is a person whose Google address `ADMIN_EMAILS` lists. An admin may use the retry phrase
+([Turns and the turn cap](#turns-and-the-turn-cap)) and may enter the average margin on mortgage
+prime tracks, which the engine cannot fetch
+([Market data](../market-data.md#the-entered-prime-margin)).
+
+An admin's turns run on a graph of their own (`AdminRoute`), built like everyone's over the same
+conversations with one more tool, `ask_prime_average`. The system prompt is the same for every
+person and names nothing of it: what the model knows of the tool is its description, which only
+an admin's turn carries, so for anyone else the form does not exist and "קבע מרווח ממוצע
+למשכנתאות פריים" is an ordinary message. An admin asks for the form in words of that kind, a wish
+to set or update the figure; a question about the average is answered as anyone's. The runner
+notes an admin's id at each of their sends, so every later turn of theirs reads a conversation
+that may hold a call of that tool with the tool present.
+
+The tool takes no figure. It puts the form of kind `prime_average` on the screen, starting at
+the stored margin and month, and ends the turn. The form posts to
+`POST /api/checks/{check_id}/prime-average`, which refuses anyone but an admin (403), has the
+engine record the margin before the line is stored, and answers with a fixed reply naming the
+margin recorded and the one it replaces, with no model call. Each record logs the warning "prime
+average recorded" with the admin's id, the margin and the month.
 
 ## The recommendation
 
@@ -372,8 +396,8 @@ still has it in view. The note leaves out the lines each track was loaded from, 
 check stores as its opening message: the state block gives each track as it is now, and
 `track_statement` returns a track's lines when a question needs a detail only they hold.
 
-A person listed in `LLM_RETRY_EMAILS` who sends "נסה שוב, אח שלי" (commas, periods, exclamation
-and question marks ignored) has their last message that is not that phrase sent again, answered
+An [admin](#the-admins) who sends "נסה שוב, אח שלי" (commas, periods, exclamation and question
+marks ignored) has their last message that is not that phrase sent again, answered
 on `LLM_RETRY_MODEL` over the same whole conversation. A summary would save little: the system
 prompt and the state block, which no summary shortens, make up most of each prompt, and writing
 one costs a model call before the retry starts. The phrase is stored as the person typed it, the

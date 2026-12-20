@@ -191,7 +191,10 @@ asked for again while its table holds the same rows, becomes a link entry
 (`check/ScenarioLink.tsx`): one line saying the simulation is already in the conversation, with the
 link "לטבלת הסימולציה", which scrolls to the latest table of that scenario and outlines it for a
 moment. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws: one box for the
-yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה". A `schedule.shown`
+yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה". A question of kind
+`prime_average`, which only an admin's request brings, is the form `check/PrimeAverageForm.tsx`
+draws: the average margin on mortgage prime tracks and the month of its report, starting at the
+stored ones, sent to `POST /api/checks/{check_id}/prime-average`. A `schedule.shown`
 event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an option's repayment
 schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the title (a real offer's
 chip opens its card, as in a scenario table), and a row per month: payment, interest, principal and

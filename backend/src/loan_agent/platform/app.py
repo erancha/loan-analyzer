@@ -55,7 +55,7 @@ from loan_agent.application.check_tools import ToolDeps
 from loan_agent.application.event_sink import CheckEventSink
 from loan_agent.application.mortgage_sample import SAMPLE_FILE
 from loan_agent.platform.api import auth, checks, events
-from loan_agent.platform.check_runner import CheckRunner, RetryRoute
+from loan_agent.platform.check_runner import AdminRoute, CheckRunner, RetryRoute
 from loan_agent.platform.checkpointer import libpq_dsn, open_checkpointer
 from loan_agent.platform.config import Settings, get_settings
 from loan_agent.platform.db import build_engine, session_factory
@@ -233,9 +233,27 @@ def create_app(
                         engine_tools=opened.engine_tools,
                         tool_deps=tool_deps,
                         checkpointer=opened.checkpointer,
+                        # Only an admin's retry phrase reaches this graph.
+                        admin=True,
                     ),
                     opened.retry_model.name,
-                    settings.llm_retry_emails,
+                )
+            )
+            admin_emails = settings.admin_email_set
+            admins = (
+                None
+                if not admin_emails
+                else AdminRoute(
+                    build_agent_graph(
+                        opened.model,
+                        follow_up_model=opened.follow_up_model,
+                        instructions=instructions_message(settings.llm_model, SYSTEM_PROMPT),
+                        engine_tools=opened.engine_tools,
+                        tool_deps=tool_deps,
+                        checkpointer=opened.checkpointer,
+                        admin=True,
+                    ),
+                    admin_emails,
                 )
             )
             runner = CheckRunner(
@@ -249,6 +267,7 @@ def create_app(
                 window=timedelta(hours=settings.agent_turn_window_hours),
                 clock=opened.clock,
                 retry=retry,
+                admins=admins,
                 mortgage_sample=_mortgage_sample(settings.agent_frontend_dist),
             )
             stack.push_async_callback(runner.aclose)
