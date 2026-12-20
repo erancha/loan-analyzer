@@ -1111,10 +1111,11 @@ export const PRIME_AVERAGE_FORM = {
   intro:
     'הערך מהדוח החודשי של בנק ישראל על הלוואות לדיור: המרווח הממוצע מהפריים במסלול בריבית משתנה לא צמודה. מרווח מתחת לפריים נכתב עם מינוס, למשל ‎-0.59.',
   margin: 'מרווח מהפריים',
-  month: 'חודש הדוח',
+  month: 'החודש שהדוח מתאר',
+  monthHint: 'הדוח מתפרסם בחודש שאחריו, כך שבדרך כלל זה החודש הקודם.',
   save: 'שמירה',
   marginRefused: 'יש לכתוב מספר עם עד שתי ספרות אחרי הנקודה, למשל ‎-0.59',
-  monthRefused: 'יש לבחור את חודש הדוח',
+  monthRefused: 'יש לבחור את החודש שהדוח מתאר',
 }
 
 /** The line the prime average form sends: the margin with its sign, and the month as MM/YYYY. */

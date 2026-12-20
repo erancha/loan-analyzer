@@ -418,7 +418,12 @@ async def test_an_admin_s_request_shows_the_prime_average_form_starting_at_the_s
     asked = [data for kind, data in await stored(world, check.id) if kind == "question.asked"]
     assert asked == [
         {
-            "question": {"kind": "prime_average", "margin": "-0.61", "month": "2026-08-01"},
+            "question": {
+                "kind": "prime_average",
+                "margin": "-0.61",
+                "month": "2026-08-01",
+                "latest_month": "2026-10-01",
+            },
             "lead_in": None,
         }
     ]

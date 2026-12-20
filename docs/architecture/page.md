@@ -193,9 +193,10 @@ link "לטבלת הסימולציה", which scrolls to the latest table of that 
 moment. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws: one box for the
 yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה". A question of kind
 `prime_average`, which only an admin's request brings, is the form `check/PrimeAverageForm.tsx`
-draws: the average margin on mortgage prime tracks and the month of its report, starting at the
-stored ones, sent to `POST /api/checks/{check_id}/prime-average`. A `schedule.shown`
-event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an option's repayment
+draws: the average margin on mortgage prime tracks and the month its report describes, starting
+at the stored ones and offering no month after the question's `latest_month`, sent to
+`POST /api/checks/{check_id}/prime-average`. A `schedule.shown` event becomes a schedule entry,
+which `check/ScheduleTable.tsx` draws as an option's repayment
 schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the title (a real offer's
 chip opens its card, as in a scenario table), and a row per month: payment, interest, principal and
 balance. A linked track's interest column is headed "ריבית והצמדה", since it holds the CPI's rise
