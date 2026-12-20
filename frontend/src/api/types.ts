@@ -358,12 +358,13 @@ export type Question =
   /** The form an admin enters the average margin on mortgage prime tracks in. `margin`, in
    * percentage points over prime, and `month`, its first day, are the stored ones; both null
    * when none is stored. `latest_month` is the first day of the latest month the server records
-   * a margin for, the month of the latest Bank of Israel rate. */
+   * a margin for, the month of the latest Bank of Israel rate; a form the server stored without
+   * it limits no month. */
   | {
       kind: 'prime_average'
       margin: string | null
       month: string | null
-      latest_month: string
+      latest_month?: string
     }
 
 /** A movement a scenario simulates: prime's yearly rise, or the CPI's. */

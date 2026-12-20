@@ -26,17 +26,18 @@ interface Props {
  * The form an admin enters the Bank of Israel's average margin on mortgage prime tracks in: the
  * margin and the month the report describes, starting at the stored ones, or with no stored
  * month at the month before today's. The month box offers no month after the latest one the
- * server records a margin for. The server records them from the form's own request and refuses
+ * server records a margin for, when the question names it. The server records them from the form's own request and refuses
  * anyone but an admin. A closed form keeps only its title.
  */
 export function PrimeAverageForm({ entry, question, live, onAnswer }: Props) {
   const [margin, setMargin] = useState(question.margin ?? '')
   // The month box holds a year and a month; the stored month names its first day.
-  const latestMonth = question.latest_month.slice(0, 7)
+  const latestMonth =
+    question.latest_month === undefined ? undefined : question.latest_month.slice(0, 7)
   const [month, setMonth] = useState(() => {
     if (question.month !== null) return question.month.slice(0, 7)
     const previous = previousMonth()
-    return previous < latestMonth ? previous : latestMonth
+    return latestMonth === undefined || previous < latestMonth ? previous : latestMonth
   })
   const [refused, setRefused] = useState<'margin' | 'month' | null>(null)
   const [busy, setBusy] = useState(false)

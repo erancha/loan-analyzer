@@ -64,6 +64,15 @@ test('a month after the latest one the server records is not offered and is not 
   expect(onAnswer).not.toHaveBeenCalled()
 })
 
+test('a form the server stored with no latest month shows, and limits no month', () => {
+  const { latest_month: _, ...stored } = STORED
+  show(undefined, stored)
+
+  const month = screen.getByLabelText(PRIME_AVERAGE_FORM.month)
+  expect(month).toHaveValue('2026-08')
+  expect(month).not.toHaveAttribute('max')
+})
+
 test('with no stored month the form starts at a month the server records', () => {
   show(undefined, { ...STORED, margin: null, month: null, latest_month: '2026-10-01' })
 
