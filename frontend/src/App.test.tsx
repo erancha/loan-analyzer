@@ -309,8 +309,7 @@ test('signed out links to the demo, the WhatsApp invite, the source and the samp
   expect(demo).toHaveAttribute('rel', 'opener')
   expect(demo).toHaveAttribute(
     'title',
-    'שיחה מוקלטת של 75 שניות, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב\n' +
-      'ההדגמה מתחילה במהירות כפולה, והשעון שלה סופר במהירות רגילה',
+    'שיחה מוקלטת של 150 שניות במהירות רגילה, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב',
   )
   const invite = new URL(
     screen.getByRole('link', { name: 'הזמנת חברים ב-WhatsApp' }).getAttribute('href') as string,

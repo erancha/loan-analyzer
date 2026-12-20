@@ -196,3 +196,52 @@ test('once the replay ends, the restart and the jump back are left', async () =>
   await user.click(screen.getByRole('button', { name: '10 שניות אחורה' }))
   expect(seek).toHaveBeenLastCalledWith(TOTAL_MS - 10_000)
 })
+
+test('a first visit waits under a start panel: its speeds set the bar, and its button starts', async () => {
+  const user = userEvent.setup()
+  renderHeader()
+  const clock = createDemoClock()
+  clock.pause()
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} start />)
+
+  const panel = await screen.findByRole('dialog', { name: 'לפני שמתחילים' })
+  expect(panel).toHaveTextContent('ההדגמה נמשכת 2:05 דקות')
+  expect(panel).toHaveTextContent('במקש הרווח במחשב')
+  expect(panel).toHaveTextContent('הכפתורים −10 ו-+10 בסרגל')
+  expect(document.querySelector('.demo-shade')).not.toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'מהירות כפולה' }))
+  expect(clock.rate()).toBe(2)
+  expect(clock.paused()).toBe(true)
+  expect(screen.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true')
+  // The bar's speed control rings, so the visitor sees where the speed lives.
+  expect(document.querySelector('.demo-speed')).toHaveClass('demo-speed-ring')
+  expect(panel).toHaveTextContent('ההדגמה נמשכת 1:02 דקות')
+
+  await user.click(screen.getByRole('button', { name: 'התחלת ההדגמה' }))
+  expect(clock.paused()).toBe(false)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.querySelector('.demo-shade')).toBeNull()
+})
+
+test('a resume from the bar also closes the start panel', async () => {
+  const user = userEvent.setup()
+  renderHeader()
+  const clock = createDemoClock()
+  clock.pause()
+  render(<DemoControls clock={clock} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} start />)
+
+  await screen.findByRole('dialog', { name: 'לפני שמתחילים' })
+  await user.click(screen.getByRole('button', { name: 'המשך' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('a load that is no first visit opens no start panel', async () => {
+  renderHeader()
+  render(
+    <DemoControls clock={createDemoClock()} totalMs={TOTAL_MS} replay={PLAYING} seek={noSeek} />,
+  )
+
+  await screen.findByRole('button', { name: 'השהיה' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

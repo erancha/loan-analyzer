@@ -4,12 +4,14 @@ import {
   DEMO_AHEAD,
   DEMO_BACK,
   DEMO_JUMP_SECONDS,
+  DEMO_JUMP_SIGNS,
   DEMO_PAUSE,
   DEMO_PAUSE_HINT,
   DEMO_RESTART,
   DEMO_RESUME,
   DEMO_SPEED,
   DEMO_SPEED_HINTS,
+  DEMO_START,
 } from '../copy.ts'
 import type { DemoClock, Rate } from './clock.ts'
 
@@ -123,29 +125,93 @@ function useTapToPause(clock: DemoClock, ended: boolean): Sign | null {
 }
 
 /**
+ * The panel a first visit opens under the bar while the replay waits: a button per speed, which
+ * sets the bar's, the replay's length at the chosen speed, how to pause and jump, and the button
+ * that starts the replay. The page under it is shaded, and the bar's speed control points at it.
+ */
+function StartPanel({
+  rate,
+  totalMs,
+  onSpeed,
+  onStart,
+}: {
+  rate: Rate
+  totalMs: number
+  onSpeed: (rate: Rate) => void
+  onStart: () => void
+}) {
+  return (
+    <>
+      {createPortal(<div className="demo-shade" aria-hidden="true" />, document.body)}
+      <div className="demo-start" role="dialog" aria-label={DEMO_START.title}>
+        <p className="demo-start-title">{DEMO_START.title}</p>
+        <p className="demo-start-note">{DEMO_START.speed}</p>
+        <span className="opening-choices">
+          {RATES.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className="opening-choice"
+              aria-pressed={rate === option}
+              onClick={() => onSpeed(option)}
+            >
+              {DEMO_SPEED_HINTS[option]}
+            </button>
+          ))}
+        </span>
+        <p className="demo-start-note">
+          {DEMO_START.length(minutesAndSeconds(totalMs / rate))}
+        </p>
+        <p>{DEMO_START.pause}</p>
+        <p>
+          {DEMO_START.jumps.lead} <bdi dir="ltr">{DEMO_JUMP_SIGNS.back}</bdi>{' '}
+          {DEMO_START.jumps.join}
+          <bdi dir="ltr">{DEMO_JUMP_SIGNS.ahead}</bdi> {DEMO_START.jumps.rest}
+        </p>
+        {/* Focused, so the space bar starts the replay as it resumes it later. */}
+        <button type="button" className="demo-start-button" autoFocus onClick={onStart}>
+          {DEMO_START.start}
+        </button>
+      </div>
+    </>
+  )
+}
+
+/**
  * The demo's playback bar: pause and resume, a restart from the beginning at any point, jumps of
  * DEMO_JUMP_SECONDS back and ahead, the speed (1× or 2×), and the time played of the whole
  * replay. On a phone, pause and restart show their signs alone, so the bar keeps to one row. A tap
  * on the conversation and the space bar pause and resume too. Once the replay ends, there is
  * nothing left to hold: pause is disabled and taps change nothing. seek starts the replay again
- * at a demo time within it.
+ * at a demo time within it. On a first visit (start) the replay waits, paused, under a start
+ * panel, which the first resume closes, from the panel, the bar or the space bar.
  */
 export function DemoControls({
   clock,
   totalMs,
   replay,
   seek,
+  start = false,
 }: {
   clock: DemoClock
   totalMs: number
   replay: Promise<void>
   seek: (ms: number) => void
+  start?: boolean
 }) {
   const bar = useBarUnderHeader()
   const paused = useSyncExternalStore(clock.subscribe, clock.paused)
   const rate = useSyncExternalStore(clock.subscribe, clock.rate)
   const [elapsed, setElapsed] = useState(clock.elapsed())
   const [ended, setEnded] = useState(false)
+  const [starting, setStarting] = useState(start)
+  if (starting && !paused) setStarting(false)
+  // Counts the start panel's speed choices; each one remounts the bar's speed control, which
+  // plays its ring again.
+  const [rings, setRings] = useState(0)
+  useEffect(() => {
+    bar.classList.toggle('demo-starting', starting)
+  }, [bar, starting])
   useEffect(() => {
     void replay.then(() => setEnded(true))
   }, [replay])
@@ -185,7 +251,7 @@ export function DemoControls({
         title={DEMO_BACK}
         onClick={() => seek(Math.max(0, played() - JUMP_MS))}
       >
-        −{DEMO_JUMP_SECONDS}
+        {DEMO_JUMP_SIGNS.back}
       </button>
       <button
         type="button"
@@ -195,9 +261,14 @@ export function DemoControls({
         disabled={ended}
         onClick={() => seek(Math.min(totalMs, played() + JUMP_MS))}
       >
-        +{DEMO_JUMP_SECONDS}
+        {DEMO_JUMP_SIGNS.ahead}
       </button>
-      <span role="group" aria-label={DEMO_SPEED} className="demo-speed">
+      <span
+        key={rings}
+        role="group"
+        aria-label={DEMO_SPEED}
+        className={rings > 0 ? 'demo-speed demo-speed-ring' : 'demo-speed'}
+      >
         {RATES.map((option) => (
           <button
             key={option}
@@ -216,6 +287,17 @@ export function DemoControls({
       <span className="demo-time" dir="ltr">
         {playbackTime(ended ? totalMs : elapsed, totalMs)}
       </span>
+      {starting && (
+        <StartPanel
+          rate={rate}
+          totalMs={totalMs}
+          onSpeed={(option) => {
+            clock.setRate(option)
+            setRings(rings + 1)
+          }}
+          onStart={() => clock.resume()}
+        />
+      )}
     </>,
     bar,
   )

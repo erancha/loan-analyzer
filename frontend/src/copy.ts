@@ -67,9 +67,12 @@ export const versionLine = (version: string, commitDate: string) =>
 /** How long the recorded check on demo.html replays at 1×, to the nearest ten seconds; a test
  * holds it to the recording. */
 export const DEMO_SECONDS = 150
-/** The speed the demo starts at: twice the recording's pace, so a visitor about to sign in gives
- * it half the time. Its playback bar switches to 1×. */
-export const DEMO_START_RATE = 2
+/** The speed the demo's start panel presets: the recording's own pace, so a first-time visitor
+ * can read along; the panel and the playback bar switch to 2×. */
+export const DEMO_START_RATE = 1
+/** Each speed's name, by its rate: the bar's tooltips, the start panel's buttons and the demo
+ * link's hint. */
+export const DEMO_SPEED_HINTS = { 1: 'מהירות רגילה', 2: 'מהירות כפולה' } as const
 /** The recorded check replayed in the real page, built beside it from demo.html. */
 export const DEMO_PATH = '/demo.html'
 /** How far the demo's playback bar jumps back or ahead. */
@@ -81,12 +84,12 @@ export const DEMO_LINK = 'הדגמה'
  * it. */
 export const DEMO_MARK = '▶️'
 export const INVITE_MARK = '💬'
-/** The demo link's tooltip, which only a computer shows. Its first line states the demo's length
- * at the speed it starts at, and recommends a computer, where the chat and the card show side by
- * side; its second says why the demo's clock counts to twice that. */
+/** The demo link's tooltip, which only a computer shows: the demo's length at the speed its start
+ * panel presets, named, and a recommendation of a computer, where the chat and the card show side
+ * by side. */
 export const DEMO_HINT =
-  `שיחה מוקלטת של ${DEMO_SECONDS / DEMO_START_RATE} שניות, מהשאלה הראשונה ועד ההמלצה; מומלץ` +
-  ' לראות במסך מחשב\nההדגמה מתחילה במהירות כפולה, והשעון שלה סופר במהירות רגילה'
+  `שיחה מוקלטת של ${DEMO_SECONDS / DEMO_START_RATE} שניות ב${DEMO_SPEED_HINTS[DEMO_START_RATE]},` +
+  ' מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב'
 /** The banner over the replayed check on demo.html. */
 export const DEMO_BANNER = 'הדגמה מוקלטת'
 /** The demo's playback bar: pause and resume, the restart, the jumps back and ahead, and the
@@ -98,9 +101,28 @@ export const DEMO_PAUSE_HINT = 'אפשר גם בלחיצה על אזור ריק 
 export const DEMO_RESTART = 'מההתחלה'
 export const DEMO_BACK = `${DEMO_JUMP_SECONDS} שניות אחורה`
 export const DEMO_AHEAD = `${DEMO_JUMP_SECONDS} שניות קדימה`
+/** The signs on the jump buttons, which the start panel names too. */
+export const DEMO_JUMP_SIGNS = { back: `−${DEMO_JUMP_SECONDS}`, ahead: `+${DEMO_JUMP_SECONDS}` }
 export const DEMO_SPEED = 'מהירות'
-/** Each speed's tooltip, by its rate. */
-export const DEMO_SPEED_HINTS = { 1: 'מהירות רגילה', 2: 'מהירות כפולה' } as const
+/** The panel a first visit to demo.html opens over the waiting replay: its title, the speed
+ * question its buttons answer, the length at the chosen speed, the ways to pause, the jump
+ * buttons' line around their two signs, and the button that starts the replay. */
+export const DEMO_START = {
+  title: 'לפני שמתחילים',
+  speed: 'באיזו מהירות לצפות?',
+  length: (time: string) => `ההדגמה נמשכת ${time} דקות`,
+  pause:
+    'אפשר לעצור ולהמשיך בכל רגע: בכפתור ⏸ בסרגל שלמעלה, בהקשה על מקום ריק בהדגמה, או במקש' +
+    ' הרווח במחשב.',
+  jumps: {
+    lead: 'הכפתורים',
+    join: 'ו-',
+    rest:
+      `בסרגל מחזירים את ההדגמה ${DEMO_JUMP_SECONDS} שניות אחורה או מקדמים אותה` +
+      ` ${DEMO_JUMP_SECONDS} שניות קדימה.`,
+  },
+  start: 'התחלת ההדגמה',
+}
 /** The notice on demo.html when the visitor's action needs a server: the sentence, then its link
  * into the analyzer, which ends it. */
 export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדגמה. כדי לנסות בעצמך,'

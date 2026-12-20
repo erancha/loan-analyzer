@@ -33,11 +33,11 @@ open. Two elements flash when the page opens, in an order the visit decides (`fi
 in the browser whether it has opened the page before): on a first visit the demo link flashes twice
 after 5 seconds and the sign-in button once after 9; on a later visit the button flashes once after
 3 seconds and the demo link once after 6. The demo link's tooltip states the demo's length in
-seconds at the speed it starts at, says it is a recorded check best seen on a computer, and adds
-that the demo starts at double speed while its clock counts at normal speed. Under the card, one
-line of links holds a WhatsApp invite, then the GitHub source. The invite is three paragraphs: the
-pitch, the page's own address and the demo's. Under the card's steps a small muted line says
-what is new and what is due next: a mortgage track today, a whole mix later.
+seconds at normal speed, naming that speed, and says it is a recorded check best seen on a
+computer. Under the card, one line of links holds a WhatsApp invite, then the GitHub source. The
+invite is three paragraphs: the pitch, the page's own address and the demo's. Under the card's
+steps a small muted line says what is new and what is due next: a mortgage track today, a whole
+mix later.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
@@ -51,9 +51,13 @@ The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/dem
 renders, it replaces `fetch` and `EventSource` with a backend that replays one check's stored events
 on a demo clock (`demo/clock.ts`). A bar under the header (`demo/DemoControls.tsx`) lets the visitor
 pause and resume the clock, restart the replay, jump ten seconds back or ahead, play at 1× or 2×,
-and see the time played of the whole replay. The replay starts at 2× (`DEMO_START_RATE` of
-`copy.ts`), so a first-time visitor gives it half its length; the clock carries a wait in progress
-across a pause or a change of speed. An event waits the full pause only when it adds to the
+and see the time played of the whole replay. A first visit waits, paused, under a start panel that
+hangs from the bar over a shaded page: two speed buttons that set the bar's speed and ring its
+control, the length at that speed, how to pause and jump, and a button that starts the replay. Any
+resume closes the panel, and a jump or a restart reloads the page without it. The speed preset is
+1× (`DEMO_START_RATE` of `copy.ts`), and the choice of 2× is the visitor's; the clock carries a
+wait in progress across a pause or a change of speed.
+An event waits the full pause only when it adds to the
 conversation, as the page's own reducer decides; one that only updates the card or the page's state
 waits a short one. A tap on the conversation's surface, or the space bar, also pauses and resumes
 it, with a sign in the conversation's middle for a moment; a tap on a button, a link or a box does

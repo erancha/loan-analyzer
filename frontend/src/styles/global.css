@@ -2540,6 +2540,116 @@ button.checks-new {
   font-variant-numeric: tabular-nums;
 }
 
+/* A first visit's start panel hangs under the bar, over a shade that hides the waiting page, and
+   the bar's speed control points down at the panel's speed buttons. */
+.demo-controls.demo-starting {
+  position: relative;
+  z-index: 41;
+}
+
+.demo-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(20 30 50 / 45%);
+}
+
+.demo-starting .demo-speed {
+  position: relative;
+}
+
+.demo-starting .demo-speed::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+  border: 11px solid transparent;
+  border-top: 0;
+  border-bottom-color: var(--panel);
+}
+
+.demo-start {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 50%;
+  box-sizing: border-box;
+  width: min(var(--form-card-width), calc(100vw - 24px));
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.demo-start p {
+  margin: 0 0 8px;
+}
+
+.demo-start .demo-start-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.demo-start .demo-start-note {
+  color: var(--mute);
+  font-size: 0.85rem;
+}
+
+.demo-start .opening-choices {
+  margin-bottom: 6px;
+}
+
+.demo-start .opening-choice {
+  color: var(--ink);
+  font: inherit;
+}
+
+.demo-start .opening-choice[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Under the bar's element, so these rules outweigh its plain button style. */
+.demo-start .demo-start-button {
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* A speed chosen on the start panel rings the bar's speed control in the tap disc's amber, then
+   the ring fades. */
+.demo-speed-ring {
+  border-radius: 6px;
+  animation: demo-speed-ring 1.6s ease-out forwards;
+}
+
+@keyframes demo-speed-ring {
+  0%,
+  50% {
+    box-shadow:
+      0 0 0 3px var(--amber),
+      0 0 0 8px color-mix(in srgb, var(--amber) 35%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
 /* The sign of a pause or resume, centered on the conversation for a moment; taps pass through. */
 .demo-flash {
   position: fixed;
