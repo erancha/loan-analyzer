@@ -26,6 +26,8 @@ chart or a table on the person's screen, with the recommendation code makes from
   which the tool compares so that it totals only the named tracks within every limit; the
   folder's open tracks as their own checks hold them; and the balance, first payment and total
   paid of a set of tracks added in code
+- track_statement, track_statements: the tool that returns the lines the person pasted about
+  the open tracks the model names, and each track's lines as its check stores them
 - holds_option, scenario_offer_next, scenario_outcome: what the runner and the turn state read
   of a check: whether it holds an option or an awaiting offer, the movement no scenario table
   named yet, and the option a scenario table found cheapest
@@ -1880,13 +1882,7 @@ class CheckTools:
                 "this check is not a mortgage folder and holds no tracks; answer without sum_tracks"
             )
         tracks = await open_tracks(folder, self._deps)
-        known = [name for name, _ in tracks]
-        unknown = [name for name in names if known.count(name) != 1]
-        if unknown:
-            raise ToolError(
-                f"no single open track is named {', '.join(unknown)}; the open tracks are "
-                f"{', '.join(known) or 'none'}. Pass names exactly as the tracks line writes them"
-            )
+        _require_open_tracks(names, [name for name, _ in tracks])
         passes = [condition.test() for condition in where]
         chosen = [
             (name, held)
@@ -1902,6 +1898,21 @@ class CheckTools:
                 "others_total": tracks_total(held for _, held in others) if others else None,
             }
         )
+
+    async def track_statement(self, names: Sequence[str]) -> str:
+        """The lines the person pasted about each open track the model names, as the lender's
+        statement gave them on its date, for a detail the tracks line of the state message does
+        not hold. Refuses a check that is not a mortgage folder, and a name that is not exactly
+        one open track's, listing the open tracks' names."""
+        folder = await self._check()
+        if not folder.folder:
+            raise ToolError(
+                "this check is not a mortgage folder and holds no tracks; answer without "
+                "track_statement"
+            )
+        statements = await track_statements(folder, self._deps, archived=False)
+        _require_open_tracks(names, [name for name, _ in statements])
+        return "\n\n".join(text for name, text in statements if name in names)
 
     async def _record_tracks_added(
         self, created: Sequence[tuple[str, LoadedTrack]], skipped: Sequence[Skipped]
@@ -2644,26 +2655,56 @@ def track_text(option: Option) -> str:
     return f"{rate}, {'linked' if track['cpi_linked'] else 'not linked'}"
 
 
+def _require_open_tracks(names: Sequence[str], known: Sequence[str]) -> None:
+    """Raises ToolError unless each of names is the name of exactly one of a folder's open
+    tracks, whose names are known."""
+    unknown = [name for name in names if list(known).count(name) != 1]
+    if unknown:
+        raise ToolError(
+            f"no single open track is named {', '.join(unknown)}; the open tracks are "
+            f"{', '.join(known) or 'none'}. Pass names exactly as the tracks line writes them"
+        )
+
+
 async def open_tracks(check: Check, deps: ToolDeps) -> list[tuple[str, Option]]:
     """The open tracks of check, a mortgage folder, in the order they were loaded: each track's
     name as the bank gives it, or "unnamed" when the person's text left it out, with the existing
     loan its own check holds through every correction of it. A track whose check is archived or
     deleted is no part of the mortgage and is left out."""
-    open_ids = {
+    tracks = []
+    for name, track_id in await _loaded_tracks(check, deps, archived=False):
+        (held,) = [option for option in await deps.options.list(track_id) if option.existing]
+        tracks.append((name, held))
+    return tracks
+
+
+async def track_statements(
+    check: Check, deps: ToolDeps, *, archived: bool
+) -> list[tuple[str, str]]:
+    """Each track of check, a mortgage folder, by name with its own lines of the message the
+    person pasted, which its check stores as its opening message; in loading order, the tracks
+    whose checks are archived only when asked for, those deleted never."""
+    statements = []
+    for name, track_id in await _loaded_tracks(check, deps, archived=archived):
+        (opening, *_) = await deps.sink.all_of(track_id, MESSAGE_USER)
+        statements.append((name, cast(str, opening["text"])))
+    return statements
+
+
+async def _loaded_tracks(check: Check, deps: ToolDeps, *, archived: bool) -> list[tuple[str, str]]:
+    """The name and check id of each track loaded into check, a mortgage folder, whose check
+    still exists, in loading order."""
+    kept = {
         each.id
         for each in await deps.checks.list(check.user_id)
-        if each.folder_id == check.id and each.archived_at is None
+        if each.folder_id == check.id and (archived or each.archived_at is None)
     }
-    tracks = []
-    for added in await deps.sink.all_of(check.id, MORTGAGE_TRACKS_ADDED):
-        for created in cast(list[Mapping[str, object]], added["created"]):
-            track_id = cast(str, created["check_id"])
-            if track_id not in open_ids:
-                continue
-            (held,) = [option for option in await deps.options.list(track_id) if option.existing]
-            name = created["name"]
-            tracks.append(("unnamed" if name is None else cast(str, name), held))
-    return tracks
+    return [
+        ("unnamed" if created["name"] is None else cast(str, created["name"]), track_id)
+        for added in await deps.sink.all_of(check.id, MORTGAGE_TRACKS_ADDED)
+        for created in cast(list[Mapping[str, object]], added["created"])
+        if (track_id := cast(str, created["check_id"])) in kept
+    ]
 
 
 def tracks_total(held: Iterable[Option]) -> str:

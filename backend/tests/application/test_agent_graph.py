@@ -111,6 +111,7 @@ CHECK_TOOL_NAMES = {
     "show_status",
     "add_mortgage_tracks",
     "sum_tracks",
+    "track_statement",
 }
 
 
@@ -1348,6 +1349,76 @@ async def test_a_later_turn_reads_the_conversation_without_the_earlier_recommend
     assert tool_messages(later) == []
     assert not any(isinstance(m, AIMessage) and m.tool_calls for m in later)
     assert [m.name for m in tool_messages(state["messages"])] == [RECOMMEND]
+
+
+async def test_a_folder_turn_reads_earlier_turns_as_a_note_and_not_as_its_own_replies(
+    world: World,
+) -> None:
+    await world.checks.set_folder(CHECK)
+    pasted = "המשכנתא שלי במזרחי טפחות"
+    model = ScriptedChatModel(
+        replies=[AIMessage("טענתי"), AIMessage("אין לי נתון מחושב"), AIMessage("400,991 ₪")]
+    )
+    graph = run(world, model)
+    await graph.ainvoke(said(pasted), check_config(PERSON, CHECK))
+    await graph.ainvoke(said("מה היתרה במסלולי הפריים?"), check_config(PERSON, CHECK))
+
+    state = await graph.ainvoke(said("ועכשיו?"), check_config(PERSON, CHECK))
+
+    first, second, third = model.received
+    assert [type(message) for message in first] == [SystemMessage, SystemMessage, HumanMessage]
+    previous = second[2]
+    assert previous.text == f"השאלה הקודמת היתה: {pasted}\nוהתשובה היתה: טענתי"
+    assert [type(message) for message in third] == [
+        SystemMessage,
+        SystemMessage,
+        SystemMessage,
+        HumanMessage,
+    ]
+    assert third[2].text == (
+        "שאלות קודמות בשיחה זאת:\n"
+        f"- {pasted}\n\n"
+        "השאלה הקודמת היתה: מה היתרה במסלולי הפריים?\n"
+        "והתשובה היתה: אין לי נתון מחושב"
+    )
+    assert third[3].text == "ועכשיו?"
+    assert len(state["messages"]) == 6
+
+
+async def test_a_folder_turn_reads_an_earlier_message_without_the_tracks_loaded_from_it(
+    world: World,
+) -> None:
+    await world.checks.set_folder(CHECK)
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION, MORTGAGE_FIXED_SIMULATION]
+    described = {
+        "name": "מסלול 9",
+        "rate_kind": "fixed",
+        "rate_today": "4.27%",
+        "cpi_linked": True,
+        "amount_left": "141,780.15 ₪",
+        "months_left": 144,
+        "excerpt": "מסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים",
+    }
+    model = ScriptedChatModel(
+        replies=[calls(("add_mortgage_tracks", {"tracks": [described]})), AIMessage("מסלול אחד")]
+    )
+    graph = run(world, model)
+    pasted = "המסלולים שלי:\nמסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים"
+    await graph.ainvoke(said(pasted), check_config(PERSON, CHECK))
+
+    await graph.ainvoke(said("כמה מסלולים יש?"), check_config(PERSON, CHECK))
+
+    _, later = model.received
+    assert [type(message) for message in later] == [
+        SystemMessage,
+        SystemMessage,
+        SystemMessage,
+        HumanMessage,
+    ]
+    assert later[2].text == (
+        "השאלה הקודמת היתה: המסלולים שלי:\n"
+        "[פירוט המסלולים שנטענו לתיק הושמט מכאן; track_statement קורא אותו]"
+    )
 
 
 async def test_a_turn_that_opens_with_codes_recommendation_reads_the_person_on_its_first_call(

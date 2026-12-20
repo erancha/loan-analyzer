@@ -1580,7 +1580,8 @@ async def test_the_sample_mortgage_sent_as_given_in_a_folder_loads_with_no_model
     world: World,
 ) -> None:
     """The page fills the box with the sample and a trailing space, and the person sends it; the
-    folder's next model turn reads the sample and its load."""
+    folder's next model turn reads, in its note of what came before, the sample without the
+    tracks' lines and the record of its load."""
     model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)
     folder = await a_folder(checks)
@@ -1601,12 +1602,13 @@ async def test_the_sample_mortgage_sent_as_given_in_a_folder_loads_with_no_model
     await checks.send(PERSON, folder.id, "מה עכשיו?")
     await checks.drain()
 
-    said = [message for message in model.received[0] if not isinstance(message, SystemMessage)]
-    assert [(type(message), message.content) for message in said] == [
-        (HumanMessage, sent),
-        (AIMessage, SAMPLE_TRACKS_LOADED),
-        (HumanMessage, "מה עכשיו?"),
-    ]
+    *_, earlier, asked = model.received[0]
+    assert earlier.content == (
+        "השאלה הקודמת היתה: מסלולי המשכנתא שלי בבנק לדוגמא.\n"
+        "[פירוט המסלולים שנטענו לתיק הושמט מכאן; track_statement קורא אותו]\n"
+        f"והתשובה היתה: {SAMPLE_TRACKS_LOADED}"
+    )
+    assert (type(asked), asked.content) == (HumanMessage, "מה עכשיו?")
 
 
 @pytest.mark.parametrize("edited", [False, True])

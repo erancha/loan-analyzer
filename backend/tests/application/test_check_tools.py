@@ -3654,6 +3654,30 @@ async def test_sum_tracks_refuses_a_condition_amount_that_is_no_number(
         await world.tools.sum_tracks(["מסלול 1"], [TrackCondition("balance", ">", "אלף")])
 
 
+async def test_track_statement_returns_the_pasted_lines_of_the_open_tracks_named(
+    track_world: World,
+) -> None:
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    first, second, _ = [
+        events_on(world, check.id)[0].data["text"] for check in created_checks(world)
+    ]
+
+    assert await world.tools.track_statement(["מסלול 2", "מסלול 1"]) == f"{first}\n\n{second}"
+    assert first in MORTGAGE_SAMPLE and first != second
+    await world.checks.archive(created_checks(world)[1].id, NOW)
+    with pytest.raises(ToolError, match="מסלול 2.*open tracks are מסלול 1, מסלול 3"):
+        await world.tools.track_statement(["מסלול 2"])
+
+
+async def test_track_statement_refuses_a_check_that_is_not_a_folder(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+
+    with pytest.raises(ToolError, match="not a mortgage folder"):
+        await world.tools.track_statement(["מסלול 1"])
+
+
 async def test_sum_tracks_refuses_a_check_that_is_not_a_folder(world: World) -> None:
     await world.tools.set_loan(None, "80000")
 

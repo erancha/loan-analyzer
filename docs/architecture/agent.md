@@ -175,6 +175,7 @@ The model sees two sets of tools. An agent tool's result is a compact `key: valu
 | Agent | `choose_option` | Recommends the saved option the person said they want, with their words, while it fits the ceiling (below). |
 | Agent | `add_mortgage_tracks` | Creates one mortgage check of the person's per track of a mortgage they already hold, from 1 to 12 tracks the person described in a mortgage folder's chat, each as the figures the text states: its name, rate kind (fixed, prime, or fixed between change dates), rate today or prime margin, CPI linkage, amount owed with its linkage, end month or months left, change month, the bank's next payment and the lender, with `excerpt`, the whole lines of the person's message that describe it alone, with no line about the whole mortgage. Every excerpt is matched to the message's lines before anything is priced, and one that does not match refuses the call. `application/loaded_tracks.py` computes each track ([domain rules](../domain-rules.md#loading-an-existing-mortgage-track)) and the engine prices every track once, before any check is created; a track missing a figure, ended, out of the engine's ranges or refused by it creates no check. Each created check opens with the track's lines as the person's message, uncounted, and gets the loan, the months left as its confirmed term, the track as its lender's offer marked `existing` at that price, and code's recommendation, with no model call. A check the engine or a tool refuses while it is built is deleted, its track is named `failed`, and the remaining tracks are still loaded; any other error fails the turn. Its result tells the model the screen already showed the outcome, and the turn ends with no reply. The prompt has the model call it for such a description in a mortgage folder, with only the figures the text states and nothing beside it, and never save such tracks with `set_loan` or `save_offer`; in any other check the model calls nothing and answers with one line telling the person to open a mortgage folder and paste the tracks there. After the turn, the runner starts each created check's conversation with the person's message that check opens with, the track's own lines, followed by a line naming the track, the save recorded as the model's own `save_offer` call with the result `LOADED_TRACK_SAVED`, and a closing line, so that check's first turn reads the track as saved and runs from a conversation that ends on a model message. Refuses a check that is not a mortgage folder, no tracks, more than 12, a change month on a track whose rate does not change, and a lender that is the word for one ("המלווה"). |
 | Agent | `sum_tracks` | In a mortgage folder, totals the balance, first payment and total paid of the open tracks the model names, and of the folder's other open tracks, each figure rounded to the shekel before it is added. The model may pass limits on a track's balance, months left, first payment or total paid (`where`), and code keeps the named tracks that pass them all, so the model reads the question and code compares and adds. The state message's `tracks_total` holds the same totals for every open track; the prompt has the model call this tool for every other total of more than one track and for every limit on a figure, never add or compare figures itself, never answer that a total is not computed, and answer which tracks to repay to reach a payment or a balance by calling it on several sets of tracks in one turn. Refuses a check that is not a mortgage folder, and a name that is not exactly one open track's, listing the open tracks. |
+| Agent | `track_statement` | In a mortgage folder, returns the lines the person pasted about the open tracks the model names, for a detail the state block's tracks line does not hold. |
 
 The model gets only two of the engine's tools, `simulate_loan` and `market_series`
 (`MODEL_ENGINE_TOOLS` in `adapters/engine_mcp.py`). The example tracks, the scenario pricing, the
@@ -361,10 +362,18 @@ A person's message, sent to `POST /api/checks/{check_id}/messages`, starts a tur
 background task ([Workers' responsibilities and flows](../workers.md#checkrunner-turns)).
 
 Every model call sends the whole conversation as is, tool calls and results included; nothing
-trims or summarizes it, and provider caching keeps the repeated part cheap. A person listed in
-`LLM_RETRY_EMAILS` who sends "נסה שוב, אח שלי" (commas, periods, exclamation and question marks
-ignored) has their last message that is not that phrase sent again, answered on
-`LLM_RETRY_MODEL` over the same whole conversation. A summary would save little: the system
+trims or summarizes it, and provider caching keeps the repeated part cheap. A mortgage folder is
+the exception: its answers are computed from the tracks as they are now, and a model that reads
+an earlier reply as its own turn repeats it, even one that says a total is not computed. So in a
+folder the model reads only the current turn as messages, after a note that lists the person's
+earlier messages and quotes the latest of them with its reply, so a follow-up on that reply
+still has it in view. The note leaves out the lines each track was loaded from, which the track's
+check stores as its opening message: the state block gives each track as it is now, and
+`track_statement` returns a track's lines when a question needs a detail only they hold.
+
+A person listed in `LLM_RETRY_EMAILS` who sends "נסה שוב, אח שלי" (commas, periods, exclamation
+and question marks ignored) has their last message that is not that phrase sent again, answered
+on `LLM_RETRY_MODEL` over the same whole conversation. A summary would save little: the system
 prompt and the state block, which no summary shortens, make up most of each prompt, and writing
 one costs a model call before the retry starts. The phrase is stored as the person typed it, the
 old reply stays, the retry's reply and tool calls join the conversation, and later turns see all

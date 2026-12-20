@@ -9,7 +9,9 @@ conversation is one checkpoint thread.
   NUL character, and a prompt the provider's usage filter flags is sent once more; before a model
   call made while the card no longer describes the check, code recommends and records it as a
   recommend call, and the model reads the conversation without the recommend calls recorded
-  before the person's latest message; every call but a turn's first runs on the follow-up model,
+  before the person's latest message, or in a mortgage folder, only the current turn after a
+  note of the earlier messages and the latest reply; every call but a turn's first runs on the
+  follow-up model,
   which thinks less, and every call publishes a live turn.step event when it starts and when it
   chooses tools; a reply that states a recommendation the check lacks, promises results later,
   holds a NUL character or has English words the person did not write is discarded and asked for
@@ -74,6 +76,7 @@ from loan_agent.application.check_tools import (
     TrackCondition,
     TrackFigure,
     english_words,
+    track_statements,
 )
 from loan_agent.application.loaded_tracks import DescribedKind
 from loan_agent.application.turn_state import turn_state
@@ -426,6 +429,13 @@ class SumTracksArgs(_Args):
     )
 
 
+class TrackStatementArgs(_Args):
+    names: list[str] = Field(
+        min_length=1,
+        description="The tracks to read, each name exactly as the tracks line writes it",
+    )
+
+
 class ShowStatusArgs(_Args):
     """show_status takes no argument: the status is of the check as it stands."""
 
@@ -676,6 +686,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         conditions = [TrackCondition(each.field, each.op, each.value) for each in where]
         return await _tools_for(config, deps).sum_tracks(names, conditions)
 
+    async def track_statement(names: list[str], config: RunnableConfig) -> str:
+        return await _tools_for(config, deps).track_statement(names)
+
     async def add_mortgage_tracks(
         tracks: list[DescribedTrack],
         config: RunnableConfig,
@@ -888,6 +901,16 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "yourself, and never answer that a total is not computed: this tool computes it.",
             args_schema=SumTracksArgs,
         ),
+        StructuredTool.from_function(
+            coroutine=track_statement,
+            name="track_statement",
+            description="In a mortgage folder, returns the lines the person pasted about the "
+            "open tracks named, as the lender's statement gave them on its date. Call it for a "
+            "detail of a track the tracks line does not hold, such as its start date, its "
+            "adjusted rate or a fee. A track's balance, payment and months left come from the "
+            "tracks line, never from this text.",
+            args_schema=TrackStatementArgs,
+        ),
     ]
 
 
@@ -955,6 +978,63 @@ def _without_earlier_recommendations(messages: Sequence[BaseMessage]) -> list[Ba
             or (isinstance(message, ToolMessage) and message.tool_call_id in earlier)
         )
     ]
+
+
+_EARLIER_QUESTIONS = "שאלות קודמות בשיחה זאת:"
+_PREVIOUS_QUESTION = "השאלה הקודמת היתה: {question}"
+_PREVIOUS_ANSWER = "והתשובה היתה: {answer}"
+_TRACKS_LEFT_OUT = "[פירוט המסלולים שנטענו לתיק הושמט מכאן; track_statement קורא אותו]"
+
+
+def _folder_conversation(
+    messages: Sequence[BaseMessage], statements: Sequence[str]
+) -> list[BaseMessage]:
+    """A mortgage folder's conversation as the model reads it: the current turn, after a note
+    of what came before it: the person's earlier messages, then the latest of them with the
+    reply it got, when the turn ended in one. An answer in a folder is computed from the tracks
+    as they are now, so an earlier reply is an old result; sent as the model's own turn, the
+    model repeats it, whatever the instructions and the tools say since. Quoted in a note, it
+    stays in view for a follow-up without being repeated.
+
+    statements: the lines of the person's messages that the folder's tracks were loaded from.
+    The note leaves them out, since the state message gives each track as it is now and
+    track_statement returns its lines."""
+    turn_start = max(
+        index for index, message in enumerate(messages) if isinstance(message, HumanMessage)
+    )
+    earlier, turn = messages[:turn_start], list(messages[turn_start:])
+    asked = [
+        _without_statements(message.text, statements)
+        for message in earlier
+        if isinstance(message, HumanMessage)
+    ]
+    if not asked:
+        return turn
+    *older, previous = asked
+    lines = []
+    if older:
+        lines = [_EARLIER_QUESTIONS, *(f"- {question}" for question in older), ""]
+    lines.append(_PREVIOUS_QUESTION.format(question=previous))
+    last_turn = earlier[max(i for i, m in enumerate(earlier) if isinstance(m, HumanMessage)) :]
+    replies = [
+        message.text
+        for message in last_turn
+        if isinstance(message, AIMessage) and not message.tool_calls and message.text
+    ]
+    if replies:
+        lines.append(_PREVIOUS_ANSWER.format(answer=replies[-1]))
+    return [SystemMessage("\n".join(lines)), *turn]
+
+
+def _without_statements(text: str, statements: Sequence[str]) -> str:
+    """text without the tracks' lines it holds, and a line in their place when it held any."""
+    kept = text
+    for statement in statements:
+        kept = kept.replace(statement, "")
+    if kept == text:
+        return text
+    kept = re.sub(r"\n\s*\n+", "\n", kept).strip()
+    return f"{kept}\n{_TRACKS_LEFT_OUT}" if kept else _TRACKS_LEFT_OUT
 
 
 def _model_calls_this_turn(messages: Sequence[BaseMessage]) -> int:
@@ -1153,11 +1233,13 @@ def build_agent_graph(
             recorded = code_call(RECOMMEND, {}, await check_tools.recommend())
         messages = [*state["messages"], *recorded]
         block = await turn_state(configurable[_USER_ID], configurable[_CHECK_ID], tool_deps)
-        conversation = [
-            instructions,
-            SystemMessage(block),
-            *_without_earlier_recommendations(messages),
-        ]
+        check = await tool_deps.checks.get(configurable[_USER_ID], configurable[_CHECK_ID])
+        if check.folder:
+            statements = await track_statements(check, tool_deps, archived=True)
+            read = _folder_conversation(messages, [text for _, text in statements])
+        else:
+            read = _without_earlier_recommendations(messages)
+        conversation = [instructions, SystemMessage(block), *read]
         step = _model_calls_this_turn(messages) + 1
         chosen = reading if step == 1 else following
         check_id = configurable[_CHECK_ID]
