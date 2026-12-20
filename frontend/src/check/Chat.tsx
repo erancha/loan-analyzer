@@ -333,13 +333,15 @@ export function Chat({
   const holdsTracks = entries.some(
     (entry) => entry.role === 'tracksAdded' && entry.added.created.length > 0,
   )
+  // A folder's plan form takes the ceiling, and its tracks are checks of their own.
+  const folder = entries.some((entry) => entry.role === 'folder')
   const stepChips = [
     ...(holdsTracks ? [REFINANCE_CHIP] : []),
     ...(stepsOffered && termChips.shorter ? [SHORTER_TERMS_CHIP] : []),
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
     ...((stepsOffered || offerChipDeclines) && offersOpen && !loadedTrack ? [OFFER_SAMPLE] : []),
     ...(stepsOffered && scenarioSample !== null ? [scenarioSample] : []),
-    ...(stepsOffered && ceilingOffered && !loadedTrack ? [CEILING_CHIP] : []),
+    ...(stepsOffered && ceilingOffered && !loadedTrack && !folder ? [CEILING_CHIP] : []),
   ]
   // The examples teach and analyze nothing of the person's own, so their chip closes the row,
   // after every chip that does.

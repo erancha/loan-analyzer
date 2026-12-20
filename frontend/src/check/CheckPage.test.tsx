@@ -49,6 +49,7 @@ import {
   RETURN_STATUS_TITLE,
   TO_CARD_PANE,
   FOLDER_NOTE,
+  CEILING_CHIP,
   FOLDER_PLAN_CHIP,
   FOLDER_SAMPLE_CHIP,
   TERM_BOX_LABEL,
@@ -1165,6 +1166,8 @@ test('an empty folder offers, first, a form that plans a new mortgage and sends 
   const chips = within(screen.getByRole('note')).getAllByRole('button')
   expect(chips.map((chip) => chip.textContent)).toEqual([FOLDER_PLAN_CHIP, FOLDER_SAMPLE_CHIP])
   expect(screen.queryByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeInTheDocument()
+  // The plan form takes the ceiling, so the chat row offers no ceiling chip.
+  expect(screen.queryByRole('button', { name: CEILING_CHIP.label })).not.toBeInTheDocument()
 
   await userEvent.click(chips[0])
   await userEvent.type(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount), '900000')
