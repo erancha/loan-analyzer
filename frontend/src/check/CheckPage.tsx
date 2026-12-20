@@ -5,10 +5,12 @@ import {
   confirmReading,
   makeFolder,
   saveFinances,
+  type MortgagePlan,
   saveTerm,
   sendMarketSample,
   sendMethodsQuestion,
   sendMessage,
+  sendMortgagePlan,
   sendOffer,
   sendPrimeAverage,
   sendUnanswered,
@@ -407,6 +409,12 @@ export function CheckPage({
     return deliver(() => sendOpening(checkId, text, purpose, amount, mortgage), isRefusal)
   }
 
+  /** The folder's plan form; resolves true when it was sent, and a refused plan rejects to the
+   * form. */
+  function planMortgage(plan: MortgagePlan): Promise<boolean> {
+    return deliver(() => sendMortgagePlan(checkId, plan), isRefusal)
+  }
+
   /** The opening card's skip: the check becomes a mortgage folder, which the checks list then
    * titles and counts as one. No turn starts, so nothing waits on one. A 409 rejects to the card;
    * any other failure shows the send's notice. */
@@ -463,6 +471,7 @@ export function CheckPage({
             onOfferDraft={keepOfferDraft}
             onClone={onClone}
             onOpenCheck={onOpenCheck}
+            onMortgagePlan={planMortgage}
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}
             loanAmount={state.loan === null ? null : state.loan.amount}

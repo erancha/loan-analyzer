@@ -23,8 +23,10 @@ from loan_agent.ports.engine import (
     EngineError,
     MarketPoint,
     MarketSeries,
+    MortgagePlan,
     OfferReadings,
     OfferTerm,
+    PlannedTrack,
     PrimeMargin,
     ProposedTerm,
     ScenarioFigures,
@@ -101,6 +103,21 @@ class McpLoanEngine:
             "propose_offer_term", {"track": dict(track), "payment_limit": str(payment_limit)}
         )
         return _proposed(result)
+
+    async def plan_mortgage(
+        self,
+        principal: Decimal,
+        prime_share: Decimal,
+        *,
+        term_months: int | None,
+        payment_limit: Decimal | None,
+    ) -> MortgagePlan:
+        arguments: dict[str, Any] = {"principal": str(principal), "prime_share": str(prime_share)}
+        if term_months is not None:
+            arguments["term_months"] = term_months
+        if payment_limit is not None:
+            arguments["payment_limit"] = str(payment_limit)
+        return mortgage_plan_of(await self._call("plan_mortgage", arguments))
 
     async def comfortable_term(
         self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool, mortgage: bool
@@ -189,6 +206,24 @@ class McpLoanEngine:
         if result.structuredContent is None:
             raise ValueError(f"The engine's {tool} returned no structured content")
         return result.structuredContent
+
+
+def mortgage_plan_of(result: Mapping[str, Any]) -> MortgagePlan:
+    """The engine's plan_mortgage result as the port's MortgagePlan."""
+    return MortgagePlan(
+        term_months=result["term_months"],
+        tracks=tuple(
+            PlannedTrack(
+                rate_kind=track["rate_kind"],
+                rate=_money(
+                    track, "prime_spread" if track["rate_kind"] == "prime" else "annual_rate"
+                ),
+                cpi_linked=track["cpi_linked"],
+                principal=_money(track, "principal"),
+            )
+            for track in result["tracks"]
+        ),
+    )
 
 
 def _proposed(result: Mapping[str, Any]) -> ProposedTerm:

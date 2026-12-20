@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from loan_agent.domain.models import OptionFigures, Reading
 
@@ -71,6 +71,26 @@ class ProposedTerm:
     first_payment: Decimal
     """The first payment at term_months; the higher of the two unlinked example tracks' for a
     loan without an offer."""
+
+
+@dataclass(frozen=True)
+class PlannedTrack:
+    """One track of a mortgage the engine planned."""
+
+    rate_kind: Literal["fixed", "prime"]
+    rate: Decimal
+    """A fixed track's annual percent; a prime track's margin over prime, negative under it."""
+    cpi_linked: bool
+    principal: Decimal
+
+
+@dataclass(frozen=True)
+class MortgagePlan:
+    """A new mortgage planned for an amount: its tracks, whose principals sum to it, all over
+    term_months."""
+
+    term_months: int
+    tracks: tuple[PlannedTrack, ...]
 
 
 @dataclass(frozen=True)
@@ -155,6 +175,20 @@ class LoanEngine(Protocol):
         self, track: Mapping[str, object], payment_limit: Decimal
     ) -> ProposedTerm:
         """track: an engine Loan track whose term_months is the longest the offer allows."""
+        ...
+
+    async def plan_mortgage(
+        self,
+        principal: Decimal,
+        prime_share: Decimal,
+        *,
+        term_months: int | None,
+        payment_limit: Decimal | None,
+    ) -> MortgagePlan:
+        """A mortgage of principal with prime_share percent of it at a prime rate, over
+        term_months or, given payment_limit instead, over the shortest term whose first payments
+        together are below it. Exactly one of the two is given. Raises EngineError for a plan
+        the engine refuses, such as one with a track under the smallest it prices."""
         ...
 
     async def comfortable_term(

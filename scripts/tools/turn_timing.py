@@ -42,6 +42,8 @@ import jwt
 import psycopg
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+
+from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.platform.checkpointer import libpq_dsn
 
 PORT = 8111
@@ -271,13 +273,10 @@ def _balance(
 def _mortgage_folder() -> Scenario:
     """A folder loaded from the sample mortgage the page offers, three tracks, then questions
     whose answers code computes."""
-    sample = (
-        Path(__file__).parents[2] / "frontend/public/mortgage-sample.txt"
-    ).read_text(encoding="utf-8")
     return Scenario(
         [
             Step("folder", "POST", "/folder", None, takes_turn=False),
-            _typed("tracks", sample, tool="add_mortgage_tracks"),
+            _typed("tracks", SAMPLE_TEXT, tool="add_mortgage_tracks"),
             _typed(
                 "fixed total",
                 "מה היתרה במסלולים בריבית קבועה?",

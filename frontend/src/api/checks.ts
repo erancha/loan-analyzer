@@ -48,6 +48,15 @@ export function deleteCheck(id: string): Promise<void> {
   return apiDelete(`/api/checks/${id}`)
 }
 
+export const MORTGAGE_SAMPLE_PATH = '/api/mortgage-sample'
+
+/** The sample mortgage a mortgage folder offers to fill the chat box with; the agent loads it,
+ * sent unchanged in a folder, with no model call. */
+export async function mortgageSample(): Promise<string> {
+  const sample: { text: string } = await apiGet(MORTGAGE_SAMPLE_PATH)
+  return sample.text
+}
+
 /** Makes a new check a mortgage folder, which never holds a loan; a 409 when the check holds a
  * loan or a message, or is a folder already. */
 export function makeFolder(id: string): Promise<void> {
@@ -69,6 +78,19 @@ export function sendMessage(id: string, text: string): Promise<void> {
  */
 export function sendOffer(id: string, line: string, offer: FormOffer): Promise<void> {
   return apiPost(`/api/checks/${id}/messages`, { offer: { line, ...offer } })
+}
+
+/** The folder's plan form: an amount, the largest percent of it at a prime rate, and what decides
+ * the term. */
+export type MortgagePlan = { amount: string; prime_share: string } & (
+  | { term_months: number }
+  | { payment_limit: string }
+)
+
+/** Plans a new mortgage in an empty folder: the server loads the planned tracks as checks of
+ * their own; refused (422) when the engine cannot plan it. */
+export function sendMortgagePlan(id: string, plan: MortgagePlan): Promise<void> {
+  return apiPost(`/api/checks/${id}/mortgage-plan`, plan)
 }
 
 /** A ceiling typed on the term card: the server saves it and shows a term card for it. */

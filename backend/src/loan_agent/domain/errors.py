@@ -52,6 +52,14 @@ class NotAdminError(Exception):
     """The person is not an admin, and asked for what only an admin may do."""
 
 
+class PlanNeedsEmptyFolderError(Exception):
+    """A mortgage is planned only in a mortgage folder that holds no track."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"check {check_id!r} is not a mortgage folder with no tracks")
+        self.check_id = check_id
+
+
 class FolderHoldsNoLoanError(Exception):
     """The check is a mortgage folder, which never holds a loan."""
 

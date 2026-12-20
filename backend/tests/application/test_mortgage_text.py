@@ -1,0 +1,62 @@
+"""One renderer writes a mortgage's tracks as the text a folder loads, the sample included."""
+
+import json
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import pytest
+
+from loan_agent.application.mortgage_sample import SAMPLE_TEXT, SAMPLE_TRACKS, is_sample
+from loan_agent.application.mortgage_text import TrackFigures, track_line
+
+# The sample's text, which folders that loaded it store and is_sample matches; the recorded
+# engine fixtures price these tracks.
+_FIXED = (
+    "מסלול 1: ריבית קבועה, לא צמוד. הריבית 4.20%. יתרת הקרן 250,000 ₪. נותרו 168 חודשים. "
+    "ההחזר החודשי הקרוב 1,971 ₪."
+)
+_PRIME = "מסלול 2: פריים, לא צמוד. הריבית פריים מינוס 0.50%. יתרת הקרן 180,000 ₪. נותרו 240 חודשים."
+_LINKED = (
+    "מסלול 3: ריבית קבועה, צמוד למדד. הריבית 3.10%. יתרת הקרן 120,000 ₪, ועוד הפרשי הצמדה על "
+    "הקרן 14,500 ₪. נותרו 120 חודשים. ההחזר החודשי הקרוב 1,307 ₪."
+)
+OFFERED = f"מסלולי המשכנתא שלי בבנק לדוגמא.\n\n{_FIXED}\n\n{_PRIME}\n\n{_LINKED}"
+FIXTURES = Path(__file__).parents[1] / "adapters/fixtures/engine"
+
+
+def test_the_sample_text_reads_as_the_page_s_sample_always_did() -> None:
+    assert SAMPLE_TEXT == OFFERED
+    assert is_sample(SAMPLE_TEXT.replace("\n", "\r\n") + "\n")
+    assert not is_sample(SAMPLE_TEXT.replace("4.20", "4.25"))
+
+
+def test_each_described_track_s_excerpt_is_its_own_line() -> None:
+    lines = [line for line in SAMPLE_TEXT.splitlines() if line.startswith("מסלול ")]
+
+    assert [track["excerpt"] for track in SAMPLE_TRACKS] == lines
+    assert [track["name"] for track in SAMPLE_TRACKS] == ["מסלול 1", "מסלול 2", "מסלול 3"]
+    assert {track["lender"] for track in SAMPLE_TRACKS} == {"בנק לדוגמא"}
+
+
+@pytest.mark.parametrize(
+    ("margin", "words"),
+    [("-0.50", "פריים מינוס 0.50%"), ("0.60", "פריים פלוס 0.60%"), ("0", "פריים")],
+)
+def test_a_prime_margin_reads_minus_plus_or_plain_prime(margin: str, words: str) -> None:
+    figures = TrackFigures("prime", Decimal(margin), False, Decimal(180000), 240)
+
+    assert track_line(2, figures) == (
+        f"מסלול 2: פריים, לא צמוד. הריבית {words}. יתרת הקרן 180,000 ₪. נותרו 240 חודשים."
+    )
+
+
+@pytest.mark.parametrize(("track", "fixture"), [(0, "fixed"), (2, "linked")])
+def test_each_fixed_sample_track_states_the_first_payment_the_engine_prices(
+    track: int, fixture: str
+) -> None:
+    """A person who sends the sample unchanged sees no mismatch with the bank's payment; a
+    fixed track's price reads no market data, so the stated payment never drifts."""
+    priced = json.loads((FIXTURES / f"simulate_loan_sample_{fixture}.json").read_text())
+    first = Decimal(str(priced["tracks"][0]["first_payment"])).quantize(Decimal(1), ROUND_HALF_UP)
+
+    assert SAMPLE_TRACKS[track]["next_payment"] == f"{first:,} ₪"

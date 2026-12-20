@@ -5,23 +5,22 @@ Core building blocks:
 - account_router: GET /api/account-data, what the page loads once the person is signed in: their
   live checks, how many archived ones they hold, and the market rates every check's offers are
   set against; GET /api/archived-checks, the archived checks, which the page asks for when it
-  shows them
-- router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone,
-  /archive, /restore and /folder, POST /api/checks/{id}/messages, /market-sample, /methods-question,
-  /offer-sample, /prime-average, /schedule, /term-ceiling, /opening, /term-confirmation and
-  /unanswered, PUT
-  /api/checks/{id}/finances and /term, PUT /api/checks/{id}/awaiting-offers/{awaiting_id} and
-  its /amount
+  shows them; GET /api/mortgage-sample, the sample mortgage a folder offers
+- router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone, /archive,
+  /restore and /folder, POST /api/checks/{id}/messages, /market-sample, /methods-question,
+  /mortgage-plan, /offer-sample, /prime-average, /schedule, /term-ceiling, /opening,
+  /term-confirmation and /unanswered, PUT /api/checks/{id}/finances and /term, PUT
+  /api/checks/{id}/awaiting-offers/{awaiting_id} and its /amount
 - register_error_handlers: another person's check answers 404 like an unknown one, as does an
   awaiting offer the check does not hold; a message, a clone, an archive, a folder, a delete, a
-  finances save, a term save, a reading or an amount answer while a turn runs answers 409, as do
-  a message, a folder, a finances save, a term save, a reading or an amount answer to an archived
-  check, a second archive, a restore of a check that is open, a folder of a check that holds a
-  loan or a message, and an opening on a folder; figures, a term, a reading, an amount answer, an
-  opening's loan, a form's offer that cannot be saved or the schedule of an option the check does
-  not hold answer 422 with the reason, as does a prime average the engine refuses; a prime
-  average from anyone but an admin answers 403; a message over the cap answers 429 with
-  Retry-After
+  finances save, a term save, a reading or an amount answer while a turn runs answers 409, as do a
+  message, a folder, a finances save, a term save, a reading or an amount answer to an archived
+  check, a second archive, a restore of a check that is open, a folder of a check that holds a loan
+  or a message, an opening on a folder, and a mortgage plan outside a folder with no track; figures,
+  a term, a reading, an amount answer, an opening's loan, a form's offer that cannot be saved or the
+  schedule of an option the check does not hold answer 422 with the reason, as does a prime average
+  the engine refuses; a prime average from anyone but an admin answers 403; a message over the cap
+  answers 429 with Retry-After
 """
 
 import math
@@ -33,6 +32,7 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from loan_agent.application.check_tools import ToolError
+from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.domain.errors import (
     AwaitingOfferNotFoundError,
     CheckArchivedError,
@@ -42,6 +42,7 @@ from loan_agent.domain.errors import (
     FinancesError,
     FolderHoldsNoLoanError,
     NotAdminError,
+    PlanNeedsEmptyFolderError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -58,6 +59,8 @@ from loan_agent.platform.api.schemas import (
     FinancesUpdate,
     MarketRates,
     Message,
+    MortgagePlanRequest,
+    MortgageSample,
     Opening,
     PrimeAverage,
     ReadingConfirmation,
@@ -148,6 +151,12 @@ def _market_rates(average: Decimal, above_from: Decimal, prime: Decimal) -> Mark
     )
 
 
+@account_router.get("/mortgage-sample")
+async def mortgage_sample(user: CurrentUser) -> MortgageSample:
+    """The sample mortgage a mortgage folder offers to fill the chat box with."""
+    return MortgageSample(text=SAMPLE_TEXT)
+
+
 @account_router.get("/archived-checks")
 async def archived_checks(user: CurrentUser, deps: Deps) -> list[CheckSummary]:
     """The archived checks newest first. They are apart from account_data so the page's load
@@ -207,6 +216,25 @@ async def save_check_finances(
     """Saves through the same path as the model's tool, so the ceiling derived from complete
     figures is stored with them."""
     return await _view(deps, await runner.save_finances(user, check_id, body.sent()))
+
+
+@router.post("/{check_id}/mortgage-plan", status_code=status.HTTP_202_ACCEPTED)
+async def send_mortgage_plan(
+    check_id: str, body: MortgagePlanRequest, user: CurrentUser, runner: Runner
+) -> None:
+    """The folder's plan form: the engine plans a mortgage for the amount, and its tracks load
+    into the folder with no model call, the plan's text stored as the person's message; they
+    arrive on the event stream as pasted tracks do. 409 for a check that is no folder or a folder
+    that holds a track, 422 with the reason for a plan the engine refuses, and otherwise the
+    errors of a message."""
+    await runner.send_mortgage_plan(
+        user,
+        check_id,
+        body.amount,
+        body.prime_share,
+        term_months=body.term_months,
+        payment_limit=body.payment_limit,
+    )
 
 
 @router.post("/{check_id}/term-ceiling", status_code=status.HTTP_202_ACCEPTED)
@@ -362,6 +390,7 @@ def register_error_handlers(app: FastAPI) -> None:
             | CheckArchivedError
             | CheckNotRestorableError
             | CheckNotFreshError
+            | PlanNeedsEmptyFolderError
             | FolderHoldsNoLoanError,
         )
         return JSONResponse(
@@ -397,6 +426,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(CheckNotRestorableError, conflict)
     app.add_exception_handler(CheckNotFreshError, conflict)
     app.add_exception_handler(FolderHoldsNoLoanError, conflict)
+    app.add_exception_handler(PlanNeedsEmptyFolderError, conflict)
     app.add_exception_handler(FinancesError, unsavable)
     app.add_exception_handler(EngineError, unsavable)
     app.add_exception_handler(ToolError, unsavable)

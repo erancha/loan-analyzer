@@ -58,7 +58,6 @@ from loan_agent.adapters.smtp_mailer import SmtpMailer
 from loan_agent.application.agent_graph import SYSTEM_PROMPT, build_agent_graph
 from loan_agent.application.check_tools import ToolDeps
 from loan_agent.application.event_sink import CheckEventSink
-from loan_agent.application.mortgage_sample import SAMPLE_FILE
 from loan_agent.application.prime_average import remind_if_due
 from loan_agent.platform.api import auth, checks, events
 from loan_agent.platform.check_runner import AdminRoute, CheckRunner, RetryRoute
@@ -306,7 +305,6 @@ def create_app(
                 clock=opened.clock,
                 retry=retry,
                 admins=admins,
-                mortgage_sample=_mortgage_sample(settings.agent_frontend_dist),
             )
             stack.push_async_callback(runner.aclose)
             await runner.fail_interrupted()
@@ -379,14 +377,6 @@ def create_app(
     return app
 
 
-def _mortgage_sample(dist: Path | None) -> str | None:
-    """The sample mortgage the page offers, read from the page's build, which always carries it;
-    an agent that serves no page has none."""
-    if dist is None:
-        return None
-    return (dist / SAMPLE_FILE).read_text(encoding="utf-8")
-
-
 def _mount_frontend(app: FastAPI, dist: Path) -> None:
     """Serves the built page's folder at /; refuses a folder without index.html."""
     if not (dist / "index.html").is_file():
@@ -394,16 +384,14 @@ def _mount_frontend(app: FastAPI, dist: Path) -> None:
     app.mount("/", _PageFiles(directory=dist, html=True), name="frontend")
 
 
-# Files a deploy changes under the same name: the HTML, and plain text such as the sample
-# mortgage text a mortgage folder offers.
-_REVALIDATED_TYPES = frozenset({"text/html", "text/plain"})
+# Files a deploy changes under the same name.
+_REVALIDATED_TYPES = frozenset({"text/html"})
 
 
 class _PageFiles(StaticFiles):
-    """The built page's files. Its HTML and its plain text files are revalidated on every load,
-    so the first load after a deploy gets the new copies; the scripts and styles the build makes
-    are named by their content hash, so a cached copy is never stale, and the icon is left to the
-    browser's own caching."""
+    """The built page's files. Its HTML is revalidated on every load, so the first load after a
+    deploy gets the new copy; the scripts and styles the build makes are named by their content
+    hash, so a cached copy is never stale, and the icon is left to the browser's own caching."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         response = await super().get_response(path, scope)

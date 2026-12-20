@@ -27,7 +27,6 @@ import {
   nearMiss,
   amountText,
   answerLine,
-  CALCULATE_BY,
   ceilingPassedLine,
   CEILING_LABEL,
   CEILING_MIN_DIGITS,
@@ -57,6 +56,7 @@ import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 import { OfferForm } from './OfferForm.tsx'
 import { PrimeAverageForm } from './PrimeAverageForm.tsx'
 import { ScenarioForm } from './ScenarioForm.tsx'
+import { CalculateBy } from './CalculateBy.tsx'
 import { rejectionText } from './rejection.ts'
 
 /**
@@ -245,7 +245,7 @@ function ceilingDraft(ceiling: string | null): string {
 
 /** Whether the typed maximum payment is one the term card sends: a number of at least
  * CEILING_MIN_DIGITS whole digits. */
-function ceilingReady(text: string): boolean {
+export function ceilingReady(text: string): boolean {
   try {
     const amount = normaliseMoneyInput(text)
     return amount !== null && amount.split('.')[0].length >= CEILING_MIN_DIGITS
@@ -353,23 +353,12 @@ function TermBubble({
       {live && note !== null && <p className="card-note">{withValues(note)}</p>}
       {live && (
         <form className="term-form" onSubmit={(event) => void submit(event)}>
-          <fieldset className="calculate-by">
-            <legend>{CALCULATE_BY}</legend>
-            <span className="opening-choices">
-              {[true, false].map((ceilingChosen) => (
-                <label key={String(ceilingChosen)} className="opening-choice">
-                  <input
-                    type="radio"
-                    name={`${entry.id}-by`}
-                    checked={byCeiling === ceilingChosen}
-                    disabled={busy}
-                    onChange={() => choose(ceilingChosen)}
-                  />
-                  {ceilingChosen ? CEILING_LABEL : TERM_BOX_LABEL}
-                </label>
-              ))}
-            </span>
-          </fieldset>
+          <CalculateBy
+            name={`${entry.id}-by`}
+            byCeiling={byCeiling}
+            disabled={busy}
+            onChoose={choose}
+          />
           {byCeiling ? (
             <div className="opening-row">
               <label htmlFor={ceilingId}>{CEILING_LABEL}</label>

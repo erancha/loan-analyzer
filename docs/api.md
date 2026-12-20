@@ -51,6 +51,9 @@ time of the next allowed message in the body and in `Retry-After`
 - `GET /api/archived-checks` — the person's archived checks, newest first, each as in `checks`
   above. The page asks for them when it shows them (the archived group unfolded, an archived check
   opened, or no live check), so its load does not pay for checks kept folded away.
+- `GET /api/mortgage-sample` — `text`, the sample mortgage a mortgage folder offers to fill the
+  chat box with: three made-up tracks, which the server loads with no model call when the text
+  is sent as given.
 - `GET /api/checks/{check_id}` — one check with its finances, options and recommendation, and
   whether it is archived or a mortgage folder, with the folder's lender; 404 for a deleted or
   unknown check.
@@ -96,6 +99,15 @@ that holds an option or an awaiting offer, reach the model, and only those count
   prime tracks, entered on the form an admin's request shows. The engine records them and a fixed
   reply names the margin recorded and the one it replaces, with no model call; 403 for anyone
   else, 422 with the reason for a figure the engine refuses.
+- `POST /api/checks/{check_id}/mortgage-plan` — the plan form of an empty mortgage folder: `amount`,
+  `prime_share` (percent of the amount at a prime rate, 0 to 66.66, two decimals at most) and
+  exactly one of `term_months` (1 to 360) and `payment_limit` (the largest first payment of all
+  tracks together). The engine plans the tracks
+  ([domain rules](domain-rules.md#a-planned-mortgage)); the plan is stored as the person's
+  message, in the text a pasted mortgage has, and its tracks load as checks of their own with no
+  model call, uncounted. Answers 202; 409 for a check that is no folder or a folder that holds a
+  track; 422 for a body outside those ranges and, with the reason, for a plan the engine
+  refuses, such as one with a track under 1,000 ₪; otherwise the errors of a message.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
   on a check that holds an option or an awaiting offer, a model turn.
@@ -164,6 +176,9 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   unlinked suggested tracks is below a limit, else 84 months, with the higher of the two first
   payments at that term; with `mortgage`, up to 360 months.
 - `propose_offer_term` — the same search for one real offer, up to the longest term it allows.
+- `plan_mortgage` — a new mortgage for an amount as a few tracks, at a term or at the shortest
+  term whose first payments together are below a limit
+  ([domain rules](domain-rules.md#a-planned-mortgage)).
 - `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which the highest
   payment of both unlinked suggested tracks in today's calculation is at or below a ceiling, or
   with `any_track` that of at least one; null when none is. With `mortgage` the search runs up

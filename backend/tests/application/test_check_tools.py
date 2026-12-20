@@ -67,7 +67,7 @@ from loan_agent.application.check_tools import (
     summary,
 )
 from loan_agent.application.loaded_tracks import DEFAULT_LENDER, MAX_TRACKS
-from loan_agent.application.mortgage_sample import sample_tracks
+from loan_agent.application.mortgage_sample import SAMPLE_TRACKS
 from loan_agent.domain.errors import AwaitingOfferNotFoundError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
@@ -3410,10 +3410,6 @@ async def test_the_banks_payment_is_shown_only_when_it_differs_from_codes(
 
     payments = [events_on(world, check.id)[1].data["payment"] for check in created_checks(world)]
     assert payments == [None, {"bank": "1400", "computed": "1262.08"}]
-
-
-# The sample text a mortgage folder offers, and its tracks as the model extracts them.
-SAMPLE_TRACKS = sample_tracks(MORTGAGE_SAMPLE)
 
 
 async def test_the_sample_files_tracks_create_three_checks(track_world: World) -> None:

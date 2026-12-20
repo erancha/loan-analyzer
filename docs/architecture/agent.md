@@ -424,14 +424,21 @@ ceiling typed on the term card, and a line nothing answers (a skip of the ceilin
 offer form's "אין לי עדיין הצעה" or "ביטול"), which gets no reply at all.
 
 The page's sample mortgage, a fixed text of three made-up tracks that an empty mortgage folder
-offers to fill the chat box with, goes to the ordinary `POST /api/checks/{check_id}/messages`.
-Sent in a mortgage folder as given, apart from line endings and outer whitespace, it makes no model
-call and is not counted: `application/mortgage_sample.py` holds the three tracks' figures, each
-with its line of the text as its excerpt, and the runner loads them through
-`add_mortgage_tracks`, then records the text and a closing line in the folder's conversation. The
-agent reads the text from the page's build (`AGENT_FRONTEND_DIST`), the file the page fetches, so
-both hold one copy; an agent that serves no page has no sample, and the text then reaches the
-model. Edited, or sent in any other check, it is an ordinary message.
+offers to fill the chat box with, goes to the ordinary `POST /api/checks/{check_id}/messages`. Sent
+in a mortgage folder as given, apart from line endings and outer whitespace, it makes no model call
+and is not counted: `application/mortgage_sample.py` holds the three tracks' figures, and
+`application/mortgage_text.py` writes from them both the text and the tracks `add_mortgage_tracks`
+takes, each with its line of the text as its excerpt, so the two never differ. The runner loads the
+tracks, then records the text and a closing line in the folder's conversation. The page gets the
+text from `GET /api/mortgage-sample`. Edited, or sent in any other check, it is an ordinary message.
+
+A mortgage planned from an empty folder's form goes to
+`POST /api/checks/{check_id}/mortgage-plan` and loads the same way. The runner asks the engine's
+`plan_mortgage` for the tracks, `application/mortgage_plan.py` turns them into figures, and the
+renderer writes them as the person's message, under the lender "תכנון", and as the tracks
+`add_mortgage_tracks` takes. The folder then holds the planned tracks as it holds a bank's: each
+is a check of its own, marked as the existing loan. The conversation records that they are a
+first plan at the market's averages, not a bank's offer.
 
 The question on how שפיצר and קרן שווה differ, which an option's card offers as a link, goes to
 `POST /api/checks/{check_id}/methods-question`, as does the same question typed as given, apart

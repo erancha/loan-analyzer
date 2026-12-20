@@ -25,6 +25,9 @@ MIN_ANNUAL_RATE = Decimal(0)
 MAX_ANNUAL_RATE = Decimal(30)
 MIN_PRIME_SPREAD = Decimal("-1.5")
 MAX_PRIME_SPREAD = Decimal(20)
+# MAX_PRIME_SHARE of the engine's limits: the largest part of a planned mortgage at a prime rate,
+# in percent.
+MAX_PRIME_SHARE = Decimal("66.66")
 
 
 class ToolError(Exception):

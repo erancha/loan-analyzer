@@ -6,13 +6,9 @@ import pytest
 from app_world import World
 from fastapi.testclient import TestClient
 
-from loan_agent.application.mortgage_sample import SAMPLE_FILE
-
 
 def built_page(dist: Path) -> None:
-    """The files every build of the page carries: its index and the sample mortgage."""
     (dist / "index.html").write_text("<h1>page</h1>")
-    (dist / SAMPLE_FILE).write_text("מסלול 1", encoding="utf-8")
 
 
 def test_frontend_is_served_when_configured(tmp_path: Path, public_key: Path) -> None:
@@ -32,12 +28,6 @@ def test_the_page_is_revalidated_on_every_load_and_its_assets_are_not(
     with World().client(public_key, token=None, agent_frontend_dist=tmp_path) as client:
         assert client.get("/").headers["cache-control"] == "no-cache"
         assert "cache-control" not in client.get("/assets/index-1a2b.js").headers
-
-
-def test_a_plain_text_file_is_revalidated_on_every_load(tmp_path: Path, public_key: Path) -> None:
-    built_page(tmp_path)
-    with World().client(public_key, token=None, agent_frontend_dist=tmp_path) as client:
-        assert client.get(f"/{SAMPLE_FILE}").headers["cache-control"] == "no-cache"
 
 
 def test_missing_index_fails_startup(tmp_path: Path, public_key: Path) -> None:

@@ -495,11 +495,23 @@ export const FOLDER_NOTE =
 /** The folder note's invitation, while the folder holds no track, to try a made-up mortgage; its
  * chip fills the chat box with the sample, which the person may edit before sending. */
 export const FOLDER_SAMPLE_INVITE =
-  'רוצים להתנסות קודם? אפשר להתחיל ממשכנתא לדוגמא ולשנות בה מה שרוצים.'
+  'עוד אין משכנתא? אפשר לתכנן משכנתא חדשה, או להתנסות במשכנתא לדוגמא ולשנות בה מה שרוצים.'
 export const FOLDER_SAMPLE_CHIP = 'משכנתא לדוגמא'
-/** The sample mortgage's text, served as is from public/; the agent reads the same file and loads
- * it, sent unchanged in a folder, with no model call. */
-export const MORTGAGE_SAMPLE_PATH = '/mortgage-sample.txt'
+/** Opens and closes the folder note's form that plans a new mortgage. */
+export const FOLDER_PLAN_CHIP = 'תכנון משכנתא חדשה'
+// The engine's MAX_PRIME_SHARE, in mcp-server/src/loan_engine/domain/limits.py: the Bank of
+// Israel has at least a third of a mortgage at a fixed rate.
+export const MAX_PRIME_SHARE = '66.66'
+export const DEFAULT_PRIME_SHARE = '33.33'
+export const MORTGAGE_PLAN_FORM = {
+  amount: 'סכום המשכנתא',
+  primeShare: 'חלק מרבי בפריים',
+  primeShareHint: `עד ${MAX_PRIME_SHARE}%: לפי בנק ישראל, לפחות שליש מהמשכנתא בריבית קבועה.`,
+  primeShareInvalid:
+    `אפשר להקליד אחוז בין 0 ל-${MAX_PRIME_SHARE}, ` + 'עם שתי ספרות לכל היותר אחרי הנקודה',
+  refused: 'אי אפשר לתכנן משכנתא מהנתונים האלה: כל מסלול בה צריך להיות של 1,000 ₪ לפחות',
+  submit: 'תכנון',
+} as const
 export const ANSWER = 'אישור'
 export const CONTINUE = 'המשך'
 

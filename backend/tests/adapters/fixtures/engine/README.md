@@ -35,7 +35,7 @@ Each file holds the result of one call:
   minus 0.5 unlinked, 200000 over 222 months; fixed 3.9% CPI-linked, 90000 over 180 months,
   whose rate changes after 36 months
 - `simulate_loan_sample_fixed.json`, `simulate_loan_sample_prime.json` and
-  `simulate_loan_sample_linked.json`: the three tracks of `frontend/public/mortgage-sample.txt`,
-  one mortgage track each, spitzer, computed on 2026-12-18 the same way and over the same test
-  history: fixed 4.20% unlinked, 250000 over 168 months; prime minus 0.50 unlinked, 180000 over
-  240 months; fixed 3.10% CPI-linked, 134500 over 120 months
+  `simulate_loan_sample_linked.json`: the three tracks of the sample mortgage
+  (`application/mortgage_sample.py`), one mortgage track each, spitzer, computed on 2026-12-18 the
+  same way and over the same test history: fixed 4.20% unlinked, 250000 over 168 months; prime minus
+  0.50 unlinked, 180000 over 240 months; fixed 3.10% CPI-linked, 134500 over 120 months

@@ -659,24 +659,23 @@ open. The clone offer's choice sends the copy its first line with the request th
 ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading it back
 from the copied conversation.
 
-A mortgage folder lists the checks of the tracks loaded in it under it (`folder_id` of each),
-set in from it and joined by a line. Each track is one line of five columns that never wraps, a
-value too long for its column cut with an ellipsis: the number its name ends with (5 for
-"מסלול 5"), which the assistant calls it by, with the whole name in a tooltip, and nothing for a
-name that ends with no number; its kind as banks abbreviate it (קל"צ for a
-fixed rate not linked to the CPI, ק"צ linked, מל"צ and מ"צ for a rate that changes, פריים), with
-the full words ("קבועה לא צמודה") in a tooltip; its rate today; its amount; and the month it ends
-("עד 12/2038", the term's months after the month its check was made), with its months in a
-tooltip. The list's `track` of the check gives the name, the kind, the rate and the linkage. The folder's
-months row counts them ("3 מסלולים"). The track that is open shows in place as a check's usual
-entry, with its chip, its dates and its archive icon; a row of its own gives the kind in full
-with the rate ("קל"צ (קבועה לא צמודה) · 4.27%"), and its months row gives the end month with
-the months ("עד 12/2039 (156 חודשים)"), so
-one track at most is unfolded. A chevron before the folder's title hides the tracks and shows
-them again; hiding them while one is open opens the folder in its place. Archiving a folder
-archives its tracks and restoring it restores them, so a track under an archived folder has no
-restore icon; a track archived on its own stands among the archived checks as an entry of its
-own. The fold of the live checks past the pinned ones counts a folder with its tracks as one.
+A mortgage folder lists the checks of the tracks loaded in it under it (`folder_id` of each), set in
+from it and joined by a line. Each track is one line of five columns that never wraps, a value too
+long for its column cut with an ellipsis: the number its name ends with (5 for "מסלול 5"), which the
+assistant calls it by, with the whole name in a tooltip, and nothing for a name that ends with no
+number; its kind as banks abbreviate it (קל"צ for a fixed rate not linked to the CPI, ק"צ linked,
+מל"צ and מ"צ for a rate that changes, פריים), with the full words ("קבועה לא צמודה") in a tooltip;
+its rate today; its amount; and the month it ends ("עד 12/2038", the term's months after the month
+its check was made), with its months in a tooltip. The list's `track` of the check gives the name,
+the kind, the rate and the linkage. The folder's months row counts them ("3 מסלולים"). The track
+that is open shows in place as a check's usual entry, with its chip, its dates and its archive icon;
+a row of its own gives the kind in full with the rate ("קל"צ (קבועה לא צמודה) · 4.27%"), and its
+months row gives the end month with the months ("עד 12/2039 (156 חודשים)"), so one track at most is
+unfolded. A chevron before the folder's title hides the tracks and shows them again; hiding them
+while one is open opens the folder in its place. Archiving a folder archives its tracks and
+restoring it restores them, so a track under an archived folder has no restore icon; a track
+archived on its own stands among the archived checks as an entry of its own. The fold of the live
+checks past the pinned ones counts a folder with its tracks as one.
 
 The tracks of a mortgage the person already holds, described in a mortgage folder's chat, each
 become a mortgage check of their own. The folder shows a note (`TracksAddedNote` in
@@ -696,13 +695,20 @@ link, and a track loaded before its source was kept shows no line.
 
 A mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
 `mortgage.folder` event: "תיק משכנתא. הדביקו כאן את פרטי המסלולים מהבנק, וכל מסלול ייפתח כבדיקה
-משלו." Until the folder holds a loaded track, the note adds an invitation to try a sample mortgage
-first, with the chip "משכנתא לדוגמא": it fetches `public/mortgage-sample.txt` and fills the chat
-box with it, unsent, so the person may change any figure before sending. Sent as given, the agent
-loads it with no model call ([agent](agent.md)). The sample holds three made-up tracks given by
-months left and a prime margin, so their figures do not drift with the calendar or the prime; it
-states the next payment of its two fixed tracks only, and an engine test holds each to the
-engine's first payment. Its card pane shows what a new check's does.
+משלו." Until the folder holds a loaded track, the note adds two other ways to start, each a chip.
+The first, "תכנון משכנתא חדשה", opens and closes a form in the note (`MortgagePlanForm`): the
+mortgage's amount, the largest part of it at a prime rate (a percent up to 66.66, starting at
+33.33), and either the largest monthly payment or the number of months. The form is built from the
+term card's rows and its choice of what to calculate by (`CalculateBy`, which both render), under
+the term form's classes, so it has no styles of its own. It sends `POST
+/api/checks/{check_id}/mortgage-plan`, and a plan the server refuses shows one line in the form,
+that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The second,
+"משכנתא לדוגמא", fetches `GET /api/mortgage-sample` and fills the chat box with it, unsent, so the
+person may change any figure before sending. Either way the agent loads the tracks with no model
+call ([agent](agent.md)). The sample holds three made-up tracks given by months left and a prime
+margin, so their figures do not drift with the calendar or the prime; it states the next payment of
+its two fixed tracks only, and an agent test holds each to the engine's first payment. The folder's
+card pane shows what a new check's does.
 
 Two kinds of live check are pinned, so they always show: the newest one the person has used, and a
 check not yet started. The other live checks show on every load, and a chevron under the live checks
@@ -720,8 +726,8 @@ dashboard's past days; a check not yet started has no events.
 
 The agent serves the built page. When `AGENT_FRONTEND_DIST` names a folder, `_mount_frontend` in
 `platform/app.py` mounts it at `/` after the API routers, so API paths win, and refuses to start
-when the folder has no `index.html`. Its HTML and its plain text files (the sample mortgage) go
-out with `Cache-Control: no-cache`, so the first load after a deploy gets the new copies; the
+when the folder has no `index.html`. Its HTML goes
+out with `Cache-Control: no-cache`, so the first load after a deploy gets the new copy; the
 scripts and styles the build makes carry a content hash in their names, so a cached copy is never
 stale, and the icon is left to the browser's own caching. The page and the API share one origin,
 which the sign-in cookie needs ([sign-in.md](../sign-in.md)).

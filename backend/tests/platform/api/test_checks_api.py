@@ -30,7 +30,8 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
 
-from fakes import NOW, PRIME_SIMULATION, PRIME_TRACK, awaiting_offer
+from fakes import NOW, PRIME_SIMULATION, PRIME_TRACK, SAMPLE_SIMULATIONS, awaiting_offer
+from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.domain.models import Check, Finances, LoanRequest, OptionSource
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
 from loan_agent.ports.engine import EngineError, PrimeMargin
@@ -48,6 +49,13 @@ def test_create_answers_201_with_a_new_check_of_the_signed_in_person(
     assert world.checks.rows[check_id] == Check(
         check_id, DANA.id, NOW, None, None, None, None, Finances()
     )
+
+
+def test_the_sample_mortgage_is_served_to_a_signed_in_person(client: TestClient) -> None:
+    response = client.get("/api/mortgage-sample")
+
+    assert response.status_code == 200
+    assert response.json() == {"text": SAMPLE_TEXT}
 
 
 def test_list_shows_only_the_persons_checks_newest_first(world: World, client: TestClient) -> None:
@@ -1280,3 +1288,67 @@ def test_put_finances_of_another_persons_check_is_404(world: World, public_key: 
 
 def test_the_profile_route_is_gone(client: TestClient) -> None:
     assert client.get("/api/profile").status_code == 404
+
+
+PLAN = {"amount": "900000", "prime_share": "33.33", "term_months": 240}
+
+
+def a_folder_of(client: TestClient) -> str:
+    check_id: str = client.post("/api/checks").json()["id"]
+    assert client.post(f"/api/checks/{check_id}/folder").status_code == 204
+    return check_id
+
+
+def test_a_mortgage_plan_is_accepted_with_202_and_loads_its_tracks(
+    world: World, public_key: Path
+) -> None:
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        response = client.post(f"/api/checks/{folder}/mortgage-plan", json=PLAN)
+        world.drain(client)
+        second = client.post(f"/api/checks/{folder}/mortgage-plan", json=PLAN)
+
+    assert response.status_code == 202
+    assert len([c for c in world.checks.rows.values() if c.folder_id == folder]) == 3
+    assert second.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "terms",
+    [{}, {"term_months": 240, "payment_limit": "5000"}],
+    ids=["neither", "both"],
+)
+def test_a_plan_with_both_or_neither_of_a_term_and_a_limit_answers_422(
+    world: World, public_key: Path, terms: dict[str, object]
+) -> None:
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+        body = {"amount": "900000", "prime_share": "33.33", **terms}
+
+        assert client.post(f"/api/checks/{folder}/mortgage-plan", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("share", ["66.67", "33.333", "-1"])
+def test_a_plan_with_a_prime_share_the_engine_does_not_take_answers_422(
+    world: World, public_key: Path, share: str
+) -> None:
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+        body = {**PLAN, "prime_share": share}
+
+        assert client.post(f"/api/checks/{folder}/mortgage-plan", json=body).status_code == 422
+
+
+def test_a_plan_the_engine_refuses_answers_422_with_the_reason(
+    world: World, public_key: Path
+) -> None:
+    world.engine.plan_error = EngineError("the plan's prime track of 500 ₪ is under 1,000 ₪")
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        response = client.post(f"/api/checks/{folder}/mortgage-plan", json=PLAN)
+
+    assert response.status_code == 422
+    assert "500 ₪" in response.json()["detail"]

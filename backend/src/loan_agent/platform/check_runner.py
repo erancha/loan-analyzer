@@ -124,7 +124,9 @@ from loan_agent.application.event_sink import HeldEventSink
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
 from loan_agent.application.methods_answer import METHODS_ANSWER
-from loan_agent.application.mortgage_sample import is_sample, sample_tracks
+from loan_agent.application.mortgage_plan import PLAN_LENDER, plan_figures
+from loan_agent.application.mortgage_sample import SAMPLE_TRACKS, is_sample
+from loan_agent.application.mortgage_text import described_tracks, mortgage_text
 from loan_agent.application.prime_average import margin_text
 from loan_agent.domain.errors import (
     CheckArchivedError,
@@ -132,6 +134,7 @@ from loan_agent.domain.errors import (
     CheckNotRestorableError,
     FolderHoldsNoLoanError,
     NotAdminError,
+    PlanNeedsEmptyFolderError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -246,6 +249,13 @@ LOADED_TRACK_SHOWN = (
 SAMPLE_TRACKS_LOADED = (
     "The person sent the screen's sample mortgage as given, and its three made-up tracks loaded "
     "as checks of their own; the screen lists them, so say nothing more of them unless asked."
+)
+# What a mortgage folder's conversation records of a mortgage planned from the folder's form and
+# loaded by code.
+PLAN_TRACKS_LOADED = (
+    "The person asked the screen's form to plan a new mortgage, and the planned tracks loaded as "
+    "checks of their own; the screen lists them, so say nothing more of them unless asked. They "
+    "are a first plan at the market's averages, not a bank's offer."
 )
 # A turn this long or longer is logged with its time and model calls.
 SLOW_TURN = timedelta(seconds=15)
@@ -363,11 +373,8 @@ class CheckRunner:
         clock: Callable[[], datetime],
         retry: RetryRoute | None,
         admins: AdminRoute | None,
-        mortgage_sample: str | None,
     ) -> None:
-        """mortgage_sample: the page's sample mortgage text, None when the agent serves no page."""
         self._graph = graph
-        self._mortgage_sample = mortgage_sample
         self._retry_route = retry
         self._admin_route = admins
         # The ids of the admins who sent anything since the process started. A turn is handed
@@ -407,11 +414,7 @@ class CheckRunner:
         await self._start(user, check_id, text, answer, reaches_model=True)
 
     async def _is_folder_sample(self, user: User, check_id: str, text: str) -> bool:
-        return (
-            self._mortgage_sample is not None
-            and is_sample(text, self._mortgage_sample)
-            and (await self._checks.get(user.id, check_id)).folder
-        )
+        return is_sample(text) and (await self._checks.get(user.id, check_id)).folder
 
     def _may_retry(self, user: User, text: str) -> bool:
         return self._retry_route is not None and self._is_admin(user) and _is_retry_phrase(text)
@@ -452,6 +455,51 @@ class CheckRunner:
             await self._answer_without_model(user_id, check_id, text, "prime average", reply)
 
         await self._start(user, check_id, text, answer, reaches_model=False, before=record)
+
+    async def send_mortgage_plan(
+        self,
+        user: User,
+        check_id: str,
+        principal: Decimal,
+        prime_share: Decimal,
+        *,
+        term_months: int | None,
+        payment_limit: Decimal | None,
+    ) -> None:
+        """The folder's plan form: the engine plans a mortgage of principal with prime_share
+        percent of it at prime, over term_months or the shortest term payment_limit allows; the
+        plan is stored as the person's message, in the text a pasted mortgage has, and its tracks
+        load as the sample's do, with no model call. It raises as send does, the cap aside,
+        PlanNeedsEmptyFolderError for a check that is no folder or a folder that holds a track,
+        and EngineError for a plan the engine refuses; nothing is recorded then."""
+
+        async def refuse_unless_empty() -> None:
+            check = await self._checks.get(user.id, check_id)
+            if not check.folder or await self._tracks_of(user, check):
+                raise PlanNeedsEmptyFolderError(check_id)
+
+        await refuse_unless_empty()
+        plan = await self._tool_deps.engine.plan_mortgage(
+            principal, prime_share, term_months=term_months, payment_limit=payment_limit
+        )
+        figures = plan_figures(plan)
+        tracks = described_tracks(PLAN_LENDER, figures)
+
+        async def answer(user_id: str, check_id: str, text: str) -> None:
+            await self._answer_loaded_mortgage(
+                user_id, check_id, text, tracks, PLAN_TRACKS_LOADED, "mortgage plan"
+            )
+
+        # The folder is asked again once no other send can start a turn in it: one that ended
+        # while the engine planned may have loaded tracks.
+        await self._start(
+            user,
+            check_id,
+            mortgage_text(PLAN_LENDER, figures),
+            answer,
+            reaches_model=False,
+            before=refuse_unless_empty,
+        )
 
     async def send_term_ceiling(
         self, user: User, check_id: str, text: str, payment_ceiling: Decimal
@@ -1112,13 +1160,28 @@ class CheckRunner:
         await self._answer_without_model(user_id, check_id, text, "market answer", reply)
 
     async def _answer_mortgage_sample(self, user_id: str, check_id: str, text: str) -> None:
-        async def reply(tools: CheckTools) -> AIMessage:
-            assert self._mortgage_sample is not None
-            await tools.add_mortgage_tracks(sample_tracks(self._mortgage_sample), text)
-            await self._start_loaded_track_conversations(user_id, check_id)
-            return AIMessage(SAMPLE_TRACKS_LOADED)
+        await self._answer_loaded_mortgage(
+            user_id, check_id, text, SAMPLE_TRACKS, SAMPLE_TRACKS_LOADED, "mortgage sample"
+        )
 
-        await self._answer_without_model(user_id, check_id, text, "mortgage sample", reply)
+    async def _answer_loaded_mortgage(
+        self,
+        user_id: str,
+        check_id: str,
+        text: str,
+        tracks: Sequence[Mapping[str, object]],
+        note: str,
+        what: str,
+    ) -> None:
+        """Loads tracks, whose excerpts are lines of text, into the folder with no model call,
+        and records note as what the conversation says of the load."""
+
+        async def reply(tools: CheckTools) -> AIMessage:
+            await tools.add_mortgage_tracks(tracks, text)
+            await self._start_loaded_track_conversations(user_id, check_id)
+            return AIMessage(note)
+
+        await self._answer_without_model(user_id, check_id, text, what, reply)
 
     async def _answer_methods(self, user_id: str, check_id: str, text: str) -> None:
         async def reply(tools: CheckTools) -> AIMessage:

@@ -8,7 +8,12 @@ from typing import Any, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from loan_agent.application.tool_arguments import MAX_MORTGAGE_TERM, MIN_MORTGAGE_TERM, MIN_TERM
+from loan_agent.application.tool_arguments import (
+    MAX_MORTGAGE_TERM,
+    MAX_PRIME_SHARE,
+    MIN_MORTGAGE_TERM,
+    MIN_TERM,
+)
 from loan_agent.domain.models import (
     AwaitingOffer,
     CeilingSource,
@@ -26,6 +31,10 @@ from loan_agent.ports.repositories import MessageSpan
 
 class CreatedCheck(BaseModel):
     id: str
+
+
+class MortgageSample(BaseModel):
+    text: str
 
 
 class RecommendationSummary(BaseModel):
@@ -324,6 +333,22 @@ class PrimeAverage(Message):
 
     margin: Decimal
     month: date
+
+
+class MortgagePlanRequest(BaseModel):
+    """The folder's plan form: the mortgage's amount, the largest part of it at a prime rate in
+    percent, and either the term or the largest first payment of all its tracks together."""
+
+    amount: Decimal = Field(gt=0)
+    prime_share: Decimal = Field(ge=0, le=MAX_PRIME_SHARE, decimal_places=2)
+    term_months: int | None = Field(default=None, ge=MIN_MORTGAGE_TERM, le=MAX_MORTGAGE_TERM)
+    payment_limit: Decimal | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _one_of_term_and_limit(self) -> Self:
+        if (self.term_months is None) == (self.payment_limit is None):
+            raise ValueError("give exactly one of term_months and payment_limit")
+        return self
 
 
 class Schedule(Message):

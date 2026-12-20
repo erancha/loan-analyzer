@@ -62,6 +62,7 @@ from loan_agent.domain.errors import (
     CheckNotRestorableError,
     FolderHoldsNoLoanError,
     NotAdminError,
+    PlanNeedsEmptyFolderError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -92,7 +93,13 @@ from loan_agent.platform.check_runner import (
     RetryRoute,
 )
 from loan_agent.platform.checkpointer import checkpoint_serde
-from loan_agent.ports.engine import EngineError, OfferTerm, PrimeMargin, ScenarioFigures
+from loan_agent.ports.engine import (
+    EngineError,
+    MortgagePlan,
+    OfferTerm,
+    PrimeMargin,
+    ScenarioFigures,
+)
 
 PERSON = User("1001", "dana@example.com", "Dana")
 OTHER_PERSON = User("2002", "omer@example.com", "Omer")
@@ -202,7 +209,6 @@ def runner(
         clock=world.clock,
         retry=retry,
         admins=admins,
-        mortgage_sample=MORTGAGE_SAMPLE,
     )
 
 
@@ -2505,3 +2511,129 @@ async def test_message_status_counts_down_and_names_when_the_next_message_frees(
     assert await checks.message_status(PERSON) == MessageStatus(
         TURN_LIMIT, 1, NOW + timedelta(hours=1) + WINDOW
     )
+
+
+async def plan_a_mortgage(checks: CheckRunner, folder: Check) -> None:
+    await checks.send_mortgage_plan(
+        PERSON, folder.id, Decimal(900000), Decimal("33.33"), term_months=240, payment_limit=None
+    )
+    await checks.drain()
+
+
+async def test_a_planned_mortgage_loads_its_tracks_with_no_model_call(world: World) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await plan_a_mortgage(checks, folder)
+
+    assert model.received == []
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT
+    events = await stored(world, folder.id)
+    (sent,) = [data["text"] for type, data in events if type == "message.user"]
+    assert sent.split("\n\n") == [
+        "מסלולי המשכנתא שלי בתכנון.",
+        "מסלול 1: ריבית קבועה, לא צמוד. הריבית 4.62%. יתרת הקרן 300,015 ₪. נותרו 240 חודשים.",
+        "מסלול 2: פריים, לא צמוד. הריבית פריים. יתרת הקרן 299,970 ₪. נותרו 240 חודשים.",
+        "מסלול 3: ריבית קבועה, צמוד למדד. הריבית 3.29%. יתרת הקרן 300,015 ₪. נותרו 240 חודשים.",
+    ]
+    (added,) = [data for type, data in events if type == "mortgage_tracks.added"]
+    assert [created["name"] for created in added["created"]] == ["מסלול 1", "מסלול 2", "מסלול 3"]
+    assert added["skipped"] == []
+    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    assert sorted(check.loan.amount for check in tracks if check.loan is not None) == [
+        Decimal(299970),
+        Decimal(300015),
+        Decimal(300015),
+    ]
+    assert (
+        "plan_mortgage",
+        {
+            "principal": Decimal(900000),
+            "prime_share": Decimal("33.33"),
+            "term_months": 240,
+            "payment_limit": None,
+        },
+    ) in world.engine.calls
+    assert events[-1] == ("turn.status", {"status": "idle"})
+
+
+async def test_a_plan_in_a_folder_that_holds_a_track_is_refused_and_loads_nothing(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await plan_a_mortgage(checks, folder)
+    before = await stored(world, folder.id)
+
+    with pytest.raises(PlanNeedsEmptyFolderError):
+        await plan_a_mortgage(checks, folder)
+
+    assert await stored(world, folder.id) == before
+
+
+async def test_a_plan_in_a_check_that_is_no_folder_is_refused(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await checks.create(PERSON)
+
+    with pytest.raises(PlanNeedsEmptyFolderError):
+        await plan_a_mortgage(checks, check)
+
+
+async def test_a_plan_the_engine_refuses_records_nothing(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    before = await stored(world, folder.id)
+    world.engine.plan_error = EngineError("the plan's prime track of 500 ₪ is under 1,000 ₪")
+
+    with pytest.raises(EngineError, match="500 ₪"):
+        await plan_a_mortgage(checks, folder)
+
+    assert await stored(world, folder.id) == before
+
+
+async def test_two_simultaneous_plans_load_the_tracks_once(world: World) -> None:
+    """Both sends find the folder empty and wait on the engine; the first loads its tracks and
+    ends its turn before the engine answers the second."""
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS) * 2
+    answers = [asyncio.Event(), asyncio.Event()]
+    plan = world.engine.plan_mortgage
+    asked = 0
+
+    async def held(*args: Any, **kwargs: Any) -> MortgagePlan:
+        nonlocal asked
+        answer = answers[asked]
+        asked += 1
+        await answer.wait()
+        return await plan(*args, **kwargs)
+
+    world.engine.plan_mortgage = held  # type: ignore[method-assign]
+    first, second = (
+        asyncio.create_task(
+            checks.send_mortgage_plan(
+                PERSON,
+                folder.id,
+                Decimal(900000),
+                Decimal("33.33"),
+                term_months=240,
+                payment_limit=None,
+            )
+        )
+        for _ in range(2)
+    )
+    while asked < 2:
+        await asyncio.sleep(0)
+
+    answers[0].set()
+    await first
+    await checks.drain()
+    answers[1].set()
+    with pytest.raises(PlanNeedsEmptyFolderError):
+        await second
+
+    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    assert len(tracks) == 3

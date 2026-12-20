@@ -373,6 +373,27 @@ takes only a term longer than the months to its change, which the engine enforce
 track saved in place of the existing loan is the existing loan, and keeps the months to its
 change when the correction leaves them out.
 
+### A planned mortgage
+
+`planned_tracks` in `domain/policy.py` plans a new mortgage for an amount, a prime share and a
+term, as tracks in whole shekels that sum to the amount, each a Spitzer track of that term:
+
+- A fixed unlinked track at the published average of such mortgage tracks.
+- A prime track of the prime share of the amount, rounded down, at the entered average margin
+  over prime ([Market data](market-data.md#the-entered-prime-margin)), or at prime itself while
+  none is entered. A share of 0 leaves it out.
+- A fixed track linked to the CPI at the published average of such tracks.
+
+The two fixed tracks share the rest evenly, the linked one taking the odd shekel. The prime share
+runs from 0 to 66.66% (`MAX_PRIME_SHARE` in `domain/limits.py`): the Bank of Israel's directive
+329 keeps the part of a housing loan at a variable rate to two thirds. A plan with a track under
+1,000 ₪ is refused. At 901,001 ₪ and 33.33% the tracks are 300,349 ₪ fixed unlinked, 300,303 ₪
+prime and 300,349 ₪ fixed linked.
+
+With a largest first payment in place of a term, `planned_term` gives the shortest term, in
+6-month steps up to 360, at which the tracks' first payments together are below it, and 360
+when none is. The engine's `plan_mortgage` tool takes exactly one of the two.
+
 ### Proposed term
 
 The term card is a first calculation from a stated assumption, which the person tunes on the card; a

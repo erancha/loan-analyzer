@@ -8,6 +8,9 @@
 - shortest_comfortable_term(): the shortest term at which the lender tracks fit the ceiling
 - shortest_comfortable_offer_term(): the same search for one real offer, up to its longest term
 - proposed_term(), proposed_offer_term(): the shortest term whose first payment is under a limit
+- planned_tracks(): a mortgage planned for an amount: a prime track at a share of it, and two
+  fixed tracks, unlinked and linked to the CPI, at the published averages
+- planned_term(): the shortest term at which a planned mortgage's first payments fit a limit
 - largest_comfortable_loan(): the largest loan on which a track fits the ceiling at a given term
 - market_average(): the published average rate a track's rate is shown beside
 - rate_against_market(): whether a track's rate today is above, similar to or below that average
@@ -16,7 +19,7 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from typing import Literal
 
 from loan_engine.domain.assumptions import (
@@ -26,7 +29,7 @@ from loan_engine.domain.assumptions import (
     TERM_STEP,
 )
 from loan_engine.domain.history import MarketHistory, rate_today, simulate
-from loan_engine.domain.limits import MAX_PRINCIPAL, MIN_PRINCIPAL
+from loan_engine.domain.limits import MAX_PRINCIPAL, MIN_MORTGAGE_PRINCIPAL, MIN_PRINCIPAL
 from loan_engine.domain.models import Track, max_term
 
 
@@ -173,6 +176,79 @@ def proposed_offer_term(offer: Track, payment_limit: Decimal, history: MarketHis
         _offer_terms(offer), _offer_at(offer), _first_payments_below(payment_limit, history)
     )
     return offer.term_months if term is None else term
+
+
+def planned_tracks(
+    principal: Decimal, prime_share: Decimal, term_months: int, history: MarketHistory
+) -> list[Track]:
+    """A mortgage of principal over term_months as three tracks, in whole shekels that sum to
+    it: a fixed unlinked track, a prime track at prime_share percent of the amount, and a fixed
+    track linked to the CPI, the two fixed tracks sharing the rest evenly. A fixed track takes
+    the published average of its kind, and the prime track the entered average margin, or prime
+    itself while none is entered. A share of 0 leaves the two fixed tracks. Raises ValueError
+    for a track under MIN_MORTGAGE_PRINCIPAL."""
+    prime_amount = (principal * prime_share / 100).to_integral_value(ROUND_DOWN)
+    fixed_amount = ((principal - prime_amount) / 2).to_integral_value(ROUND_DOWN)
+    linked_amount = principal - prime_amount - fixed_amount
+    margin = history.mortgage_prime_margin
+    planned: list[tuple[str, Decimal, dict[str, object]]] = [
+        (
+            "fixed unlinked",
+            fixed_amount,
+            {"rate_kind": "fixed", "annual_rate": history.mortgage_fixed_rate},
+        ),
+        (
+            "prime",
+            prime_amount,
+            {"rate_kind": "prime", "prime_spread": Decimal(0) if margin is None else margin},
+        ),
+        (
+            "fixed linked",
+            linked_amount,
+            {
+                "rate_kind": "fixed",
+                "annual_rate": history.mortgage_linked_rate,
+                "cpi_linked": True,
+            },
+        ),
+    ]
+    tracks = []
+    for name, amount, rate in planned:
+        if name == "prime" and amount == 0:
+            continue
+        if amount < MIN_MORTGAGE_PRINCIPAL:
+            raise ValueError(
+                f"the plan's {name} track of {amount:,} ₪ is under the smallest mortgage track, "
+                f"{MIN_MORTGAGE_PRINCIPAL:,} ₪"
+            )
+        fields = {"cpi_linked": False, **rate}
+        tracks.append(
+            Track(
+                principal=amount,
+                term_months=term_months,
+                method="spitzer",
+                mortgage=True,
+                **fields,  # type: ignore[arg-type]
+            )
+        )
+    return tracks
+
+
+def planned_term(
+    principal: Decimal, prime_share: Decimal, payment_limit: Decimal, history: MarketHistory
+) -> int:
+    """The shortest term, in TERM_STEP-month steps up to a mortgage's longest, at which the
+    first payments of planned_tracks together are below the limit; that longest term when none
+    is."""
+    term = _first_term(
+        _terms(True),
+        lambda term: planned_tracks(principal, prime_share, term, history),
+        lambda tracks: (
+            sum((simulate(track, history).base.first_payment for track in tracks), Decimal(0))
+            < payment_limit
+        ),
+    )
+    return max_term(True) if term is None else term
 
 
 def largest_comfortable_loan(

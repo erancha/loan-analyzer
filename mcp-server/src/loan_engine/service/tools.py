@@ -4,8 +4,8 @@
 - Output models: Bounds, LoanSimulation (TrackSimulation, UntilChange, Window, MoneyRange,
   MonthRow),
   ScenarioSimulation (PricedScenario, ScenarioTrack), ComfortableTerm, OfferTerm, ProposedTerm,
-  LargestLoan, TrackSuggestions, MarketSeries (PrimeMonth, CpiMonth), PrimeMarginRecorded,
-  OfferReadings (Reading)
+  LargestLoan, TrackSuggestions, MortgagePlan, MarketSeries (PrimeMonth, CpiMonth),
+  PrimeMarginRecorded, OfferReadings (Reading)
 - register_tools(): adds the tools to a server; each reads market data from history_provider,
   and set_mortgage_prime_margin hands the margin a person entered to record_prime_margin
 
@@ -38,6 +38,7 @@ from loan_engine.domain.assumptions import (
 from loan_engine.domain.limits import (
     MAX_ANNUAL_RATE,
     MAX_MORTGAGE_TERM,
+    MAX_PRIME_SHARE,
     MAX_PRIME_SPREAD,
     MAX_PRINCIPAL,
     MAX_TERM,
@@ -379,6 +380,14 @@ class ProposedTerm(_Output):
     first_payment: Money = Field(
         description="The higher first payment of the two unlinked tracks at that term on "
         f"{_BASE_PATH}, ₪"
+    )
+
+
+class MortgagePlan(_Output):
+    term_months: int = Field(description="The term of every track, months")
+    tracks: list[Track] = Field(
+        description="A fixed unlinked track, a prime track unless its share is 0, and a fixed "
+        "track linked to the CPI, whose amounts sum to the principal"
     )
 
 
@@ -820,6 +829,52 @@ def register_tools(
         term = policy.proposed_term(principal, payment_limit, market, mortgage=mortgage)
         tracks = policy.lender_tracks(principal, term, market, mortgage=mortgage)
         return _proposed(tracks, term, market)
+
+    @server.tool()
+    def plan_mortgage(
+        principal: _Principal,
+        prime_share: Annotated[
+            Decimal,
+            Field(
+                ge=0,
+                le=MAX_PRIME_SHARE,
+                decimal_places=2,
+                description="The part of the mortgage at a prime rate, percent of the principal",
+            ),
+        ],
+        term_months: Annotated[
+            int | None,
+            Field(ge=MIN_MORTGAGE_TERM, le=MAX_MORTGAGE_TERM, description="Term, months"),
+        ] = None,
+        payment_limit: Annotated[
+            Decimal | None,
+            Field(
+                gt=0,
+                description="The first payment of all tracks together must be below "
+                "this, ₪ per month",
+            ),
+        ] = None,
+    ) -> MortgagePlan:
+        """Call this to plan a new mortgage for an amount as a few tracks: a prime track at
+        prime_share of it, and the rest split evenly between a fixed unlinked track and a fixed
+        track linked to the CPI, each fixed track at the Bank of Israel's latest average rate on
+        new housing loans of its kind and the prime track at the entered average margin, or at
+        prime while none is entered. Pass exactly one of term_months and payment_limit: with a
+        limit, the term is the shortest, in steps of 6 months, at which the tracks' first
+        payments together are below it, or the longest the analyzer prices when none is.
+        Refuses a plan with a track under the smallest mortgage track.
+        """
+        if (term_months is None) == (payment_limit is None):
+            raise ToolError("pass exactly one of term_months and payment_limit")
+        market = history_provider()
+        try:
+            if term_months is None:
+                assert payment_limit is not None
+                term_months = policy.planned_term(principal, prime_share, payment_limit, market)
+            tracks = policy.planned_tracks(principal, prime_share, term_months, market)
+        except ValueError as refused:
+            raise ToolError(str(refused)) from refused
+        return MortgagePlan(term_months=term_months, tracks=tracks)
 
     @server.tool()
     def propose_offer_term(

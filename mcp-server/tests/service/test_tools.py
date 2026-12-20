@@ -23,6 +23,7 @@ TOOLS = {
     "shortest_comfortable_offer_term",
     "propose_term",
     "propose_offer_term",
+    "plan_mortgage",
     "largest_comfortable_loan",
     "suggest_tracks",
     "market_series",
@@ -773,3 +774,43 @@ async def test_a_track_whose_rate_changes_reports_its_cost_up_to_the_change(
     assert "total repaid" not in first
     assert "total repaid" in second
     assert "Loan: first payment" in text and "total repaid if every rate held to the end" in text
+
+
+async def test_plan_mortgage_returns_the_term_and_tracks(
+    settings: Settings, history: MarketHistory
+) -> None:
+    arguments = {"principal": 900000, "prime_share": "33.33", "term_months": 240}
+    async with client(settings, history) as c:
+        result = await c.call_tool("plan_mortgage", arguments)
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    assert result.structured_content["term_months"] == 240
+    tracks = result.structured_content["tracks"]
+    assert [(t["rate_kind"], t["cpi_linked"]) for t in tracks] == [
+        ("fixed", False),
+        ("prime", False),
+        ("fixed", True),
+    ]
+    assert sum(Decimal(str(t["principal"])) for t in tracks) == 900000
+
+
+@pytest.mark.parametrize(
+    "terms", [{}, {"term_months": 240, "payment_limit": 5000}], ids=["neither", "both"]
+)
+async def test_plan_mortgage_refuses_both_or_neither_of_term_and_limit(
+    settings: Settings, history: MarketHistory, terms: dict[str, int]
+) -> None:
+    arguments = {"principal": 900000, "prime_share": "33.33", **terms}
+    async with client(settings, history) as c:
+        result = await c.call_tool("plan_mortgage", arguments)
+    assert result.is_error
+    assert "exactly one of term_months and payment_limit" in str(result.content)
+
+
+async def test_plan_mortgage_refuses_a_prime_share_over_two_thirds(
+    settings: Settings, history: MarketHistory
+) -> None:
+    arguments = {"principal": 900000, "prime_share": "66.67", "term_months": 240}
+    async with client(settings, history) as c:
+        result = await c.call_tool("plan_mortgage", arguments)
+    assert result.is_error

@@ -1,3 +1,4 @@
+import { type MortgagePlan, mortgageSample } from '../api/checks.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import type {
@@ -14,7 +15,6 @@ import {
   CEILING_CHIP,
   LONGER_TERMS_CHIP,
   MARKET_SAMPLE,
-  MORTGAGE_SAMPLE_PATH,
   CLEAR_INPUT,
   NO_OFFER_YET,
   OFFER_IN_WORDS_SAMPLE,
@@ -126,6 +126,9 @@ interface Props {
   onClone: (line: string) => Promise<void>
   /** Opens another of the person's checks: the copy a handoff note names. */
   onOpenCheck: (id: string) => void
+  /** Sends the folder's plan form; resolves true once sent, and rejects with a 422 for a plan the
+   * server refuses. */
+  onMortgagePlan: (plan: MortgagePlan) => Promise<boolean>
   /** Saves an awaiting offer by the reading the person confirmed on its card. */
   onConfirmReading: (awaitingId: string, reading: Reading) => Promise<void>
   /** The lender's answer, given on an offer's card, on covering the check's loan amount or term,
@@ -272,6 +275,7 @@ export function Chat({
   onOfferDraft,
   onClone,
   onOpenCheck,
+  onMortgagePlan,
   onConfirmReading,
   onAnswerAmount,
   loanAmount,
@@ -433,9 +437,7 @@ export function Chat({
   const fillMarketSample = () => fillInput(MARKET_SAMPLE.text)
 
   async function fillMortgageSample() {
-    const response = await fetch(MORTGAGE_SAMPLE_PATH)
-    if (!response.ok) throw new Error(`the sample mortgage answered ${response.status}`)
-    fillInput((await response.text()).trim())
+    fillInput(await mortgageSample())
   }
   /** Empties the chat box and leaves the cursor in it: a sample filled in by mistake, or a text
    * the person gave up on. */
@@ -582,7 +584,11 @@ export function Chat({
           <TrackLoadedNote track={entry.track} onOpenCheck={onOpenCheck} />
         ) : entry.role === 'folder' ? (
           <FolderNote
-            onSampleChip={holdsTracks ? null : () => void fillMortgageSample()}
+            starts={
+              holdsTracks
+                ? null
+                : { onPlan: onMortgagePlan, onSampleChip: () => void fillMortgageSample() }
+            }
             live={answerable}
           />
         ) : entry.role === 'readings' ? (

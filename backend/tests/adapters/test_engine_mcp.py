@@ -29,7 +29,9 @@ from loan_agent.ports.engine import (
     Bounds,
     EngineError,
     MarketPoint,
+    MortgagePlan,
     OfferTerm,
+    PlannedTrack,
     ProposedTerm,
     ScenarioFigures,
 )
@@ -144,6 +146,23 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         calls.append(("propose_offer_term", {"track": track, "payment_limit": payment_limit}))
         term = {"term_months": 36, "first_payment": "1500.00"}
         return _result(term, json.dumps(term))
+
+    @server.tool()
+    def plan_mortgage(
+        principal: str,
+        prime_share: str,
+        term_months: int | None = None,
+        payment_limit: str | None = None,
+    ) -> CallToolResult:
+        asked = {
+            "principal": principal,
+            "prime_share": prime_share,
+            "term_months": term_months,
+            "payment_limit": payment_limit,
+        }
+        calls.append(("plan_mortgage", asked))
+        plan = _fixture("plan_mortgage")
+        return _result(plan, json.dumps(plan))
 
     @server.tool()
     def largest_comfortable_loan(
@@ -526,3 +545,31 @@ async def test_simulate_scenario_sends_the_named_values_and_parses_the_totals(
         max_payment=Decimal("2014.20"),
         total_paid=Decimal("95210.44"),
     )
+
+
+async def test_plan_mortgage_parses_the_term_and_each_track_s_rate(
+    engine: McpLoanEngine, stub: StubEngine
+) -> None:
+    plan = await engine.plan_mortgage(
+        Decimal(900000), Decimal("33.33"), term_months=None, payment_limit=Decimal(6000)
+    )
+
+    assert plan == MortgagePlan(
+        240,
+        (
+            PlannedTrack("fixed", Decimal("4.62"), False, Decimal(300015)),
+            PlannedTrack("prime", Decimal(0), False, Decimal(299970)),
+            PlannedTrack("fixed", Decimal("3.29"), True, Decimal(300015)),
+        ),
+    )
+    assert stub.calls == [
+        (
+            "plan_mortgage",
+            {
+                "principal": "900000",
+                "prime_share": "33.33",
+                "term_months": None,
+                "payment_limit": "6000",
+            },
+        ),
+    ]

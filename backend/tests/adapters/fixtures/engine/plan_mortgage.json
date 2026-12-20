@@ -1,0 +1,47 @@
+{
+  "term_months": 240,
+  "tracks": [
+    {
+      "principal": "300015",
+      "term_months": 240,
+      "rate_kind": "fixed",
+      "annual_rate": "4.62",
+      "prime_spread": null,
+      "cpi_linked": false,
+      "method": "spitzer",
+      "balloon_amount": "0",
+      "one_time_fee": "0",
+      "monthly_fee": "0",
+      "mortgage": true,
+      "rate_changes_after_months": null
+    },
+    {
+      "principal": "299970",
+      "term_months": 240,
+      "rate_kind": "prime",
+      "annual_rate": null,
+      "prime_spread": "0",
+      "cpi_linked": false,
+      "method": "spitzer",
+      "balloon_amount": "0",
+      "one_time_fee": "0",
+      "monthly_fee": "0",
+      "mortgage": true,
+      "rate_changes_after_months": null
+    },
+    {
+      "principal": "300015",
+      "term_months": 240,
+      "rate_kind": "fixed",
+      "annual_rate": "3.29",
+      "prime_spread": null,
+      "cpi_linked": true,
+      "method": "spitzer",
+      "balloon_amount": "0",
+      "one_time_fee": "0",
+      "monthly_fee": "0",
+      "mortgage": true,
+      "rate_changes_after_months": null
+    }
+  ]
+}

@@ -7,6 +7,8 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+import pytest
+
 from loan_engine.domain.assumptions import LOAN_STEP, PENSION_FUND_RATE, SIMILAR_RATE_POINTS
 from loan_engine.domain.history import MarketHistory, simulate
 from loan_engine.domain.limits import MAX_MORTGAGE_TERM, MAX_TERM
@@ -16,6 +18,8 @@ from loan_engine.domain.policy import (
     largest_comfortable_loan,
     lender_tracks,
     market_average,
+    planned_term,
+    planned_tracks,
     proposed_offer_term,
     proposed_term,
     rate_against_market,
@@ -334,3 +338,69 @@ def test_a_track_whose_rate_changes_has_no_market_average() -> None:
     )
     assert market_average(changing, FLAT) is None
     assert rate_against_market(changing, FLAT) is None
+
+
+def test_a_planned_mortgage_splits_the_amount_into_three_tracks_that_sum_to_it() -> None:
+    fixed, prime, linked = planned_tracks(Decimal(901001), Decimal("33.33"), 240, FLAT)
+
+    assert [track.principal for track in (fixed, prime, linked)] == [
+        Decimal(300349),
+        Decimal(300303),
+        Decimal(300349),
+    ]
+    assert (fixed.rate_kind, fixed.annual_rate, fixed.cpi_linked) == (
+        "fixed",
+        Decimal("4.62"),
+        False,
+    )
+    assert (prime.rate_kind, prime.cpi_linked) == ("prime", False)
+    assert (linked.rate_kind, linked.annual_rate, linked.cpi_linked) == (
+        "fixed",
+        Decimal("3.29"),
+        True,
+    )
+    assert all(
+        t.mortgage and t.term_months == 240 and t.method == "spitzer"
+        for t in (fixed, prime, linked)
+    )
+
+
+def test_a_planned_mortgage_with_no_prime_share_has_two_fixed_tracks() -> None:
+    fixed, linked = planned_tracks(Decimal(900000), Decimal(0), 240, FLAT)
+
+    assert (fixed.principal, linked.principal) == (Decimal(450000), Decimal(450000))
+    assert (fixed.cpi_linked, linked.cpi_linked) == (False, True)
+
+
+def test_the_planned_prime_track_takes_the_entered_margin_and_plain_prime_without_one() -> None:
+    entered = dataclasses.replace(
+        FLAT,
+        mortgage_prime_margin=Decimal("-0.59"),
+        mortgage_prime_margin_month=date(2026, 9, 1),
+    )
+
+    assert planned_tracks(Decimal(900000), Decimal(30), 240, entered)[1].prime_spread == Decimal(
+        "-0.59"
+    )
+    assert planned_tracks(Decimal(900000), Decimal(30), 240, FLAT)[1].prime_spread == Decimal(0)
+
+
+def test_a_planned_track_under_the_smallest_mortgage_track_is_refused() -> None:
+    with pytest.raises(ValueError, match="prime track of 500 ₪"):
+        planned_tracks(Decimal(100000), Decimal("0.5"), 240, FLAT)
+
+
+def test_a_planned_term_is_the_shortest_whose_first_payments_together_are_below_the_limit() -> None:
+    principal, share, limit = Decimal(900000), Decimal("33.33"), Decimal(6000)
+    term = planned_term(principal, share, limit, FLAT)
+
+    def first_payments(months: int) -> Decimal:
+        tracks = planned_tracks(principal, share, months, FLAT)
+        return sum((simulate(t, FLAT).base.first_payment for t in tracks), Decimal(0))
+
+    assert term % 6 == 0 and term < MAX_MORTGAGE_TERM
+    assert first_payments(term) < limit <= first_payments(term - 6)
+
+
+def test_a_planned_term_no_limit_reaches_is_the_longest() -> None:
+    assert planned_term(Decimal(900000), Decimal(30), Decimal(1000), FLAT) == MAX_MORTGAGE_TERM

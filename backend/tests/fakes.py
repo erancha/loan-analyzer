@@ -33,7 +33,13 @@ from langchain_core.messages.tool import tool_call_chunk
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from pydantic import Field
 
-from loan_agent.adapters.engine_mcp import _figures, market_series_of, offer_readings_of
+from loan_agent.adapters.engine_mcp import (
+    _figures,
+    market_series_of,
+    mortgage_plan_of,
+    offer_readings_of,
+)
+from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
     AwaitingOffer,
@@ -52,6 +58,7 @@ from loan_agent.ports.engine import (
     Bounds,
     EngineError,
     MarketSeries,
+    MortgagePlan,
     OfferReadings,
     OfferTerm,
     PrimeMargin,
@@ -166,10 +173,7 @@ SAMPLE_FIXED_SIMULATION = simulation_fixture("simulate_loan_sample_fixed")
 SAMPLE_PRIME_SIMULATION = simulation_fixture("simulate_loan_sample_prime")
 SAMPLE_LINKED_SIMULATION = simulation_fixture("simulate_loan_sample_linked")
 SAMPLE_SIMULATIONS = (SAMPLE_FIXED_SIMULATION, SAMPLE_PRIME_SIMULATION, SAMPLE_LINKED_SIMULATION)
-# The page's sample mortgage, as the agent reads it from the page's build.
-MORTGAGE_SAMPLE = (Path(__file__).parents[2] / "frontend/public/mortgage-sample.txt").read_text(
-    encoding="utf-8"
-)
+MORTGAGE_SAMPLE = SAMPLE_TEXT
 
 
 def reading(
@@ -527,6 +531,10 @@ class FakeLoanEngine:
     offer_terms: OfferTerm = COMFORTABLE_OFFER_TERM
     offer_term_error: EngineError | None = None
     proposed: ProposedTerm = PROPOSED_TERM
+    plan: MortgagePlan = field(
+        default_factory=lambda: mortgage_plan_of(engine_fixture("plan_mortgage"))
+    )
+    plan_error: EngineError | None = None
     comfortable_terms: int | None = 24
     largest_loans: Decimal | None = Decimal("90000.00")
     readings: OfferReadings = field(
@@ -578,6 +586,29 @@ class FakeLoanEngine:
     ) -> ProposedTerm:
         self.calls.append(("propose_offer_term", {"track": track, "payment_limit": payment_limit}))
         return self.proposed
+
+    async def plan_mortgage(
+        self,
+        principal: Decimal,
+        prime_share: Decimal,
+        *,
+        term_months: int | None,
+        payment_limit: Decimal | None,
+    ) -> MortgagePlan:
+        self.calls.append(
+            (
+                "plan_mortgage",
+                {
+                    "principal": principal,
+                    "prime_share": prime_share,
+                    "term_months": term_months,
+                    "payment_limit": payment_limit,
+                },
+            )
+        )
+        if self.plan_error is not None:
+            raise self.plan_error
+        return self.plan
 
     async def comfortable_term(
         self, principal: Decimal, payment_ceiling: Decimal, *, any_track: bool, mortgage: bool

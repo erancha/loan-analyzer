@@ -26,7 +26,7 @@ import { isRefusal } from './rejection.ts'
 type Mode = keyof typeof OPENING_MODE
 
 /** The decimal a box holds; null when it is empty or no number. */
-function typedAmount(text: string): string | null {
+export function typedAmount(text: string): string | null {
   try {
     return normaliseMoneyInput(text)
   } catch (caught) {
@@ -35,7 +35,8 @@ function typedAmount(text: string): string | null {
   }
 }
 
-function inLoanRange(amount: string): boolean {
+/** Whether the analyzer takes a loan, or a mortgage, of amount. */
+export function inLoanRange(amount: string): boolean {
   return !exceeds(LOAN_MIN_AMOUNT, amount) && !exceeds(amount, LOAN_MAX_AMOUNT)
 }
 

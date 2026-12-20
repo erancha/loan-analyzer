@@ -1,3 +1,4 @@
+import { MORTGAGE_SAMPLE_PATH } from '../api/checks.ts'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -48,13 +49,16 @@ import {
   RETURN_STATUS_TITLE,
   TO_CARD_PANE,
   FOLDER_NOTE,
+  FOLDER_PLAN_CHIP,
   FOLDER_SAMPLE_CHIP,
-  MORTGAGE_SAMPLE_PATH,
+  TERM_BOX_LABEL,
+  MORTGAGE_PLAN_FORM,
   SKIP_TO_FOLDER,
 } from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
 const MESSAGES = '/api/checks/c1/messages'
+const PLAN = '/api/checks/c1/mortgage-plan'
 const SAMPLE_MORTGAGE = 'מסלולי המשכנתא שלי בבנק לדוגמא.\n\nמסלול 1: ריבית קבועה, לא צמוד.'
 const FINANCES = '/api/checks/c1/finances'
 const MARKET = '/api/checks/c1/market-sample'
@@ -93,10 +97,13 @@ function stubApi(
     if (path === SCHEDULE && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === METHODS && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === FOLDER && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === PLAN && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === TERM && init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
     if (path === AWAITING && init?.method === 'PUT') return Promise.resolve(onReading())
     if (path === MAX_AMOUNT && init?.method === 'PUT') return Promise.resolve(onReading())
-    if (path === MORTGAGE_SAMPLE_PATH) return Promise.resolve(new Response(`${SAMPLE_MORTGAGE}\n`))
+    if (path === MORTGAGE_SAMPLE_PATH) {
+      return Promise.resolve(jsonResponse(200, { text: SAMPLE_MORTGAGE }))
+    }
     return Promise.reject(new Error(`unexpected request ${init?.method ?? 'GET'} ${path}`))
   })
   vi.stubGlobal('fetch', fetchStub)
@@ -1149,6 +1156,29 @@ test('a listed folder shows its note and no opening card; its card pane is a new
   expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE)
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
   expect(document.querySelector('.pane-card')!.innerHTML).toBe(newCheckPane)
+})
+
+test('an empty folder offers, first, a form that plans a new mortgage and sends it', async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  const chips = within(screen.getByRole('note')).getAllByRole('button')
+  expect(chips.map((chip) => chip.textContent)).toEqual([FOLDER_PLAN_CHIP, FOLDER_SAMPLE_CHIP])
+  expect(screen.queryByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeInTheDocument()
+
+  await userEvent.click(chips[0])
+  await userEvent.type(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount), '900000')
+  await userEvent.click(screen.getByRole('radio', { name: TERM_BOX_LABEL }))
+  await userEvent.type(screen.getByRole('textbox', { name: TERM_BOX_LABEL }), '240')
+  await userEvent.click(screen.getByRole('button', { name: MORTGAGE_PLAN_FORM.submit }))
+
+  expect(requests(fetchStub)).toEqual([
+    `POST ${PLAN} {"amount":"900000","prime_share":"33.33","term_months":240}`,
+  ])
+  const added = tracksAdded(3)
+  emit({ ...added, data: { ...added.data, at: added.at } } as unknown as CheckEvent)
+  expect(screen.queryByRole('button', { name: FOLDER_PLAN_CHIP })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeInTheDocument()
 })
 
 test('an empty folder offers the sample mortgage, which fills the box unsent, until it holds a track', async () => {

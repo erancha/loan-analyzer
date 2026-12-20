@@ -50,6 +50,7 @@ const noQuestion = {
   onOfferDraft: vi.fn(),
   onClone: vi.fn(),
   onOpenCheck: vi.fn(),
+  onMortgagePlan: vi.fn(),
   onConfirmReading: vi.fn(() => Promise.resolve()),
   onAnswerAmount: vi.fn(() => Promise.resolve()),
   loanAmount: '45000',
