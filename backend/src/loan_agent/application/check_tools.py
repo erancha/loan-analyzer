@@ -21,9 +21,11 @@ chart or a table on the person's screen, with the recommendation code makes from
   mortgage they already hold, each loaded by loaded_tracks with its loan, term, the track as an
   offer marked as the existing loan, and code's recommendation; MORTGAGE_PURPOSE is every
   mortgage check's purpose
-- sum_tracks, open_tracks, tracks_total: for a mortgage folder, the tool that totals the open
-  tracks the model names and the other open tracks, the folder's open tracks as their own checks
-  hold them, and the balance, first payment and total paid of a set of tracks added in code
+- sum_tracks, TrackCondition, open_tracks, tracks_total: for a mortgage folder, the tool that
+  totals the open tracks the model names and the other open tracks; a limit on a track's figure,
+  which the tool compares so that it totals only the named tracks within every limit; the
+  folder's open tracks as their own checks hold them; and the balance, first payment and total
+  paid of a set of tracks added in code
 - holds_option, scenario_offer_next, scenario_outcome: what the runner and the turn state read
   of a check: whether it holds an option or an awaiting offer, the movement no scenario table
   named yet, and the option a scenario table found cheapest
@@ -36,6 +38,7 @@ chart or a table on the person's screen, with the recommendation code makes from
   tell the model the screen already showed the outcome
 """
 
+import operator
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
@@ -149,6 +152,8 @@ MORTGAGE_PURPOSE = "משכנתא"
 
 
 TermDirection = Literal["shorter", "longer"]
+TrackFigure = Literal["balance", "months_left", "first_payment", "total_paid"]
+Comparison = Literal[">", ">=", "<", "<="]
 
 # The share of the ceiling by which a shorter term's highest payment today may pass it and still
 # be offered, with the excess stated: a ceiling the person names is a round figure, so a payment a
@@ -325,6 +330,38 @@ _EXAMPLES_REFUSED = (
     "this check holds a real offer, so examples are no longer saved: the check compares real "
     "offers; tell the person so in one line"
 )
+
+
+_TRACK_FIGURES: Mapping[TrackFigure, Callable[[Option], Decimal]] = {
+    "balance": lambda held: shekels(held.principal),
+    "months_left": lambda held: Decimal(_single_term(held)),
+    "first_payment": lambda held: shekels(held.summary.first_payment),
+    "total_paid": lambda held: shekels(held.summary.total_paid),
+}
+_COMPARISONS: Mapping[Comparison, Callable[[Decimal, Decimal], bool]] = {
+    ">": operator.gt,
+    ">=": operator.ge,
+    "<": operator.lt,
+    "<=": operator.le,
+}
+
+
+@dataclass(frozen=True)
+class TrackCondition:
+    """A limit on one figure of a folder's track, as the tracks line of the state message
+    writes the figure: the amounts in whole shekels, months_left in months. value is the amount
+    as the model passes it, a decimal string."""
+
+    field: TrackFigure
+    op: Comparison
+    value: str
+
+    def test(self) -> Callable[[Option], bool]:
+        """The check of whether a track's figure is within the limit; raises ToolError when
+        value is no number."""
+        limit = decimal_argument("where.value", self.value)
+        figure, compare = _TRACK_FIGURES[self.field], _COMPARISONS[self.op]
+        return lambda held: compare(figure(held), limit)
 
 
 @dataclass(frozen=True)
@@ -1831,11 +1868,12 @@ class CheckTools:
         await self._record_tracks_added(created, skipped)
         return TRACKS_ON_SCREEN
 
-    async def sum_tracks(self, names: Sequence[str]) -> str:
-        """The totals of the folder's open tracks the model names, and of its other open tracks,
-        so an answer about part of the mortgage, or about which tracks to repay to reach a
-        payment, rests on sums code made. Refuses a check that is not a mortgage folder, and a
-        name that is not exactly one open track's, listing the open tracks' names."""
+    async def sum_tracks(self, names: Sequence[str], where: Sequence[TrackCondition] = ()) -> str:
+        """The totals of the folder's open tracks the model names that pass every condition of
+        where, and of its other open tracks, so an answer about part of the mortgage, or about
+        which tracks to repay to reach a payment, rests on comparisons and sums code made.
+        Refuses a check that is not a mortgage folder, and a name that is not exactly one open
+        track's, listing the open tracks' names."""
         folder = await self._check()
         if not folder.folder:
             raise ToolError(
@@ -1849,12 +1887,17 @@ class CheckTools:
                 f"no single open track is named {', '.join(unknown)}; the open tracks are "
                 f"{', '.join(known) or 'none'}. Pass names exactly as the tracks line writes them"
             )
-        chosen = [(name, held) for name, held in tracks if name in names]
-        others = [(name, held) for name, held in tracks if name not in names]
+        passes = [condition.test() for condition in where]
+        chosen = [
+            (name, held)
+            for name, held in tracks
+            if name in names and all(test(held) for test in passes)
+        ]
+        others = [track for track in tracks if track not in chosen]
         return summary(
             {
-                "chosen": ", ".join(name for name, _ in chosen),
-                "chosen_total": tracks_total(held for _, held in chosen),
+                "chosen": ", ".join(name for name, _ in chosen) if chosen else None,
+                "chosen_total": tracks_total(held for _, held in chosen) if chosen else None,
                 "others": ", ".join(name for name, _ in others) if others else None,
                 "others_total": tracks_total(held for _, held in others) if others else None,
             }

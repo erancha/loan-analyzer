@@ -67,9 +67,12 @@ from loan_agent.application.check_tools import (
     TRACKS_ON_SCREEN,
     ChartSeries,
     CheckTools,
+    Comparison,
     TermDirection,
     ToolDeps,
     ToolError,
+    TrackCondition,
+    TrackFigure,
     english_words,
 )
 from loan_agent.application.loaded_tracks import DescribedKind
@@ -403,10 +406,23 @@ class ShowChartArgs(_Args):
     months: int = Field(description="How many latest months to draw, at most 120")
 
 
+class TrackConditionArgs(_Args):
+    field: TrackFigure = Field(description="The track's figure, as the tracks line names it")
+    op: Comparison = Field(description="How the figure stands against value")
+    value: str = _money("The amount the person names, or the number of months for months_left")
+
+
 class SumTracksArgs(_Args):
     names: list[str] = Field(
         min_length=1,
-        description="The tracks to total, each name exactly as the tracks line writes it",
+        description="The tracks to total, each name exactly as the tracks line writes it: the "
+        "tracks that fit the words of the question (a rate kind, linked or not, track numbers), "
+        "or every open track when the question sets only limits on figures",
+    )
+    where: list[TrackConditionArgs] = Field(
+        default_factory=list,
+        description="Every limit the question sets on a track's figure, such as a payment above "
+        "1000 or less than 120 months left; code keeps the named tracks that pass them all",
     )
 
 
@@ -654,8 +670,11 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
     async def show_status(config: RunnableConfig) -> str:
         return await _tools_for(config, deps).show_status()
 
-    async def sum_tracks(names: list[str], config: RunnableConfig) -> str:
-        return await _tools_for(config, deps).sum_tracks(names)
+    async def sum_tracks(
+        names: list[str], where: list[TrackConditionArgs], config: RunnableConfig
+    ) -> str:
+        conditions = [TrackCondition(each.field, each.op, each.value) for each in where]
+        return await _tools_for(config, deps).sum_tracks(names, conditions)
 
     async def add_mortgage_tracks(
         tracks: list[DescribedTrack],
@@ -862,9 +881,11 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             coroutine=sum_tracks,
             name="sum_tracks",
             description="In a mortgage folder, totals the balance, first payment and total paid "
-            "of the open tracks named, and of the other open tracks. Use it for every total of "
-            "part of the mortgage, and call it for several sets at once to find which tracks to "
-            "repay to reach a payment or a balance; never add the tracks' figures yourself.",
+            "of the open tracks named that pass every limit of where, and of the other open "
+            "tracks. Call it for every total of more than one track and for every limit on a "
+            "track's figure, and for several sets at once to find which tracks to repay to reach "
+            "a payment or a balance. Never add the tracks' figures or compare one with an amount "
+            "yourself, and never answer that a total is not computed: this tool computes it.",
             args_schema=SumTracksArgs,
         ),
     ]

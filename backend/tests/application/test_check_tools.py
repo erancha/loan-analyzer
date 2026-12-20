@@ -58,6 +58,7 @@ from loan_agent.application.check_tools import (
     TermDirection,
     ToolDeps,
     ToolError,
+    TrackCondition,
     _compared_terms,
     _money_figures,
     is_mortgage,
@@ -3615,6 +3616,42 @@ async def test_sum_tracks_leaves_out_an_archived_track(track_world: World) -> No
     result = await world.tools.sum_tracks(["מסלול 1", "מסלול 3"])
 
     assert result.splitlines()[2:] == ["others: none", "others_total: none"]
+
+
+async def test_sum_tracks_keeps_the_named_tracks_that_pass_its_conditions(
+    track_world: World,
+) -> None:
+    """Code compares each track's figure with the amount in the question, never the model."""
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    names = ["מסלול 1", "מסלול 2", "מסלול 3"]
+
+    above = await world.tools.sum_tracks(names, [TrackCondition("balance", ">", "150000")])
+    none = await world.tools.sum_tracks(
+        names,
+        [TrackCondition("balance", ">=", "180000"), TrackCondition("months_left", "<", "1")],
+    )
+
+    assert above.splitlines()[0] == "chosen: מסלול 1, מסלול 2"
+    assert above.splitlines()[1].startswith("chosen_total: balance 430000, ")
+    assert above.splitlines()[2] == "others: מסלול 3"
+    assert none.splitlines()[:3] == [
+        "chosen: none",
+        "chosen_total: none",
+        "others: מסלול 1, מסלול 2, מסלול 3",
+    ]
+
+
+async def test_sum_tracks_refuses_a_condition_amount_that_is_no_number(
+    track_world: World,
+) -> None:
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    with pytest.raises(ToolError, match="where.value"):
+        await world.tools.sum_tracks(["מסלול 1"], [TrackCondition("balance", ">", "אלף")])
 
 
 async def test_sum_tracks_refuses_a_check_that_is_not_a_folder(world: World) -> None:
