@@ -4,11 +4,14 @@ Core building blocks:
 - create_app: routes (sign-in, checks, events), error mapping, probes and request metrics
   (platform/telemetry.py); its lifespan serves the metrics on their own port when one is set,
   then opens the infrastructure, builds the event sink, the agent graph and the CheckRunner, and
-  ends the turns a stopped process left running before the app serves
+  ends the turns a stopped process left running before the app serves; where the agent sends
+  reminders, it also starts remind_admins
+- remind_admins: looks every REMINDER_CHECK whether the admins' prime average reminder is due
 - production_infrastructure: the engine adapter (which must list its tools), the Postgres
   checkpointer, the database engine, the Postgres repositories and the chat models (of a turn's
   first call, of its later calls, and of the retry phrase when one is set), which record each
-  call in the database; closed in reverse order on shutdown
+  call in the database, and the reminder log with the mailer of an agent that sends reminders;
+  closed in reverse order on shutdown
 - /health answers while the process runs; /ready also needs the database to answer SELECT 1
 - signal_shutdown: tells open event streams to end when the server is asked to stop
 
@@ -19,7 +22,7 @@ import asyncio
 import signal
 import threading
 import uuid
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import (
     AbstractAsyncContextManager,
     AsyncExitStack,
@@ -49,11 +52,14 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresModelCallStore,
     PostgresOptionRepository,
     PostgresRecommendationRepository,
+    PostgresReminderLog,
 )
+from loan_agent.adapters.smtp_mailer import SmtpMailer
 from loan_agent.application.agent_graph import SYSTEM_PROMPT, build_agent_graph
 from loan_agent.application.check_tools import ToolDeps
 from loan_agent.application.event_sink import CheckEventSink
 from loan_agent.application.mortgage_sample import SAMPLE_FILE
+from loan_agent.application.prime_average import remind_if_due
 from loan_agent.platform.api import auth, checks, events
 from loan_agent.platform.check_runner import AdminRoute, CheckRunner, RetryRoute
 from loan_agent.platform.checkpointer import libpq_dsn, open_checkpointer
@@ -137,7 +143,39 @@ async def production_infrastructure(settings: Settings) -> AsyncIterator[Infrast
             checkpointer=checkpointer,
             ready=ready,
             clock=utc_now,
+            reminders=PostgresReminderLog(sessions),
+            mailer=_mailer(settings),
         )
+
+
+def _mailer(settings: Settings) -> SmtpMailer | None:
+    if not settings.sends_reminders:
+        return None
+    # Settings refuses reminders without the mail account.
+    assert settings.smtp_host is not None and settings.smtp_port is not None
+    assert settings.smtp_user is not None and settings.smtp_pass is not None
+    return SmtpMailer(
+        settings.smtp_host,
+        settings.smtp_port,
+        settings.smtp_user,
+        settings.smtp_pass.get_secret_value(),
+    )
+
+
+# How often the agent looks whether a reminder to its admins is due.
+REMINDER_CHECK = timedelta(hours=6)
+
+
+async def remind_admins(remind: Callable[[], Awaitable[object]], every: timedelta) -> None:
+    """Runs remind now and then every interval, for as long as the app serves. A failure is
+    logged and tried again at the next interval: the mail server or the engine being away must
+    not stop the agent, and the reminder is recorded only once sent."""
+    while True:
+        try:
+            await remind()
+        except Exception:
+            log.exception("the admins' reminder failed")
+        await asyncio.sleep(every.total_seconds())
 
 
 SHUTDOWN_SIGNALS = (signal.SIGINT, signal.SIGTERM)
@@ -272,6 +310,20 @@ def create_app(
             )
             stack.push_async_callback(runner.aclose)
             await runner.fail_interrupted()
+            if opened.mailer is not None:
+                mailer = opened.mailer
+
+                async def remind() -> bool:
+                    return await remind_if_due(
+                        opened.engine,
+                        opened.reminders,
+                        mailer,
+                        sorted(admin_emails),
+                        opened.clock().date(),
+                    )
+
+                reminding = asyncio.create_task(remind_admins(remind, REMINDER_CHECK))
+                stack.callback(reminding.cancel)
             shutdown = asyncio.Event()
             app.state.deps = AppDeps(
                 checks=opened.checks,

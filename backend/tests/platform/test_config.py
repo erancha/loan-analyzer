@@ -24,6 +24,11 @@ OPTIONAL = (
     "AGENT_TURN_LIMIT_OVERRIDES",
     "LLM_RETRY_MODEL",
     "ADMIN_EMAILS",
+    "ADMIN_REMINDERS",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USER",
+    "SMTP_PASS",
     "AGENT_TURN_WINDOW_HOURS",
     "AGENT_LOG_LEVEL",
     "AGENT_HTTPS_ONLY",
@@ -108,6 +113,19 @@ def test_the_admin_emails_are_read_as_lowercase_addresses(env: pytest.MonkeyPatc
 
 def test_no_admin_emails_names_no_admin(env: pytest.MonkeyPatch) -> None:
     assert Settings().admin_email_set == frozenset()
+
+
+def test_reminders_need_the_mail_account_once_an_admin_is_named(env: pytest.MonkeyPatch) -> None:
+    env.setenv("ADMIN_REMINDERS", "true")
+    assert not Settings().sends_reminders
+    env.setenv("ADMIN_EMAILS", "dana@example.com")
+    env.setenv("SMTP_HOST", "smtp.example.com")
+    with pytest.raises(ValidationError, match="SMTP_PORT, SMTP_USER, SMTP_PASS"):
+        Settings()
+    env.setenv("SMTP_PORT", "587")
+    env.setenv("SMTP_USER", "sender@example.com")
+    env.setenv("SMTP_PASS", "app-password")
+    assert Settings().sends_reminders
 
 
 def test_the_retry_model_of_another_provider_is_refused(env: pytest.MonkeyPatch) -> None:

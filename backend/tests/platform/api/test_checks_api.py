@@ -429,6 +429,33 @@ def test_a_prime_average_from_a_person_who_is_not_an_admin_is_403(
     assert world.engine.prime_margin is None
 
 
+MAIL_ACCOUNT = {
+    "smtp_host": "smtp.example.com",
+    "smtp_port": 587,
+    "smtp_user": "sender@example.com",
+    "smtp_pass": "app-password",
+}
+
+
+def test_the_agent_that_sends_reminders_emails_its_admins_a_due_one_once_it_serves(
+    world: World, public_key: Path
+) -> None:
+    settings = {"admin_emails": DANA.email, "admin_reminders": True, **MAIL_ACCOUNT}
+    with world.client(public_key, **settings) as client:
+        client.portal.call(asyncio.sleep, 0.05)  # type: ignore[union-attr]
+
+    (mail,) = world.mailer.sent
+    assert mail.to == (DANA.email,)
+    assert world.reminders.sent_on == NOW.date()
+
+
+def test_an_agent_with_reminders_off_emails_no_one(world: World, public_key: Path) -> None:
+    with world.client(public_key, admin_emails=DANA.email, **MAIL_ACCOUNT) as client:
+        client.portal.call(asyncio.sleep, 0.05)  # type: ignore[union-attr]
+
+    assert world.mailer.sent == []
+
+
 def test_the_opening_is_accepted_with_202_and_saves_the_loan(
     world: World, client: TestClient
 ) -> None:

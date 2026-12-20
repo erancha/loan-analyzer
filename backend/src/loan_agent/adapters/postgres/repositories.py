@@ -9,6 +9,7 @@ Core building blocks:
 - PostgresCheckEventStore: per-check event log; each append locks the check's row, so sequence
   numbers never collide
 - PostgresModelCallStore: the model's answered calls, with what each cost
+- PostgresReminderLog: the day the admins' prime average reminder last went out
 - Codecs between domain values and JSONB: money as decimal strings, dates as ISO strings
 
 Each call runs in its own session; a write commits before the call returns.
@@ -31,6 +32,7 @@ from loan_agent.adapters.postgres.orm import (
     ModelCallRow,
     OptionRow,
     RecommendationRow,
+    ReminderSentRow,
 )
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
@@ -601,6 +603,32 @@ class PostgresCheckEventStore:
                 .order_by(CheckEventRow.check_id)
             )
             return list(ids)
+
+
+PRIME_AVERAGE_REMINDER = "prime_average"
+
+
+class PostgresReminderLog:
+    """The ReminderLog port over the reminders_sent row of the prime average reminder."""
+
+    def __init__(self, sessions: Sessions) -> None:
+        self._sessions = sessions
+
+    async def last_sent(self) -> date | None:
+        async with self._sessions() as session:
+            return await session.scalar(
+                select(ReminderSentRow.sent_on).where(
+                    ReminderSentRow.kind == PRIME_AVERAGE_REMINDER
+                )
+            )
+
+    async def record(self, day: date) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
+                insert(ReminderSentRow)
+                .values(kind=PRIME_AVERAGE_REMINDER, sent_on=day)
+                .on_conflict_do_update(index_elements=["kind"], set_={"sent_on": day})
+            )
 
 
 class PostgresModelCallStore:

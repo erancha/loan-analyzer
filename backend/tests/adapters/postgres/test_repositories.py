@@ -17,6 +17,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresModelCallStore,
     PostgresOptionRepository,
     PostgresRecommendationRepository,
+    PostgresReminderLog,
 )
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
@@ -591,6 +592,18 @@ async def test_clone_copies_the_loan_term_ceiling_and_finances_options_recommend
         (2, "message.assistant", {"text": "b"}),
     ]
     assert (await repos.events.count_since("cloner", "message.user", before))[0] == 1
+
+
+async def test_the_reminder_log_keeps_the_latest_day_recorded(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    log = PostgresReminderLog(sessions)
+    assert await log.last_sent() is None
+
+    await log.record(date(2026, 12, 2))
+    await log.record(date(2026, 12, 10))
+
+    assert await log.last_sent() == date(2026, 12, 10)
 
 
 async def test_a_model_call_is_kept_with_its_tokens_and_exact_dollars(

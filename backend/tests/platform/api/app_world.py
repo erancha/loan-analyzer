@@ -26,6 +26,8 @@ from fakes import (
     InMemoryCheckRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
+    InMemoryReminderLog,
+    RecordingMailer,
     ScriptedChatModel,
 )
 from loan_agent.domain.models import Check, Finances, LoanRequest, Option, Recommendation, User
@@ -73,6 +75,8 @@ class World:
         default_factory=InMemoryRecommendationRepository
     )
     database_error: Exception | None = None
+    reminders: InMemoryReminderLog = field(default_factory=InMemoryReminderLog)
+    mailer: RecordingMailer = field(default_factory=RecordingMailer)
     """Raised by the readiness probe when set."""
 
     def __post_init__(self) -> None:
@@ -100,6 +104,8 @@ class World:
             checkpointer=self.saver,
             ready=self._ready,
             clock=self.clock,
+            reminders=self.reminders,
+            mailer=self.mailer if settings.sends_reminders else None,
         )
 
     async def _ready(self) -> None:

@@ -39,7 +39,8 @@ it first on every run, and stops with a list of every setting it needs that is s
   stack's three passwords, also generated: its two database roles' and Grafana's admin user's.
   A `secrets.sh` older than the metrics stack lacks them, and `deploy.sh --metrics` stops and
   names them; their lines are copied from `secrets.example.sh` with `openssl rand -hex 16` values.
-  `SMTP_PASS`, the password of the account that sends alert email, is filled in by hand.
+  `SMTP_PASS`, the password of the account that sends alert email and the admins' reminders, is
+  filled in by hand.
 - `params.sh` — this deployment's own settings that are no secret: `LLM_MODEL`,
   `GOOGLE_CLIENT_ID` ([Sign-in](sign-in.md) sets up the Google client), the per-person
   message limits, the admins (`ADMIN_EMAILS`), the retry model an admin's retry phrase reaches

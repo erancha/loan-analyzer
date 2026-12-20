@@ -14,7 +14,8 @@ export LLM_MODEL=""
 # export LLM_RETRY_MODEL="openai:gpt-6.2-astra"
 # Optional: the Google accounts of the admins, comma-separated. An admin may use the retry phrase
 # above, and may enter in any chat the average margin on mortgage prime tracks that the Bank of
-# Israel publishes each month, which the engine cannot fetch.
+# Israel publishes each month, which the engine cannot fetch. Production emails them a reminder
+# of it on the 2nd, 10th and 20th, from SMTP_USER below, until last month's figure is entered.
 export ADMIN_EMAILS=""
 
 # Required: the OAuth client ID of the page's Sign in with Google button, which every ID token
@@ -29,9 +30,10 @@ export GOOGLE_CLIENT_ID=""
 # show this address; the pre-commit hook refuses any other address of this file.
 export LICENSE_CONTACT=""
 
-# Optional, for the metrics stack: the account Grafana sends alert email from (its password is
-# SMTP_PASS of secrets.sh) and the address the alerts go to. Blank sends no alert email; the
-# rules still evaluate.
+# Optional: the account Grafana sends alert email from and the agent its admins' reminders (its
+# password is SMTP_PASS of secrets.sh), and, for the metrics stack, the address the alerts go
+# to. Blank sends no alert email, and the rules still evaluate; production's agent, which sends
+# the reminders, refuses to start without the account once ADMIN_EMAILS names an admin.
 export SMTP_USER=""
 export EMAIL_TO=""
 

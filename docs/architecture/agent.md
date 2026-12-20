@@ -257,7 +257,8 @@ the stored margin and month, and ends the turn. The form posts to
 `POST /api/checks/{check_id}/prime-average`, which refuses anyone but an admin (403), has the
 engine record the margin before the line is stored, and answers with a fixed reply naming the
 margin recorded and the one it replaces, with no model call. Each record logs the warning "prime
-average recorded" with the admin's id, the margin and the month.
+average recorded" with the admin's id, the margin and the month. Production's agent emails the
+admins a reminder of it ([Workers](../workers.md#remind_admins)).
 
 ## The recommendation
 

@@ -153,8 +153,8 @@ Each script's header comment is its full documentation, and `--help` prints it.
   the edge on EC2, storage and the codebase
 - [API endpoints](docs/api.md) — every route of the agent and every tool of the engine, who may
   call it and what it answers
-- [Workers' responsibilities and flows](docs/workers.md) — the conversation turns, the daily
-  market-data refresh and the schema migration
+- [Workers' responsibilities and flows](docs/workers.md) — the conversation turns, the admins'
+  reminder, the daily market-data refresh and the schema migration
 - [The agent](docs/architecture/agent.md) — how a conversation runs, the recommendation, the message
   cap and the events
 - [The page](docs/architecture/page.md) — the layout, the data flow and how the page is served

@@ -46,6 +46,15 @@ class Settings(BaseSettings):
     """The comma-separated emails of the admins: the people whose retry phrase reruns their
     previous message on llm_retry_model, and who may enter the average margin on mortgage prime
     tracks. For everyone else the phrase is an ordinary message and the form does not exist."""
+    admin_reminders: bool = False
+    """True where the agent emails the admins the reminder to enter the month's average margin
+    on mortgage prime tracks: production alone, so no second stack sends a copy. It takes
+    effect once admin_emails names an admin, and then needs the four smtp_ settings."""
+    smtp_host: str | None = None
+    smtp_port: int | None = None
+    smtp_user: str | None = None
+    """The account the reminders are sent from, and signed in to smtp_host with."""
+    smtp_pass: SecretStr | None = None
     google_client_id: str
     """The OAuth client of the page's Sign in with Google button; the audience every token must
     name."""
@@ -91,6 +100,22 @@ class Settings(BaseSettings):
         return frozenset(
             part.strip().lower() for part in self.admin_emails.split(",") if part.strip()
         )
+
+    @property
+    def sends_reminders(self) -> bool:
+        return self.admin_reminders and bool(self.admin_email_set)
+
+    @model_validator(mode="after")
+    def _require_mail_account_for_reminders(self) -> Self:
+        if self.sends_reminders:
+            blank = [
+                name.upper()
+                for name in ("smtp_host", "smtp_port", "smtp_user", "smtp_pass")
+                if getattr(self, name) is None
+            ]
+            if blank:
+                raise ValueError(f"ADMIN_REMINDERS with ADMIN_EMAILS needs {', '.join(blank)}")
+        return self
 
     @model_validator(mode="after")
     def _require_supported_model(self) -> Self:

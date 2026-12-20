@@ -1,9 +1,9 @@
 # Workers' responsibilities and flows
 
 This document details the work no request waits on, behind the parts that
-[Architecture](architecture.md#the-parts) summarizes: the agent's conversation turns, the engine's
-daily market-data refresh and the one-shot schema migration. The routes that start a turn are in
-[API endpoints](api.md).
+[Architecture](architecture.md#the-parts) summarizes: the agent's conversation turns, its
+reminder to the admins, the engine's daily market-data refresh and the one-shot schema migration.
+The routes that start a turn are in [API endpoints](api.md).
 
 ## `CheckRunner` turns
 
@@ -20,6 +20,25 @@ The messages a person may send, and the steps one turn may take, are in
 [Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap); what a failed turn
 leaves, and how startup ends the turns a stopped process left, in
 [Failure and restart](architecture/agent.md#failure-and-restart).
+
+## `remind_admins`
+
+Production's agent reminds its admins to enter the month's average margin on mortgage prime
+tracks, which the engine cannot fetch ([Market data](market-data.md#the-entered-prime-margin)).
+`remind_admins` in `platform/app.py` runs `remind_if_due` (`application/prime_average.py`) when
+the agent starts and every 6 hours after.
+
+A reminder is due from the 2nd, the 10th and the 20th of a month, once for each, while the
+stored margin is older than last month's: the Bank of Israel names no day for its report, so the
+reminder repeats until the figure is entered. A day the agent was down on is made up the next
+time it runs. The email goes to every address of `ADMIN_EMAILS` from the `SMTP_USER` account,
+with the stored margin and its month, the two Bank of Israel pages that publish the report, two
+sites that quote it, and how to enter the figure. The day it went out is kept in
+`reminders_sent`, and only after the mail server took the message, so a failed send is tried
+again at the next run; the failure is logged and the agent goes on serving.
+
+Only an agent with `ADMIN_REMINDERS` on sends: `docker-compose.ec2.yml` sets it for production,
+and the preview and a workstation's stack leave it off, so no reminder arrives twice.
 
 ## `_refresh_daily`
 

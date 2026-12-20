@@ -26,6 +26,7 @@ AGENT_TABLES = (
     "check_events",
     "deleted_event_times",
     "awaiting_offers",
+    "reminders_sent",
 )
 
 

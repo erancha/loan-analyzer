@@ -1,5 +1,6 @@
 """Tables of the loan agent: checks with their options, awaiting offers, recommendation and event
-log, the times of deleted checks' events, and the model's calls with what each cost.
+log, the times of deleted checks' events, the model's calls with what each cost, and the days
+the admins' reminders went out.
 
 Every row belongs to a Google account id; options, awaiting offers and recommendations reach it
 through their check, while events also carry it themselves. Money inside JSONB columns is a
@@ -122,6 +123,15 @@ class DeletedEventTimeRow(Base):
     user_id: Mapped[str] = mapped_column(Text)
     type: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReminderSentRow(Base):
+    """The day the admins were last emailed a reminder of this kind."""
+
+    __tablename__ = "reminders_sent"
+
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    sent_on: Mapped[date] = mapped_column(Date)
 
 
 class ModelCallRow(Base):

@@ -1,7 +1,7 @@
 """What the HTTP app runs on, and the request dependencies that hand it out.
 
-- Infrastructure: the storage, engine, models and checkpointer the lifespan opens; production
-  opens the real ones, tests hand in fakes
+- Infrastructure: the storage, engine, models, checkpointer and mailer the lifespan opens;
+  production opens the real ones, tests hand in fakes
 - RetryModel: the stronger model of the retry phrase, with the name its log line gives
 - AppDeps: what a request touches
 - Deps, Runner, Shutdown: the request dependencies
@@ -22,6 +22,7 @@ from loan_agent.platform.check_runner import CheckRunner
 from loan_agent.ports.auth import TokenVerifier
 from loan_agent.ports.engine import LoanEngine
 from loan_agent.ports.events import EventBus, EventSink
+from loan_agent.ports.reminders import Mailer, ReminderLog
 from loan_agent.ports.repositories import (
     AwaitingOfferRepository,
     CheckEventStore,
@@ -58,6 +59,9 @@ class Infrastructure:
     ready: Callable[[], Awaitable[None]]
     """The readiness probe: returns while the database answers, raises otherwise."""
     clock: Callable[[], datetime]
+    reminders: ReminderLog
+    mailer: Mailer | None
+    """None where the agent sends its admins no reminders."""
 
 
 @dataclass(frozen=True)

@@ -26,5 +26,6 @@ services:
     # cookie is marked Secure although the agent sees plain HTTP.
     environment:
       AGENT_HTTPS_ONLY: "true"
+      ADMIN_REMINDERS: "${EC2_ADMIN_REMINDERS:?set in stack-params.sh}"
     ports: !override
       - "${AGENT_HOST_PORT:?set in stack-params.sh}:${AGENT_PORT:?set in stack-params.sh}"

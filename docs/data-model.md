@@ -52,6 +52,9 @@ Each table, with its primary key and its index:
   without a foreign key, so deleting the check or resetting the person keeps the spend. It is the
   one record of the model's cost: `docker-helper.sh --costs` and the dashboard read it.
 
+- `reminders_sent` (`kind`) — the day the admins were last emailed each kind of reminder; the one
+  kind is `prime_average` ([Workers](workers.md#remind_admins)).
+
 The metrics dashboard reads two schemas of regular views over `check_events`, `model_calls` and
 LangGraph's `checkpoints`, which store nothing and are created by its deploy, not by the
 migration: `metrics` (per round trip, per check, per person, the model's calls, read by the role

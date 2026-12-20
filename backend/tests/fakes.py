@@ -19,7 +19,7 @@ Core building blocks:
 """
 
 import json
-from collections.abc import AsyncIterator, Callable, Collection, Mapping
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -656,6 +656,37 @@ class FakeLoanEngine:
             raise self.prime_margin_error
         previous, self.prime_margin = self.prime_margin, entered
         return previous
+
+
+@dataclass
+class InMemoryReminderLog:
+    sent_on: date | None = None
+
+    async def last_sent(self) -> date | None:
+        return self.sent_on
+
+    async def record(self, day: date) -> None:
+        self.sent_on = day
+
+
+@dataclass(frozen=True)
+class SentMail:
+    to: tuple[str, ...]
+    subject: str
+    body: str
+
+
+@dataclass
+class RecordingMailer:
+    """Keeps what it was asked to send; error, when set, is raised instead."""
+
+    sent: list[SentMail] = field(default_factory=list)
+    error: Exception | None = None
+
+    async def send(self, to: Sequence[str], subject: str, body: str) -> None:
+        if self.error is not None:
+            raise self.error
+        self.sent.append(SentMail(tuple(to), subject, body))
 
 
 @dataclass(frozen=True)

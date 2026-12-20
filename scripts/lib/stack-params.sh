@@ -48,9 +48,14 @@ export METRICS_COST_ALERT_STEP_USD="1"
 export METRICS_LATENCY_ALERT_SECONDS="20"
 export METRICS_LATENCY_ALERT_MIN_RESPONSES="5"
 export METRICS_LATENCY_ALERT_WINDOW_MINUTES="15"
-# The SMTP server Grafana sends alerts through; the account is SMTP_USER of params.sh.
+# The SMTP server Grafana sends alerts through, and the agent its admins' reminders; the account
+# is SMTP_USER of params.sh.
 export SMTP_HOST="smtp.gmail.com"
 export SMTP_PORT="587"
+# Whether the agent emails its admins (ADMIN_EMAILS of params.sh) the reminder to enter the
+# month's average margin on mortgage prime tracks. Off here; docker-compose.ec2.yml sets it from
+# EC2_ADMIN_REMINDERS below, on for production alone.
+export ADMIN_REMINDERS="false"
 
 # ── EC2 ──────────────────────────────────────────────────────────────────────────
 # Read by scripts/lib/ec2.sh and load_settings of common.sh, for the --ec2 commands. The stack's
@@ -74,8 +79,12 @@ if [[ "${DEPLOY_PREVIEW:-}" == 1 ]]; then
   export COMPOSE_PROJECT_NAME="$EC2_STACK-preview"
   # Read by docker-compose.ec2.yml: appended to each built image's name.
   export EC2_IMAGE_SUFFIX="-preview"
+  export EC2_ADMIN_REMINDERS="false"
 else
   export EC2_IMAGE_SUFFIX=""
+  # Read by docker-compose.ec2.yml as the agent's ADMIN_REMINDERS: production alone emails the
+  # admins their reminders, so the preview and a workstation's stack never send a second copy.
+  export EC2_ADMIN_REMINDERS="true"
 fi
 
 # The port CloudFront reaches this stack at on the instance; every stack on the instance has its
