@@ -15,7 +15,7 @@ import type { AwaitingFocus } from '../check/Chat.tsx'
 import { CheckPage } from '../check/CheckPage.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
 import { ChecksList, isUnused, pinnedChecks } from './ChecksList.tsx'
-import { APP_TITLE } from '../copy.ts'
+import { APP_HEADER } from '../copy.ts'
 import { useLatest } from '../latest.ts'
 import {
   ARCHIVE_WHILE_ANSWERING,
@@ -387,7 +387,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   return (
     <div className="shell">
       <header className="shell-header">
-        <h1>{APP_TITLE}</h1>
+        <h1>{APP_HEADER}</h1>
         <AccountMenu user={user} onSignOut={() => void signOut()} />
       </header>
       {loadError !== null && (

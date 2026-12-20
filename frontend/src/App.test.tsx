@@ -82,13 +82,13 @@ test('signed out shows our own Google button and the product name', async () => 
   expect(screen.getByRole('heading', { name: 'ניתוח הלוואות' })).toBeInTheDocument()
   const steps = screen.getAllByRole('listitem')
   expect(steps).toHaveLength(3)
-  for (const step of steps) expect(step.querySelectorAll('strong')).toHaveLength(1)
+  // Each step's title is bold; the last also ends on a bold sentence.
+  expect(steps.map((step) => step.querySelectorAll('strong').length)).toEqual([1, 1, 2])
   expect(steps.map((step) => step.querySelector('strong')?.textContent)).toEqual([
-    'מתארים את ההלוואה המבוקשת',
-    'מזינים הצעות שקיבלתם',
-    'רואים את המחיר האמיתי של כל הצעה',
+    'מתארים לעוזר האישי את ההלוואה המבוקשת',
+    'מעבירים לעוזר האישי הצעות שקיבלתם',
+    'העוזר האישי מנתח ומסביר את המחיר האמיתי של כל הצעה',
   ])
-  expect(steps[0]).toHaveTextContent(/^\d*מתארים את ההלוואה המבוקשת: מטרה, סכום והחזר חודשי מרבי\.$/)
   expect(steps.map((step) => step.textContent).join(' ')).not.toMatch(/הכנסה|הוצאות/)
   expect(screen.queryByText('כניסה רק עם חשבון Google')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'תפריט חשבון' })).not.toBeInTheDocument()
@@ -245,19 +245,17 @@ test('signed out names the tagline and the build under the title', async () => {
 
   expect(screen.getByText(/^גירסה \d+\.\d+\.\d+, \d{2}\/\d{2}\/\d{4}$/)).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'ניתוח הלוואות' })).toBeInTheDocument()
-  expect(screen.getByText('עוזר מבוסס בינה מלאכותית')).toBeInTheDocument()
+  expect(screen.getByText('עוזר אישי מבוסס בינה מלאכותית')).toBeInTheDocument()
 })
 
-test('signed out leads with the question alone, then says it lends nothing', async () => {
+test('signed out leads with the question alone, then the steps with the personal assistant', async () => {
   stubApi(signedOut)
   render(<App />)
   await screen.findByRole('button', { name: SIGN_IN })
 
   const question = screen.getByText('קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?')
   expect(question.tagName).toBe('STRONG')
-  expect(question.parentElement).toHaveTextContent(
-    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? העוזר משווה ביניהן, מסביר וממליץ.',
-  )
+  expect(question.parentElement).toHaveTextContent(/^קיבלתם הצעות להלוואה ולא ברור איזו משתלמת\?$/)
   // The sentence about the chat waits in the details, so the card is short on a phone.
   expect(screen.queryByText("הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:")).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'יותר' }))
@@ -266,10 +264,17 @@ test('signed out leads with the question alone, then says it lends nothing', asy
     "הכל בצ'אט, במילים שלכם, בלי ידע מוקדם: העוזר שואל מה שצריך, ואפשר לשאול אותו כל דבר" +
       ' בדרך.',
   )
-  const offersStep = screen.getAllByRole('listitem')[1]
-  expect(offersStep).toHaveTextContent(
-    /מזינים הצעות שקיבלתם מגורמים מממנים: בצ'אט או בטופס\. העוזר לא נותן הלוואות ולא פונה לאף גורם מממן\.$/,
+  const [loanStep, offersStep, priceStep] = screen.getAllByRole('listitem')
+  expect(loanStep).toHaveTextContent(
+    /^מתארים לעוזר האישי את ההלוואה המבוקשת: מטרה, סכום והחזר חודשי מרבי\.$/,
   )
+  expect(offersStep).toHaveTextContent(
+    /^מעבירים לעוזר האישי הצעות שקיבלתם מגורמים מממנים: בצ'אט או בטופס\.$/,
+  )
+  expect(priceStep).toHaveTextContent(
+    /^העוזר האישי מנתח ומסביר את המחיר האמיתי של כל הצעה: כמה ריבית תשלמו.*זולה יותר\. אפשר לשאול אותו שאלות המשך בצ'אט\.$/,
+  )
+  expect(within(priceStep).getByText("אפשר לשאול אותו שאלות המשך בצ'אט.").tagName).toBe('STRONG')
   expect(within(offersStep).getByRole('link', { name: 'גורמים מממנים' }).closest('strong')).toBeNull()
 })
 
@@ -315,7 +320,7 @@ test('signed out links to the demo, the WhatsApp invite, the source and the samp
   // An empty line between paragraphs; each address sits right under the line that leads into it.
   const paragraphs = message.split('\n\n')
   expect(paragraphs).toEqual([
-    "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית" +
+    "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, ועוזר אישי מבוסס בינה מלאכותית" +
       ' משווה ביניהן, מסביר וממליץ. 🏠 חדש: תיק משכנתא עם מסלולים.',
     `🎁 השימוש בחינם:\n${window.location.origin}`,
     `▶️ יש גם הדגמה קצרה, בלי להירשם:\n${window.location.origin}/demo.html`,

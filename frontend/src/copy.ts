@@ -2,20 +2,19 @@
  * banner and playback bar, the invite message, session states and failed API calls. */
 
 export const APP_TITLE = 'ניתוח הלוואות'
+/** The signed-in header's title, and the browser tab's in index.html: what the product is. */
+export const APP_HEADER = 'עוזר אישי לניתוח ותכנון הלוואות'
 /** The line under the title: what sets the analyzer apart from a loan calculator. */
-export const APP_TAGLINE = 'עוזר מבוסס בינה מלאכותית'
+export const APP_TAGLINE = 'עוזר אישי מבוסס בינה מלאכותית'
 export const CHECKING_SESSION = 'בודקים מי מחובר…'
 /** Where real offers can come from; the one place the page and its card name them. The system
  * prompt carries the same list, and a backend test holds the two equal. */
 export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסיה, חברות אשראי, או גורמים אחרים'
-/** What the analyzer does with a person's offers, in the words the pitch and the invite share. */
-const COMPARES_EXPLAINS_RECOMMENDS = 'משווה ביניהן, מסביר וממליץ'
 /** The signed-out pitch's opening line; **marked** words show in bold. It names the question
  * the analyzer answers, which a loan calculator's payment table does not. It is the one line
  * above the steps, so the card stays short enough for a phone's first screen to reach the demo
  * link at its end. */
-export const LANDING_LEAD =
-  `**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?** העוזר ${COMPARES_EXPLAINS_RECOMMENDS}.`
+export const LANDING_LEAD = '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?**'
 /** The detail that names where real offers come from, and that example loans need none; the
  * lender words of the offers step open the details at it, so the step itself stays one line of
  * what to do. It flashes whenever the details open. */
@@ -25,20 +24,22 @@ export const LANDING_SOURCES_DETAIL =
 /** A step of the signed-out pitch. Its tail, when set, follows the bold title in plain weight; the
  * tail's link is the words of it that open the details at the sources detail. */
 type LandingStep = { title: string; tail?: { text: string; link: string }; text: string }
-/** The signed-out pitch as numbered steps, since visitors skim prose but follow steps. It leads
- * with the loan, then the offers the person already holds, and ends on what each offer really
- * is; the person's finances come up only if they choose to bring them. The step that names
- * lenders also says the analyzer is not one, so no visitor expects a loan from it. */
+/** The signed-out pitch as numbered steps, since visitors skim prose but follow steps. The person
+ * gives the personal assistant the loan, then the offers they already hold, and the assistant
+ * answers with what each offer really is and takes follow-up questions; the person's finances
+ * come up only if they choose to bring them. A step's text shows **marked** words in bold. */
 export const LANDING_STEPS: LandingStep[] = [
-  { title: 'מתארים את ההלוואה המבוקשת', text: 'מטרה, סכום והחזר חודשי מרבי.' },
+  { title: 'מתארים לעוזר האישי את ההלוואה המבוקשת', text: 'מטרה, סכום והחזר חודשי מרבי.' },
   {
-    title: 'מזינים הצעות שקיבלתם',
+    title: 'מעבירים לעוזר האישי הצעות שקיבלתם',
     tail: { text: 'מגורמים מממנים', link: 'גורמים מממנים' },
-    text: "בצ'אט או בטופס. העוזר לא נותן הלוואות ולא פונה לאף גורם מממן.",
+    text: "בצ'אט או בטופס.",
   },
   {
-    title: 'רואים את המחיר האמיתי של כל הצעה',
-    text: 'כמה ריבית תשלמו בסה"כ, איך היא ביחס לממוצע בבנקים, ואיזו הצעה זולה יותר.',
+    title: 'העוזר האישי מנתח ומסביר את המחיר האמיתי של כל הצעה',
+    text:
+      'כמה ריבית תשלמו בסה"כ, איך היא ביחס לממוצע בבנקים, ואיזו הצעה זולה יותר.' +
+      " **אפשר לשאול אותו שאלות המשך בצ'אט.**",
   },
 ]
 
@@ -111,8 +112,8 @@ export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
  * into the demo's address, which needs no sign-in. */
 export const INVITE_MESSAGE = {
   pitch:
-    'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר מבוסס בינה מלאכותית' +
-    ` ${COMPARES_EXPLAINS_RECOMMENDS}. 🏠 חדש: תיק משכנתא עם מסלולים.`,
+    'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר אישי מבוסס בינה מלאכותית' +
+    ' משווה ביניהן, מסביר וממליץ. 🏠 חדש: תיק משכנתא עם מסלולים.',
   site: '🎁 השימוש בחינם:',
   demo: `${DEMO_MARK} יש גם הדגמה קצרה, בלי להירשם:`,
 }
