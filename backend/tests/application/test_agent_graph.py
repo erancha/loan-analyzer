@@ -589,6 +589,8 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
     state_keys = {
         line.split(":")[0] for line in (await turn_state(PERSON, CHECK, world.deps)).splitlines()
     }
+    # The key only a mortgage folder's state holds, which CHECK is not.
+    state_keys.add("tracks_total")
     # Keys of a tool's result that the prompt tells the model how to use.
     result_keys = {
         "preferred_ceiling_margin",

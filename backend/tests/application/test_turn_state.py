@@ -37,7 +37,7 @@ from loan_agent.domain.models import (
     OptionPrice,
     Recommendation,
 )
-from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
+from loan_agent.ports.events import MORTGAGE_TRACKS_ADDED, OPTION_SAVED, SCENARIO_SHOWN
 
 PERSON = "1001"
 SCENARIO_DEFAULTS = {
@@ -114,6 +114,59 @@ async def test_turn_state_of_a_folder_says_it_holds_no_loan(deps: ToolDeps) -> N
     first, *_ = block.splitlines()
     assert first == "mortgage folder: no loan; tracks pasted here open as checks of their own"
     assert "loan: none yet" not in block
+
+
+async def test_turn_state_of_a_folder_lists_its_open_tracks_as_saved_now(deps: ToolDeps) -> None:
+    await deps.checks.set_folder(CHECK)
+    fixed = {"rate_kind": "fixed", "annual_rate": "3.99", "principal": "617517", "term_months": 144}
+    changing = {"principal": "56313", "term_months": 120, "rate_changes_after_months": 24}
+    held = [
+        await _add_track(deps, "track-9", "9", fixed),
+        await _add_track(deps, "track-10", None, changing),
+        await _add_track(deps, "track-11", "11", {}),
+    ]
+    await deps.checks.archive("track-11", NOW)
+
+    state = (await turn_state(PERSON, CHECK, deps)).splitlines()
+
+    assert state[1] == (
+        "tracks: 9: rate fixed 3.99, not linked, balance 617517, months_left 144, "
+        f"first_payment 1888, total_paid 90623, price ({price_text(held[0])}); "
+        "unnamed: rate prime + 1.5, not linked, rate changes after 24 months, balance 56313, "
+        f"months_left 120, first_payment 1888, total_paid 90623, price ({price_text(held[1])})"
+    )
+    assert state[2] == "tracks_total: balance 673830, first_payment 3776"
+
+
+async def test_turn_state_of_a_folder_with_no_open_track_says_so(deps: ToolDeps) -> None:
+    await deps.checks.set_folder(CHECK)
+    await _add_track(deps, "track-9", "9", {})
+    await deps.checks.archive("track-9", NOW)
+
+    state = (await turn_state(PERSON, CHECK, deps)).splitlines()
+
+    assert state[1:3] == ["tracks: none", "tracks_total: none"]
+
+
+async def test_turn_state_of_a_check_that_is_no_folder_has_no_tracks_line(deps: ToolDeps) -> None:
+    assert "tracks" not in await turn_state(PERSON, CHECK, deps)
+
+
+async def _add_track(
+    deps: ToolDeps, check_id: str, name: str | None, track: dict[str, object]
+) -> Option:
+    """A track loaded in the folder CHECK as a check of its own holding the existing loan, which
+    is returned."""
+    await deps.checks.add(
+        Check(check_id, PERSON, NOW, None, None, None, None, Finances(), folder_id=CHECK)
+    )
+    price = OptionPrice(Decimal("5.1"), None, None, None)
+    held = replace(_mortgage_offer(track, price), check_id=check_id, existing=True)
+    await deps.options.add(held)
+    await deps.sink.emit(
+        CHECK, MORTGAGE_TRACKS_ADDED, {"created": [{"check_id": check_id, "name": name}]}
+    )
+    return held
 
 
 async def test_turn_state_lists_the_saved_offers_and_the_awaiting_ones(deps: ToolDeps) -> None:

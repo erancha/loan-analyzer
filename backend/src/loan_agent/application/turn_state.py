@@ -1,7 +1,8 @@
 """The truth about the check, built from the stores at every model call and never stored, so the
 model reads what the page saved even when no tool was called to fetch it.
 
-- turn_state: the loan, or that the check is a mortgage folder with none, its confirmed term,
+- turn_state: the loan, or for a mortgage folder, which has none, its open tracks as their own
+  checks hold them with their totals; then the check's confirmed term,
   the payment ceiling and its source, the two caps a ceiling derived from the finances is the
   lower of, the check's finances with what is still missing, the finances of the person's latest
   other check, how many real offers and examples the check holds, the saved options with their
@@ -35,7 +36,7 @@ from loan_agent.domain.models import (
     Recommendation,
     compares_options,
 )
-from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
+from loan_agent.ports.events import MORTGAGE_TRACKS_ADDED, OPTION_SAVED, SCENARIO_SHOWN
 
 
 async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
@@ -46,6 +47,7 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
     return summary(
         {
             **_loan_state(check),
+            **await _folder_tracks(check, deps),
             "term_months": check.term_months,
             "payment_ceiling": check.payment_ceiling,
             "ceiling_source": check.ceiling_source,
@@ -72,6 +74,59 @@ def _loan_state(check: Check) -> dict[str, str]:
     if check.folder:
         return {"mortgage folder": "no loan; tracks pasted here open as checks of their own"}
     return {"loan": "none yet" if check.loan is None else _one_line(asdict(check.loan))}
+
+
+async def _folder_tracks(check: Check, deps: ToolDeps) -> dict[str, str | None]:
+    """The open tracks of check, a mortgage folder, in the order they were loaded, each as its
+    own check holds it, and their totals of the amounts rounded to the shekel, so they add up
+    with the tracks the person reads; nothing for any other check. A track whose check is
+    archived or deleted is no part of the mortgage and is left out."""
+    if not check.folder:
+        return {}
+    open_ids = {
+        each.id
+        for each in await deps.checks.list(check.user_id)
+        if each.folder_id == check.id and each.archived_at is None
+    }
+    clauses = []
+    balance = payment = Decimal(0)
+    for added in await deps.sink.all_of(check.id, MORTGAGE_TRACKS_ADDED):
+        for created in cast(list[Mapping[str, object]], added["created"]):
+            track_id = cast(str, created["check_id"])
+            if track_id not in open_ids:
+                continue
+            # A loaded track's check holds its existing loan through every correction of it.
+            (held,) = [option for option in await deps.options.list(track_id) if option.existing]
+            clauses.append(f"{_track_name(created)}: {_track_clause(held)}")
+            balance += shekels(held.principal)
+            payment += shekels(held.summary.first_payment)
+    if not clauses:
+        return {"tracks": None, "tracks_total": None}
+    return {
+        "tracks": "; ".join(clauses),
+        "tracks_total": f"balance {balance}, first_payment {payment}",
+    }
+
+
+def _track_name(created: Mapping[str, object]) -> str:
+    """The name the bank gives the track, which the person's text may leave out."""
+    name = created["name"]
+    return "unnamed" if name is None else cast(str, name)
+
+
+def _track_clause(held: Option) -> str:
+    """A folder's track as the existing loan its check holds: its rate with the months to a rate
+    change, the balance still owed, the months left, its payment, its total and its price."""
+    (track,) = cast(list[Mapping[str, object]], held.loan["tracks"])
+    rate = track_text(held)
+    if "rate_changes_after_months" in track:
+        rate += f", rate changes after {track['rate_changes_after_months']} months"
+    figures = held.summary
+    return (
+        f"rate {rate}, balance {shekels(held.principal)}, months_left {_term(held)}, "
+        f"first_payment {shekels(figures.first_payment)}, "
+        f"total_paid {shekels(figures.total_paid)}, price ({price_text(held)})"
+    )
 
 
 async def _ceiling_basis(check: Check, deps: ToolDeps) -> str | None:

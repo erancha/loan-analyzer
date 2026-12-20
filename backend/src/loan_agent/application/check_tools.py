@@ -188,7 +188,8 @@ DROPPED_ON_SCREEN = (
 FOLDER_HOLDS_NO_LOAN = (
     "this check is a mortgage folder and holds no loan; nothing was saved. Never ask the person "
     "for a loan amount here: tracks they paste open as checks of their own through "
-    "add_mortgage_tracks, and other questions are answered in general"
+    "add_mortgage_tracks, and a question about the mortgage or its tracks is answered from the "
+    "tracks and tracks_total lines of the state message, in words, with no tool"
 )
 
 # What add_mortgage_tracks answers in a check that is not a mortgage folder, the only check that
