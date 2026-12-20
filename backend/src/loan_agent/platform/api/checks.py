@@ -27,6 +27,7 @@ Core building blocks:
 import math
 from collections.abc import Sequence
 from decimal import ROUND_FLOOR, Decimal
+from typing import cast
 
 from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -67,6 +68,7 @@ from loan_agent.platform.api.schemas import (
 )
 from loan_agent.platform.dependencies import AppDeps, Deps, Runner, get_deps
 from loan_agent.ports.engine import EngineError, PrimeMargin
+from loan_agent.ports.events import TRACK_LOADED
 from loan_agent.ports.repositories import MessageSpan
 
 router = APIRouter(prefix="/api/checks")
@@ -89,6 +91,11 @@ async def _summary(deps: AppDeps, check: Check, messages: MessageSpan | None) ->
     recommendation = await deps.recommendations.latest(check.id)
     options = await deps.options.list(check.id)
     existing = next((option for option in options if option.existing), None)
+    track = None
+    if check.folder_id is not None and existing is not None:
+        # A track's check is created with exactly one track.loaded event, which names it.
+        (loaded,) = await deps.sink.all_of(check.id, TRACK_LOADED)
+        track = TrackSummary.of(existing, cast(str | None, loaded["name"]))
     return CheckSummary.of(
         check,
         recommendation,
@@ -97,7 +104,7 @@ async def _summary(deps: AppDeps, check: Check, messages: MessageSpan | None) ->
         and compares_options(options, recommendation.named_option_ids, check.term_months),
         messages,
         await deps.awaiting.list(check.id),
-        None if check.folder_id is None or existing is None else TrackSummary.of(existing),
+        track,
     )
 
 

@@ -29,6 +29,7 @@ import {
   trackKind,
   trackKindLine,
   trackKindFull,
+  trackNumber,
   trackRate,
   tracksLine,
 } from './copy.ts'
@@ -177,7 +178,7 @@ interface Props {
  * loan yet stays, since a new check may become either. The archived group then shows only when an
  * archived check is a mortgage check. The tick lasts until the page reloads. A mortgage folder is
  * titled as one and counts as a mortgage check; it has the archive icon and no cancel icon. The
- * checks of the tracks loaded in it are listed under it, each on one line of four columns that
+ * checks of the tracks loaded in it are listed under it, each on one line of five columns that
  * never wraps: its kind as banks abbreviate it, with the full words in a tooltip, its rate, its
  * amount and the month it ends, with its months in a tooltip; the folder's months row counts
  * them and totals what they owe and what they pay a month. The track that is open shows in place
@@ -266,12 +267,16 @@ export function ChecksList({
     )
   }
 
-  /** A track that is not open, on one line under its folder: its kind, its rate, its amount and
-   * when it ends. A track whose stored figures hold no price shows no kind and no rate, and one
-   * whose check holds no loan yet, while it is being built, shows the check's title. */
+  /** A track that is not open, on one line under its folder: its number, its kind, its rate, its
+   * amount and when it ends. A track whose stored figures hold no price shows no number, no kind
+   * and no rate, and one whose check holds no loan yet, while it is being built, shows the
+   * check's title. */
   const line = (track: CheckSummary) => (
     <li key={track.id}>
       <button type="button" className="check-line" onClick={() => onSelect(track.id)}>
+        <span className="check-line-number" title={track.track?.name ?? undefined}>
+          {track.track !== null && trackNumber(track.track)}
+        </span>
         <span
           className="check-line-kind"
           title={track.track === null ? undefined : trackKindFull(track.track)}

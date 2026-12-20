@@ -1250,6 +1250,7 @@ describe('a mortgage folder with tracks', () => {
       messages: null,
       folder_id: 'folder',
       track: {
+        name: `מסלול ${id.slice(1)}`,
         rate_kind: 'fixed',
         rate_today: '4.10',
         cpi_linked: false,
@@ -1282,13 +1283,29 @@ describe('a mortgage folder with tracks', () => {
       FOLDER_NAME,
     )
     expect(entry).toHaveTextContent('2 מסלולים')
-    expect(entry).toHaveTextContent('קל"צ4.10%141,780₪עד 03/2036')
+    expect(entry).toHaveTextContent('1קל"צ4.10%141,780₪עד 03/2036')
+    expect(within(entry).getByTitle('מסלול 2')).toHaveTextContent('2')
     expect(within(entry).getAllByTitle('קבועה לא צמודה')).toHaveLength(2)
     expect(within(entry).getAllByTitle('120 חודשים')).toHaveLength(2)
     expect(within(entry).getByRole('button', { name: /141,780₪/ })).toBeVisible()
     expect(within(entry).getByRole('button', { name: /56,313₪/ })).toBeVisible()
     expect(within(entry).queryAllByRole('button', { name: /^העברה לארכיון/ })).toHaveLength(1)
     expect(car).toHaveTextContent(LOAN_TITLE)
+  })
+
+  test('a track named by no number, or not named, shows no number on its line', async () => {
+    const fixed = track('t1', '141780').track!
+    const list = await renderList([
+      track('t1', '141780', { track: { ...fixed, name: 'משתנה כל 5' } }),
+      track('t2', '56313', { track: { ...fixed, name: 'פריים' } }),
+      track('t3', '8211', { track: { ...fixed, name: null } }),
+      folder(),
+    ])
+
+    const [entry] = within(list).getAllByRole('listitem')
+    expect(within(entry).getByTitle('משתנה כל 5')).toHaveTextContent('5')
+    expect(within(entry).getByTitle('פריים')).toBeEmptyDOMElement()
+    expect(entry).toHaveTextContent('קל"צ4.10%8,211₪')
   })
 
   test('totals its tracks on its months row: what they owe and what they pay a month', async () => {

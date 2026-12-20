@@ -2263,12 +2263,12 @@ button.checks-new {
   padding-inline-start: 8px;
 }
 
-/* A track that is not open: one line of its kind, its rate, its amount and the month it ends.
-   In a narrow list, as the desktop sidebar, the narrow gaps and the smaller font keep a
+/* A track that is not open: one line of its number, its kind, its rate, its amount and the month
+   it ends. In a narrow list, as the desktop sidebar, the narrow gaps and the smaller font keep a
    six-figure amount whole while the list scrolls and its scrollbar takes part of the width. */
 .check-line {
   display: grid;
-  grid-template-columns: 3em 3.4em minmax(0, 1fr) auto;
+  grid-template-columns: 1.4em 3em 3.4em minmax(0, 1fr) auto;
   gap: 4px;
   width: 100%;
   padding: 5px 10px;
@@ -2305,7 +2305,7 @@ button.checks-new {
 
 @container (min-width: 360px) {
   .check-line {
-    grid-template-columns: 3.4em 4em minmax(0, 1fr) auto;
+    grid-template-columns: 1.4em 3.4em 4em minmax(0, 1fr) auto;
     gap: 14px;
     font-size: 0.85rem;
   }

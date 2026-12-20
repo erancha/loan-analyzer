@@ -225,9 +225,11 @@ def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
     assert listed["track"] is None
 
     world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
+    asyncio.run(world.events.append("c-rec", "track.loaded", {"name": "מסלול 5"}))
     [listed] = client.get("/api/account-data").json()["checks"]
 
     assert listed["track"] == {
+        "name": "מסלול 5",
         "rate_kind": "changing",
         "rate_today": str(seeded.summary.price.rate_today),
         "cpi_linked": track["cpi_linked"],

@@ -660,12 +660,14 @@ open. The clone offer's choice sends the copy its first line with the request th
 from the copied conversation.
 
 A mortgage folder lists the checks of the tracks loaded in it under it (`folder_id` of each),
-set in from it and joined by a line. Each track is one line of four columns that never wraps, a
-value too long for its column cut with an ellipsis: its kind as banks abbreviate it (קל"צ for a
+set in from it and joined by a line. Each track is one line of five columns that never wraps, a
+value too long for its column cut with an ellipsis: the number its name ends with (5 for
+"מסלול 5"), which the assistant calls it by, with the whole name in a tooltip, and nothing for a
+name that ends with no number; its kind as banks abbreviate it (קל"צ for a
 fixed rate not linked to the CPI, ק"צ linked, מל"צ and מ"צ for a rate that changes, פריים), with
 the full words ("קבועה לא צמודה") in a tooltip; its rate today; its amount; and the month it ends
 ("עד 12/2038", the term's months after the month its check was made), with its months in a
-tooltip. The list's `track` of the check gives the kind, the rate and the linkage. The folder's
+tooltip. The list's `track` of the check gives the name, the kind, the rate and the linkage. The folder's
 months row counts them ("3 מסלולים"). The track that is open shows in place as a check's usual
 entry, with its chip, its dates and its archive icon; a row of its own gives the kind in full
 with the rate ("קל"צ (קבועה לא צמודה) · 4.27%"), and its months row gives the end month with

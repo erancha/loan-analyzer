@@ -37,18 +37,17 @@ time of the next allowed message in the body and in `Retry-After`
   person's live checks, newest first, each with its loan, term, latest recommendation (with whether
   it names only examples and whether it ranks more than one option), awaiting offers, whether it is
   archived, whether it holds a ceiling or a finances figure, `folder`, whether it is a mortgage
-  folder, `folder_lender`, the bank its tracks come from (null until one is named), `folder_id`,
-  the folder a loaded track's check belongs to, `track`, that track's rate kind (`fixed`,
-  `prime`, or `changing`), rate today, CPI linkage and first month's payment (null for any other
-  check), and `messages`, the times of the person's first message and of the latest message (null
-  before the first);
-  `archived_count`, how many archived checks the person holds; and `market_rates`, the same for
-  every check: the engine's latest average bank rate on consumer loans (`average`), the rate over
-  which a rate is above it (`above_from`), and the examples the offer form's empty rate boxes show:
-  the average rounded down to half a percent (`fixed_example`), and the average less today's prime,
-  rounded down the same way and half a percent at least (`prime_margin_example`).
-  `mortgage_market_rates` holds the same four for a mortgage check, from the average rate on new
-  housing loans at a fixed unlinked rate.
+  folder, `folder_lender`, the bank its tracks come from (null until one is named), `folder_id`, the
+  folder a loaded track's check belongs to, `track`, that track's `name` as the bank gives it (null
+  when the person's text left it out), its rate kind (`fixed`, `prime`, or `changing`), rate today,
+  CPI linkage and first month's payment (null for any other check), and `messages`, the times of the
+  person's first message and of the latest message (null before the first); `archived_count`, how
+  many archived checks the person holds; and `market_rates`, the same for every check: the engine's
+  latest average bank rate on consumer loans (`average`), the rate over which a rate is above it
+  (`above_from`), and the examples the offer form's empty rate boxes show: the average rounded down
+  to half a percent (`fixed_example`), and the average less today's prime, rounded down the same way
+  and half a percent at least (`prime_margin_example`). `mortgage_market_rates` holds the same four
+  for a mortgage check, from the average rate on new housing loans at a fixed unlinked rate.
 - `GET /api/archived-checks` — the person's archived checks, newest first, each as in `checks`
   above. The page asks for them when it shows them (the archived group unfolded, an archived check
   opened, or no live check), so its load does not pay for checks kept folded away.
