@@ -23,11 +23,13 @@ from loan_agent.application.check_tools import (
     ToolDeps,
     finances_figures,
     is_mortgage,
+    open_tracks,
     price_text,
     scenario_outcome,
     shekels,
     summary,
     track_text,
+    tracks_total,
 )
 from loan_agent.domain.models import (
     AwaitingOffer,
@@ -36,7 +38,7 @@ from loan_agent.domain.models import (
     Recommendation,
     compares_options,
 )
-from loan_agent.ports.events import MORTGAGE_TRACKS_ADDED, OPTION_SAVED, SCENARIO_SHOWN
+from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
 
 
 async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
@@ -77,41 +79,17 @@ def _loan_state(check: Check) -> dict[str, str]:
 
 
 async def _folder_tracks(check: Check, deps: ToolDeps) -> dict[str, str | None]:
-    """The open tracks of check, a mortgage folder, in the order they were loaded, each as its
-    own check holds it, and their totals of the amounts rounded to the shekel, so they add up
-    with the tracks the person reads; nothing for any other check. A track whose check is
-    archived or deleted is no part of the mortgage and is left out."""
+    """The open tracks of check, a mortgage folder, with their totals; nothing for any other
+    check."""
     if not check.folder:
         return {}
-    open_ids = {
-        each.id
-        for each in await deps.checks.list(check.user_id)
-        if each.folder_id == check.id and each.archived_at is None
-    }
-    clauses = []
-    balance = payment = Decimal(0)
-    for added in await deps.sink.all_of(check.id, MORTGAGE_TRACKS_ADDED):
-        for created in cast(list[Mapping[str, object]], added["created"]):
-            track_id = cast(str, created["check_id"])
-            if track_id not in open_ids:
-                continue
-            # A loaded track's check holds its existing loan through every correction of it.
-            (held,) = [option for option in await deps.options.list(track_id) if option.existing]
-            clauses.append(f"{_track_name(created)}: {_track_clause(held)}")
-            balance += shekels(held.principal)
-            payment += shekels(held.summary.first_payment)
-    if not clauses:
+    tracks = await open_tracks(check, deps)
+    if not tracks:
         return {"tracks": None, "tracks_total": None}
     return {
-        "tracks": "; ".join(clauses),
-        "tracks_total": f"balance {balance}, first_payment {payment}",
+        "tracks": "; ".join(f"{name}: {_track_clause(held)}" for name, held in tracks),
+        "tracks_total": tracks_total(held for _, held in tracks),
     }
-
-
-def _track_name(created: Mapping[str, object]) -> str:
-    """The name the bank gives the track, which the person's text may leave out."""
-    name = created["name"]
-    return "unnamed" if name is None else cast(str, name)
 
 
 def _track_clause(held: Option) -> str:

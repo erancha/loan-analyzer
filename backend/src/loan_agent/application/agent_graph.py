@@ -403,6 +403,13 @@ class ShowChartArgs(_Args):
     months: int = Field(description="How many latest months to draw, at most 120")
 
 
+class SumTracksArgs(_Args):
+    names: list[str] = Field(
+        min_length=1,
+        description="The tracks to total, each name exactly as the tracks line writes it",
+    )
+
+
 class ShowStatusArgs(_Args):
     """show_status takes no argument: the status is of the check as it stands."""
 
@@ -647,6 +654,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
     async def show_status(config: RunnableConfig) -> str:
         return await _tools_for(config, deps).show_status()
 
+    async def sum_tracks(names: list[str], config: RunnableConfig) -> str:
+        return await _tools_for(config, deps).sum_tracks(names)
+
     async def add_mortgage_tracks(
         tracks: list[DescribedTrack],
         config: RunnableConfig,
@@ -847,6 +857,15 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "states; code computes the rest. The screen shows the checks created and every "
             "track not loaded with its reason, and the turn ends; write nothing beside it.",
             args_schema=AddMortgageTracksArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=sum_tracks,
+            name="sum_tracks",
+            description="In a mortgage folder, totals the balance, first payment and total paid "
+            "of the open tracks named, and of the other open tracks. Use it for every total of "
+            "part of the mortgage, and call it for several sets at once to find which tracks to "
+            "repay to reach a payment or a balance; never add the tracks' figures yourself.",
+            args_schema=SumTracksArgs,
         ),
     ]
 

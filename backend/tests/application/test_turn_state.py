@@ -135,7 +135,7 @@ async def test_turn_state_of_a_folder_lists_its_open_tracks_as_saved_now(deps: T
         "unnamed: rate prime + 1.5, not linked, rate changes after 24 months, balance 56313, "
         f"months_left 120, first_payment 1888, total_paid 90623, price ({price_text(held[1])})"
     )
-    assert state[2] == "tracks_total: balance 673830, first_payment 3776"
+    assert state[2] == "tracks_total: balance 673830, first_payment 3776, total_paid 181246"
 
 
 async def test_turn_state_of_a_folder_with_no_open_track_says_so(deps: ToolDeps) -> None:

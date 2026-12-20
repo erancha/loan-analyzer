@@ -21,6 +21,7 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   show_scenario: 'מחשב תרחיש',
   show_status: 'מסכם את מצב הבדיקה',
   add_mortgage_tracks: 'טוען את מסלולי המשכנתא',
+  sum_tracks: 'מסכם את המסלולים',
   simulate_loan: 'מחשב את ההלוואה',
   market_series: 'קורא את נתוני השוק',
 }

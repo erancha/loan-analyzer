@@ -21,6 +21,9 @@ chart or a table on the person's screen, with the recommendation code makes from
   mortgage they already hold, each loaded by loaded_tracks with its loan, term, the track as an
   offer marked as the existing loan, and code's recommendation; MORTGAGE_PURPOSE is every
   mortgage check's purpose
+- sum_tracks, open_tracks, tracks_total: for a mortgage folder, the tool that totals the open
+  tracks the model names and the other open tracks, the folder's open tracks as their own checks
+  hold them, and the balance, first payment and total paid of a set of tracks added in code
 - holds_option, scenario_offer_next, scenario_outcome: what the runner and the turn state read
   of a check: whether it holds an option or an awaiting offer, the movement no scenario table
   named yet, and the option a scenario table found cheapest
@@ -189,7 +192,8 @@ FOLDER_HOLDS_NO_LOAN = (
     "this check is a mortgage folder and holds no loan; nothing was saved. Never ask the person "
     "for a loan amount here: tracks they paste open as checks of their own through "
     "add_mortgage_tracks, and a question about the mortgage or its tracks is answered from the "
-    "tracks and tracks_total lines of the state message, in words, with no tool"
+    "tracks and tracks_total lines of the state message, in words, with a total of some of the "
+    "tracks from sum_tracks"
 )
 
 # What add_mortgage_tracks answers in a check that is not a mortgage folder, the only check that
@@ -1827,6 +1831,35 @@ class CheckTools:
         await self._record_tracks_added(created, skipped)
         return TRACKS_ON_SCREEN
 
+    async def sum_tracks(self, names: Sequence[str]) -> str:
+        """The totals of the folder's open tracks the model names, and of its other open tracks,
+        so an answer about part of the mortgage, or about which tracks to repay to reach a
+        payment, rests on sums code made. Refuses a check that is not a mortgage folder, and a
+        name that is not exactly one open track's, listing the open tracks' names."""
+        folder = await self._check()
+        if not folder.folder:
+            raise ToolError(
+                "this check is not a mortgage folder and holds no tracks; answer without sum_tracks"
+            )
+        tracks = await open_tracks(folder, self._deps)
+        known = [name for name, _ in tracks]
+        unknown = [name for name in names if known.count(name) != 1]
+        if unknown:
+            raise ToolError(
+                f"no single open track is named {', '.join(unknown)}; the open tracks are "
+                f"{', '.join(known) or 'none'}. Pass names exactly as the tracks line writes them"
+            )
+        chosen = [(name, held) for name, held in tracks if name in names]
+        others = [(name, held) for name, held in tracks if name not in names]
+        return summary(
+            {
+                "chosen": ", ".join(name for name, _ in chosen),
+                "chosen_total": tracks_total(held for _, held in chosen),
+                "others": ", ".join(name for name, _ in others) if others else None,
+                "others_total": tracks_total(held for _, held in others) if others else None,
+            }
+        )
+
     async def _record_tracks_added(
         self, created: Sequence[tuple[str, LoadedTrack]], skipped: Sequence[Skipped]
     ) -> None:
@@ -2566,6 +2599,39 @@ def track_text(option: Option) -> str:
     else:
         rate = f"fixed {track['annual_rate']}"
     return f"{rate}, {'linked' if track['cpi_linked'] else 'not linked'}"
+
+
+async def open_tracks(check: Check, deps: ToolDeps) -> list[tuple[str, Option]]:
+    """The open tracks of check, a mortgage folder, in the order they were loaded: each track's
+    name as the bank gives it, or "unnamed" when the person's text left it out, with the existing
+    loan its own check holds through every correction of it. A track whose check is archived or
+    deleted is no part of the mortgage and is left out."""
+    open_ids = {
+        each.id
+        for each in await deps.checks.list(check.user_id)
+        if each.folder_id == check.id and each.archived_at is None
+    }
+    tracks = []
+    for added in await deps.sink.all_of(check.id, MORTGAGE_TRACKS_ADDED):
+        for created in cast(list[Mapping[str, object]], added["created"]):
+            track_id = cast(str, created["check_id"])
+            if track_id not in open_ids:
+                continue
+            (held,) = [option for option in await deps.options.list(track_id) if option.existing]
+            name = created["name"]
+            tracks.append(("unnamed" if name is None else cast(str, name), held))
+    return tracks
+
+
+def tracks_total(held: Iterable[Option]) -> str:
+    """The balance, first payment and total paid of tracks, each rounded to the shekel before it
+    is added, so the totals add up with the tracks the person reads."""
+    balance = payment = paid = Decimal(0)
+    for option in held:
+        balance += shekels(option.principal)
+        payment += shekels(option.summary.first_payment)
+        paid += shekels(option.summary.total_paid)
+    return f"balance {balance}, first_payment {payment}, total_paid {paid}"
 
 
 def price_text(option: Option) -> str:

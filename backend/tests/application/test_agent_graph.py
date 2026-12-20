@@ -110,6 +110,7 @@ CHECK_TOOL_NAMES = {
     "show_scenario",
     "show_status",
     "add_mortgage_tracks",
+    "sum_tracks",
 }
 
 
@@ -610,6 +611,7 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "worst_past_payment",
         "peak_payment",
         "next_step",
+        "others_total",
     }
     named_tools = (
         (identifiers - set(get_args(OptionSource)) - set(get_args(QuestionField)) - tool_fields)

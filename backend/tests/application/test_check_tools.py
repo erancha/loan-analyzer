@@ -62,6 +62,8 @@ from loan_agent.application.check_tools import (
     _money_figures,
     is_mortgage,
     scenario_offer_next,
+    shekels,
+    summary,
 )
 from loan_agent.application.loaded_tracks import DEFAULT_LENDER, MAX_TRACKS
 from loan_agent.application.mortgage_sample import sample_tracks
@@ -3578,6 +3580,48 @@ async def test_add_mortgage_tracks_refuses_a_check_that_is_not_a_folder(world: W
         await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
 
     assert created_checks(world) == []
+
+
+async def test_sum_tracks_totals_the_named_tracks_and_the_others(track_world: World) -> None:
+    """The model answers about part of a mortgage from figures code added, never its own sums."""
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    fixed, prime, linked = (simulation.figures for simulation in SAMPLE_SIMULATIONS)
+
+    result = await world.tools.sum_tracks(["מסלול 3", "מסלול 1"])
+
+    assert result == summary(
+        {
+            "chosen": "מסלול 1, מסלול 3",
+            "chosen_total": "balance 384500, first_payment "
+            f"{shekels(fixed.first_payment) + shekels(linked.first_payment)}, total_paid "
+            f"{shekels(fixed.total_paid) + shekels(linked.total_paid)}",
+            "others": "מסלול 2",
+            "others_total": f"balance 180000, first_payment {shekels(prime.first_payment)}, "
+            f"total_paid {shekels(prime.total_paid)}",
+        }
+    )
+
+
+async def test_sum_tracks_leaves_out_an_archived_track(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    await world.checks.archive(created_checks(world)[1].id, NOW)
+
+    with pytest.raises(ToolError, match="מסלול 2.*open tracks are מסלול 1, מסלול 3"):
+        await world.tools.sum_tracks(["מסלול 2"])
+    result = await world.tools.sum_tracks(["מסלול 1", "מסלול 3"])
+
+    assert result.splitlines()[2:] == ["others: none", "others_total: none"]
+
+
+async def test_sum_tracks_refuses_a_check_that_is_not_a_folder(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+
+    with pytest.raises(ToolError, match="not a mortgage folder"):
+        await world.tools.sum_tracks(["מסלול 1"])
 
 
 @pytest.mark.parametrize("count", [0, MAX_TRACKS + 1])
