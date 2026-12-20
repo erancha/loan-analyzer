@@ -37,8 +37,9 @@ function typedShare(text: string): string | null {
 
 /**
  * The form an empty mortgage folder opens to plan a new mortgage: its amount, the largest part of
- * it at a prime rate, and the term or the largest monthly payment that decides the term. It is
- * laid out as the term card's form is, with the same classes, so the two look alike.
+ * it at a prime rate, and the term or the largest monthly payment that decides the term. Its
+ * fields sit in two panels, the amount and the way the term is decided, as the new-loan card's do,
+ * so the two forms look alike.
  */
 export function MortgagePlanForm({ live, onSubmit }: Props) {
   const id = useId()
@@ -100,71 +101,80 @@ export function MortgagePlanForm({ live, onSubmit }: Props) {
   const ceilingId = `${id}-ceiling`
   const termId = `${id}-term`
   return (
-    <form className="term-form" noValidate onSubmit={(event) => void submit(event)}>
-      <div className="opening-row">
-        <label htmlFor={amountId}>{MORTGAGE_PLAN_FORM.amount}</label>
-        <span className="field-input">
-          <GroupedAmountInput
-            id={amountId}
-            value={amountText}
-            disabled={disabled}
-            onChange={setAmountText}
-            onBlur={() => setAmountLeft(true)}
-          />
-          <span className="unit">₪</span>
-        </span>
-      </div>
-      {amountLeft && amount !== null && !amountValid && (
-        <p className="field-error">{OPENING_AMOUNT_INVALID}</p>
-      )}
-      <div className="opening-row">
-        <label htmlFor={shareId}>{MORTGAGE_PLAN_FORM.primeShare}</label>
-        <span className="field-input">
-          <input
-            id={shareId}
-            type="text"
-            inputMode="decimal"
-            aria-describedby={shareHintId}
-            value={shareText}
-            disabled={disabled}
-            onChange={(event) => setShareText(event.target.value)}
-          />
-          <span className="unit">%</span>
-        </span>
-      </div>
-      <p id={shareHintId} className="opening-hint">
-        {MORTGAGE_PLAN_FORM.primeShareHint}
-      </p>
-      <CalculateBy name={`${id}-by`} byCeiling={byCeiling} disabled={disabled} onChoose={choose} />
-      {byCeiling ? (
+    <form className="term-form plan-form" noValidate onSubmit={(event) => void submit(event)}>
+      <div className="opening-panel">
         <div className="opening-row">
-          <label htmlFor={ceilingId}>{CEILING_LABEL}</label>
+          <label htmlFor={amountId}>{MORTGAGE_PLAN_FORM.amount}</label>
           <span className="field-input">
             <GroupedAmountInput
-              id={ceilingId}
-              value={ceilingText}
+              id={amountId}
+              value={amountText}
               disabled={disabled}
-              onChange={setCeilingText}
+              onChange={setAmountText}
+              onBlur={() => setAmountLeft(true)}
             />
             <span className="unit">₪</span>
           </span>
         </div>
-      ) : (
+        {amountLeft && amount !== null && !amountValid && (
+          <p className="field-error">{OPENING_AMOUNT_INVALID}</p>
+        )}
         <div className="opening-row">
-          <label htmlFor={termId}>{TERM_BOX_LABEL}</label>
+          <label htmlFor={shareId}>{MORTGAGE_PLAN_FORM.primeShare}</label>
           <span className="field-input">
             <input
-              id={termId}
+              id={shareId}
               type="text"
-              inputMode="numeric"
-              placeholder={termBoxPlaceholder(TERMS)}
-              value={termText}
+              inputMode="decimal"
+              aria-describedby={shareHintId}
+              value={shareText}
               disabled={disabled}
-              onChange={(event) => setTermText(event.target.value)}
+              onChange={(event) => setShareText(event.target.value)}
             />
+            <span className="unit">%</span>
           </span>
         </div>
-      )}
+        <p id={shareHintId} className="opening-hint">
+          {MORTGAGE_PLAN_FORM.primeShareHint}
+        </p>
+      </div>
+      <div className="opening-panel">
+        <CalculateBy
+          name={`${id}-by`}
+          byCeiling={byCeiling}
+          disabled={disabled}
+          onChoose={choose}
+        />
+        {byCeiling ? (
+          <div className="opening-row">
+            <label htmlFor={ceilingId}>{CEILING_LABEL}</label>
+            <span className="field-input">
+              <GroupedAmountInput
+                id={ceilingId}
+                value={ceilingText}
+                disabled={disabled}
+                onChange={setCeilingText}
+              />
+              <span className="unit">₪</span>
+            </span>
+          </div>
+        ) : (
+          <div className="opening-row">
+            <label htmlFor={termId}>{TERM_BOX_LABEL}</label>
+            <span className="field-input">
+              <input
+                id={termId}
+                type="text"
+                inputMode="numeric"
+                placeholder={termBoxPlaceholder(TERMS)}
+                value={termText}
+                disabled={disabled}
+                onChange={(event) => setTermText(event.target.value)}
+              />
+            </span>
+          </div>
+        )}
+      </div>
       {error !== null && <p className="field-error">{error}</p>}
       <div className="question-actions">
         <button

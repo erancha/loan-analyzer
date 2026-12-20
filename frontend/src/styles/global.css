@@ -533,6 +533,23 @@ fieldset.field.changed {
   font-weight: 700;
 }
 
+/* A folder's plan form takes the new-loan card's width, panels and full-width button. Its choice
+   of how the term is decided is titled as the new-loan card's choices are. */
+.plan-form {
+  max-width: var(--form-card-width);
+  gap: 0;
+}
+
+.plan-form .calculate-by legend {
+  color: var(--mute);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.plan-form .question-actions button {
+  flex: 1;
+}
+
 /* Three or four narrow columns fit a phone's bubble; the numbers align for comparing down a
    column. */
 .terms-table {
