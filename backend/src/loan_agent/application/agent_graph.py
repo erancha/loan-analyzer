@@ -441,6 +441,10 @@ class RefinanceAtAverageArgs(_Args):
         description="The tracks the question is about, each name exactly as the tracks line "
         "writes it; every open track when the question names none",
     )
+    table: bool = Field(
+        description="true to show the comparison on the screen as a table: when the person "
+        "says yes to seeing the table, or asks for a table; false to answer in words",
+    )
 
 
 class TrackStatementArgs(_Args):
@@ -729,8 +733,8 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         conditions = [TrackCondition(each.field, each.op, each.value) for each in where]
         return await _tools_for(config, deps).sum_tracks(names, conditions)
 
-    async def refinance_at_average(names: list[str], config: RunnableConfig) -> str:
-        return await _tools_for(config, deps).refinance_at_average(names)
+    async def refinance_at_average(names: list[str], table: bool, config: RunnableConfig) -> str:
+        return await _tools_for(config, deps).refinance_at_average(names, table)
 
     async def track_statement(names: list[str], config: RunnableConfig) -> str:
         return await _tools_for(config, deps).track_statement(names)
@@ -953,7 +957,8 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             description="In a mortgage folder, prices each open track named whose rate is above "
             "the average bank rate on new tracks of its kind at that average, over its months "
             "left, and returns the difference in the total paid per track and in all, with the "
-            "mortgage's first payment today and after. Call it "
+            "mortgage's first payment today and after, or with table true shows them on the "
+            "screen as a table. Call it "
             "for every question about what refinancing to the market's average would change. "
             "State each difference as an estimate before the early repayment fee, never as a "
             "saving, and never compute a total at another rate yourself.",

@@ -72,6 +72,12 @@ MORTGAGE_FOLDER = "mortgage.folder"
 MORTGAGE_PLANNED = "mortgage.planned"
 SCENARIO_SHOWN = "scenario.shown"
 SCENARIO_RECALLED = "scenario.recalled"
+# Stored on a mortgage folder: the comparison of its named tracks with the market's average, a
+# row per track and the totals, as the page draws it as a table.
+REFINANCE_SHOWN = "refinance.shown"
+# The same comparison asked for again while the latest table still holds it; no data, since the
+# page leads to that latest table.
+REFINANCE_RECALLED = "refinance.recalled"
 # The month-by-month repayment schedule of one option, from the simulation its total was saved
 # with, as rows the page shows; a snapshot, so a later reprice or removal of the option leaves it.
 SCHEDULE_SHOWN = "schedule.shown"

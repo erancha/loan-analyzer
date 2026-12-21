@@ -7,6 +7,7 @@ import type {
   MarketRates,
   AwaitingOffer,
   ChartShown,
+  RefinanceShown,
   ScenarioShown,
   ScheduleShown,
   CheckEvent,
@@ -490,6 +491,61 @@ export function scenarioShown(
   scenario: ScenarioShown = scenarioCpi5,
 ): EventOf<'scenario.shown'> {
   return { type: 'scenario.shown', data: scenario, seq }
+}
+
+/** A folder's three tracks against the market's average: a fixed one above it and repriced, a
+ * prime one with no margin entered, and a linked one similar to its average. */
+export const refinanceThree: RefinanceShown = {
+  rows: [
+    {
+      name: 'מסלול 1',
+      rate_kind: 'fixed',
+      rate_today: '4.2',
+      average: '3.9',
+      average_month: '2026-11-01',
+      against: 'above',
+      first_payment: '1971',
+      first_payment_at_average: '1935',
+      difference: '6087',
+      not_compared: null,
+    },
+    {
+      name: 'מסלול 2',
+      rate_kind: 'prime',
+      rate_today: '4.5',
+      average: null,
+      average_month: null,
+      against: null,
+      first_payment: '1200',
+      first_payment_at_average: null,
+      difference: null,
+      not_compared: 'no_average',
+    },
+    {
+      name: 'מסלול 3',
+      rate_kind: 'fixed',
+      rate_today: '3.1',
+      average: '3.2',
+      average_month: '2026-11-01',
+      against: 'similar',
+      first_payment: '1222',
+      first_payment_at_average: null,
+      difference: null,
+      not_compared: null,
+    },
+  ],
+  totals: { first_payment: '4393', first_payment_at_average: '4357', difference: '6087' },
+}
+
+export function refinanceShown(
+  seq: number,
+  refinance: RefinanceShown = refinanceThree,
+): EventOf<'refinance.shown'> {
+  return { type: 'refinance.shown', data: refinance, seq }
+}
+
+export function refinanceRecalled(seq: number): EventOf<'refinance.recalled'> {
+  return { type: 'refinance.recalled', data: {}, seq }
 }
 
 /** Three hand-made months of a schedule of the option, with neither fee unless changed; the last

@@ -193,15 +193,25 @@ table is a button: a tap shows the recommendation pane, scrolls that offer's car
 outlines it for a moment (`revealOption` in `check/RecommendationCard.tsx`); when the card does not
 show that offer, the pane opens as it is. A `scenario.recalled` event, stored when a scenario is
 asked for again while its table holds the same rows, becomes a link entry
-(`check/ScenarioLink.tsx`): one line saying the simulation is already in the conversation, with the
+(`check/TableLink.tsx`): one line saying the simulation is already in the conversation, with the
 link "לטבלת הסימולציה", which scrolls to the latest table of that scenario and outlines it for a
-moment. A question of kind `scenario` is the form `check/ScenarioForm.tsx` draws: one box for the
-yearly rise of the movement offered, sent as "סימולציה: הפריים יעלה X% בשנה". A question of kind
-`prime_average`, which only an admin's request brings, is the form `check/PrimeAverageForm.tsx`
-draws: the average margin on mortgage prime tracks and the month its report describes, starting
-at the stored ones and offering no month after the question's `latest_month`, sent to
-`POST /api/checks/{check_id}/prime-average`. A `schedule.shown` event becomes a schedule entry,
-which `check/ScheduleTable.tsx` draws as an option's repayment
+moment. A `refinance.shown` event becomes a refinance entry, which `check/RefinanceTable.tsx` draws
+on the scenario table's layout, titled "מיחזור לריבית הממוצעת בבנקים" over a line of fine print
+saying the figures are an estimate before the cost of refinancing. A row per named track gives its
+rate today, red with "מעל הריבית הממוצעת" in its title when above the average, and the average,
+whose title names its month and, for a prime track, that it is prime plus the average margin; then
+its monthly payment today and, above the average, at the average with the difference in the total
+paid, both green. A track the average would not lower says "דומה לממוצע" or "מתחת לממוצע" instead,
+and a track with no comparison says why across the row ("לא הושווה: הריבית משתנה"). The closing row,
+"כל המשכנתא", gives the monthly payment of all the folder's open tracks today and at the average,
+with the sum of the differences. A `refinance.recalled` event becomes the same kind of link entry,
+"לטבלת ההשוואה", to the latest refinance table. A question of kind `scenario` is the form
+`check/ScenarioForm.tsx` draws: one box for the yearly rise of the movement offered, sent as
+"סימולציה: הפריים יעלה X% בשנה". A question of kind `prime_average`, which only an admin's request
+brings, is the form `check/PrimeAverageForm.tsx` draws: the average margin on mortgage prime tracks
+and the month its report describes, starting at the stored ones and offering no month after the
+question's `latest_month`, sent to `POST /api/checks/{check_id}/prime-average`. A `schedule.shown`
+event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an option's repayment
 schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the title (a real offer's
 chip opens its card, as in a scenario table), and a row per month: payment, interest, principal and
 balance. A linked track's interest column is headed "ריבית והצמדה", since it holds the CPI's rise
@@ -290,7 +300,9 @@ while the form shows its "אין לי עדיין הצעה" button, where the chi
 
 - "כדאיות מיחזור", in a mortgage folder that holds tracks: its sentence asks the model what
   refinancing the tracks to the market's average would change in the monthly payment and in
-  the total paid, which the model answers from `refinance_at_average`.
+  the total paid, which the model answers from `refinance_at_average` in a few sentences, ending
+  with a question whether to show the comparison as a table; a yes, or a request for a table,
+  shows the refinance table.
 - "קיצור תקופה" and "הארכת תקופה", once a recommendation names an option whose term can move, an
   example or an offer that leaves its term open (`termComparisons` in `check/events.ts`): the
   first while a term above 6 months remains, the second below the longest term the option's

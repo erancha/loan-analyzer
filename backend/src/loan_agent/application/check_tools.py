@@ -118,6 +118,8 @@ from loan_agent.ports.events import (
     OPTIONS_REMOVED,
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
+    REFINANCE_RECALLED,
+    REFINANCE_SHOWN,
     SCENARIO_RECALLED,
     SCENARIO_SHOWN,
     STATUS_SHOWN,
@@ -345,6 +347,13 @@ _REFINANCE_BASIS = (
     "the same at the average rate, an estimate and not a bank's offer, before the early "
     "repayment fee and any other cost of refinancing; a linked track's totals include the "
     "CPI's rise as assumed today"
+)
+# How a refinancing answer in words ends, so the person only confirms to see the table.
+_REFINANCE_OFFER = (
+    "answer in two or three sentences, then ask whether to show this comparison as a table: "
+    "call ask with choices 'כן' and 'לא', and those sentences as its lead_in, since a question "
+    "with no answer before it leaves the person with no figure; on a yes, or when the person "
+    "asks for a table, call refinance_at_average again with table true"
 )
 _TRACK_FIGURES: Mapping[TrackFigure, Callable[[Option], Decimal]] = {
     "balance": lambda held: shekels(held.principal),
@@ -1929,17 +1938,22 @@ class CheckTools:
             }
         )
 
-    async def refinance_at_average(self, names: Sequence[str]) -> str:
+    async def refinance_at_average(self, names: Sequence[str], table: bool) -> str:
         """What refinancing the open tracks the model names to the market's average would change
         in the total paid: each named track whose rate the engine called above the average bank
         rate on new tracks of its kind is priced at that average over its months left, and the
         difference in the total is code's, each total rounded to the shekel first, as is the
-        first payment of all the folder's open tracks with those tracks at the average. A track
-        prime track is priced at prime plus the entered average margin. A track whose rate is
-        not above the average is named without a price, and so is a track with no figure to
+        first payment of all the folder's open tracks with those tracks at the average. A prime
+        track is priced at prime plus the entered average margin. A track whose rate is not
+        above the average is named without a price, and so is a track with no figure to
         compare: a prime track while no average margin is entered, and a track whose rate
-        changes, whose total past the change is not known. Refuses a check that is not a
-        mortgage folder, and a name that is not exactly one open track's."""
+        changes, whose total past the change is not known.
+
+        With table, the comparison reaches the page as a table, a row per named track and the
+        totals, and the model's result holds none of its figures; the same table asked for again
+        leads to the latest one. Without it, the model gets the figures and offers the table.
+        Refuses a check that is not a mortgage folder, and a name that is not exactly one open
+        track's."""
         folder = await self._check()
         if not folder.folder:
             raise ToolError(
@@ -1948,61 +1962,119 @@ class CheckTools:
             )
         tracks = await open_tracks(folder, self._deps)
         _require_open_tracks(names, [name for name, _ in tracks])
-        above: list[str] = []
-        not_above: list[str] = []
-        not_compared: list[str] = []
-        difference_total = Decimal(0)
-        payment = payment_at_average = sum(
-            (shekels(held.summary.first_payment) for _, held in tracks), Decimal(0)
-        )
-        for name, held in tracks:
-            if name not in names:
-                continue
-            (track,) = cast(list[Mapping[str, object]], held.loan["tracks"])
-            price = held.summary.price
-            if (
-                price is None
-                or price.against_market is None
-                or "rate_changes_after_months" in track
-            ):
-                not_compared.append(name)
-                continue
-            if price.against_market != "above":
-                not_above.append(name)
-                continue
-            assert price.market_rate_month is not None, "a compared rate has its average"
-            assert price.market_rate is not None, "a compared rate has its average"
-            replaced = {**track, **_at_average(track, price)}
-            at_average = (await self._deps.engine.simulate({"tracks": [replaced]})).figures
-            paid, paid_at_average = (
-                shekels(held.summary.total_paid),
-                shekels(at_average.total_paid),
-            )
-            difference_total += paid - paid_at_average
-            first, first_at_average = (
-                shekels(held.summary.first_payment),
-                shekels(at_average.first_payment),
-            )
-            payment_at_average += first_at_average - first
-            above.append(
-                f"{name}: rate_today {price.rate_today}%, average {price.market_rate}% as of "
-                f"{price.market_rate_month:%Y-%m}, first_payment {first}, "
-                f"first_payment_at_average {first_at_average}, total_paid {paid}, "
-                f"total_paid_at_average {paid_at_average}, difference {paid - paid_at_average}"
-            )
+        rows = [await self._refinance_row(name, held) for name, held in tracks if name in names]
+        payment = sum((shekels(held.summary.first_payment) for _, held in tracks), Decimal(0))
+        repriced = [row for row in rows if row["difference"] is not None]
+        totals = {
+            "first_payment": str(payment),
+            "first_payment_at_average": str(
+                payment
+                + sum(
+                    (
+                        Decimal(cast(str, row["first_payment_at_average"]))
+                        - Decimal(cast(str, row["first_payment"]))
+                        for row in repriced
+                    ),
+                    Decimal(0),
+                )
+            ),
+            "difference": (
+                str(sum((Decimal(cast(str, row["difference"])) for row in repriced), Decimal(0)))
+                if repriced
+                else None
+            ),
+        }
+        if table:
+            return await self._show_refinance(rows, totals)
         return summary(
             {
-                "above_average": "; ".join(above) if above else None,
-                "difference_total": difference_total if above else None,
+                "above_average": "; ".join(map(_refinance_clause, repriced)) or None,
+                "difference_total": totals["difference"],
                 "mortgage_first_payment": (
-                    f"{payment} today, {payment_at_average} with those tracks at the average"
-                    if above
-                    else f"{payment} today, and the same at the average"
+                    f"{totals['first_payment']} today, {totals['first_payment_at_average']} "
+                    "with those tracks at the average"
+                    if repriced
+                    else f"{totals['first_payment']} today, and the same at the average"
                 ),
-                "not_above_average": ", ".join(not_above) if not_above else None,
-                "not_compared": ", ".join(not_compared) if not_compared else None,
+                "not_above_average": ", ".join(
+                    cast(str, row["name"])
+                    for row in rows
+                    if row["not_compared"] is None and row["difference"] is None
+                )
+                or None,
+                "not_compared": ", ".join(
+                    cast(str, row["name"]) for row in rows if row["not_compared"] is not None
+                )
+                or None,
                 "basis": _REFINANCE_BASIS,
+                "table": _REFINANCE_OFFER,
             }
+        )
+
+    async def _refinance_row(self, name: str, held: Option) -> dict[str, object]:
+        """One track's row of the refinancing comparison: its rate against the average of its
+        kind, and for a track above the average, its first payment and the difference in its
+        total at that average. not_compared says why a track has no comparison."""
+        (track,) = cast(list[Mapping[str, object]], held.loan["tracks"])
+        price = held.summary.price
+        assert price is not None, "the engine prices every track it simulates"
+        first = shekels(held.summary.first_payment)
+        row: dict[str, object] = {
+            "name": name,
+            "rate_kind": track["rate_kind"],
+            "rate_today": str(price.rate_today),
+            "average": None,
+            "average_month": None,
+            "against": None,
+            "first_payment": str(first),
+            "first_payment_at_average": None,
+            "difference": None,
+            "not_compared": None,
+        }
+        if "rate_changes_after_months" in track:
+            return {**row, "not_compared": "rate_changes"}
+        if price.against_market is None:
+            return {**row, "not_compared": "no_average"}
+        assert price.market_rate_month is not None, "a compared rate has its average"
+        assert price.market_rate is not None, "a compared rate has its average"
+        row |= {
+            "average": str(price.market_rate),
+            "average_month": price.market_rate_month.isoformat(),
+            "against": price.against_market,
+        }
+        if price.against_market != "above":
+            return row
+        replaced = {**track, **_at_average(track, price)}
+        at_average = (await self._deps.engine.simulate({"tracks": [replaced]})).figures
+        return row | {
+            "total_paid": str(shekels(held.summary.total_paid)),
+            "total_paid_at_average": str(shekels(at_average.total_paid)),
+            "first_payment_at_average": str(shekels(at_average.first_payment)),
+            "difference": str(shekels(held.summary.total_paid) - shekels(at_average.total_paid)),
+        }
+
+    async def _show_refinance(
+        self, rows: Sequence[Mapping[str, object]], totals: Mapping[str, object]
+    ) -> str:
+        """Draws the comparison on the page, or leads to the latest table when it holds the
+        same rows and totals, and tells the model what to write beside it."""
+        table = {"rows": [_table_row(row) for row in rows], "totals": totals}
+        shown = await self._deps.sink.all_of(self._check_id, REFINANCE_SHOWN)
+        if shown and shown[-1] == table:
+            await self._deps.sink.emit(self._check_id, REFINANCE_RECALLED, {})
+            where = (
+                "is already in the conversation with the same figures, and the person's screen "
+                "now shows a link to it"
+            )
+        else:
+            await self._deps.sink.emit(self._check_id, REFINANCE_SHOWN, table)
+            where = "is on the person's screen"
+        # The figures stay off the model's result: the table shows them, and a model that has
+        # them recites them.
+        return (
+            f"The table comparing the tracks with the market's average {where}. Reply with one "
+            "or two sentences that repeat none of its figures, saying that the differences are "
+            f"an estimate: {_REFINANCE_BASIS}."
         )
 
     async def track_statement(self, names: Sequence[str]) -> str:
@@ -2819,6 +2891,27 @@ async def _set_against_entered_margin(
             )
         priced.append((name, held))
     return priced
+
+
+def _refinance_clause(row: Mapping[str, object]) -> str:
+    """A repriced track's row as the model reads it."""
+    return (
+        f"{row['name']}: rate_today {row['rate_today']}%, average {row['average']}% as of "
+        f"{cast(str, row['average_month'])[:7]}, first_payment {row['first_payment']}, "
+        f"first_payment_at_average {row['first_payment_at_average']}, "
+        f"total_paid {row['total_paid']}, total_paid_at_average {row['total_paid_at_average']}, "
+        f"difference {row['difference']}"
+    )
+
+
+def _table_row(row: Mapping[str, object]) -> dict[str, object]:
+    """A row as the table shows it: the totals paid stay with the model's clause, since the
+    table gives their difference."""
+    return {
+        key: value
+        for key, value in row.items()
+        if key not in ("total_paid", "total_paid_at_average")
+    }
 
 
 def _at_average(track: Mapping[str, object], price: OptionPrice) -> dict[str, str]:

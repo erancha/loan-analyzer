@@ -1114,7 +1114,8 @@ fieldset.field.changed {
    other button of a card is outlined. */
 .chat-input button,
 button.primary,
-.question-actions button {
+.question-actions button,
+.question-control > button {
   padding: 8px 16px;
   border-radius: 8px;
   font: inherit;
@@ -1135,10 +1136,18 @@ button.primary {
   border-radius: 50%;
 }
 
-.question-actions button:not(.primary) {
+.question-actions button:not(.primary),
+.question-control > button:not(.primary) {
   border: 1px solid var(--mute);
   background: var(--panel);
   color: var(--ink);
+}
+
+/* A question's choices answer a one-line question, so they are a smaller cut of the same
+   outlined button. */
+.question-control > button {
+  padding: 4px 12px;
+  font-size: 0.85rem;
 }
 
 /* A button that cannot be pressed looks it: the send button while a turn runs, a card's buttons
@@ -1148,6 +1157,7 @@ button.primary {
 button.primary:disabled,
 button.primary.looks-disabled,
 .question-actions button:disabled,
+.question-control > button:disabled,
 .chat-input button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -1498,6 +1508,13 @@ button.primary.looks-disabled,
 .scenario-title {
   margin: 0;
   font-weight: 600;
+}
+
+/* What a refinancing table's figures are, an estimate before the cost of refinancing: a line of
+   fine print between the title and the table. */
+.refinance-basis {
+  margin: 2px 0 6px;
+  font-size: var(--fine-print);
 }
 
 /* A scenario figure against today's: red when it costs more, green when less, bold either way
@@ -1950,8 +1967,8 @@ button.primary.looks-disabled,
   font-size: 0.9rem;
 }
 
-/* The link from a scenario asked for again to its table higher in the conversation. */
-.to-scenario {
+/* The link from a table asked for again to the same table higher in the conversation. */
+.to-table {
   color: var(--accent);
 }
 

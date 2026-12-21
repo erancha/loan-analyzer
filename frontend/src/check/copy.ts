@@ -147,7 +147,7 @@ export function interestLine(cost: string, principal: string, cpiLinked: boolean
   return `${cpiLinked ? 'ריבית והצמדה' : 'ריבית'}: כ-${cost} על ${principal}`
 }
 
-const AGAINST_MARKET = {
+export const AGAINST_MARKET = {
   above: 'מעל הריבית הממוצעת',
   similar: 'דומה לריבית הממוצעת',
   below: 'מתחת לריבית הממוצעת',
@@ -1113,6 +1113,46 @@ export const SCENARIO_HEADINGS = {
   today: 'היום',
   scenario: 'בתרחיש',
 } as const
+
+/** The table of a mortgage folder's tracks priced at the bank average of their kind. */
+export const REFINANCE_TITLE = 'מיחזור לריבית הממוצעת בבנקים'
+export const REFINANCE_BASIS =
+  'אומדן לפי הריבית הממוצעת ולא הצעה של בנק, לפני עמלת פירעון מוקדם ושאר עלויות המיחזור.'
+export const REFINANCE_HEADINGS = {
+  track: 'מסלול',
+  rate: 'ריבית',
+  payment: 'החזר חודשי',
+  difference: 'הפרש בסך התשלומים',
+  today: 'היום',
+  average: 'ממוצע',
+  atAverage: 'בממוצע',
+  total: 'כל המשכנתא',
+} as const
+
+/** Where a track's rate stands when refinancing to the average would not lower it. */
+export const REFINANCE_NOT_LOWER = { similar: 'דומה לממוצע', below: 'מתחת לממוצע' } as const
+
+/** Why a track has no comparison: a prime track's average needs the entered margin. */
+export function refinanceNotCompared(
+  reason: 'rate_changes' | 'no_average',
+  prime: boolean,
+): string {
+  const why =
+    reason === 'rate_changes'
+      ? 'הריבית משתנה'
+      : prime
+        ? 'לא הוזן מרווח ממוצע מהפריים'
+        : 'אין ממוצע'
+  return `לא הושווה: ${why}`
+}
+
+/** The hint of an average: a prime track's is prime plus the average margin. */
+export function refinanceAverageHint(month: string, prime: boolean): string {
+  return `${prime ? 'פריים ועוד המרווח הממוצע, ' : ''}נכון ל-${month}`
+}
+
+export const REFINANCE_RECALLED = 'ההשוואה הזאת כבר מוצגת בשיחה, והמספרים שלה לא השתנו.'
+export const TO_REFINANCE = 'לטבלת ההשוואה'
 
 /** In place of a scenario figure equal to today's, with the words a screen reader says. */
 export const SCENARIO_SAME = { mark: '↔️', label: 'ללא שינוי' } as const

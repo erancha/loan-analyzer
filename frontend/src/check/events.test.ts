@@ -6,6 +6,9 @@ import {
   chartShown,
   cpiChart,
   scenarioCpi5,
+  refinanceRecalled,
+  refinanceShown,
+  refinanceThree,
   scenarioRecalled,
   scenarioShown,
   scheduleOf,
@@ -417,6 +420,16 @@ test('a schedule becomes an entry after the line that asked for it, once per sto
 test('a scenario asked for again becomes a link to its latest table', () => {
   const state = play([scenarioShown(2), scenarioShown(4), scenarioRecalled(6)])
   expect(state.messages.at(-1)).toEqual({ id: 'sl-6', role: 'scenario-link', tableId: 's-4' })
+})
+
+test("a folder's refinancing comparison becomes a table entry where it was shown", () => {
+  const state = play([userMessage(1, 'כן'), refinanceShown(2)])
+  expect(state.messages.at(-1)).toEqual({ id: 'r-2', role: 'refinance', refinance: refinanceThree })
+})
+
+test('a refinancing comparison asked for again becomes a link to the latest table', () => {
+  const state = play([refinanceShown(2), refinanceShown(4), refinanceRecalled(6)])
+  expect(state.messages.at(-1)).toEqual({ id: 'rl-6', role: 'refinance-link', tableId: 'r-4' })
 })
 
 test('a question is not live while a turn runs', () => {

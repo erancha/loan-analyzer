@@ -605,6 +605,8 @@ export const CHECK_EVENT_TYPES = [
   'status.shown',
   'scenario.shown',
   'scenario.recalled',
+  'refinance.shown',
+  'refinance.recalled',
   'schedule.shown',
   'check.archived',
   'check.restored',
@@ -688,6 +690,32 @@ export type ScheduleShown = OptionData & {
   totals: { payment: string; interest: string; principal: string }
 }
 
+/** One named track of a mortgage folder against the bank average of its kind: average is null,
+ * with its month and verdict, when not_compared says why the track has none. A track above the
+ * average has its first payment at that average and the difference in its total paid; any other
+ * has neither. Every amount is in whole shekels. */
+export interface RefinanceRow {
+  name: string
+  rate_kind: 'fixed' | 'prime'
+  rate_today: string
+  average: string | null
+  /** The first day of the average's month, "2026-11-01". */
+  average_month: string | null
+  against: 'above' | 'similar' | 'below' | null
+  first_payment: string
+  first_payment_at_average: string | null
+  difference: string | null
+  not_compared: 'rate_changes' | 'no_average' | null
+}
+
+/** A mortgage folder's named tracks priced at the market's average, as a table: a row per track
+ * in the folder's order, and the first payment of all its open tracks today and with the tracks
+ * above the average at it, with the sum of the differences, null when none is above. */
+export interface RefinanceShown {
+  rows: RefinanceRow[]
+  totals: { first_payment: string; first_payment_at_average: string; difference: string | null }
+}
+
 /** A scenario asked for again while its table, still in the conversation, holds the same rows:
  * the scenario and the values named, by which the page finds that table. */
 export type ScenarioRecalled = Pick<ScenarioShown, 'scenario' | 'named'>
@@ -713,6 +741,8 @@ export type CheckEvent =
   | Sequenced<'chart.shown', ChartShown>
   | Sequenced<'scenario.shown', ScenarioShown>
   | Sequenced<'scenario.recalled', ScenarioRecalled>
+  | Sequenced<'refinance.shown', RefinanceShown>
+  | Sequenced<'refinance.recalled', Record<string, never>>
   | Sequenced<'schedule.shown', ScheduleShown>
   | Sequenced<'check.archived', CheckArchived>
   | Sequenced<'check.cloned', CheckCloned>

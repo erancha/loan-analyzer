@@ -31,6 +31,10 @@ import {
   messagesLeft,
   termRange,
   withLastMonth,
+  REFINANCE_RECALLED,
+  SCENARIO_RECALLED,
+  TO_REFINANCE,
+  TO_SCENARIO,
 } from './copy.ts'
 import type { CardPhrase } from './copy.ts'
 import { ArchiveNote } from './ArchiveNote.tsx'
@@ -58,8 +62,9 @@ import { MarketChart } from './MarketChart.tsx'
 import { foldDeclinedForms, roundsIn } from './declinedForms.ts'
 import type { ChatRow, PlacedEntry } from './declinedForms.ts'
 import { drawAttention, highlight } from './highlight.ts'
-import { ScenarioTable } from './ScenarioTable.tsx'
-import { ScenarioLink } from './ScenarioLink.tsx'
+import { RefinanceTable, refinanceTableId } from './RefinanceTable.tsx'
+import { ScenarioTable, scenarioTableId } from './ScenarioTable.tsx'
+import { TableLink } from './TableLink.tsx'
 import { ScheduleTable } from './ScheduleTable.tsx'
 import { StatusBubble } from './StatusBubble.tsx'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
@@ -601,7 +606,19 @@ export function Chat({
         ) : entry.role === 'schedule' ? (
           <ScheduleTable entryId={entry.id} schedule={entry.schedule} onShowOption={onShowOption} />
         ) : entry.role === 'scenario-link' ? (
-          <ScenarioLink tableId={entry.tableId} />
+          <TableLink
+            targetId={scenarioTableId(entry.tableId)}
+            note={SCENARIO_RECALLED}
+            label={TO_SCENARIO}
+          />
+        ) : entry.role === 'refinance' ? (
+          <RefinanceTable entryId={entry.id} refinance={entry.refinance} />
+        ) : entry.role === 'refinance-link' ? (
+          <TableLink
+            targetId={refinanceTableId(entry.tableId)}
+            note={REFINANCE_RECALLED}
+            label={TO_REFINANCE}
+          />
         ) : entry.role === 'archived' ? (
           <ArchiveNote archive={entry.archive} />
         ) : entry.role === 'cloned' ? (

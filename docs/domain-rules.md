@@ -316,7 +316,11 @@ past the change, so neither is compared. A prime track loaded before a margin wa
 again the first time its folder is read after one is (`open_tracks` in
 `application/check_tools.py`), and its check keeps that price. Every difference is an estimate at
 the average rate, before the early repayment fee and any other cost of refinancing, and the model is
-told to say so and never to call it a saving.
+told to say so and never to call it a saving. The model answers in a few sentences and offers
+the comparison as a table; on a yes, or when the person asks for a table, the same comparison
+reaches the page as a table whose every figure is code's, and the model, which then receives none
+of them, writes a sentence or two beside it. A comparison asked for again with the same figures
+leads to the latest table rather than draw it twice.
 
 ### Loading an existing mortgage track
 

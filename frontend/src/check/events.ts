@@ -45,6 +45,7 @@ import type {
   Reading,
   RecommendationPresented,
   OptionData,
+  RefinanceShown,
   ScenarioShown,
   ScheduleShown,
   TrackLoaded,
@@ -117,6 +118,13 @@ export interface ScenarioEntry {
   scenario: ScenarioShown
 }
 
+/** A mortgage folder's tracks against the market's average; it sits where the model showed it. */
+export interface RefinanceEntry {
+  id: string
+  role: 'refinance'
+  refinance: RefinanceShown
+}
+
 export interface ScheduleEntry {
   id: string
   role: 'schedule'
@@ -171,6 +179,15 @@ function sameData(a: unknown, b: unknown): boolean {
 export interface ScenarioLinkEntry {
   id: string
   role: 'scenario-link'
+  /** The id of the table's entry. */
+  tableId: string
+}
+
+/** A refinancing comparison asked for again while the latest table holds it: the way to that
+ * table, where it would have been shown again. */
+export interface RefinanceLinkEntry {
+  id: string
+  role: 'refinance-link'
   /** The id of the table's entry. */
   tableId: string
 }
@@ -258,6 +275,8 @@ export type ChatEntry =
   | StatusEntry
   | ScenarioEntry
   | ScenarioLinkEntry
+  | RefinanceEntry
+  | RefinanceLinkEntry
   | ScheduleEntry
   | ArchiveEntry
   | CloneEntry
@@ -576,6 +595,26 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
         messages: [
           ...state.messages,
           { id: `sl-${event.seq}`, role: 'scenario-link', tableId: table.id },
+        ],
+      }
+    }
+    case 'refinance.shown':
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          { id: `r-${event.seq}`, role: 'refinance', refinance: event.data },
+        ],
+      }
+    case 'refinance.recalled': {
+      const table = state.messages.findLast((entry) => entry.role === 'refinance')
+      // The agent recalls a comparison only when the check's events hold its table.
+      if (table === undefined) throw new Error(`refinance.recalled ${event.seq} names no table`)
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          { id: `rl-${event.seq}`, role: 'refinance-link', tableId: table.id },
         ],
       }
     }

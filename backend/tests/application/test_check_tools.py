@@ -103,6 +103,8 @@ from loan_agent.ports.events import (
     OPTIONS_REMOVED,
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
+    REFINANCE_RECALLED,
+    REFINANCE_SHOWN,
     SCENARIO_RECALLED,
     SCENARIO_SHOWN,
     STATUS_SHOWN,
@@ -3712,7 +3714,7 @@ async def test_refinance_at_average_prices_each_track_above_the_average_at_that_
     await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
     world.engine.calls.clear()
 
-    result = await world.tools.refinance_at_average(["מסלול 1", "מסלול 2", "מסלול 3"])
+    result = await world.tools.refinance_at_average(["מסלול 1", "מסלול 2", "מסלול 3"], table=False)
 
     month = LOADED_ON.date().replace(day=1)
     assert result.splitlines()[:5] == [
@@ -3746,7 +3748,7 @@ async def test_refinance_at_average_prices_nothing_when_no_named_track_is_above_
     ]
     await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
 
-    result = await world.tools.refinance_at_average(["מסלול 3", "מסלול 2"])
+    result = await world.tools.refinance_at_average(["מסלול 3", "מסלול 2"], table=False)
 
     assert result.splitlines()[:5] == [
         "above_average: none",
@@ -3761,7 +3763,115 @@ async def test_refinance_at_average_refuses_a_check_that_is_not_a_folder(world: 
     await world.tools.set_loan(None, "80000")
 
     with pytest.raises(ToolError, match="not a mortgage folder"):
-        await world.tools.refinance_at_average(["מסלול 1"])
+        await world.tools.refinance_at_average(["מסלול 1"], table=False)
+
+
+async def test_refinance_at_average_asks_to_show_the_table_and_draws_none(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "similar", "4.1"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    before = len(events_on(world, CHECK))
+
+    result = await world.tools.refinance_at_average(["מסלול 1"], table=False)
+
+    assert len(events_on(world, CHECK)) == before
+    assert "whether to show this comparison as a table" in result
+
+
+async def test_refinance_at_average_draws_a_table_of_the_named_tracks_with_their_totals(
+    track_world: World,
+) -> None:
+    """A row per named track in the folder's order, each figure code's, and a track with no
+    comparison names why; the figures stay off the model's result, since the table shows them."""
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    cheaper = replace(
+        fixed,
+        figures=replace(
+            fixed.figures, total_paid=Decimal("325000.40"), first_payment=Decimal("1934.60")
+        ),
+    )
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "above", "3.9"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+        cheaper,
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    result = await world.tools.refinance_at_average(["מסלול 3", "מסלול 1", "מסלול 2"], table=True)
+
+    event = events_on(world, CHECK)[-1]
+    assert event.type == REFINANCE_SHOWN
+    month = LOADED_ON.date().replace(day=1).isoformat()
+    first, second, third = cast(list[dict[str, Any]], event.data["rows"])
+    assert first == {
+        "name": "מסלול 1",
+        "rate_kind": "fixed",
+        "rate_today": "4.2",
+        "average": "3.9",
+        "average_month": month,
+        "against": "above",
+        "first_payment": "1971",
+        "first_payment_at_average": "1935",
+        "difference": "6087",
+        "not_compared": None,
+    }
+    assert (second["name"], second["rate_kind"], second["not_compared"]) == (
+        "מסלול 2",
+        "prime",
+        "no_average",
+    )
+    assert (second["average"], second["difference"]) == (None, None)
+    assert (third["name"], third["against"], third["average"]) == ("מסלול 3", "similar", "3.2")
+    assert (third["first_payment_at_average"], third["difference"]) == (None, None)
+    assert event.data["totals"] == {
+        "first_payment": "4393",
+        "first_payment_at_average": "4357",
+        "difference": "6087",
+    }
+    assert "6087" not in result and "on the person's screen" in result
+
+
+async def test_refinance_at_average_names_a_track_whose_rate_changes_as_not_compared(
+    track_world: World,
+) -> None:
+    world = track_world
+    world.engine.simulations = [MORTGAGE_CHANGING_SIMULATION]
+    await world.tools.add_mortgage_tracks([DESCRIBED_CHANGING], PASTED)
+
+    await world.tools.refinance_at_average(["unnamed"], table=True)
+
+    (row,) = cast(list[dict[str, Any]], events_on(world, CHECK)[-1].data["rows"])
+    assert row["not_compared"] == "rate_changes"
+
+
+async def test_refinance_at_average_leads_to_the_same_table_rather_than_draw_it_again(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "similar", "4.1"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    await world.tools.refinance_at_average(["מסלול 1"], table=True)
+    again = await world.tools.refinance_at_average(["מסלול 1"], table=True)
+    await world.tools.refinance_at_average(["מסלול 1", "מסלול 3"], table=True)
+
+    types = [event.type for event in events_on(world, CHECK)][-3:]
+    assert types == [REFINANCE_SHOWN, REFINANCE_RECALLED, REFINANCE_SHOWN]
+    assert "already in the conversation" in again
 
 
 async def test_sum_tracks_refuses_a_check_that_is_not_a_folder(world: World) -> None:
@@ -4088,7 +4198,7 @@ async def test_refinance_at_average_prices_a_prime_track_at_the_average_margin(
     await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
     world.engine.calls.clear()
 
-    result = await world.tools.refinance_at_average(["מסלול 2"])
+    result = await world.tools.refinance_at_average(["מסלול 2"], table=False)
 
     assert result.splitlines()[0].startswith(
         "above_average: מסלול 2: rate_today 4.5%, average 4.2%"
@@ -4115,9 +4225,9 @@ async def test_a_prime_track_loaded_before_a_margin_was_entered_is_priced_agains
     await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
     world.engine.prime_margin = PrimeMargin(Decimal("0.6"), date(2026, 11, 1))
 
-    first = await world.tools.refinance_at_average(["מסלול 2"])
+    first = await world.tools.refinance_at_average(["מסלול 2"], table=False)
     world.engine.calls.clear()
-    second = await world.tools.refinance_at_average(["מסלול 2"])
+    second = await world.tools.refinance_at_average(["מסלול 2"], table=False)
 
     assert "not_above_average: מסלול 2" in first.splitlines()
     assert second == first

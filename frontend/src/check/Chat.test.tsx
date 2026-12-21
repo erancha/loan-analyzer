@@ -21,6 +21,7 @@ import {
   cpiChart,
   scheduleOf,
   identifiedMax,
+  refinanceThree,
   scenarioCpi5,
   statusPrime,
 } from '../test/fixtures.ts'
@@ -780,6 +781,22 @@ test('a scenario asked for again shows a link that brings its table into view', 
   table.scrollIntoView = vi.fn()
 
   await userEvent.click(screen.getByRole('button', { name: 'לטבלת הסימולציה' }))
+
+  expect(table.scrollIntoView).toHaveBeenCalled()
+  expect(table).toHaveClass('card-focus')
+})
+
+test('a refinancing comparison asked for again links to its table', async () => {
+  renderChat({
+    messages: [
+      { id: 'r-2', role: 'refinance', refinance: refinanceThree },
+      { id: 'rl-6', role: 'refinance-link', tableId: 'r-2' },
+    ],
+  })
+  const table = screen.getByRole('table', { name: /מיחזור לריבית הממוצעת/ }).parentElement!
+  table.scrollIntoView = vi.fn()
+
+  await userEvent.click(screen.getByRole('button', { name: 'לטבלת ההשוואה' }))
 
   expect(table.scrollIntoView).toHaveBeenCalled()
   expect(table).toHaveClass('card-focus')
