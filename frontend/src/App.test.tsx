@@ -104,6 +104,8 @@ test('showing the tab again asks the server for the person once more', async () 
   const fetchStub = stubApi({ ...noChecks, 'GET /api/auth/me': () => jsonResponse(200, dana) })
   render(<App />)
   await screen.findByRole('button', { name: 'תפריט חשבון' })
+  // The menu shows before the effect that listens for the tab's visibility has run.
+  await act(async () => {})
 
   act(() => {
     document.dispatchEvent(new Event('visibilitychange'))
