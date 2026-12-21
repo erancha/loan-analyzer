@@ -1114,6 +1114,7 @@ fieldset.field.changed {
    other button of a card is outlined. */
 .chat-input button,
 button.primary,
+a.primary,
 .question-actions button,
 .question-control > button {
   padding: 8px 16px;
@@ -1123,7 +1124,8 @@ button.primary,
 }
 
 .chat-input button,
-button.primary {
+button.primary,
+a.primary {
   border: 0;
   background: var(--accent);
   color: #ffffff;
@@ -2800,6 +2802,48 @@ button.checks-new {
 
 .demo-notice button {
   margin-inline-start: 12px;
+}
+
+/* The end of the replay: a card in the middle of the screen, in the start panel's look, over the
+   last screen it leaves in view once closed. Its close button sits in the corner. */
+.demo-ended {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(var(--form-card-width), calc(100vw - 24px));
+  padding: 12px 14px;
+  transform: translate(-50%, -50%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.demo-ended p {
+  margin: 0 0 8px;
+}
+
+.demo-ended .demo-ended-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.demo-ended button {
+  float: inline-end;
+}
+
+/* The way into the analyzer spans the panel, a link drawn as the card's primary button. */
+.demo-ended a.primary {
+  display: block;
+  margin-block-start: 12px;
+  text-align: center;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 /* A narrow phone's title leaves the banner little room before the menu button. */

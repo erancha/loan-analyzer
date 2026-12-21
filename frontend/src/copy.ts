@@ -15,7 +15,7 @@ export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסי
  * not. It is the one paragraph above the steps, so the card stays short enough for a phone's
  * first screen to reach the demo link at its end. */
 export const LANDING_LEAD =
-  '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? רוצים להגיע מוכנים לפגישות בבנקים למשכנתאות?**'
+  '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? רוצים להגיע מוכנים לפגישה בבנק למשכנתאות?**'
 /** The detail that names where real offers come from, and that example loans need none; the
  * lender words of the offers step open the details at it, so the step itself stays one line of
  * what to do. It flashes whenever the details open. */
@@ -129,6 +129,9 @@ export const DEMO_START = {
 export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדגמה. כדי לנסות בעצמך,'
 export const DEMO_ENTER = 'נכנסים לניתוח הלוואות'
 export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
+/** The panel the end of the replay brings: its title, and the line before the link into the
+ * analyzer. */
+export const DEMO_ENDED = { title: 'ההדגמה הסתיימה', enter: 'חזרה לעוזר האישי' } as const
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
 /** The invite message's three paragraphs, in the voice of the friend who sends it. pitch says
  * who the analyzer is for and how it works; site leads into the page's own address; demo leads

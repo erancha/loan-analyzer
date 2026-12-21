@@ -1,7 +1,13 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { DEMO_BANNER, DEMO_ENTER, DEMO_NOTICE_CLOSE, DEMO_UNAVAILABLE } from '../copy.ts'
+import {
+  DEMO_BANNER,
+  DEMO_ENDED,
+  DEMO_ENTER,
+  DEMO_NOTICE_CLOSE,
+  DEMO_UNAVAILABLE,
+} from '../copy.ts'
 import { NEW_CHECK } from '../shell/copy.ts'
 import { DEMO_UNAVAILABLE_EVENT } from './backend.ts'
 import { DemoBanner } from './DemoBanner.tsx'
@@ -12,6 +18,8 @@ afterEach(() => {
 })
 
 const ENDED = Promise.resolve()
+/** A replay still playing, so the panel its end brings stays away. */
+const PLAYING = new Promise<void>(() => {})
 
 function refuseAnAction() {
   act(() => {
@@ -20,13 +28,13 @@ function refuseAnAction() {
 }
 
 test('the banner alone shows until an action is unavailable', () => {
-  render(<DemoBanner replay={ENDED} />)
+  render(<DemoBanner replay={PLAYING} />)
   expect(screen.getByText(DEMO_BANNER)).toBeInTheDocument()
   expect(screen.queryByRole('status')).toBeNull()
 })
 
 test('an unavailable action shows the notice, with a link into the analyzer in the same tab', () => {
-  render(<DemoBanner replay={ENDED} />)
+  render(<DemoBanner replay={PLAYING} />)
   refuseAnAction()
   expect(screen.getByRole('status')).toHaveTextContent(DEMO_UNAVAILABLE)
   const link = screen.getByRole('link', { name: DEMO_ENTER })
@@ -36,7 +44,7 @@ test('an unavailable action shows the notice, with a link into the analyzer in t
 
 test('the notice closes, and the next unavailable action shows it again', async () => {
   const user = userEvent.setup()
-  render(<DemoBanner replay={ENDED} />)
+  render(<DemoBanner replay={PLAYING} />)
   refuseAnAction()
   await user.click(screen.getByRole('button', { name: DEMO_NOTICE_CLOSE }))
   expect(screen.queryByRole('status')).toBeNull()
@@ -51,7 +59,7 @@ test('the notice closes, and the next unavailable action shows it again', async 
 async function enterWithOpener(opener: unknown) {
   vi.stubGlobal('opener', opener)
   const close = vi.spyOn(window, 'close').mockImplementation(() => {})
-  render(<DemoBanner replay={ENDED} />)
+  render(<DemoBanner replay={PLAYING} />)
   refuseAnAction()
   const link = screen.getByRole('link', { name: DEMO_ENTER })
   link.addEventListener('click', (event) => event.preventDefault())
@@ -98,4 +106,26 @@ test('the new-check button is held while the recording replays, and released at 
     await replay
   })
   expect(button).toBeEnabled()
+})
+
+test('once the replay ends, a panel says so, with one button into the analyzer', async () => {
+  render(<DemoBanner replay={ENDED} />)
+
+  const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
+  const enter = within(panel).getByRole('link', { name: DEMO_ENDED.enter })
+  expect(enter).toHaveAttribute('href', '/')
+  expect(enter).toHaveClass('primary')
+  expect(panel).toHaveTextContent(`${DEMO_ENDED.title}${DEMO_ENDED.enter}`)
+})
+
+test('the end panel stays away while the replay plays, and closes to show the last screen', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(<DemoBanner replay={PLAYING} />)
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  rerender(<DemoBanner replay={ENDED} />)
+  const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
+  await user.click(within(panel).getByRole('button', { name: DEMO_NOTICE_CLOSE }))
+
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
