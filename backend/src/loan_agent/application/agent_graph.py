@@ -231,6 +231,12 @@ class AskTermArgs(_Args):
 
 
 class AskPrimeAverageArgs(_Args):
+    margin: str | None = Field(
+        default=None,
+        pattern=_SIGNED_DECIMAL,
+        description="The margin the admin wrote, in percentage points over prime ('-0.59' means "
+        "prime minus 0.59), as a decimal string; omit when they wrote none",
+    )
     # Filled by the tool node from the graph state and hidden from the model's schema.
     state: Annotated[MessagesState, InjectedState]
 
@@ -613,10 +619,12 @@ def _admin_model_tools(deps: ToolDeps) -> list[BaseTool]:
     descriptions, since the instructions are the same for every person."""
 
     async def ask_prime_average(
-        config: RunnableConfig, state: Annotated[MessagesState, InjectedState]
+        config: RunnableConfig,
+        state: Annotated[MessagesState, InjectedState],
+        margin: str | None = None,
     ) -> str:
         _require_one_question(state)
-        return await _tools_for(config, deps).ask_prime_average()
+        return await _tools_for(config, deps).ask_prime_average(margin)
 
     return [
         StructuredTool.from_function(
@@ -625,9 +633,9 @@ def _admin_model_tools(deps: ToolDeps) -> list[BaseTool]:
             description="This person is an admin of the app. Call this when they ask to set, "
             "enter, update or correct the average margin on mortgage prime tracks that the Bank "
             'of Israel publishes each month ("קבע מרווח ממוצע למשכנתאות פריים", "עדכן את ממוצע '
-            'הפריים"). It shows a form with the margin and its month, starting at the stored '
-            "ones, and the turn ends; the form records what they enter, so never read a figure "
-            "from their message and never state one as recorded. A question about the average, "
+            'הפריים"). It shows a form with the margin and its month, starting at the margin '
+            "they wrote, else the stored one, and the turn ends; only the form records what "
+            "they save, so never state a figure as recorded. A question about the average, "
             "with no wish to change it, is answered as any other.",
             args_schema=AskPrimeAverageArgs,
         )

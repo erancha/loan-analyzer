@@ -435,6 +435,31 @@ async def test_an_admin_s_request_shows_the_prime_average_form_starting_at_the_s
     ]
 
 
+async def test_the_prime_average_form_starts_at_the_margin_the_admin_wrote(
+    world: World,
+) -> None:
+    world.engine.prime_margin = PrimeMargin(Decimal("-0.61"), date(2026, 8, 1))
+    asks = AIMessage(
+        "", tool_calls=[{"name": "ask_prime_average", "args": {"margin": "-0.8"}, "id": "call-1"}]
+    )
+    checks = runner(world, ScriptedChatModel(replies=[asks]), admin=True)
+    check = await checks.create(PERSON)
+
+    await checks.send(PERSON, check.id, "קבע מרווח ריבית פריים במסלולי פריים -0.8%")
+    await checks.drain()
+
+    asked = [data for kind, data in await stored(world, check.id) if kind == "question.asked"]
+    assert [data["question"] for data in asked] == [
+        {
+            "kind": "prime_average",
+            "margin": "-0.8",
+            "month": "2026-08-01",
+            "latest_month": "2026-10-01",
+        }
+    ]
+    assert world.engine.prime_margin == PrimeMargin(Decimal("-0.61"), date(2026, 8, 1))
+
+
 async def test_the_prime_average_form_is_no_tool_of_a_person_who_is_not_an_admin(
     world: World,
 ) -> None:

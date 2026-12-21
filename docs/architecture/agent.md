@@ -252,9 +252,11 @@ to set or update the figure; a question about the average is answered as anyone'
 notes an admin's id at each of their sends, so every later turn of theirs reads a conversation
 that may hold a call of that tool with the tool present.
 
-The tool takes no figure. It puts the form of kind `prime_average` on the screen, starting at
-the stored margin and month with the latest month the engine records a margin for, and ends the
-turn. The form posts to
+The tool takes only the margin the admin wrote, when they wrote one. It puts the form of kind
+`prime_average` on the screen, starting at that margin, else the stored one, and at the stored
+month, with the latest month the engine records a margin for, and ends the turn. Nothing is
+recorded until the admin saves the form, so the model's reading of the message is only a
+starting value they see first. The form posts to
 `POST /api/checks/{check_id}/prime-average`, which refuses anyone but an admin (403), has the
 engine record the margin before the line is stored, and answers with a fixed reply naming the
 margin recorded and the one it replaces, with no model call. Each record logs the warning "prime

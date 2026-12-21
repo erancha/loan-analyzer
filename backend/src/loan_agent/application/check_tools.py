@@ -629,16 +629,21 @@ class CheckTools:
         await self._show_term_card(loan, proposed, basis)
         return ASKED_RESULT
 
-    async def ask_prime_average(self) -> str:
+    async def ask_prime_average(self, written: str | None) -> str:
         """Puts on an admin's screen the form that takes the average margin on mortgage prime
-        tracks and its month, starting at the ones the engine holds, with the latest month the
-        engine records one for. The form's own request records what the admin enters, so the
-        model never passes a figure."""
+        tracks and its month, starting at the margin the admin wrote, else the one the engine
+        holds, and at the held month, with the latest month the engine records one for. Only
+        the form's own request records a figure, once the admin saves it, so the model's
+        reading of the message is a starting value the admin sees before it counts."""
         market = await self._deps.engine.market_series(1)
         held = market.mortgage_prime_margin
+        if written is not None:
+            margin: str | None = written
+        else:
+            margin = None if held is None else str(held.margin)
         question: dict[str, object] = {
             "kind": "prime_average",
-            "margin": None if held is None else str(held.margin),
+            "margin": margin,
             "month": None if held is None else held.month.isoformat(),
             "latest_month": market.rate_as_of.replace(day=1).isoformat(),
         }

@@ -212,7 +212,7 @@ with the sum of the differences. A `refinance.recalled` event becomes the same k
 `check/ScenarioForm.tsx` draws: one box for the yearly rise of the movement offered, sent as
 "סימולציה: הפריים יעלה X% בשנה". A question of kind `prime_average`, which only an admin's request
 brings, is the form `check/PrimeAverageForm.tsx` draws: the average margin on mortgage prime tracks
-and the month its report describes, starting at the stored ones and offering no month after the
+and the month its report describes, starting at the question's ones and offering no month after the
 question's `latest_month`, sent to `POST /api/checks/{check_id}/prime-average`. A `schedule.shown`
 event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an option's repayment
 schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the title (a real offer's
