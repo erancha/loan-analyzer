@@ -1358,7 +1358,7 @@ describe('a mortgage folder with tracks', () => {
       '',
     )
 
-    expect(location.hash).toBe('#check=folder')
+    await waitFor(() => expect(location.hash).toBe('#check=folder'))
     expect(
       within(list).getByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` }),
     ).toHaveAttribute('aria-expanded', 'false')
