@@ -36,6 +36,7 @@ import type {
   CheckEvent,
   Finances,
   LoanRequest,
+  MortgagePlanned,
   MortgageTracksAdded,
   OfferDropped,
   OfferIdentified,
@@ -340,6 +341,8 @@ export interface CheckState {
   loan: LoanRequest | null
   /** A mortgage folder, marked by `mortgage.folder`: it never holds a loan. */
   folder: boolean
+  /** What a folder's plan form asked for, once its tracks loaded; null for any other check. */
+  mortgagePlan: MortgagePlanned | null
   /** The term the person confirmed, in months. */
   termMonths: number | null
   /** The payment ceiling the check holds, with where it came from and, when derived from the
@@ -377,6 +380,7 @@ export const initialState: CheckState = {
   optionsSinceRecommendation: [],
   loan: null,
   folder: false,
+  mortgagePlan: null,
   termMonths: null,
   ceiling: null,
   finances: { net_fixed_income: null, fixed_expenses: null },
@@ -629,6 +633,8 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
           { id: `tl-${event.seq}`, role: 'trackLoaded', track: event.data, at: storedAt(event) },
         ],
       }
+    case 'mortgage.planned':
+      return { ...state, mortgagePlan: event.data }
     case 'mortgage.folder':
       return {
         ...state,

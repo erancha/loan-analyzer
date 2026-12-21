@@ -223,6 +223,7 @@ def mortgage_plan_of(result: Mapping[str, Any]) -> MortgagePlan:
             )
             for track in result["tracks"]
         ),
+        first_payment=_money(result, "first_payment"),
     )
 
 

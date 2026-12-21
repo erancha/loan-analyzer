@@ -66,6 +66,10 @@ TRACK_LOADED = "track.loaded"
 # The person made a new check a mortgage folder, which holds no loan and opens a check of its own
 # for each track pasted into its chat. No data.
 MORTGAGE_FOLDER = "mortgage.folder"
+# Stored on a mortgage folder once its plan form's tracks are loaded: the amount planned, the term
+# the plan ran at, the largest first payment the person asked for or null when they gave a term,
+# and the tracks' first payments together.
+MORTGAGE_PLANNED = "mortgage.planned"
 SCENARIO_SHOWN = "scenario.shown"
 SCENARIO_RECALLED = "scenario.recalled"
 # The month-by-month repayment schedule of one option, from the simulation its total was saved

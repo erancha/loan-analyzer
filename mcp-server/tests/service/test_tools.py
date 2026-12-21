@@ -11,6 +11,7 @@ import pytest
 from mcp import Client
 
 from loan_engine.domain.history import MarketHistory, price, resolved, simulate
+from loan_engine.domain.limits import MAX_MORTGAGE_TERM
 from loan_engine.domain.models import Scenario, Track
 from loan_engine.service.config import Settings
 from loan_engine.service.server import build_server
@@ -792,6 +793,19 @@ async def test_plan_mortgage_returns_the_term_and_tracks(
         ("fixed", True),
     ]
     assert sum(Decimal(str(t["principal"])) for t in tracks) == 900000
+    assert Decimal(str(result.structured_content["first_payment"])) > 0
+
+
+async def test_plan_mortgage_no_term_meets_gives_the_longest_term_and_its_first_payment(
+    settings: Settings, history: MarketHistory
+) -> None:
+    arguments = {"principal": 1500000, "prime_share": "33.33", "payment_limit": 1000}
+    async with client(settings, history) as c:
+        result = await c.call_tool("plan_mortgage", arguments)
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    assert result.structured_content["term_months"] == MAX_MORTGAGE_TERM
+    assert Decimal(str(result.structured_content["first_payment"])) >= 1000
 
 
 @pytest.mark.parametrize(

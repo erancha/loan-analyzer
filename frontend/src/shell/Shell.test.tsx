@@ -21,6 +21,7 @@ import {
   withSeq,
   MARKET_RATES,
 } from '../test/fixtures.ts'
+import { FOLDER_TRACKS_TITLE, openTrack } from './copy.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import { Shell } from './Shell.tsx'
 import { wholeText } from '../test/wholeText.ts'
@@ -1269,16 +1270,34 @@ describe('a mortgage folder with tracks', () => {
   }
   /** The list as it stands: opening another check draws it anew. */
   const shownList = () => screen.getByRole('navigation', { name: 'הבדיקות שלי' })
+  /** Shows the folder's tracks with its chevron, since a folder starts folded. */
+  const unfold = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(within(shownList()).getByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` }))
+
+  test('starts folded, and shows its tracks with the chevron', async () => {
+    const user = userEvent.setup()
+    const list = await renderList([track('t1', '141780'), folder()])
+
+    const chevron = within(list).getByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` })
+    expect(chevron).toHaveAttribute('aria-expanded', 'false')
+    expect(list).not.toHaveTextContent('עד 03/2036')
+    expect(list).toHaveTextContent('מסלול אחד')
+
+    await unfold(user)
+    expect(within(shownList()).getByRole('button', { name: /141,780₪ ?עד/ })).toBeVisible()
+  })
 
   test('lists its tracks under it, a line each, and counts them', async () => {
-    const list = await renderList([
+    const user = userEvent.setup()
+    await renderList([
       track('t1', '141780'),
       track('t2', '56313'),
       folder(),
       summary('car', '2026-02-01T00:00:00Z', { loan }),
     ])
+    await unfold(user)
 
-    const [entry, , , car] = within(list).getAllByRole('listitem')
+    const [entry, , , car] = within(shownList()).getAllByRole('listitem')
     expect(within(entry).getByRole('button', { name: new RegExp(`^${FOLDER_NAME}`) })).toHaveTextContent(
       FOLDER_NAME,
     )
@@ -1294,26 +1313,92 @@ describe('a mortgage folder with tracks', () => {
   })
 
   test('a track named by no number, or not named, shows no number on its line', async () => {
+    const user = userEvent.setup()
     const fixed = track('t1', '141780').track!
-    const list = await renderList([
+    await renderList([
       track('t1', '141780', { track: { ...fixed, name: 'משתנה כל 5' } }),
       track('t2', '56313', { track: { ...fixed, name: 'פריים' } }),
       track('t3', '8211', { track: { ...fixed, name: null } }),
       folder(),
     ])
+    await unfold(user)
 
-    const [entry] = within(list).getAllByRole('listitem')
+    const [entry] = within(shownList()).getAllByRole('listitem')
     expect(within(entry).getByTitle('משתנה כל 5')).toHaveTextContent('5')
     expect(within(entry).getByTitle('פריים')).toBeEmptyDOMElement()
     expect(entry).toHaveTextContent('קל"צ4.10%8,211₪')
   })
 
-  test('totals its tracks on its months row: what they owe and what they pay a month', async () => {
+  test('lists its tracks by their number, and a track with none after them', async () => {
+    const user = userEvent.setup()
+    const fixed = track('t1', '141780').track!
+    await renderList([
+      track('t2', '2000'),
+      track('tx', '9000', { track: { ...fixed, name: null } }),
+      track('t10', '10000'),
+      track('t1', '1000'),
+      folder(),
+    ])
+    await unfold(user)
+
+    const lines = within(shownList())
+      .getAllByRole('button', { name: /₪ ?עד/ })
+      .map((line) => /[\d,]+(?=₪)/.exec(line.textContent ?? '')?.[0])
+    expect(lines).toEqual(['1,000', '2,000', '10,000', '9,000'])
+  })
+
+  test('opens its folder, folded, when no check is named and a track moved last', async () => {
+    const list = await renderList(
+      [
+        track('t1', '141780', {
+          messages: { first_at: '2026-03-03T00:00:00Z', last_at: '2026-03-03T00:00:00Z' },
+        }),
+        folder(),
+      ],
+      '',
+    )
+
+    expect(location.hash).toBe('#check=folder')
+    expect(
+      within(list).getByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` }),
+    ).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test("the folder's card tables its tracks and their payments, and opens one", async () => {
+    const user = userEvent.setup()
+    await renderList([
+      track('t2', '56313.30', {
+        track: { ...track('t1', '0').track!, name: 'מסלול 2', rate_kind: 'prime' },
+      }),
+      track('t1', '141780.40'),
+      folder(),
+    ])
+
+    const table = within(document.querySelector('.pane-card') as HTMLElement).getByRole('table', {
+      name: FOLDER_TRACKS_TITLE,
+    })
+    const rows = within(table)
+      .getAllByRole('row')
+      .map((row) => row.textContent)
+    expect(rows).toEqual([
+      '#מסלולריביתיתרהעדהחזר חודשי',
+      '1קל"צ4.10%141,780₪03/20361,442₪',
+      '2פריים4.10%56,313₪03/20361,442₪',
+      'סה״כ198,094₪2,885₪',
+    ])
+
+    await user.click(within(table).getByRole('button', { name: openTrack('2') }))
+    expect(location.hash).toBe('#check=t2')
+  })
+
+  test('totals its tracks on a row: what they owe and what they pay a month', async () => {
     const list = await renderList([track('t1', '141780.40'), track('t2', '56313.30'), folder()])
 
     const [entry] = within(list).getAllByRole('listitem')
-    expect(entry).toHaveTextContent('2 מסלולים · 198,094₪ · 2,885₪ חודשי')
-    expect(within(entry).getByRole('button', { name: /198,094₪ · 2,885₪ חודשי/ })).toBeVisible()
+    expect(entry).toHaveTextContent('198,094₪ · 2,885₪ לחודש2 מסלולים')
+    expect(
+      within(entry).getByRole('button', { name: /198,094₪ · 2,885₪ לחודש 2 מסלולים/ }),
+    ).toBeVisible()
   })
 
   test('gives no monthly total while a track holds no price', async () => {
@@ -1324,15 +1409,16 @@ describe('a mortgage folder with tracks', () => {
     ])
 
     const [entry] = within(list).getAllByRole('listitem')
-    expect(entry).toHaveTextContent('2 מסלולים · 198,093₪')
-    expect(entry).not.toHaveTextContent('חודשי')
+    expect(entry).toHaveTextContent('198,093₪2 מסלולים')
+    expect(entry).not.toHaveTextContent('לחודש')
   })
 
   test('shows the open track as a usual item, with archive and no duplicate', async () => {
     const user = userEvent.setup()
-    const list = await renderList([track('t1', '141780'), track('t2', '56313'), folder()])
+    await renderList([track('t1', '141780'), track('t2', '56313'), folder()])
+    await unfold(user)
 
-    await user.click(within(list).getByRole('button', { name: /56,313₪/ }))
+    await user.click(within(shownList()).getByRole('button', { name: /56,313₪/ }))
 
     const open = within(shownList()).getByRole('button', { current: true })
     expect(open).toHaveTextContent('משכנתא - מסלול בסך 56,313₪')
@@ -1359,6 +1445,23 @@ describe('a mortgage folder with tracks', () => {
     expect(within(shownList()).getByRole('button', { name: /141,780₪ ?עד/ })).toBeVisible()
   })
 
+  test('archiving it while open opens the newest live check, not one of its tracks', async () => {
+    const car = summary('car', '2026-02-01T00:00:00Z', { loan })
+    stubApi([
+      [track('t1', '141780'), folder(), car],
+      [car, track('t1', '141780', { archived: true }), folder({ archived: true })],
+    ])
+    location.hash = '#check=folder'
+    const user = userEvent.setup()
+    render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+    await user.click(
+      await screen.findByRole('button', { name: `העברה לארכיון: ${FOLDER_NAME}` }),
+    )
+
+    await waitFor(() => expect(window.location.hash).toBe('#check=car'))
+  })
+
   test('archived, holds its tracks with one restore; a track archived alone stands alone', async () => {
     const user = userEvent.setup()
     const list = await renderList(
@@ -1373,8 +1476,11 @@ describe('a mortgage folder with tracks', () => {
     )
 
     await user.click(within(list).getByText(/^בדיקות בארכיון/))
-
     const group = (await within(list).findByText(/^בדיקות בארכיון/)).closest('details')!
+    await user.click(
+      await within(group).findByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` }),
+    )
+
     await within(group).findByRole('button', { name: /141,780₪ ?עד/ })
     const restores = within(group).getAllByRole('button', { name: /^שחזור מהארכיון/ })
     expect(restores.map((button) => button.getAttribute('aria-label')).sort()).toEqual(

@@ -10,11 +10,12 @@ export const CHECKING_SESSION = 'בודקים מי מחובר…'
 /** Where real offers can come from; the one place the page and its card name them. The system
  * prompt carries the same list, and a backend test holds the two equal. */
 export const OFFER_SOURCES = 'בנקים, קרן השתלמות, קרן פנסיה, חברות אשראי, או גורמים אחרים'
-/** The signed-out pitch's opening line; **marked** words show in bold. It names the question
- * the analyzer answers, which a loan calculator's payment table does not. It is the one line
- * above the steps, so the card stays short enough for a phone's first screen to reach the demo
- * link at its end. */
-export const LANDING_LEAD = '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?**'
+/** The signed-out pitch's opening paragraph; **marked** words show in bold. It asks the questions
+ * the analyzer answers, a loan's and a mortgage's, which a loan calculator's payment table does
+ * not. It is the one paragraph above the steps, so the card stays short enough for a phone's
+ * first screen to reach the demo link at its end. */
+export const LANDING_LEAD =
+  '**קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? רוצים להגיע מוכנים לפגישות בבנקים למשכנתאות?**'
 /** The detail that names where real offers come from, and that example loans need none; the
  * lender words of the offers step open the details at it, so the step itself stays one line of
  * what to do. It flashes whenever the details open. */

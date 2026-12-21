@@ -1191,6 +1191,53 @@ button.primary.looks-disabled,
   font-weight: 400;
 }
 
+/* A mortgage folder's tracks on its card. Every cell stays on one line, and the figures align in
+   digits of one width; a row lights up under the pointer, since a click on it opens the track. */
+.folder-tracks-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-tracks-table caption {
+  text-align: right;
+}
+
+.folder-tracks-table :is(th, td) {
+  padding: 4px 6px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.folder-tracks-table thead th {
+  border-bottom: 1px solid var(--line);
+  color: var(--mute);
+  font-weight: 600;
+}
+
+.folder-tracks-table tbody tr {
+  cursor: pointer;
+}
+
+.folder-tracks-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.folder-tracks-table tbody button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.folder-tracks-table tfoot :is(th, td) {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
 /* A recommendation above the ceiling, on the card and in the conversation, in red: whole, values
    included, so the excess is not read past. */
 .ceiling-alert,
@@ -2251,14 +2298,14 @@ button.checks-new {
   z-index: 1;
 }
 
-/* The chevron before a mortgage folder's title, raised above the select button's click area;
-   the title starts past it. */
+/* The chevron before the count of a mortgage folder's tracks, raised above the select button's
+   click area. */
 .check-fold {
-  display: flex;
-  position: absolute;
+  display: inline-flex;
+  position: relative;
   z-index: 1;
-  inset-block-start: 9px;
-  inset-inline-start: 8px;
+  vertical-align: middle;
+  margin-inline-end: 4px;
   padding: 0;
   border: 0;
   background: none;
@@ -2269,10 +2316,6 @@ button.checks-new {
 .check-fold .icon {
   width: 1.1rem;
   height: 1.1rem;
-}
-
-.check-folder > .check-select {
-  padding-inline-start: 1.25rem;
 }
 
 /* A folder's tracks, set in from the folder and joined to it by a line. */

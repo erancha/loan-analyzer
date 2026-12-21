@@ -26,6 +26,7 @@ import { CardBoundary } from './CardBoundary.tsx'
 import { CardResizer, useCardWidth } from './CardResizer.tsx'
 import { Chat, revealMessage } from './Chat.tsx'
 import type { AwaitingFocus } from './Chat.tsx'
+import { FolderCard } from './FolderCard.tsx'
 import {
   ASK_METHODS,
   askedText,
@@ -131,6 +132,9 @@ interface Props {
   checkId: string
   /** The check as the checks list shows it. */
   listed: CheckSummary
+  /** A mortgage folder's tracks as the checks list shows them, by their numbers; empty for any
+   * other check. */
+  tracks: CheckSummary[]
   marketRates: MarketRatesByKind
   sidebar: ReactNode
   /** Which pane a narrow screen shows; wide screens show all three. */
@@ -170,11 +174,13 @@ interface Props {
  * opens on its opening card alone. The finances line above the conversation shows the check's
  * figures only while the person asks for it with the checks list's finances link, and never while
  * the term card takes an answer: the card holds the ceiling then, and the line's edit would change
- * it from a second place.
+ * it from a second place. A mortgage folder's card column holds the folder card in place of the
+ * recommendation card, since each of its tracks is a check with a recommendation card of its own.
  */
 export function CheckPage({
   checkId,
   listed,
+  tracks,
   marketRates,
   sidebar,
   activePane,
@@ -193,6 +199,8 @@ export function CheckPage({
 }: Props) {
   const { state } = useCheckEvents(checkId)
   const [notice, setNotice] = useState<string | null>(null)
+  // The amount the opening card gave a mortgage, which the folder's plan form opens with.
+  const [folderPlanAmount, setFolderPlanAmount] = useState<string | null>(null)
   // The turn count when this page's last accepted send started; null once that turn has ended.
   // Turns that end in a replay or that another tab started do not pass it.
   const awaitedAfter = useRef<number | null>(null)
@@ -404,9 +412,9 @@ export function CheckPage({
 
   /** The opening card's loan; resolves true when it was sent, and a refused one rejects to the
    * card. */
-  function submitOpening(purpose: string, amount: string, mortgage: boolean): Promise<boolean> {
-    const text = openingLine(purpose, amount, mortgage)
-    return deliver(() => sendOpening(checkId, text, purpose, amount, mortgage), isRefusal)
+  function submitOpening(purpose: string, amount: string): Promise<boolean> {
+    const text = openingLine(purpose, amount, false)
+    return deliver(() => sendOpening(checkId, text, purpose, amount, false), isRefusal)
   }
 
   /** The folder's plan form; resolves true when it was sent, and a refused plan rejects to the
@@ -415,13 +423,17 @@ export function CheckPage({
     return deliver(() => sendMortgagePlan(checkId, plan), isRefusal)
   }
 
-  /** The opening card's skip: the check becomes a mortgage folder, which the checks list then
-   * titles and counts as one. No turn starts, so nothing waits on one. A 409 rejects to the card;
-   * any other failure shows the send's notice. */
-  async function skipToFolder(): Promise<boolean> {
+  /** The opening card's mortgage: the check becomes a mortgage folder, which the checks list then
+   * titles and counts as one, and whose plan form opens with planAmount when one is given. No turn
+   * starts, so nothing waits on one. A 409 rejects to the card; any other failure shows the send's
+   * notice. */
+  async function skipToFolder(planAmount: string | null): Promise<boolean> {
+    // Set before the request, since the folder's note may mount from its event before it returns.
+    setFolderPlanAmount(planAmount)
     try {
       await makeFolder(checkId)
     } catch (error) {
+      setFolderPlanAmount(null)
       if (isStatus(error, 409)) throw error
       setNotice(sendFailureText(error))
       return false
@@ -435,7 +447,11 @@ export function CheckPage({
   const offersOpen = state.loan !== null && state.termMonths !== null
 
   return (
-    <div className="check-page" data-active-pane={activePane} style={cardWidth.style}>
+    <div
+      className="check-page"
+      data-active-pane={activePane}
+      style={cardWidth.style}
+    >
       <aside className="pane-side">
         {sidebar}
       </aside>
@@ -472,6 +488,7 @@ export function CheckPage({
             onClone={onClone}
             onOpenCheck={onOpenCheck}
             onMortgagePlan={planMortgage}
+            folderPlanAmount={folderPlanAmount}
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}
             loanAmount={state.loan === null ? null : state.loan.amount}
@@ -515,11 +532,15 @@ export function CheckPage({
       </section>
       <section className="pane-card">
         <CardBoundary>
-          <BuiltCard
-            state={state}
-            onShowSchedule={(option) => void showSchedule(option)}
-            onAskMethods={() => void askMethods()}
-          />
+          {listed.folder ? (
+            <FolderCard plan={state.mortgagePlan} tracks={tracks} onOpenTrack={onOpenCheck} />
+          ) : (
+            <BuiltCard
+              state={state}
+              onShowSchedule={(option) => void showSchedule(option)}
+              onAskMethods={() => void askMethods()}
+            />
+          )}
         </CardBoundary>
       </section>
       <CardResizer width={cardWidth.width} resize={cardWidth.resize} />

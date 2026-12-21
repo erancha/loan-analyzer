@@ -296,20 +296,21 @@ stated or a derived ceiling with its source, and that a read-only panel takes no
 turn's start, or from the bubble's appearance when the turn has no start time, the step, what a
 step's tools do, the hint that lists the turn's steps, and a tool with no text shown as thinking and
 logged. `Chat.test.tsx` proves the bubbles, the thinking bubble, the input locked while a turn runs,
-Enter against Shift+Enter, the text kept when a send is refused, and that the log follows new and
-streamed text and content that grows by itself until the reader scrolls up. It also proves that a
-question is its own turn with a control only while live, that a question ending the conversation is
-announced with its lead-in and label, that the "דוגמאות" chip shows with a loan, a term and no offer
-and fills the chat box, and goes once an offer is saved or awaits, that the offer chip shows once
-the check has a loan and a term and sends its sentence at once, that the terms chips show as offered
-and send their sentence at once, that the simulation and monthly payment chips fill the chat box,
-that the market chip stays at every stage but gives way when every other chip shows, and is the only
-chip while an offer form that cannot be declined waits, that the offer chip stays pressed while a
-form it can decline waits and declines it, that the forms a person declined fold into one line that
-opens to them, and that a card the checks list asks to focus is brought into view and highlighted,
-again on a second request, while the log follows the end again once the person scrolls or sends, or
-a line of theirs arrives, as an answer on the card does. `serverSamples.test.ts` proves which
-wordings count as the market-data sample and as the offer chip's sentence.
+the cursor back in it once the reply to its message has come, Enter against Shift+Enter, the text
+kept when a send is refused, and that the log follows new and streamed text and content that grows
+by itself until the reader scrolls up. It also proves that a question is its own turn with a control
+only while live, that a question ending the conversation is announced with its lead-in and label,
+that the "דוגמאות" chip shows with a loan, a term and no offer and fills the chat box, and goes once
+an offer is saved or awaits, that the offer chip shows once the check has a loan and a term and
+sends its sentence at once, that the terms chips show as offered and send their sentence at once,
+that the simulation and monthly payment chips fill the chat box, that the market chip stays at every
+stage but gives way when every other chip shows, and is the only chip while an offer form that
+cannot be declined waits, that the offer chip stays pressed while a form it can decline waits and
+declines it, that the forms a person declined fold into one line that opens to them, and that a card
+the checks list asks to focus is brought into view and highlighted, again on a second request, while
+the log follows the end again once the person scrolls or sends, or a line of theirs arrives, as an
+answer on the card does. `serverSamples.test.ts` proves which wordings count as the market-data
+sample and as the offer chip's sentence.
 
 **Question bubble.** `QuestionBubble.test.tsx` proves each control and the line it sends: a money
 answer saved and sent, a loan amount sent without a save, purpose choices with no text box, free
@@ -365,12 +366,12 @@ that answer and sends nothing. `money.test.ts` covers the agorot format.
 
 **Opening card.** `OpeningCard.test.tsx` proves the title, the three goals, the amount switch and
 its one box; that only the account's first check explains the card under its title; that a goal and
-an amount are sent once, the amount as a decimal string; that a price and own capital show the loan
-they leave and send it; that a missing goal or amount, an amount outside 10,000 to 10,000,000 ₪, or
-own capital at or above the price is marked and sends nothing; that a refused loan shows the card's
-own line and keeps the card; that a sent card stays disabled; and that an amount is grouped by
-thousands as it is typed and sent as plain digits, with the caret kept after a digit typed in its
-middle.
+an amount are sent once, the amount as a decimal string, and a mortgage's amount makes a folder;
+that a price and own capital show the loan they leave and send it; that a missing goal or amount, an
+amount outside 10,000 to 10,000,000 ₪, or own capital at or above the price is marked and sends
+nothing; that a refused loan shows the card's own line and keeps the card; that a sent card stays
+disabled; and that an amount is grouped by thousands as it is typed and sent as plain digits, with
+the caret kept after a digit typed in its middle.
 
 **Readings card and offer replies.** `ReadingsCard.test.tsx` proves the card's parts and its likely
 reading chosen; that with no likely reading none is chosen and אישור asks for one; that אישור

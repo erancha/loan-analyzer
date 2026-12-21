@@ -14,7 +14,7 @@ import {
 import { MortgagePlanForm } from './MortgagePlanForm.tsx'
 
 function show(onSubmit = vi.fn().mockResolvedValue(true)) {
-  render(<MortgagePlanForm hidden={false} live onSubmit={onSubmit} />)
+  render(<MortgagePlanForm hidden={false} live initialAmount={null} onSubmit={onSubmit} />)
   return onSubmit
 }
 
@@ -125,7 +125,7 @@ test('a plan the server refuses says why in the form, which stays open', async (
 })
 
 test('the form is disabled while it is not live', () => {
-  render(<MortgagePlanForm hidden={false} live={false} onSubmit={vi.fn()} />)
+  render(<MortgagePlanForm hidden={false} live={false} initialAmount={null} onSubmit={vi.fn()} />)
 
   expect(amountBox()).toBeDisabled()
   expect(send()).toBeDisabled()

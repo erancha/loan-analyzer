@@ -72,7 +72,7 @@ test('the open list closes with its title when the last awaiting offer is answer
       financesShown={false}
       financesLocked={false}
       onFinancesToggle={() => {}}
-      closedFolders={new Set()}
+      openFolders={new Set()}
       onFolderToggle={() => {}}
     />
   )

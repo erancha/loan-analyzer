@@ -6,6 +6,7 @@ text a person reads and the tracks add_mortgage_tracks takes never differ.
 - mortgage_text(): the whole text, an opening line naming the lender and a line per track
 - described_tracks(): the tracks as add_mortgage_tracks takes them, each with its line as its
   excerpt
+- shekels_text(): an amount as the text writes it
 """
 
 from collections.abc import Mapping, Sequence
@@ -30,7 +31,7 @@ class TrackFigures:
     """The lender's next payment, ₪; None when the text states none."""
 
 
-def _shekels(amount: Decimal) -> str:
+def shekels_text(amount: Decimal) -> str:
     return f"{amount:,} ₪"
 
 
@@ -47,18 +48,23 @@ def _prime_rate(margin: Decimal) -> str:
 def track_line(position: int, figures: TrackFigures) -> str:
     """The line of the track at position, counted from 1."""
     prime = figures.rate_kind == "prime"
-    owed = f"יתרת הקרן {_shekels(figures.amount)}"
+    owed = f"יתרת הקרן {shekels_text(figures.amount)}"
     if figures.linkage is not None:
-        owed += f", ועוד הפרשי הצמדה על הקרן {_shekels(figures.linkage)}"
+        owed += f", ועוד הפרשי הצמדה על הקרן {shekels_text(figures.linkage)}"
     kind = "פריים" if prime else "ריבית קבועה"
+    # A prime track is unlinked as a rule, so only a linked one has its linkage said.
+    if figures.cpi_linked:
+        kind += ", צמוד למדד"
+    elif not prime:
+        kind += ", לא צמוד"
     sentences = [
-        f"{kind}, {'צמוד למדד' if figures.cpi_linked else 'לא צמוד'}",
+        kind,
         f"הריבית {_prime_rate(figures.rate) if prime else f'{figures.rate}%'}",
         owed,
         f"נותרו {figures.months} חודשים",
     ]
     if figures.next_payment is not None:
-        sentences.append(f"ההחזר החודשי הקרוב {_shekels(figures.next_payment)}")
+        sentences.append(f"ההחזר החודשי הקרוב {shekels_text(figures.next_payment)}")
     return f"{_name(position)}: {'. '.join(sentences)}."
 
 
@@ -76,14 +82,14 @@ def _described(position: int, lender: str, figures: TrackFigures) -> Mapping[str
         "name": _name(position),
         "rate_kind": figures.rate_kind,
         "cpi_linked": figures.cpi_linked,
-        "amount_left": _shekels(figures.amount),
+        "amount_left": shekels_text(figures.amount),
         "months_left": figures.months,
         "lender": lender,
         "excerpt": track_line(position, figures),
     }
     described["prime_margin" if figures.rate_kind == "prime" else "rate_today"] = f"{figures.rate}%"
     if figures.linkage is not None:
-        described["linkage_on_principal"] = _shekels(figures.linkage)
+        described["linkage_on_principal"] = shekels_text(figures.linkage)
     if figures.next_payment is not None:
-        described["next_payment"] = _shekels(figures.next_payment)
+        described["next_payment"] = shekels_text(figures.next_payment)
     return described

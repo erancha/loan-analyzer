@@ -47,27 +47,29 @@ interface Props {
    * ApiException when the loan is refused. Its detail is the server's English reason for the
    * model, so the card logs it and shows its own line.
    */
-  onSubmit: (purpose: string, amount: string, mortgage: boolean) => Promise<boolean>
+  onSubmit: (purpose: string, amount: string) => Promise<boolean>
   /**
-   * Makes the check a mortgage folder; resolves and disables the card as onSubmit does. Rejects
-   * with a 409 ApiException when the check is no longer new, as another tab may have made it.
+   * Makes the check a mortgage folder, whose plan form opens with amount when one is given;
+   * resolves and disables the card as onSubmit does. Rejects with a 409 ApiException when the
+   * check is no longer new, as another tab may have made it.
    */
-  onSkip: () => Promise<boolean>
+  onSkip: (amount: string | null) => Promise<boolean>
   /** The account's first check, whose card says what it settles and what the check does next. */
   explained: boolean
 }
 
 /**
- * The card a new check opens with, in two panels: the loan's goal, one of which makes the check
- * a track of a mortgage and some of which explain themselves in a hover tooltip, and its amount,
- * typed directly or worked out from the purchase price less the person's own capital, a choice
- * a mortgage is not given. The amount panel and the button show once a goal is chosen, and
- * stay, since a chosen goal can change but not be unset.
+ * The card a new check opens with, in two panels: the loan's goal, one of which is a mortgage and
+ * some of which explain themselves in a hover tooltip, and its amount, typed directly or worked out
+ * from the purchase price less the person's own capital, a choice a mortgage is not given. The
+ * amount panel and the button show once a goal is chosen, and stay, since a chosen goal can change
+ * but not be unset.
  * The button is enabled only while the amount is valid: own capital that covers the price is
  * marked as it is typed, and an amount out of range once the person leaves its boxes. A valid
- * card is sent once, with the amount as a decimal string. Beside a mortgage goal a skip button,
- * enabled with no amount, makes the check a mortgage folder instead, where the person pastes the
- * tracks of a whole mortgage.
+ * card is sent once, with the amount as a decimal string, except a mortgage's: its amount makes
+ * the check a mortgage folder, whose form plans a new mortgage of that amount. Beside a mortgage
+ * goal a skip button, enabled with no amount, makes the check a mortgage folder too, where the
+ * person pastes the tracks of a whole mortgage or plans one.
  */
 export function OpeningCard({ onSubmit, onSkip, explained }: Props) {
   const id = useId()
@@ -98,10 +100,14 @@ export function OpeningCard({ onSubmit, onSkip, explained }: Props) {
     if (purpose === null || amount === null || !amountValid) {
       throw new Error('the button is enabled only once the goal and a valid amount are given')
     }
+    if (mortgage) {
+      await makeFolder(amount)
+      return
+    }
     setRejection(null)
     setBusy(true)
     try {
-      if (!(await onSubmit(purpose, amount, mortgage))) setBusy(false)
+      if (!(await onSubmit(purpose, amount))) setBusy(false)
     } catch (caught) {
       setBusy(false)
       if (!isRefusal(caught)) throw caught
@@ -110,11 +116,11 @@ export function OpeningCard({ onSubmit, onSkip, explained }: Props) {
     }
   }
 
-  async function skip() {
+  async function makeFolder(planAmount: string | null) {
     setRejection(null)
     setBusy(true)
     try {
-      if (!(await onSkip())) setBusy(false)
+      if (!(await onSkip(planAmount))) setBusy(false)
     } catch (caught) {
       setBusy(false)
       if (!(caught instanceof ApiException && caught.status === 409)) throw caught
@@ -220,7 +226,7 @@ export function OpeningCard({ onSubmit, onSkip, explained }: Props) {
               {CONTINUE}
             </button>
             {mortgage && (
-              <button type="button" disabled={busy} onClick={() => void skip()}>
+              <button type="button" disabled={busy} onClick={() => void makeFolder(null)}>
                 {SKIP_TO_FOLDER}
               </button>
             )}

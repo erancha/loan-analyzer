@@ -129,6 +129,9 @@ interface Props {
   /** Sends the folder's plan form; resolves true once sent, and rejects with a 422 for a plan the
    * server refuses. */
   onMortgagePlan: (plan: MortgagePlan) => Promise<boolean>
+  /** The amount the opening card gave the folder's mortgage: the folder's note then opens on its
+   * plan form, filled with it. Null when the card gave none. */
+  folderPlanAmount: string | null
   /** Saves an awaiting offer by the reading the person confirmed on its card. */
   onConfirmReading: (awaitingId: string, reading: Reading) => Promise<void>
   /** The lender's answer, given on an offer's card, on covering the check's loan amount or term,
@@ -276,6 +279,7 @@ export function Chat({
   onClone,
   onOpenCheck,
   onMortgagePlan,
+  folderPlanAmount,
   onConfirmReading,
   onAnswerAmount,
   loanAmount,
@@ -518,8 +522,21 @@ export function Chat({
   async function submit() {
     const text = draft.trim()
     if (text === '' || boxLocked) return
-    if (await deliver(text)) setDraft('')
+    if (await deliver(text)) {
+      setDraft('')
+      sentFromBox.current = true
+    }
   }
+
+  // True from a send from the chat box until the turn it started ends: the box, disabled
+  // meanwhile, then takes the cursor back, so the person types on with no click.
+  const sentFromBox = useRef(false)
+  useEffect(() => {
+    if (running || !sentFromBox.current) return
+    sentFromBox.current = false
+    // The box renders only on a live check past its opening card.
+    if (input.current !== null) input.current.focus()
+  }, [running])
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -595,15 +612,12 @@ export function Chat({
           <TrackLoadedNote track={entry.track} onOpenCheck={onOpenCheck} />
         ) : entry.role === 'folder' ? (
           <FolderNote
-            starts={
-              holdsTracks
-                ? null
-                : {
-                    onPlan: onMortgagePlan,
-                    onSampleChip: () => void fillMortgageSample(),
-                    onPlanChip: unfillMortgageSample,
-                  }
-            }
+            starts={{
+              onPlan: onMortgagePlan,
+              onSampleChip: () => void fillMortgageSample(),
+              onPlanChip: unfillMortgageSample,
+            }}
+            planAmount={folderPlanAmount}
             live={answerable}
           />
         ) : entry.role === 'readings' ? (
@@ -659,6 +673,11 @@ export function Chat({
     )
   }
 
+  // A folder's note tells how to start it, so it leaves once the folder holds a track.
+  const shownRows = foldDeclinedForms(entries).filter(
+    (row) => !(holdsTracks && 'entry' in row && row.entry.role === 'folder'),
+  )
+
   // The status of a return, drawn under the row that holds the last entry before the quiet
   // period ended, which may be a folded run of declined forms.
   const returnTurn = returnStatus !== null && (
@@ -690,7 +709,7 @@ export function Chat({
           {opening !== null && <li className="chat-turn">{opening}</li>}
           {ceilingAlert !== null && ceilingAlert.afterId === null && alertTurn}
           {returnStatus !== null && returnStatus.afterId === null && returnTurn}
-          {foldDeclinedForms(entries).flatMap((row) => [
+          {shownRows.flatMap((row) => [
             'declined' in row ? (
               <li key={row.declined[0].entry.id} className="chat-turn">
                 <details className="declined-forms">

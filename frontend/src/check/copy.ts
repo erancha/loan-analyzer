@@ -216,8 +216,26 @@ export function withLastMonth(text: string, today: Date): string {
 }
 
 export function decisionText(loanAmount: string, termMonths: number, today: Date): string {
-  const term = `${termText(termMonths)} (עד ${lastMonthText(termMonths, today)})`
-  return `הלוואה של ${loanAmount} ל-${term}.`
+  return `הלוואה של ${loanAmount} ל-${termWithEnd(termMonths, today)}.`
+}
+
+/** What a mortgage folder planned for a term looks for, as a loan card's decision says it. */
+export function mortgageDecisionText(amount: string, termMonths: number, today: Date): string {
+  return `משכנתא של ${amount} ל-${termWithEnd(termMonths, today)}.`
+}
+
+/** What a mortgage folder planned for a largest first payment looks for. */
+export function mortgageCeilingDecisionText(amount: string, limit: string): string {
+  return `משכנתא של ${amount} בהחזר חודשי של עד ${limit}.`
+}
+
+/** The term a mortgage plan's largest first payment gave. */
+export function ceilingTermText(termMonths: number, today: Date): string {
+  return `התקופה לפי ההחזר: ${termWithEnd(termMonths, today)}`
+}
+
+function termWithEnd(termMonths: number, today: Date): string {
+  return `${termText(termMonths)} (עד ${lastMonthText(termMonths, today)})`
 }
 
 /** Under the decision of a recommendation made without a payment ceiling. */
@@ -480,7 +498,7 @@ export const MORTGAGE_PURPOSE = 'משכנתא'
  * and that a mortgage is checked one track at a time. */
 export const OPENING_PURPOSE_HINTS: Record<string, string> = {
   [GENERAL_PURPOSE]: 'חו"ל, שיפוץ, חתונה וכיו"ב',
-  [MORTGAGE_PURPOSE]: 'מסלול אחד במשכנתא (בדרך כלל אחד מכמה מסלולים באותה משכנתא)',
+  [MORTGAGE_PURPOSE]: 'תכנון משכנתא חדשה, או בדיקת המסלולים של משכנתא קיימת',
 }
 /** The goals on the opening card. */
 export const OPENING_PURPOSE_CHOICES = [...PURPOSE_CHOICES, MORTGAGE_PURPOSE]
@@ -1251,8 +1269,11 @@ export const trackLoaded = (
   amount: string,
   months: number,
   rateText: string,
-  linkedText: string,
-) => `נטען ${name}: ${amount}, ${termText(months)}, ${rateText}, ${linkedText}.`
+  linkedText: string | null,
+) => {
+  const linked = linkedText === null ? '' : `, ${linkedText}`
+  return `נטען ${name}: ${amount}, ${termText(months)}, ${rateText}${linked}.`
+}
 export const rateChangesOn = (month: string) => ` הריבית תתעדכן ב-${month}.`
 export const paymentDiffers = (computed: string, bank: string) =>
   ` ההחזר שחישבתי, ${computed} ₪, שונה מההחזר שמסר הבנק, ${bank} ₪; כדאי לבדוק את הנתונים שנקראו.`
@@ -1282,7 +1303,8 @@ export function loadedTrackText(track: TrackLoaded): string {
     formatShekels(track.amount),
     track.term_months,
     rate,
-    track.cpi_linked ? CPI_LINKED : NOT_LINKED,
+    // A prime track is unlinked as a rule, so only a linked one has its linkage said.
+    track.cpi_linked ? CPI_LINKED : track.rate_kind === 'prime' ? null : NOT_LINKED,
   )
   if (track.rate_kind === 'changing') {
     if (track.next_change_month === null) throw new Error('a changing track has no change month')

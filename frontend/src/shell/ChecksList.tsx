@@ -23,17 +23,15 @@ import {
   restoreLabel,
   showMoreChecks,
   showTracks,
-  trackAmount,
-  trackEnds,
   trackEndsLine,
-  trackKind,
   trackKindLine,
-  trackKindFull,
   trackNumber,
-  trackRate,
-  tracksLine,
+  TRACK_ENDS,
+  tracksCount,
+  tracksTotals,
 } from './copy.ts'
 import { Icon } from './Icon.tsx'
+import { trackCells } from './trackCells.tsx'
 import type { IconName } from './Icon.tsx'
 
 /**
@@ -86,9 +84,17 @@ export function isUnused(check: CheckSummary): boolean {
   return !check.archived && !holdsWork(check) && !check.has_finances
 }
 
-/** The checks of group that are the tracks of folder, which the list nests under it. */
-function tracksOf(folder: CheckSummary, group: CheckSummary[]): CheckSummary[] {
-  return folder.folder ? group.filter((check) => check.folder_id === folder.id) : []
+/** The checks of group that are the tracks of folder, which the list nests under it by their
+ * number, as the bank's statement lists them; a track with no number follows them. */
+export function tracksOf(folder: CheckSummary, group: CheckSummary[]): CheckSummary[] {
+  if (!folder.folder) return []
+  const numberOf = (check: CheckSummary) => {
+    const number = check.track === null ? '' : trackNumber(check.track)
+    return number === '' ? Infinity : Number(number)
+  }
+  return group
+    .filter((check) => check.folder_id === folder.id)
+    .sort((a, b) => numberOf(a) - numberOf(b))
 }
 
 /** The checks of group that stand in the list on their own: every check but a track whose folder
@@ -134,9 +140,9 @@ interface Props {
    * checks. */
   mortgagesTicked: boolean
   onMortgagesTick: (ticked: boolean) => void
-  /** The mortgage folders whose tracks the person hid. Its owner keeps them across a switch of
-   * checks. */
-  closedFolders: ReadonlySet<string>
+  /** The mortgage folders whose tracks the person shows; every other folder is folded. Its owner
+   * keeps them across a switch of checks. */
+  openFolders: ReadonlySet<string>
   onFolderToggle: (id: string, open: boolean) => void
   onClone: (id: string) => void
   onArchive: (id: string) => void
@@ -178,17 +184,18 @@ interface Props {
  * loan yet stays, since a new check may become either. The archived group then shows only when an
  * archived check is a mortgage check. The tick lasts until the page reloads. A mortgage folder is
  * titled as one and counts as a mortgage check; it has the archive icon and no cancel icon. The
- * checks of the tracks loaded in it are listed under it, each on one line of five columns that
- * never wraps: its kind as banks abbreviate it, with the full words in a tooltip, its rate, its
- * amount and the month it ends, with its months in a tooltip; the folder's months row counts
- * them and totals what they owe and what they pay a month. The track that is open shows in place
- * as a check's usual item, with a row for its kind in full and its rate, and a months row that
- * gives the month it ends with the months after it, so one track at most is unfolded. A chevron
- * before the folder's title hides its tracks and shows them again; the open track's folder always
- * shows them. Archiving a folder archives its tracks with it and restoring it restores them, so a
- * track under an archived folder has no restore icon of its own, while a track under a live
- * folder has the archive icon. Neither a folder nor a track loaded in one has the duplicate icon:
- * a copy of a folder would hold none of its tracks, and a track's terms come from the bank.
+ * checks of the tracks loaded in it are listed under it by their numbers, each on one line of five
+ * columns that never wraps: its number, its kind as banks abbreviate it, with the full words in a
+ * tooltip, its rate, its amount and the month it ends, with its months in a tooltip; a row of the
+ * folder totals what they owe and what they pay a month, and its last row counts them. The track
+ * that is open shows in place as a check's usual item, with a row for its kind in full and its
+ * rate, and a months row that gives the month it ends with the months after it, so one track at
+ * most is unfolded. A folder starts with its tracks hidden; a chevron before that count shows them
+ * and hides them again, and the open track's folder always shows them. Archiving a folder archives
+ * its tracks with it and restoring it restores them, so a track under an archived folder has no
+ * restore icon of its own, while a track under a live folder has the archive icon. Neither a folder
+ * nor a track loaded in one has the duplicate icon: a copy of a folder would hold none of its
+ * tracks, and a track's terms come from the bank.
  */
 export function ChecksList({
   checks,
@@ -204,7 +211,7 @@ export function ChecksList({
   onArchivedWanted,
   mortgagesTicked,
   onMortgagesTick,
-  closedFolders,
+  openFolders,
   onFolderToggle,
   onClone,
   onArchive,
@@ -267,35 +274,20 @@ export function ChecksList({
     )
   }
 
-  /** A track that is not open, on one line under its folder: its number, its kind, its rate, its
-   * amount and when it ends. A track whose stored figures hold no price shows no number, no kind
-   * and no rate, and one whose check holds no loan yet, while it is being built, shows the
-   * check's title. */
+  /** A track that is not open, on one line under its folder: its figures, its last month after
+   * "עד". */
   const line = (track: CheckSummary) => (
     <li key={track.id}>
       <button type="button" className="check-line" onClick={() => onSelect(track.id)}>
-        <span className="check-line-number" title={track.track?.name ?? undefined}>
-          {track.track !== null && trackNumber(track.track)}
-        </span>
-        <span
-          className="check-line-kind"
-          title={track.track === null ? undefined : trackKindFull(track.track)}
-        >
-          {track.track !== null && trackKind(track.track)}
-        </span>
-        <span className="check-line-rate">
-          {track.track !== null && withValues(trackRate(track.track))}
-        </span>
-        <span className="check-line-amount">
-          {track.loan === null ? listedTitle(track) : withValues(trackAmount(track.loan.amount))}
-        </span>
-        <span
-          className="check-term"
-          title={track.term_months === null ? undefined : termText(track.term_months)}
-        >
-          {track.term_months !== null &&
-            withValues(trackEnds(track.created_at, track.term_months))}
-        </span>
+        {trackCells(track).map(({ key, title, content }) => (
+          <span
+            key={key}
+            className={key === 'ends' ? 'check-term' : `check-line-${key}`}
+            title={title}
+          >
+            {key === 'ends' && content !== null ? <>{TRACK_ENDS} {content}</> : content}
+          </span>
+        ))}
       </button>
     </li>
   )
@@ -306,7 +298,8 @@ export function ChecksList({
     const id = (part: string) => `${idPrefix}${check.id}-${part}`
     const tracks = tracksOf(check, group)
     const tracksOpen =
-      !closedFolders.has(check.id) || tracks.some((track) => track.id === selectedId)
+      openFolders.has(check.id) || tracks.some((track) => track.id === selectedId)
+    const totals = tracks.length > 0 ? tracksTotals(tracks) : ''
     const loadedInFolder = check.folder_id !== null
     const hasTerm = check.term_months !== null
     const financesLink = check.has_finances && !(financesLocked && check.id === selectedId)
@@ -315,25 +308,14 @@ export function ChecksList({
       'title',
       ...(check.track !== null ? ['kind'] : []),
       ...(hasTerm ? ['term'] : []),
+      ...(totals !== '' ? ['totals'] : []),
       ...(tracks.length > 0 ? ['tracks'] : []),
       ...(ready ? ['chips'] : []),
       ...(check.archived ? ['archived'] : []),
     ]
     return (
       <li key={check.id} className="check-entry">
-        <div className={tracks.length > 0 ? 'check-item check-folder' : 'check-item'}>
-          {tracks.length > 0 && (
-            <button
-              type="button"
-              className="check-fold"
-              aria-expanded={tracksOpen}
-              aria-label={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
-              title={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
-              onClick={() => onFolderToggle(check.id, !tracksOpen)}
-            >
-              <Icon name={tracksOpen ? 'chevronDown' : 'chevronLeft'} />
-            </button>
-          )}
+        <div className="check-item">
           <button
             type="button"
             className="check-select"
@@ -374,9 +356,24 @@ export function ChecksList({
               )}
             </span>
           )}
+          {totals !== '' && (
+            <span id={id('totals')} className="check-term-row">
+              {withValues(totals)}
+            </span>
+          )}
           {tracks.length > 0 && (
-            <span id={id('tracks')} className="check-term-row">
-              {withValues(tracksLine(tracks))}
+            <span className="check-term-row">
+              <button
+                type="button"
+                className="check-fold"
+                aria-expanded={tracksOpen}
+                aria-label={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
+                title={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
+                onClick={() => onFolderToggle(check.id, !tracksOpen)}
+              >
+                <Icon name={tracksOpen ? 'chevronDown' : 'chevronLeft'} />
+              </button>
+              <span id={id('tracks')}>{tracksCount(tracks.length)}</span>
             </span>
           )}
           {ready && (

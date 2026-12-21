@@ -248,14 +248,16 @@ test('signed out names the tagline and the build under the title', async () => {
   expect(screen.getByText('עוזר אישי מבוסס בינה מלאכותית')).toBeInTheDocument()
 })
 
-test('signed out leads with the question alone, then the steps with the personal assistant', async () => {
+test('signed out leads with its questions alone, then the steps with the personal assistant', async () => {
   stubApi(signedOut)
   render(<App />)
   await screen.findByRole('button', { name: SIGN_IN })
 
-  const question = screen.getByText('קיבלתם הצעות להלוואה ולא ברור איזו משתלמת?')
+  const lead =
+    'קיבלתם הצעות להלוואה ולא ברור איזו משתלמת? רוצים להגיע מוכנים לפגישות בבנקים למשכנתאות?'
+  const question = screen.getByText(lead)
   expect(question.tagName).toBe('STRONG')
-  expect(question.parentElement).toHaveTextContent(/^קיבלתם הצעות להלוואה ולא ברור איזו משתלמת\?$/)
+  expect(question.parentElement?.textContent).toBe(lead)
   // The sentence about the chat waits in the details, so the card is short on a phone.
   expect(screen.queryByText("הכל בצ'אט, במילים שלכם, בלי ידע מוקדם:")).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'יותר' }))

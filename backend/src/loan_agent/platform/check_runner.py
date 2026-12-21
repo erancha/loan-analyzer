@@ -124,7 +124,7 @@ from loan_agent.application.event_sink import HeldEventSink
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
 from loan_agent.application.methods_answer import METHODS_ANSWER
-from loan_agent.application.mortgage_plan import PLAN_LENDER, plan_figures
+from loan_agent.application.mortgage_plan import PLAN_LENDER, limit_missed, plan_figures
 from loan_agent.application.mortgage_sample import SAMPLE_TRACKS, is_sample
 from loan_agent.application.mortgage_text import described_tracks, mortgage_text
 from loan_agent.application.prime_average import margin_text
@@ -153,6 +153,7 @@ from loan_agent.ports.events import (
     MESSAGE_RETRACTED,
     MESSAGE_USER,
     MORTGAGE_FOLDER,
+    MORTGAGE_PLANNED,
     MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_UNRECOGNIZED,
@@ -467,8 +468,9 @@ class CheckRunner:
         payment_limit: Decimal | None,
     ) -> None:
         """The folder's plan form: the engine plans a mortgage of principal with prime_share
-        percent of it at prime, over term_months or the shortest term payment_limit allows; the
-        plan is stored as the person's message, in the text a pasted mortgage has, and its tracks
+        percent of it at prime, over term_months or the shortest term payment_limit allows, and
+        when no term does, over the longest, with a line telling the person so; the plan is
+        stored as the person's message, in the text a pasted mortgage has, and its tracks
         load as the sample's do, with no model call. It raises as send does, the cap aside,
         PlanNeedsEmptyFolderError for a check that is no folder or a folder that holds a track,
         and EngineError for a plan the engine refuses; nothing is recorded then."""
@@ -484,10 +486,24 @@ class CheckRunner:
         )
         figures = plan_figures(plan)
         tracks = described_tracks(PLAN_LENDER, figures)
+        notice = limit_missed(plan, payment_limit)
+        planned = {
+            "amount": str(principal),
+            "term_months": plan.term_months,
+            "payment_limit": None if payment_limit is None else str(payment_limit),
+            "first_payment": str(plan.first_payment),
+        }
 
         async def answer(user_id: str, check_id: str, text: str) -> None:
             await self._answer_loaded_mortgage(
-                user_id, check_id, text, tracks, PLAN_TRACKS_LOADED, "mortgage plan"
+                user_id,
+                check_id,
+                text,
+                tracks,
+                PLAN_TRACKS_LOADED,
+                "mortgage plan",
+                notice,
+                planned,
             )
 
         # The folder is asked again once no other send can start a turn in it: one that ended
@@ -1172,14 +1188,23 @@ class CheckRunner:
         tracks: Sequence[Mapping[str, object]],
         note: str,
         what: str,
+        notice: str | None = None,
+        planned: Mapping[str, object] | None = None,
     ) -> None:
         """Loads tracks, whose excerpts are lines of text, into the folder with no model call,
-        and records note as what the conversation says of the load."""
+        and records note as what the conversation says of the load. A planned mortgage's
+        request is stored after the load, and a notice is shown to the person after it and
+        recorded after note."""
 
         async def reply(tools: CheckTools) -> AIMessage:
             await tools.add_mortgage_tracks(tracks, text)
             await self._start_loaded_track_conversations(user_id, check_id)
-            return AIMessage(note)
+            if planned is not None:
+                await self._sink.emit(check_id, MORTGAGE_PLANNED, planned)
+            if notice is None:
+                return AIMessage(note)
+            said = await self._say(check_id, notice)
+            return AIMessage(f"{note}\n\n{notice}", id=said.id)
 
         await self._answer_without_model(user_id, check_id, text, what, reply)
 

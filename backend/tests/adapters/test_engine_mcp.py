@@ -561,6 +561,7 @@ async def test_plan_mortgage_parses_the_term_and_each_track_s_rate(
             PlannedTrack("prime", Decimal(0), False, Decimal(299970)),
             PlannedTrack("fixed", Decimal("3.29"), True, Decimal(300015)),
         ),
+        Decimal("5932.58"),
     )
     assert stub.calls == [
         (

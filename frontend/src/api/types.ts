@@ -423,6 +423,16 @@ export interface MortgageTracksAdded {
   skipped: TrackSkipped[]
 }
 
+/** The plan a mortgage folder's form asked for, stored once its tracks load: the amount, the term
+ * the plan ran at, the largest first payment asked for (null when a term was given) and the
+ * tracks' first payments together. Amounts are decimal strings. */
+export interface MortgagePlanned {
+  amount: string
+  term_months: number
+  payment_limit: string | null
+  first_payment: string
+}
+
 /** The opening event of a check loaded from a track of an existing mortgage. A `changing` track
  * holds a fixed rate until `next_change_month`, then one not known today. `payment` holds the
  * bank's next payment beside code's first one when the two differ; null otherwise. */
@@ -602,6 +612,7 @@ export const CHECK_EVENT_TYPES = [
   'mortgage_tracks.added',
   'track.loaded',
   'mortgage.folder',
+  'mortgage.planned',
   'offer.awaiting',
   'offer.identified',
   'offer.unrecognized',
@@ -708,6 +719,7 @@ export type CheckEvent =
   | Sequenced<'mortgage_tracks.added', MortgageTracksAdded>
   | Sequenced<'track.loaded', TrackLoaded>
   | Sequenced<'mortgage.folder', Record<string, never>>
+  | Sequenced<'mortgage.planned', MortgagePlanned>
   | Sequenced<'check.restored', Record<string, never>>
   | Sequenced<'status.shown', Record<string, never>>
   | Sequenced<'offer.awaiting', AwaitingOffer>

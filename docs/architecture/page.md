@@ -41,8 +41,9 @@ mix later.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
-that names no check of theirs, or no hash, as after sign-in, opens the newest live check (an
-archived one only when every check is archived) and is rewritten to match. A person with no
+that names no check of theirs, or no hash, as after sign-in, opens the newest live check (its
+folder, folded, when that check is a track of a live folder; an archived check only when every
+check is archived) and is rewritten to match. A person with no
 check, on a first visit or after deleting the last one, gets a new check created and opened, whose
 opening card says what a check does; if the creation fails, the page shows the error and a
 "פתיחת בדיקה חדשה" button to try again.
@@ -78,27 +79,27 @@ visitor there; otherwise it loads the analyzer in the demo's tab. Until the repl
 button that opens a new check is disabled, so a visitor is not led out of the recording midway.
 
 From 900px wide the open check is three columns: the side column (the checks list), the
-conversation, and the recommendation card. A check that holds a payment ceiling, stated or derived,
-or a finances figure (its income or fixed expenses; the list's `has_finances` flag) has a "פרטים
-כספיים" link on its entry's months row. Tapping it opens the check on its conversation with a
-one-line summary above it: the two figures and the ceiling, marked "לפי מה שאמרת" when stated, with
-an "עריכה" link that opens the two fields in place; tapping it again hides the summary, and every
-check opens with it hidden. While the open check's term card takes an answer, the link and the
-summary are both hidden, so the card is the one place the ceiling is set. The entry is a container
-rather than one button, so the link is a button of its own: the entry's select button holds the
-title, takes the entry's text as its name, and stretches its click area over the entry beneath the
-link. The side column is 300px, so an entry's title fits its first line and its term its second. The
-card starts at 470px; dragging the border between it and the conversation, or the arrow keys on that
-border, narrows it to 380px or widens it up to what leaves the conversation 360px
-(`check/CardResizer.tsx`), and the browser keeps the width. The conversation takes the rest. Below
-900px a tab bar ("בדיקות", "שיחה", "המלצה") shows one of the three at a time
-(`frontend/src/styles/global.css`). A sideways swipe moves to the next pane in Hebrew reading
-order, a finger moving right bringing in the tab on the left, and wraps around from "המלצה" to
-"בדיקות" (`shell/useTabSwipe.ts`). Scrolling wins: a mostly vertical move, a move that starts in
-a text field or in something that scrolls sideways, such as a scenario's table, and one that
-starts at a screen edge, where the phone has its own back gesture, switch nothing. Until the
-check holds an option or an offer awaiting its lender, the recommendation pane has nothing to show,
-so the "המלצה" tab is greyed and takes no tap, and a swipe passes over it.
+conversation, and the recommendation card; a mortgage folder has the first two only. A check that
+holds a payment ceiling, stated or derived, or a finances figure (its income or fixed expenses; the
+list's `has_finances` flag) has a "פרטים כספיים" link on its entry's months row. Tapping it opens
+the check on its conversation with a one-line summary above it: the two figures and the ceiling,
+marked "לפי מה שאמרת" when stated, with an "עריכה" link that opens the two fields in place; tapping
+it again hides the summary, and every check opens with it hidden. While the open check's term card
+takes an answer, the link and the summary are both hidden, so the card is the one place the ceiling
+is set. The entry is a container rather than one button, so the link is a button of its own: the
+entry's select button holds the title, takes the entry's text as its name, and stretches its click
+area over the entry beneath the link. The side column is 300px, so an entry's title fits its first
+line and its term its second. The card starts at 470px; dragging the border between it and the
+conversation, or the arrow keys on that border, narrows it to 380px or widens it up to what leaves
+the conversation 360px (`check/CardResizer.tsx`), and the browser keeps the width. The conversation
+takes the rest. Below 900px a tab bar ("בדיקות", "שיחה", "המלצה") shows one of the three at a time
+(`frontend/src/styles/global.css`). A sideways swipe moves to the next pane in Hebrew reading order,
+a finger moving right bringing in the tab on the left, and wraps around from "המלצה" to "בדיקות"
+(`shell/useTabSwipe.ts`). Scrolling wins: a mostly vertical move, a move that starts in a text field
+or in something that scrolls sideways, such as a scenario's table, and one that starts at a screen
+edge, where the phone has its own back gesture, switch nothing. Until the check holds an option or
+an offer awaiting its lender, the recommendation pane has nothing to show, so the "המלצה" tab is
+greyed and takes no tap, and a swipe passes over it.
 
 The reply that presents the check's recommendation, the first finished one after it in its own
 turn, leads into the card from its own words on every screen width (`cardPhrases` of
@@ -249,27 +250,31 @@ check, a grey line under the title says that the card settles what the loan is f
 is, and that the next steps compare real offers or learn from sample ones; a person who has another
 check has read it. The card has two panels, one per thing the person decides. The first asks for the
 goal, one tap among רכב, אחר (whose hover tooltip names what it covers) and משכנתא (whose hover
-tooltip says the check is of one track of a mortgage). The second, with המשך under it, shows once a
-goal is chosen and stays. It asks for the amount, through a switch between "סכום ההלוואה" (one box)
-and "מחיר והון עצמי" (two boxes, with the loan they leave shown under them), with the boxes under
-the switch they belong to. Each choice is a button as wide as its share of the row, filled when
-chosen; its radio input stays in the page, out of sight, for the keyboard and screen readers. An
-amount box groups its digits by thousands as the person types (`check/GroupedAmountInput.tsx`),
-keeping the caret after the digit it followed. The card is as wide as the chat allows, up to 26rem.
-המשך is enabled only while the amount is valid: own capital that covers the price is marked as it is
-typed, and an amount outside 10,000 to 10,000,000 ₪ once the person leaves its boxes. A valid card
-goes once to `POST /api/checks/<id>/opening` with the goal, the amount as a decimal string and the
-line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and answers with the term card. A refused
-loan shows the card's own Hebrew line and keeps the card; any other failure shows the page's notice.
-With the משכנתא goal chosen, a "דילוג" button beside המשך, enabled with no amount, makes the check a
-mortgage folder (`POST /api/checks/<id>/folder`), a check with no loan where the person pastes the
-tracks of a whole mortgage; the checks list is refreshed after it. A check that is no longer new, as
-another tab may have made it, is refused with a 409, which is logged and leaves the button enabled.
-Once the check has events, the conversation and its chat box take the card's place; a check the list
-marks as a folder never shows the card.
+tooltip offers planning a new mortgage or checking the tracks of one already held). The second, with
+המשך under it, shows once a goal is chosen and stays. It asks for the amount, through a switch
+between "סכום ההלוואה" (one box) and "מחיר והון עצמי" (two boxes, with the loan they leave shown
+under them), with the boxes under the switch they belong to. Each choice is a button as wide as its
+share of the row, filled when chosen; its radio input stays in the page, out of sight, for the
+keyboard and screen readers. An amount box groups its digits by thousands as the person types
+(`check/GroupedAmountInput.tsx`), keeping the caret after the digit it followed. The card is as wide
+as the chat allows, up to 26rem. המשך is enabled only while the amount is valid: own capital that
+covers the price is marked as it is typed, and an amount outside 10,000 to 10,000,000 ₪ once the
+person leaves its boxes. A valid card goes once to `POST /api/checks/<id>/opening` with the goal,
+the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and
+answers with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any
+other failure shows the page's notice. With the משכנתא goal chosen, המשך makes the check a mortgage
+folder (`POST /api/checks/<id>/folder`), a check with no loan where the person pastes the tracks of
+a whole mortgage or plans a new one, and the folder's plan form opens with the amount; a "דילוג"
+button beside it, enabled with no amount, makes the folder with the form closed. The checks list is
+refreshed after either. A check that is no longer new, as another tab may have made it, is refused
+with a 409, which is logged and leaves the button enabled. Once the check has events, the
+conversation and its chat box take the card's place; a check the list marks as a folder never shows
+the card.
 
 The chat box is two rows tall when empty and grows with its text up to five, so a chip's
-sentence shows whole on a phone; a longer text scrolls inside it.
+sentence shows whole on a phone; a longer text scrolls inside it. It is disabled while a turn
+runs, and once the reply to a message sent from it has come, it takes the cursor back, so the
+person types on with no click.
 
 Above the chat box sits one line of at most five chips, in the order of the list below, with
 "דוגמאות" last, after every chip about the person's own loan. "פריים ומדדים" gives way when the
@@ -664,19 +669,22 @@ open. The clone offer's choice sends the copy its first line with the request th
 from the copied conversation.
 
 A mortgage folder lists the checks of the tracks loaded in it under it (`folder_id` of each), set in
-from it and joined by a line. Each track is one line of five columns that never wraps, a value too
+from it and joined by a line, in the order of the numbers their names end with, a track with no
+number after them. Each track is one line of five columns that never wraps, a value too
 long for its column cut with an ellipsis: the number its name ends with (5 for "מסלול 5"), which the
 assistant calls it by, with the whole name in a tooltip, and nothing for a name that ends with no
 number; its kind as banks abbreviate it (קל"צ for a fixed rate not linked to the CPI, ק"צ linked,
 מל"צ and מ"צ for a rate that changes, פריים), with the full words ("קבועה לא צמודה") in a tooltip;
 its rate today; its amount; and the month it ends ("עד 12/2038", the term's months after the month
 its check was made), with its months in a tooltip. The list's `track` of the check gives the name,
-the kind, the rate and the linkage. The folder's months row counts them ("3 מסלולים"). The track
+the kind, the rate and the linkage. A row of the folder totals what its tracks owe and what they
+pay a month ("1,500,000₪ · 7,552₪ חודשי"), and its last row counts them ("3 מסלולים"). The track
 that is open shows in place as a check's usual entry, with its chip, its dates and its archive icon;
 a row of its own gives the kind in full with the rate ("קל"צ (קבועה לא צמודה) · 4.27%"), and its
 months row gives the end month with the months ("עד 12/2039 (156 חודשים)"), so one track at most is
-unfolded. A chevron before the folder's title hides the tracks and shows them again; hiding them
-while one is open opens the folder in its place. Archiving a folder archives its tracks and
+unfolded. A folder starts with its tracks hidden, unless one of them is open; a chevron before
+that count shows them and hides them again, and hiding them while one is open opens the folder
+in its place. Archiving a folder archives its tracks and
 restoring it restores them, so a track under an archived folder has no restore icon; a track
 archived on its own stands among the archived checks as an entry of its own. The fold of the live
 checks past the pinned ones counts a folder with its tracks as one.
@@ -697,22 +705,33 @@ mortgage folder); the note requests that check (`GET /api/checks/{check_id}`), a
 once it answers. An archived source still links; a deleted one shows "מתוך בדיקה שנמחקה" with no
 link, and a track loaded before its source was kept shows no line.
 
-A mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
+An empty mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
 `mortgage.folder` event: "תיק משכנתא. הדביקו כאן את פרטי המסלולים מהבנק, וכל מסלול ייפתח כבדיקה
-משלו." Until the folder holds a loaded track, the note adds two other ways to start, each a chip.
+משלו." The note leaves once the folder holds a loaded track. It adds two other ways to start, each
+a chip, and opens on the first, its amount filled, when the opening card gave one.
 The first, "תכנון משכנתא חדשה", opens and closes a form in the note (`MortgagePlanForm`): the
 mortgage's amount, the largest part of it at a prime rate (a percent up to 66.66, starting at
 33.33), and either the largest monthly payment or the number of months. The form is built from the
 term card's rows and its choice of what to calculate by (`CalculateBy`, which both render), under
 the term form's classes, so it has no styles of its own. It sends `POST
-/api/checks/{check_id}/mortgage-plan`, and a plan the server refuses shows one line in the form,
+/api/checks/{check_id}/mortgage-plan`. When no term brings the payment below the largest one,
+the plan runs the longest term and the conversation says so, with its first payment. A plan the
+server refuses shows one line in the form,
 that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The second,
 "משכנתא לדוגמא", fetches `GET /api/mortgage-sample` and fills the chat box with it, unsent, so the
 person may change any figure before sending. Either way the agent loads the tracks with no model
 call ([agent](agent.md)). The sample holds three made-up tracks given by months left and a prime
 margin, so their figures do not drift with the calendar or the prime; it states the next payment of
-its two fixed tracks only, and an agent test holds each to the engine's first payment. The folder's
-card pane shows what a new check's does.
+its two fixed tracks only, and an agent test holds each to the engine's first payment. A folder's
+card column holds no recommendation, since each of its tracks is a check with a card of its own.
+A planned folder's card states what the plan form asked for, from its `mortgage.planned` event,
+in the decision section a loan's card opens with. A plan for a term states the amount over it
+("משכנתא של 1,000,000 ₪ ל-360 חודשים (עד 12/2056)."); a plan for a largest first payment states
+the amount at that payment, then the term it gave ("התקופה לפי ההחזר: 336 חודשים (עד 12/2054)"),
+with a red line between them when the tracks' first payments together pass it. Under it, a folder
+with tracks tables them as the checks list lines them up under the folder, each with its first
+payment after its end, and a totals row of what they owe and pay together; a click on a row opens
+the track. A folder with neither a plan nor tracks has an empty card column.
 
 Two kinds of live check are pinned, so they always show: the newest one the person has used, and a
 check not yet started. The other live checks show on every load, and a chevron under the live checks

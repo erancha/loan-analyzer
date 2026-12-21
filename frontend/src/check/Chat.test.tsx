@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Chat } from './Chat.tsx'
@@ -51,6 +51,7 @@ const noQuestion = {
   onClone: vi.fn(),
   onOpenCheck: vi.fn(),
   onMortgagePlan: vi.fn(),
+  folderPlanAmount: null,
   onConfirmReading: vi.fn(() => Promise.resolve()),
   onAnswerAmount: vi.fn(() => Promise.resolve()),
   loanAmount: '45000',
@@ -106,12 +107,12 @@ function renderChat({
   onShowOption = vi.fn(),
   termChips = { shorter: false, longer: false },
 }: Options = {}) {
-  const { unmount } = render(
+  const chat = (turnNow: typeof turn) => (
     <Chat
       {...noQuestion}
       messages={messages}
       liveQuestionId={liveQuestionId}
-      turn={turn}
+      turn={turnNow}
       failure={failure}
       notice={notice}
       onSend={onSend}
@@ -122,9 +123,12 @@ function renderChat({
       loadedTrack={loadedTrack}
       onShowOption={onShowOption}
       termChips={termChips}
-    />,
+    />
   )
-  return { onSend, unmount }
+  const { unmount, rerender } = render(chat(turn))
+  /** The same chat with its turn moved on, as the stream moves it. */
+  const moveTurn = (turnNow: typeof turn) => rerender(chat(turnNow))
+  return { onSend, unmount, moveTurn }
 }
 
 test('a recommendation above its ceiling is marked in red where it was presented', () => {
@@ -365,6 +369,22 @@ test('Enter sends and clears; Shift+Enter breaks a line', async () => {
 
   expect(onSend).toHaveBeenCalledExactlyOnceWith('שורה אחת\nשורה שתיים')
   await waitFor(() => expect(input).toHaveValue(''))
+})
+
+test('the chat box takes the cursor back once the reply to what it sent has come', async () => {
+  const { moveTurn } = renderChat()
+  const input = screen.getByRole('textbox')
+
+  await userEvent.type(input, 'שלום{Enter}')
+  // A browser drops the focus of a box that turns disabled; jsdom keeps it, and blurs only an
+  // enabled one.
+  act(() => input.blur())
+  moveTurn('running')
+  expect(input).toBeDisabled()
+  expect(input).not.toHaveFocus()
+  moveTurn('idle')
+
+  expect(input).toHaveFocus()
 })
 
 test('the text stays when the send is refused', async () => {

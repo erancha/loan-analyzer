@@ -393,7 +393,7 @@ test("a changing track's line says when its rate changes; a prime one gives its 
   )
   const prime = { ...trackLoaded.data, rate_kind: 'prime' as const, rate_today: '5.5', name: null }
   expect(loadedTrackText(prime)).toBe(
-    'נטען מסלול משכנתא: 617,517 ₪, 144 חודשים, מסלול פריים, 5.5% היום, לא צמוד.',
+    'נטען מסלול משכנתא: 617,517 ₪, 144 חודשים, מסלול פריים, 5.5% היום.',
   )
 })
 

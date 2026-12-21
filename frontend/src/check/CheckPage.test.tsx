@@ -55,6 +55,8 @@ import {
   TERM_BOX_LABEL,
   MORTGAGE_PLAN_FORM,
   SKIP_TO_FOLDER,
+  DECISION_TITLE,
+  EMPTY_CARD,
 } from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
@@ -170,6 +172,7 @@ function renderPage(
     <CheckPage
       checkId="c1"
       listed={listed}
+      tracks={[]}
       marketRates={{ market_rates: MARKET_RATES, mortgage_market_rates: MARKET_RATES }}
       sidebar={<nav>הבדיקות שלי</nav>}
       activePane="chat"
@@ -1144,19 +1147,66 @@ test('the skip makes a folder: the card gives way to its note and the list is to
   expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).toBeInTheDocument()
 })
 
-test('a listed folder shows its note and no opening card; its card pane is a new check\'s', () => {
-  stubApi()
+test('a mortgage amount makes a folder whose plan form opens with it', async () => {
+  const fetchStub = stubApi(() => new Response(null, { status: 204 }))
   renderPage(undefined, undefined, NOT_STARTED)
-  const newCheckPane = document.querySelector('.pane-card')!.innerHTML
-  cleanup()
-  FakeEventSource.reset()
+  await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'סכום ההלוואה' }), '1200000')
+  await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
+  await waitFor(() => expect(requests(fetchStub)).toEqual([`POST ${FOLDER} {}`]))
+  emit(FOLDER_MARKED)
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toBeVisible()
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toHaveValue('1,200,000')
+})
 
+test('a listed folder shows its note, no opening card and an empty card column', () => {
+  stubApi()
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
   emit(FOLDER_MARKED)
   expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE)
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
-  expect(document.querySelector('.pane-card')!.innerHTML).toBe(newCheckPane)
+  expect(document.querySelector('.pane-card')).toBeEmptyDOMElement()
+  expect(screen.queryByText(EMPTY_CARD)).not.toBeInTheDocument()
+})
+
+/** The plan a folder's form asked for, as the stream sends it once its tracks load. */
+const planned = (paymentLimit: string | null, firstPayment: string) =>
+  ({
+    type: 'mortgage.planned',
+    seq: 2,
+    data: {
+      amount: '1000000',
+      term_months: 360,
+      payment_limit: paymentLimit,
+      first_payment: firstPayment,
+    },
+  }) as unknown as CheckEvent
+
+test('a folder planned for a ceiling states it, then the term the ceiling gave', () => {
+  stubApi()
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  emit(planned('5000', '7193.12'))
+  const card = document.querySelector('.pane-card')!
+  expect(within(card as HTMLElement).getByText(DECISION_TITLE)).toBeVisible()
+  expect(card).toHaveTextContent(
+    'משכנתא של 1,000,000 ₪ בהחזר חודשי של עד 5,000 ₪.' +
+      'מעל התקרה שלך: 7,193 ₪ מול 5,000 ₪' +
+      'התקופה לפי ההחזר: 360 חודשים (עד',
+  )
+  expect(card).not.toHaveTextContent('ל-360 חודשים')
+  expect(screen.queryByText(EMPTY_CARD)).not.toBeInTheDocument()
+})
+
+test('a folder planned for a term states it with no ceiling', () => {
+  stubApi()
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  emit(planned(null, '4346.20'))
+  const card = document.querySelector('.pane-card')!
+  expect(card).toHaveTextContent('משכנתא של 1,000,000 ₪ ל-360 חודשים (עד')
+  expect(card).not.toHaveTextContent('בהחזר חודשי')
 })
 
 test('an empty folder offers, first, a form that plans a new mortgage and sends it', async () => {
@@ -1184,7 +1234,7 @@ test('an empty folder offers, first, a form that plans a new mortgage and sends 
   expect(screen.queryByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeInTheDocument()
 })
 
-test('an empty folder offers the sample mortgage, which fills the box unsent, until it holds a track', async () => {
+test('an empty folder offers the sample mortgage, which fills the box unsent; its note leaves with a track', async () => {
   const fetchStub = stubApi()
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   emit(FOLDER_MARKED)
@@ -1198,8 +1248,7 @@ test('an empty folder offers the sample mortgage, which fills the box unsent, un
   const added = tracksAdded(2)
   emit({ ...added, data: { ...added.data, at: added.at } } as unknown as CheckEvent)
   expect(screen.queryByRole('button', { name: FOLDER_SAMPLE_CHIP })).not.toBeInTheDocument()
-  // The folder's note stays, above the note of the tracks added.
-  expect(screen.getAllByRole('note')[0]).toHaveTextContent(FOLDER_NOTE)
+  expect(screen.queryByText(FOLDER_NOTE)).not.toBeInTheDocument()
 })
 
 test('the folder chips choose one start at a time, and the plan form keeps what was typed', async () => {

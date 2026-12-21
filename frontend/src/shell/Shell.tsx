@@ -14,7 +14,7 @@ import type { CheckSummary, MarketRatesByKind, User } from '../api/types.ts'
 import type { AwaitingFocus } from '../check/Chat.tsx'
 import { CheckPage } from '../check/CheckPage.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
-import { ChecksList, isUnused, pinnedChecks } from './ChecksList.tsx'
+import { ChecksList, isUnused, pinnedChecks, tracksOf } from './ChecksList.tsx'
 import { APP_HEADER } from '../copy.ts'
 import { useLatest } from '../latest.ts'
 import {
@@ -92,7 +92,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const [archivedOpen, setArchivedOpen] = useState(false)
   // Whether the list shows only the mortgage checks; it lasts until the page reloads.
   const [mortgagesTicked, setMortgagesTicked] = useState(false)
-  const [closedFolders, setClosedFolders] = useState<ReadonlySet<string>>(new Set())
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set())
   const [moreOpen, setMoreOpen] = useState(true)
   // Whether the open check shows its finances line; each check opens with it hidden.
   const [showFinances, setShowFinances] = useState(false)
@@ -136,13 +136,15 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     void refresh()
   }, [refresh])
 
-  // With no check wanted, or one that is gone, the newest live check opens; an archived one only
-  // when every check is archived.
+  // With no check wanted, or one that is gone, the newest live check opens, or, for a track, its
+  // folder while live, so a mortgage opens folded; an archived check only when every check is.
+  const newestLive = checks?.find((check) => !check.archived)
   const selected =
     checks === null
       ? null
       : (checks.find((check) => check.id === wantedId) ??
-        checks.find((check) => !check.archived) ??
+        checks.find((check) => check.id === newestLive?.folder_id && !check.archived) ??
+        newestLive ??
         checks[0] ??
         null)
 
@@ -240,10 +242,10 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   // Hiding a folder's tracks would hide the open check when it is one of them, so the folder
   // opens in its place.
   function toggleFolder(id: string, shown: boolean) {
-    const closed = new Set(closedFolders)
-    if (shown) closed.delete(id)
-    else closed.add(id)
-    setClosedFolders(closed)
+    const shownFolders = new Set(openFolders)
+    if (shown) shownFolders.add(id)
+    else shownFolders.delete(id)
+    setOpenFolders(shownFolders)
     if (!shown && selected?.folder_id === id) open(id)
   }
 
@@ -304,7 +306,10 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         await refresh()
         return
       }
-      const newestLive = checks?.find((check) => !check.archived && check.id !== id)
+      // A folder's tracks are archived with it.
+      const newestLive = checks?.find(
+        (check) => !check.archived && check.id !== id && check.folder_id !== id,
+      )
       if (newestLive === undefined) {
         await create()
         return
@@ -372,7 +377,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         onArchivedWanted={fetchArchived}
         mortgagesTicked={mortgagesTicked}
         onMortgagesTick={setMortgagesTicked}
-        closedFolders={closedFolders}
+        openFolders={openFolders}
         onFolderToggle={toggleFolder}
         onClone={(id) => void duplicate(id, null)}
         onArchive={(id) => void archive(id)}
@@ -403,13 +408,14 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             </p>
           ),
       )}
-      {selected !== null && marketRates !== null && (
+      {selected !== null && checks !== null && marketRates !== null && (
         <main className="shell-main" {...tabSwipe}>
           <TabBar active={pane} onChange={setPane} disabled={disabledPanes} />
           <CheckPage
             key={selected.id}
             checkId={selected.id}
             listed={selected}
+            tracks={tracksOf(selected, checks)}
             marketRates={marketRates}
             sidebar={list}
             activePane={pane}

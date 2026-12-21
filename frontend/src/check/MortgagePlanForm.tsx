@@ -12,6 +12,7 @@ import {
   termOutOfRange,
   termRange,
 } from './copy.ts'
+import { groupTypedAmount } from '../money.ts'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 import { inLoanRange, typedAmount } from './OpeningCard.tsx'
 import { ceilingReady, typedTerm } from './QuestionBubble.tsx'
@@ -22,6 +23,8 @@ interface Props {
   hidden: boolean
   /** False while a turn runs or the check is archived. */
   live: boolean
+  /** The amount the form opens with; null opens it blank. */
+  initialAmount: string | null
   /** Resolves true once the plan is sent; rejects with a 422 for a plan the server refuses. */
   onSubmit: (plan: MortgagePlan) => Promise<boolean>
 }
@@ -43,9 +46,11 @@ function typedShare(text: string): string | null {
  * fields sit in two panels, the amount and the way the term is decided, as the new-loan card's do,
  * so the two forms look alike.
  */
-export function MortgagePlanForm({ hidden, live, onSubmit }: Props) {
+export function MortgagePlanForm({ hidden, live, initialAmount, onSubmit }: Props) {
   const id = useId()
-  const [amountText, setAmountText] = useState('')
+  const [amountText, setAmountText] = useState(
+    initialAmount === null ? '' : groupTypedAmount(initialAmount),
+  )
   const [shareText, setShareText] = useState(DEFAULT_PRIME_SHARE)
   const [byCeiling, setByCeiling] = useState(true)
   const [ceilingText, setCeilingText] = useState('')

@@ -91,6 +91,9 @@ class MortgagePlan:
 
     term_months: int
     tracks: tuple[PlannedTrack, ...]
+    first_payment: Decimal
+    """The tracks' first payments together, ₪; at or above the payment limit when no term
+    brings them below it."""
 
 
 @dataclass(frozen=True)

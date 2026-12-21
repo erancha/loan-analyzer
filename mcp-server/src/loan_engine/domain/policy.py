@@ -243,12 +243,14 @@ def planned_term(
     term = _first_term(
         _terms(True),
         lambda term: planned_tracks(principal, prime_share, term, history),
-        lambda tracks: (
-            sum((simulate(track, history).base.first_payment for track in tracks), Decimal(0))
-            < payment_limit
-        ),
+        lambda tracks: planned_first_payment(tracks, history) < payment_limit,
     )
     return max_term(True) if term is None else term
+
+
+def planned_first_payment(tracks: list[Track], history: MarketHistory) -> Decimal:
+    """The first payments of a planned mortgage's tracks together, ₪."""
+    return sum((simulate(track, history).base.first_payment for track in tracks), Decimal(0))
 
 
 def largest_comfortable_loan(

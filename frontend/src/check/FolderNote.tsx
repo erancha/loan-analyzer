@@ -21,59 +21,61 @@ export interface FolderStarts {
 type Start = 'plan' | 'sample'
 
 interface Props {
-  /** Null once the folder holds a track. */
-  starts: FolderStarts | null
+  starts: FolderStarts
+  /** The amount the opening card gave the mortgage: the plan form opens with it, chosen. */
+  planAmount: string | null
   /** False while a turn runs or the check is archived; the chips and the plan form are disabled
    * then. */
   live: boolean
 }
 
-/** The note that opens a mortgage folder's conversation: where the person pastes their tracks,
- * and, until the folder holds one, two other ways to start, chosen one at a time by two chips:
- * planning a new mortgage in a form, and trying a sample mortgage in the chat box. The form stays
- * mounted while hidden, so a person who looks at the sample and comes back finds what they
- * typed. */
-export function FolderNote({ starts, live }: Props) {
-  const [chosen, setChosen] = useState<Start | null>(null)
+/** The note that opens an empty mortgage folder's conversation: where the person pastes their
+ * tracks, and two other ways to start, chosen one at a time by two chips: planning a new mortgage
+ * in a form, and trying a sample mortgage in the chat box. The note opens on the form when the
+ * opening card gave an amount. The form stays mounted while hidden, so a person who looks at the
+ * sample and comes back finds what they typed. */
+export function FolderNote({ starts, planAmount, live }: Props) {
+  const [chosen, setChosen] = useState<Start | null>(planAmount === null ? null : 'plan')
   return (
     <div className="bubble bubble-assistant check-note folder-note" role="note">
       <p>{FOLDER_NOTE}</p>
-      {starts !== null && (
-        <>
-          <p>{FOLDER_SAMPLE_INVITE}</p>
-          <div className="chat-samples">
-            <button
-              type="button"
-              className="sample-chip"
-              aria-pressed={chosen === 'plan'}
-              disabled={!live}
-              onClick={() => {
-                if (chosen === 'plan') {
-                  setChosen(null)
-                  return
-                }
-                setChosen('plan')
-                starts.onPlanChip()
-              }}
-            >
-              {FOLDER_PLAN_CHIP}
-            </button>
-            <button
-              type="button"
-              className="sample-chip"
-              aria-pressed={chosen === 'sample'}
-              disabled={!live}
-              onClick={() => {
-                setChosen('sample')
-                starts.onSampleChip()
-              }}
-            >
-              {FOLDER_SAMPLE_CHIP}
-            </button>
-          </div>
-          <MortgagePlanForm hidden={chosen !== 'plan'} live={live} onSubmit={starts.onPlan} />
-        </>
-      )}
+      <p>{FOLDER_SAMPLE_INVITE}</p>
+      <div className="chat-samples">
+        <button
+          type="button"
+          className="sample-chip"
+          aria-pressed={chosen === 'plan'}
+          disabled={!live}
+          onClick={() => {
+            if (chosen === 'plan') {
+              setChosen(null)
+              return
+            }
+            setChosen('plan')
+            starts.onPlanChip()
+          }}
+        >
+          {FOLDER_PLAN_CHIP}
+        </button>
+        <button
+          type="button"
+          className="sample-chip"
+          aria-pressed={chosen === 'sample'}
+          disabled={!live}
+          onClick={() => {
+            setChosen('sample')
+            starts.onSampleChip()
+          }}
+        >
+          {FOLDER_SAMPLE_CHIP}
+        </button>
+      </div>
+      <MortgagePlanForm
+        hidden={chosen !== 'plan'}
+        live={live}
+        initialAmount={planAmount}
+        onSubmit={starts.onPlan}
+      />
     </div>
   )
 }

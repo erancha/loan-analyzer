@@ -2535,7 +2535,7 @@ async def test_a_planned_mortgage_loads_its_tracks_with_no_model_call(world: Wor
     assert sent.split("\n\n") == [
         "מסלולי המשכנתא שלי בתכנון.",
         "מסלול 1: ריבית קבועה, לא צמוד. הריבית 4.62%. יתרת הקרן 300,015 ₪. נותרו 240 חודשים.",
-        "מסלול 2: פריים, לא צמוד. הריבית פריים. יתרת הקרן 299,970 ₪. נותרו 240 חודשים.",
+        "מסלול 2: פריים. הריבית פריים. יתרת הקרן 299,970 ₪. נותרו 240 חודשים.",
         "מסלול 3: ריבית קבועה, צמוד למדד. הריבית 3.29%. יתרת הקרן 300,015 ₪. נותרו 240 חודשים.",
     ]
     (added,) = [data for type, data in events if type == "mortgage_tracks.added"]
@@ -2557,6 +2557,38 @@ async def test_a_planned_mortgage_loads_its_tracks_with_no_model_call(world: Wor
         },
     ) in world.engine.calls
     assert events[-1] == ("turn.status", {"status": "idle"})
+    planned = {"amount": "900000", "term_months": 240, "payment_limit": None}
+    assert ("mortgage.planned", {**planned, "first_payment": "5932.58"}) in events
+
+
+async def test_a_plan_no_term_brings_under_its_limit_tells_the_person(world: World) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await checks.send_mortgage_plan(
+        PERSON,
+        folder.id,
+        Decimal(900000),
+        Decimal("33.33"),
+        term_months=None,
+        payment_limit=Decimal(5000),
+    )
+    await checks.drain()
+
+    assert model.received == []
+    events = await stored(world, folder.id)
+    (told,) = [data["text"] for type, data in events if type == "message.assistant"]
+    assert "5,933 ₪" in told and "5,000 ₪" in told
+    (planned,) = [data for type, data in events if type == "mortgage.planned"]
+    assert planned["amount"] == "900000" and planned["payment_limit"] == "5000"
+    assert [type for type, _ in events].index("mortgage_tracks.added") < [
+        type for type, _ in events
+    ].index("mortgage.planned")
+    assert [type for type, _ in events].index("mortgage_tracks.added") < [
+        type for type, _ in events
+    ].index("message.assistant")
 
 
 async def test_a_plan_in_a_folder_that_holds_a_track_is_refused_and_loads_nothing(

@@ -1,5 +1,6 @@
 import type { CheckSummary } from '../api/types.ts'
-/** Every Hebrew label and sentence of the signed-in shell: header, checks list and tabs. */
+/** Every Hebrew label and sentence of the signed-in shell (header, checks list and tabs), and of
+ * a mortgage folder's tracks table, which lines its tracks up as the checks list does. */
 import { monthlyPayment as monthlyPaymentText, termText } from '../check/copy.ts'
 import {
   decimalText,
@@ -48,21 +49,27 @@ export const createFailed = (message: string) => `לא הצלחנו לפתוח �
 export const showMoreChecks = (count: number) =>
   count === 1 ? 'הצגת בדיקה נוספת' : `הצגת ${count} בדיקות נוספות`
 export const SHOW_FEWER_CHECKS = 'הצגת פחות בדיקות'
-/** How many tracks a mortgage folder holds. */
-const tracksCount = (count: number) => (count === 1 ? 'מסלול אחד' : `${count} מסלולים`)
-/** A mortgage folder's months row: how many tracks it holds, then what they owe together, then
- * what they pay together in a month. The sum owed is left out while a track holds no loan, and
- * the monthly sum while a track's stored figures hold no price. */
-export function tracksLine(tracks: CheckSummary[]): string {
+/** How many tracks a mortgage folder holds, on the last row of its item. */
+export const tracksCount = (count: number) => (count === 1 ? 'מסלול אחד' : `${count} מסלולים`)
+/** A mortgage folder's totals row: what its tracks owe together, then what they pay together in a
+ * month, each left out while it has no sum; the row is empty when neither has one. */
+export function tracksTotals(tracks: CheckSummary[]): string {
+  const { owed, monthly } = trackSums(tracks)
+  return [
+    ...(owed === null ? [] : [trackAmount(owed)]),
+    ...(monthly === null ? [] : [`${trackAmount(monthly)} לחודש`]),
+  ].join(' · ')
+}
+/** What a folder's tracks owe together and pay together in a month; each is null while a track
+ * lacks its figure: a track being built holds no loan, and one whose stored figures hold no
+ * price has no payment. */
+export function trackSums(tracks: CheckSummary[]): { owed: string | null; monthly: string | null } {
   const amounts = tracks.flatMap((track) => (track.loan === null ? [] : [track.loan.amount]))
   const payments = tracks.flatMap((track) =>
     track.track === null ? [] : [track.track.first_payment],
   )
-  return [
-    tracksCount(tracks.length),
-    ...(amounts.length === tracks.length ? [trackAmount(sumAmounts(amounts))] : []),
-    ...(payments.length === tracks.length ? [`${trackAmount(sumAmounts(payments))} חודשי`] : []),
-  ].join(' · ')
+  const sum = (values: string[]) => (values.length === tracks.length ? sumAmounts(values) : null)
+  return { owed: sum(amounts), monthly: sum(payments) }
 }
 type ListedTrack = NonNullable<CheckSummary['track']>
 /** A loaded track's kind on its line under its folder, in the abbreviation banks use for it, and
@@ -99,13 +106,23 @@ export function trackKindLine(track: ListedTrack): string {
 }
 /** A loaded track's amount on its line under its folder. */
 export const trackAmount = (amount: string) => `${formatAmount(amount)}₪`
-/** When a loaded track ends, on its line under its folder: a track is loaded as one that starts
- * on the day its check was made, so it ends its term's months after that month. */
-export const trackEnds = (createdAt: string, termMonths: number) =>
-  `עד ${formatMonthAfter(createdAt, termMonths)}`
+/** The word before a track's last month on its line, and the heading over it on a table. */
+export const TRACK_ENDS = 'עד'
+/** A loaded track's last month, MM/YYYY: a track is loaded as one that starts on the day its
+ * check was made, so it ends its term's months after that month. */
+export const trackEndMonth = (createdAt: string, termMonths: number) =>
+  formatMonthAfter(createdAt, termMonths)
 /** A loaded track's end on its card, with its months after it. */
 export const trackEndsLine = (createdAt: string, termMonths: number) =>
-  `${trackEnds(createdAt, termMonths)} (${termText(termMonths)})`
+  `${TRACK_ENDS} ${trackEndMonth(createdAt, termMonths)} (${termText(termMonths)})`
+/** A mortgage folder's table of its tracks, on its card: its title and its column headings. */
+export const FOLDER_TRACKS_TITLE = 'מסלולי המשכנתא'
+export const FOLDER_TRACKS_COLUMNS = ['#', 'מסלול', 'ריבית', 'יתרה', TRACK_ENDS, 'החזר חודשי']
+export const FOLDER_TRACKS_TOTAL = 'סה״כ'
+/** The name of a track's button on its folder's table, which opens the track's own check: by its
+ * number, else by its name, else as the track. */
+export const openTrack = (track: string) =>
+  track === '' ? 'פתיחת המסלול' : `פתיחת מסלול ${track}`
 /** The names of the chevron that shows or hides a mortgage folder's tracks. */
 export const showTracks = (title: string) => `הצגת המסלולים: ${title}`
 export const hideTracks = (title: string) => `הסתרת המסלולים: ${title}`

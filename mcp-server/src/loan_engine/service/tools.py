@@ -389,6 +389,10 @@ class MortgagePlan(_Output):
         description="A fixed unlinked track, a prime track unless its share is 0, and a fixed "
         "track linked to the CPI, whose amounts sum to the principal"
     )
+    first_payment: Money = Field(
+        description="The tracks' first payments together, ₪ per month; with a payment_limit, at "
+        "or above it when no term brings it below"
+    )
 
 
 class LargestLoan(_Output):
@@ -861,8 +865,9 @@ def register_tools(
         new housing loans of its kind and the prime track at the entered average margin, or at
         prime while none is entered. Pass exactly one of term_months and payment_limit: with a
         limit, the term is the shortest, in steps of 6 months, at which the tracks' first
-        payments together are below it, or the longest the analyzer prices when none is.
-        Refuses a plan with a track under the smallest mortgage track.
+        payments together are below it, or the longest the analyzer prices when none is; the
+        plan's first_payment then tells which. Refuses a plan with a track under the smallest
+        mortgage track.
         """
         if (term_months is None) == (payment_limit is None):
             raise ToolError("pass exactly one of term_months and payment_limit")
@@ -874,7 +879,11 @@ def register_tools(
             tracks = policy.planned_tracks(principal, prime_share, term_months, market)
         except ValueError as refused:
             raise ToolError(str(refused)) from refused
-        return MortgagePlan(term_months=term_months, tracks=tracks)
+        return MortgagePlan(
+            term_months=term_months,
+            tracks=tracks,
+            first_payment=policy.planned_first_payment(tracks, market),
+        )
 
     @server.tool()
     def propose_offer_term(

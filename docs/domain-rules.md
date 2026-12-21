@@ -167,8 +167,8 @@ on. Their values are constants in `domain/assumptions.py` and `domain/limits.py`
 prices a consumer loan of 10,000 to 10,000,000 ₪ and a term of 6 to 84 months, for every purpose;
 a car loan may run past the usual 60 months, as a bridging loan does.
 
-A check opened with the mortgage goal on its opening card prices one track of a mortgage, the
-whole amount on one rate. Its tracks are marked `mortgage`, and for them:
+A track of a mortgage, loaded into a mortgage folder from a planned or a pasted mortgage, is a check
+that prices one track, the whole amount on one rate. Its tracks are marked `mortgage`, and for them:
 
 - the term runs from 1 to 360 months (`MIN_MORTGAGE_TERM`, `MAX_MORTGAGE_TERM` in
   `domain/limits.py`), and the term searches below run up to 360 in place of 84, still starting
@@ -392,7 +392,10 @@ prime and 300,349 ₪ fixed linked.
 
 With a largest first payment in place of a term, `planned_term` gives the shortest term, in
 6-month steps up to 360, at which the tracks' first payments together are below it, and 360
-when none is. The engine's `plan_mortgage` tool takes exactly one of the two.
+when none is. The engine's `plan_mortgage` tool takes exactly one of the two, and returns the
+tracks' first payments together, so a plan at 360 tells whether it met the payment: when they
+are above it, the folder's conversation says so with that payment (`limit_missed` of
+`application/mortgage_plan.py`).
 
 ### Proposed term
 
