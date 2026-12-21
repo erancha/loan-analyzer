@@ -1114,6 +1114,12 @@ export const SCENARIO_HEADINGS = {
   scenario: 'בתרחיש',
 } as const
 
+/** The hint of a total today the table of figures marks against the cheapest one. */
+export const notableGapHint = (low: number, high: number) =>
+  `יקר ב-${low}% עד ${high}% מסך התשלומים הזול ביותר בתנאי היום`
+export const largeGapHint = (percent: number) =>
+  `יקר ביותר מ-${percent}% מסך התשלומים הזול ביותר בתנאי היום`
+
 /** The table of a mortgage folder's tracks priced at the bank average of their kind. */
 export const REFINANCE_TITLE = 'מיחזור לריבית הממוצעת בבנקים'
 export const REFINANCE_BASIS =

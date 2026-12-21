@@ -53,6 +53,8 @@ import {
   decisionText,
   historyBasis,
   interestLine,
+  largeGapHint,
+  notableGapHint,
   offerLender,
   rateAgainstMarketLine,
   rateOverIndexLine,
@@ -138,7 +140,7 @@ export interface CardModel {
    * with no recommendation, and on a mortgage track, where each option's card ends with its
    * total (`totalOnOptions`). */
   reasoning: string | null
-  fold: { assumptions: string[] } | null
+  fold: { assumptions: string[]; gaps: Record<string, TotalGap> } | null
   /** Whether each option's card ends with its total today, which opens its schedule. */
   totalOnOptions: boolean
 }
@@ -213,6 +215,39 @@ function totalRangeOf(option: OptionSaved): OptionCard['totalRange'] {
   return { range: formatShekelRange(low, high), basis: historyBasis(simulated.windows) }
 }
 
+/**
+ * How far a total today stands above the cheapest one in the card's table of figures: 'large'
+ * past LARGE_GAP_PERCENT, 'notable' past NOTABLE_GAP_PERCENT, null within it.
+ */
+export type TotalGap = { level: 'notable' | 'large'; hint: string } | null
+
+const NOTABLE_GAP_PERCENT = 2.5
+const LARGE_GAP_PERCENT = 5
+
+/** Whether the option has a total: one whose rate changes to one not known today has none. */
+function hasTotal(option: OptionSaved): boolean {
+  const change = option.figures.until_change
+  return change === undefined || change === null
+}
+
+function gapOf(total: string, cheapest: string): TotalGap {
+  if (exceedsByPercent(total, cheapest, LARGE_GAP_PERCENT)) {
+    return { level: 'large', hint: largeGapHint(LARGE_GAP_PERCENT) }
+  }
+  if (exceedsByPercent(total, cheapest, NOTABLE_GAP_PERCENT)) {
+    return { level: 'notable', hint: notableGapHint(NOTABLE_GAP_PERCENT, LARGE_GAP_PERCENT) }
+  }
+  return null
+}
+
+/** The gap mark of every shown option with a total, by option id. */
+function totalGapsOf(shown: OptionSaved[]): Record<string, TotalGap> {
+  const totals = shown.filter(hasTotal).map((o) => [o.option_id, o.figures.total_paid] as const)
+  if (totals.length === 0) return {}
+  const cheapest = totals.map(([, total]) => total).reduce((low, t) => (exceeds(low, t) ? t : low))
+  return Object.fromEntries(totals.map(([id, total]) => [id, gapOf(total, cheapest)]))
+}
+
 /** The fields an option is named by, on its card and in a scenario's table. */
 type Named = Pick<OptionData, 'source' | 'lender' | 'offer_date' | 'loan'>
 
@@ -240,12 +275,12 @@ function optionCard(
   const track = option.loan.tracks[0]
   const payment = option.figures.first_payment
   const change = option.figures.until_change
+  // A total that assumes today's rate past a change to an unknown one is no forecast to show.
+  const total = hasTotal(option)
   const untilChange =
     change === undefined || change === null
       ? null
       : untilChangeLine(change.months, formatAmount(change.paid), formatAmount(change.balance))
-  // A total that assumes today's rate past a change to an unknown one is no forecast to show.
-  const total = untilChange === null
   return {
     id: option.option_id,
     label,
@@ -469,7 +504,7 @@ export function buildCard(state: CheckState): CardModel {
       ? { reasoning: null, fold: null, totalOnOptions: true }
       : {
           reasoning: recommendation.reasoning,
-          fold: { assumptions: assumptionsOf(preferred, shown) },
+          fold: { assumptions: assumptionsOf(preferred, shown), gaps: totalGapsOf(shown) },
           totalOnOptions: false,
         }),
   }

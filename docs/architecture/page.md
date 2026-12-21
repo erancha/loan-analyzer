@@ -582,6 +582,8 @@ the assumptions. A range reads "108,763 עד 119,225 ₪", with the word rather 
 beside a number reads as a minus sign. The heading of the range column carries a hint on hover:
 a range may start under the total today, because today's figure assumes the index rises 2% a year
 and prime stays where it is, while some past periods had a smaller rise or a falling prime.
+A total today far above the cheapest one is colored, with the gap in words in its hint
+(`totalGapsOf` of `check/card.ts`): purple past 2.5% and red past 5%.
 Each total today is an underlined link to that option's repayment schedule: a
 click sends "אפשר לראות את לוח הסילוקין של <track>, <lender>?" (with "(דוגמא)" for an example) to
 `POST /api/checks/{check_id}/schedule`, and the server answers with the schedule entry, with no

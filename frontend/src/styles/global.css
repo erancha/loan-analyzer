@@ -20,6 +20,8 @@
   --red: #b3261e;
   --rate-high: #8a1c15;
   --rate-very-high: #e02214;
+  --gap-notable: #7b2fa6;
+  --gap-large: #cc1a10;
   --user-bubble: #c7d7f9;
   --accent-border: #b6c9ea;
   --user-ink: var(--ink);
@@ -48,6 +50,8 @@
     --red: #f2827a;
     --rate-high: #e0a39d;
     --rate-very-high: #ff5a4c;
+    --gap-notable: #cf9cf2;
+    --gap-large: #ff6b5e;
     --user-bubble: #2a3f66;
     --accent-border: #34507d;
     --user-ink: var(--ink);
@@ -1491,6 +1495,15 @@ button.primary.looks-disabled,
 
 .totals-lender {
   display: block;
+}
+
+/* A total today above the cheapest one: purple past 2.5%, red past 5%. */
+.totals .total-gap-notable :is(.reply-value, button) {
+  color: var(--gap-notable);
+}
+
+.totals .total-gap-large :is(.reply-value, button) {
+  color: var(--gap-large);
 }
 
 /* An option's name is the longest text of its row, so it is set smaller than the figures. */

@@ -32,12 +32,17 @@ export function exceeds(amount: string, limit: string): boolean {
   return scaled(amount, places) > scaled(limit, places)
 }
 
-/** Whether the first amount is more than the given whole percent above the second. */
+/** Whether the first amount is more than the given percent, of at most one decimal, above the
+ * second. */
 export function exceedsByPercent(amount: string, base: string, percent: number): boolean {
   assertDecimal(amount)
   assertDecimal(base)
+  const tenths = percent * 10
+  if (!Number.isInteger(tenths)) {
+    throw new RangeError(`percent of more than one decimal: ${percent}`)
+  }
   const places = Math.max(amount.split('.')[1]?.length ?? 0, base.split('.')[1]?.length ?? 0)
-  return scaled(amount, places) * 100n > scaled(base, places) * BigInt(100 + percent)
+  return scaled(amount, places) * 1000n > scaled(base, places) * BigInt(1000 + tenths)
 }
 
 /** The digits of a decimal as one integer, scaled to the given number of places. */

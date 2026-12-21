@@ -117,6 +117,34 @@ test('the reference recommendation', () => {
       'טווח בתרחישים: סך התשלומים אם הריבית והמדד ישתנו כמו בכל אחת מהתקופות באורך ההלוואה בעשר ' +
         'השנים האחרונות, מהזולה ועד היקרה',
     ],
+    gaps: { 'prime-36': null, 'fixed-36': null },
+  })
+})
+
+describe('totals today above the cheapest one', () => {
+  // The prime example totals 32,546.86 today: 2.5% above is 33,360.53, 5% above 34,174.20.
+  function withFixedTotal(total: string) {
+    const fixed = { ...optionFixed36, data: { ...optionFixed36.data } }
+    fixed.data.figures = { ...fixed.data.figures, total_paid: total }
+    return buildCard(stateOf(optionPrime36, fixed, recommendationPrime)).fold!.gaps
+  }
+
+  test('past 5% is large', () => {
+    expect(withFixedTotal('34200.00')['fixed-36']).toEqual({
+      level: 'large',
+      hint: 'יקר ביותר מ-5% מסך התשלומים הזול ביותר בתנאי היום',
+    })
+  })
+
+  test('past 2.5% up to 5% is notable', () => {
+    expect(withFixedTotal('33400.00')['fixed-36']).toEqual({
+      level: 'notable',
+      hint: 'יקר ב-2.5% עד 5% מסך התשלומים הזול ביותר בתנאי היום',
+    })
+  })
+
+  test('2.5% or less, and the cheapest itself, are unmarked', () => {
+    expect(withFixedTotal('33360.00')).toEqual({ 'prime-36': null, 'fixed-36': null })
   })
 })
 

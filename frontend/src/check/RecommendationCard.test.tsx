@@ -202,6 +202,20 @@ test('the fold is open and lists totals; it can be closed', async () => {
   expect(fold).not.toHaveAttribute('open')
 })
 
+test('a total today past 5% above the cheapest one is marked, with its gap in words', () => {
+  const dear = { ...optionFixed36, data: { ...optionFixed36.data } }
+  dear.data.figures = { ...dear.data.figures, total_paid: '34200.00' }
+  const model = modelOf(optionPrime36, dear, recommendationPrime)
+  render(<RecommendationCard model={model} onShowSchedule={vi.fn()} onAskMethods={null} />)
+  const [, prime, fixed] = screen.getAllByRole('row')
+  const fixedToday = within(fixed).getAllByRole('cell')[0]
+  expect(fixedToday).toHaveClass('total-gap-large')
+  expect(fixedToday).toHaveAttribute('title', 'יקר ביותר מ-5% מסך התשלומים הזול ביותר בתנאי היום')
+  for (const cell of within(prime).getAllByRole('cell')) {
+    expect(cell.className).not.toMatch(/total-gap/)
+  }
+})
+
 test('a recommendation on examples names every source of real offers and what to ask them', () => {
   render(
     <RecommendationCard

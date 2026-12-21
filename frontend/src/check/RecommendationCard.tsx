@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { CardModel, OptionCard } from './card.ts'
+import type { CardModel, OptionCard, TotalGap } from './card.ts'
 import {
   AWAITING_ONLY,
   DECISION_TITLE,
@@ -100,6 +100,12 @@ export function revealOption(optionId: string) {
   }, 0)
 }
 
+/** A total today's cell props: its class by its gap, and the gap in words as its title, so a
+ * marked total says what its color shows. */
+function gapProps(gap: TotalGap) {
+  return gap === null ? {} : { className: `total-gap-${gap.level}`, title: gap.hint }
+}
+
 /**
  * The figures behind the recommendation; open when it first renders, closable by the person. Each
  * option's total today is a link to its repayment schedule, which the chat shows; a track whose
@@ -132,7 +138,7 @@ function Fold({ fold, options, onShowSchedule }: FoldProps) {
               {option.totalToday === null ? (
                 <td>{NO_FIGURE}</td>
               ) : (
-                <td>
+                <td {...gapProps(fold.gaps[option.id])}>
                   <ScheduleTotal
                     option={option}
                     total={option.totalToday}
