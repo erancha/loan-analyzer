@@ -438,8 +438,17 @@ export function Chat({
 
   const fillMarketSample = () => fillInput(MARKET_SAMPLE.text)
 
+  // The chat box's text as the sample mortgage chip left it, so the plan chip can take it back.
+  const mortgageSampleFill = useRef<string | null>(null)
+
   async function fillMortgageSample() {
-    fillInput(await mortgageSample())
+    const sample = await mortgageSample()
+    mortgageSampleFill.current = `${sample} `
+    fillInput(sample)
+  }
+
+  function unfillMortgageSample() {
+    if (draft === mortgageSampleFill.current) setDraft('')
   }
   /** Empties the chat box and leaves the cursor in it: a sample filled in by mistake, or a text
    * the person gave up on. */
@@ -589,7 +598,11 @@ export function Chat({
             starts={
               holdsTracks
                 ? null
-                : { onPlan: onMortgagePlan, onSampleChip: () => void fillMortgageSample() }
+                : {
+                    onPlan: onMortgagePlan,
+                    onSampleChip: () => void fillMortgageSample(),
+                    onPlanChip: unfillMortgageSample,
+                  }
             }
             live={answerable}
           />

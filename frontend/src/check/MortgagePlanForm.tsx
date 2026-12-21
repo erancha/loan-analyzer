@@ -18,6 +18,8 @@ import { ceilingReady, typedTerm } from './QuestionBubble.tsx'
 import { isRefusal } from './rejection.ts'
 
 interface Props {
+  /** True while the person looks at another way to start; the fields keep what was typed. */
+  hidden: boolean
   /** False while a turn runs or the check is archived. */
   live: boolean
   /** Resolves true once the plan is sent; rejects with a 422 for a plan the server refuses. */
@@ -41,7 +43,7 @@ function typedShare(text: string): string | null {
  * fields sit in two panels, the amount and the way the term is decided, as the new-loan card's do,
  * so the two forms look alike.
  */
-export function MortgagePlanForm({ live, onSubmit }: Props) {
+export function MortgagePlanForm({ hidden, live, onSubmit }: Props) {
   const id = useId()
   const [amountText, setAmountText] = useState('')
   const [shareText, setShareText] = useState(DEFAULT_PRIME_SHARE)
@@ -101,7 +103,12 @@ export function MortgagePlanForm({ live, onSubmit }: Props) {
   const ceilingId = `${id}-ceiling`
   const termId = `${id}-term`
   return (
-    <form className="term-form plan-form" noValidate onSubmit={(event) => void submit(event)}>
+    <form
+      className="term-form plan-form"
+      hidden={hidden}
+      noValidate
+      onSubmit={(event) => void submit(event)}
+    >
       <div className="opening-panel">
         <div className="opening-row">
           <label htmlFor={amountId}>{MORTGAGE_PLAN_FORM.amount}</label>

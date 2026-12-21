@@ -1165,7 +1165,7 @@ test('an empty folder offers, first, a form that plans a new mortgage and sends 
   emit(FOLDER_MARKED)
   const chips = within(screen.getByRole('note')).getAllByRole('button')
   expect(chips.map((chip) => chip.textContent)).toEqual([FOLDER_PLAN_CHIP, FOLDER_SAMPLE_CHIP])
-  expect(screen.queryByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeInTheDocument()
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
   // The plan form takes the ceiling, so the chat row offers no ceiling chip.
   expect(screen.queryByRole('button', { name: CEILING_CHIP.label })).not.toBeInTheDocument()
 
@@ -1200,6 +1200,30 @@ test('an empty folder offers the sample mortgage, which fills the box unsent, un
   expect(screen.queryByRole('button', { name: FOLDER_SAMPLE_CHIP })).not.toBeInTheDocument()
   // The folder's note stays, above the note of the tracks added.
   expect(screen.getAllByRole('note')[0]).toHaveTextContent(FOLDER_NOTE)
+})
+
+test('the folder chips choose one start at a time, and the plan form keeps what was typed', async () => {
+  stubApi()
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  const plan = screen.getByRole('button', { name: FOLDER_PLAN_CHIP })
+  const sample = screen.getByRole('button', { name: FOLDER_SAMPLE_CHIP })
+  const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
+
+  await userEvent.click(plan)
+  await userEvent.type(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount), '900000')
+  await userEvent.click(sample)
+  await waitFor(() => expect(box).toHaveValue(`${SAMPLE_MORTGAGE} `))
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
+  expect(sample).toHaveAttribute('aria-pressed', 'true')
+  expect(plan).toHaveAttribute('aria-pressed', 'false')
+
+  await userEvent.click(plan)
+  expect(box).toHaveValue('')
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toBeVisible()
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toHaveValue('900,000')
+  expect(plan).toHaveAttribute('aria-pressed', 'true')
+  expect(sample).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('a skip waits on no turn: the list is told once and the message status is untouched', async () => {

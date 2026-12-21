@@ -533,11 +533,22 @@ fieldset.field.changed {
   font-weight: 700;
 }
 
-/* A folder's plan form takes the new-loan card's width, panels and full-width button. Its choice
-   of how the term is decided is titled as the new-loan card's choices are. */
+/* A folder's note takes the new-loan card's width, so the plan form inside it fills it as that
+   card's form does, and the note keeps that width while the form is hidden. */
+.folder-note {
+  box-sizing: border-box;
+  max-width: min(80%, var(--form-card-width));
+}
+
+/* A folder's plan form takes the new-loan card's panels and full-width button. Its choice of how
+   the term is decided is titled as the new-loan card's choices are. */
 .plan-form {
-  max-width: var(--form-card-width);
   gap: 0;
+}
+
+/* The term form's flex display outranks the hidden attribute's own rule. */
+.plan-form[hidden] {
+  display: none;
 }
 
 .plan-form .calculate-by legend {
