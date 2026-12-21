@@ -356,6 +356,21 @@ test("each option's total in the table is a link that asks for that option's sch
   expect(onShowSchedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'fixed-36' }))
 })
 
+test("a mortgage track's option cards each end with a total that opens the schedule", async () => {
+  const onShowSchedule = vi.fn()
+  const model = { ...reference, reasoning: null, fold: null, totalOnOptions: true }
+  render(<RecommendationCard model={model} onShowSchedule={onShowSchedule} onAskMethods={null} />)
+  const totals = screen.getAllByTitle(TO_SCHEDULE)
+
+  await userEvent.click(totals[1])
+
+  expect(totals).toHaveLength(3)
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  expect(totals[0].closest('article')).not.toBeNull()
+  expect(totals[0].parentElement).toHaveTextContent(/^סך התשלומים בתנאי היום: /)
+  expect(onShowSchedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'fixed-36' }))
+})
+
 test('the totals take no click while the check takes no request', () => {
   render(<RecommendationCard model={reference} onShowSchedule={null} onAskMethods={null} />)
 

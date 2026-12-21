@@ -29,6 +29,11 @@ interface Props {
   onOpenTrack: (id: string) => void
 }
 
+/** Whether a folder's card has anything to show: a plan or a track. */
+export function folderCardShows(plan: MortgagePlanned | null, tracks: CheckSummary[]): boolean {
+  return plan !== null || tracks.length > 0
+}
+
 /**
  * A mortgage folder's card: what its plan form asked for, in the decision section a loan's card
  * opens with, then a table of its tracks. A plan made for a term states the amount over that
@@ -37,7 +42,7 @@ interface Props {
  * folder with neither a plan nor tracks shows nothing.
  */
 export function FolderCard({ plan, tracks, onOpenTrack }: Props) {
-  if (plan === null && tracks.length === 0) return null
+  if (!folderCardShows(plan, tracks)) return null
   return (
     <div className="card">
       {plan !== null && <PlanDecision plan={plan} />}

@@ -1216,8 +1216,10 @@ button.primary.looks-disabled,
   text-align: right;
 }
 
+/* Six columns share the folder card's width, which on a tablet is narrow, so the gap between
+   them is kept small. */
 .folder-tracks-table :is(th, td) {
-  padding: 4px 6px;
+  padding: 4px 3px;
   white-space: nowrap;
   text-align: right;
 }
@@ -1541,6 +1543,11 @@ button.primary.looks-disabled,
 
 /* An amount and its ₪ stay on one line. */
 .scenario td {
+  white-space: nowrap;
+}
+
+/* A refinancing row's heading, a track's number or the whole mortgage, stays on one line. */
+.refinance-table th[scope='row'] {
   white-space: nowrap;
 }
 

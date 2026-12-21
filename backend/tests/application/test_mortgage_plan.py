@@ -42,4 +42,4 @@ def test_a_plan_over_its_limit_says_so_with_its_first_payment() -> None:
     line = limit_missed(PLAN, Decimal(5000))
     assert line is not None
     assert line.endswith("יחד הוא 5,933 ₪, מעל להחזר המרבי שביקשת, 5,000 ₪.")
-    assert "240 חודשים" in line
+    assert line.startswith("לידיעתך, גם בתקופה הארוכה ביותר, 240 חודשים")

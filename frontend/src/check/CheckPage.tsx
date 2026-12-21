@@ -26,7 +26,7 @@ import { CardBoundary } from './CardBoundary.tsx'
 import { CardResizer, useCardWidth } from './CardResizer.tsx'
 import { Chat, revealMessage } from './Chat.tsx'
 import type { AwaitingFocus } from './Chat.tsx'
-import { FolderCard } from './FolderCard.tsx'
+import { FolderCard, folderCardShows } from './FolderCard.tsx'
 import {
   ASK_METHODS,
   askedText,
@@ -168,6 +168,19 @@ interface Props {
   onMessagesChanged: () => void
 }
 
+/** Brings the recommendation's figures into view: the fold of totals, or on a mortgage track,
+ * whose card has no fold, the preferred option's card, which ends with its total. */
+function revealCardFigures(state: CheckState) {
+  if (!isMortgage(state)) {
+    revealFigures()
+    return
+  }
+  if (state.recommendation === null) {
+    throw new Error('a reply links to a card with no recommendation')
+  }
+  revealOption(state.recommendation.preferred.option_id)
+}
+
 /**
  * One check: the checks list, the conversation, and the recommendation card, all fed by the
  * check's single event stream. A check nobody has written to, and not made a mortgage folder,
@@ -218,7 +231,10 @@ export function CheckPage({
   const termCardLive = live !== null && live.question.kind === 'term'
 
   useEffect(() => onTermCardLive(termCardLive), [termCardLive, onTermCardLive])
-  const cardReady = holdsOption(state)
+  // A folder holds no option of its own: its card shows its plan and tracks.
+  const cardReady = listed.folder
+    ? folderCardShows(state.mortgagePlan, tracks)
+    : holdsOption(state)
   const scenarioKind = optionsKind(state)
   useEffect(() => onCardReady(cardReady), [cardReady, onCardReady])
 
@@ -501,7 +517,7 @@ export function CheckPage({
             cardPhrases={state.recommendation === null ? [] : cardPhrases(state.recommendation)}
             onShowCard={() => {
               onShowCard()
-              revealFigures()
+              revealCardFigures(state)
             }}
             cardShown={state.recommendation !== null}
             ceilingAlert={ceilingAlert(state)}

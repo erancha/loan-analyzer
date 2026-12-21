@@ -12,18 +12,28 @@ import {
   OFFER_DETAILS,
   RANGE_HINT,
   REASONING_LEAD,
-  TO_SCHEDULE,
   TOTALS_HEADINGS,
 } from './copy.ts'
 import { withValues } from './emphasis.tsx'
 import { highlight } from './highlight.ts'
-import { ExampleChip, optionCardId, OptionCardView, OptionLender } from './OptionCardView.tsx'
+import {
+  ExampleChip,
+  optionCardId,
+  OptionCardView,
+  OptionLender,
+  ScheduleTotal,
+  type ShowSchedule,
+} from './OptionCardView.tsx'
 
 function OthersGroup({
   title,
   options,
   onAskMethods,
-}: NonNullable<CardModel['others']> & { onAskMethods: AskMethods }) {
+  onShowSchedule,
+}: NonNullable<CardModel['others']> & {
+  onAskMethods: AskMethods
+  onShowSchedule: ShowSchedule | undefined
+}) {
   const titleId = useId()
   return (
     <section className="option-group" aria-labelledby={titleId}>
@@ -31,15 +41,16 @@ function OthersGroup({
         {title}
       </h3>
       {options.map((option) => (
-        <OptionCardView key={option.id} option={option} onAskMethods={onAskMethods} />
+        <OptionCardView
+          key={option.id}
+          option={option}
+          onAskMethods={onAskMethods}
+          onShowSchedule={onShowSchedule}
+        />
       ))}
     </section>
   )
 }
-
-/** Asks for an option's repayment schedule in the chat; null while the check takes no request,
- * during a turn or once archived. */
-type ShowSchedule = ((option: OptionCard) => void) | null
 
 /** Asks the conversation how the repayment methods differ; null as ShowSchedule is. */
 type AskMethods = (() => void) | null
@@ -122,15 +133,11 @@ function Fold({ fold, options, onShowSchedule }: FoldProps) {
                 <td>{NO_FIGURE}</td>
               ) : (
                 <td>
-                  <button
-                    type="button"
-                    className="underline-link"
-                    title={TO_SCHEDULE}
-                    disabled={onShowSchedule === null}
-                    onClick={onShowSchedule === null ? undefined : () => onShowSchedule(option)}
-                  >
-                    {withValues(option.totalToday)}
-                  </button>
+                  <ScheduleTotal
+                    option={option}
+                    total={option.totalToday}
+                    onShowSchedule={onShowSchedule}
+                  />
                 </td>
               )}
               {option.totalRange === null ? (
@@ -154,8 +161,9 @@ function Fold({ fold, options, onShowSchedule }: FoldProps) {
 /**
  * The recommendation card: the decision with its ceiling check, the options grouped by the latest
  * recommendation, a note per offer still awaiting its lender, the sentence on why the preferred
- * option is recommended and the fold with the figures behind them. While every option is an
- * example, a flashing next step says where to bring real offers from. A check holding only
+ * option is recommended and the fold with the figures behind them; on a mortgage track each
+ * option's card ends with its total in place of the sentence and the fold. While every option is
+ * an example, a flashing next step says where to bring real offers from. A check holding only
  * awaiting offers shows a line saying the recommendation follows the lender's answer.
  */
 export function RecommendationCard({
@@ -169,6 +177,7 @@ export function RecommendationCard({
 }) {
   const { decision, check, checkNote, ceiling, recommended, others, awaiting, reasoning, fold } =
     model
+  const cardSchedule = model.totalOnOptions ? onShowSchedule : undefined
   if (recommended.length === 0 && others === null) {
     if (awaiting.length > 0) return <p className="card-empty">{AWAITING_ONLY}</p>
     return <p className="card-empty">{EMPTY_CARD}</p>
@@ -188,18 +197,30 @@ export function RecommendationCard({
               {check === 'above' ? checkNote : withValues(checkNote)}
             </p>
           )}
-          <p className="ceiling-line">
-            {ceiling.label}: {withValues(ceiling.amount)}
-            {ceiling.source !== null && ` · ${ceiling.source}`}
-          </p>
+          {ceiling !== null && (
+            <p className="ceiling-line">
+              {ceiling.label}: {withValues(ceiling.amount)}
+              {ceiling.source !== null && ` · ${ceiling.source}`}
+            </p>
+          )}
         </section>
       )}
       {showsExamples && <p className="examples-note">{EXAMPLES_NOTE}</p>}
       {recommended.map((option) => (
-        <OptionCardView key={option.id} option={option} onAskMethods={onAskMethods} />
+        <OptionCardView
+          key={option.id}
+          option={option}
+          onAskMethods={onAskMethods}
+          onShowSchedule={cardSchedule}
+        />
       ))}
       {others !== null && (
-        <OthersGroup title={others.title} options={others.options} onAskMethods={onAskMethods} />
+        <OthersGroup
+          title={others.title}
+          options={others.options}
+          onAskMethods={onAskMethods}
+          onShowSchedule={cardSchedule}
+        />
       )}
       {awaiting.map((note, i) => (
         <p key={`${i}-${note}`} className="awaiting-note">

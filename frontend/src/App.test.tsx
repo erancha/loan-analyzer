@@ -268,7 +268,7 @@ test('signed out leads with its questions alone, then the steps with the persona
   )
   const [loanStep, offersStep, priceStep] = screen.getAllByRole('listitem')
   expect(loanStep).toHaveTextContent(
-    /^מתארים לעוזר האישי את ההלוואה המבוקשת: מטרה, סכום והחזר חודשי מרבי\.$/,
+    /^מתארים לעוזר האישי את ההלוואה המבוקשת: בצ'אט או בטופס קצר\.$/,
   )
   expect(offersStep).toHaveTextContent(
     /^מעבירים לעוזר האישי הצעות שקיבלתם מגורמים מממנים: בצ'אט או בטופס\.$/,

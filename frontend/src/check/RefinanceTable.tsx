@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import type { RefinanceRow, RefinanceShown } from '../api/types.ts'
 import { formatMonth, formatShekels } from '../money.ts'
+import { nameNumber } from '../shell/copy.ts'
 import {
   AGAINST_MARKET,
   REFINANCE_BASIS,
@@ -56,8 +57,10 @@ interface Props {
  * A mortgage folder's named tracks priced at the bank average of their kind, as a table in the
  * conversation: a row per track with its rate beside the average, its monthly payment today and
  * at the average, and the difference in its total paid, then the whole mortgage's payments and
- * the sum of the differences. A note under the title says the figures are an estimate before the
- * cost of refinancing. On a narrow screen the table scrolls sideways, as a scenario's does.
+ * the sum of the differences. A track's row is headed by the number its name ends with, under the
+ * column's heading, with the full name as its hint. A note under the title says the figures are
+ * an estimate before the cost of refinancing. On a narrow screen the table scrolls sideways, as a
+ * scenario's does.
  */
 export function RefinanceTable({ entryId, refinance }: Props) {
   const titleId = useId()
@@ -68,7 +71,7 @@ export function RefinanceTable({ entryId, refinance }: Props) {
         {REFINANCE_TITLE}
       </p>
       <p className="refinance-basis">{REFINANCE_BASIS}</p>
-      <table className="totals" aria-labelledby={titleId}>
+      <table className="totals refinance-table" aria-labelledby={titleId}>
         <thead>
           <tr>
             <th scope="col" rowSpan={2}>
@@ -94,7 +97,9 @@ export function RefinanceTable({ entryId, refinance }: Props) {
         <tbody>
           {refinance.rows.map((row) => (
             <tr key={row.name}>
-              <th scope="row">{row.name}</th>
+              <th scope="row" title={row.name}>
+                {nameNumber(row.name) || row.name}
+              </th>
               {row.against === 'above' ? (
                 <td className={RATE_CLASS.high} title={AGAINST_MARKET.above}>
                   {row.rate_today}%

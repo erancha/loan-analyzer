@@ -86,6 +86,7 @@ test('no options: empty card', () => {
     awaiting: [],
     reasoning: null,
     fold: null,
+    totalOnOptions: false,
   })
 })
 
@@ -518,6 +519,23 @@ test('an unchecked recommendation is labelled', () => {
   expect(card.check).toBe('unchecked')
   expect(card.checkNote).toBe('ההמלצה לפי ההלוואות עצמן; עוד לא נבדקה מול ההחזר שנוח לך')
   expect(card.ceiling).toEqual({ label: 'החזר חודשי מרבי', amount: 'לא נקבע', source: null })
+})
+
+test('an unchecked mortgage track leaves the limit to its folder: no note, no ceiling line', () => {
+  const track = { ...loanSet, data: { ...loanSet.data, mortgage: true } }
+  const card = buildCard(stateOf(track, optionPrime36, optionFixed36, WITHOUT_CEILING))
+  expect(card.check).toBe('unchecked')
+  expect(card.checkNote).toBeNull()
+  expect(card.ceiling).toBeNull()
+})
+
+test('a mortgage track ends each option with its total, with no reasoning or fold', () => {
+  const track = { ...loanSet, data: { ...loanSet.data, mortgage: true } }
+  const card = buildCard(stateOf(track, optionPrime36, optionFixed36, recommendationPrime))
+  expect(card).toMatchObject({ reasoning: null, fold: null, totalOnOptions: true })
+  expect(buildCard(stateOf(optionPrime36, optionFixed36, recommendationPrime)).totalOnOptions).toBe(
+    false,
+  )
 })
 
 test('a recommendation made with a ceiling fits and shows the ceiling with its source', () => {

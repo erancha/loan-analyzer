@@ -9,6 +9,8 @@ import {
   CHIP_PIN,
   monthlyPayment,
   TO_OFFER,
+  TO_SCHEDULE,
+  TOTALS_HEADINGS,
 } from './copy.ts'
 import { withValues } from './emphasis.tsx'
 import { RATE_CLASS } from './rateLevel.ts'
@@ -16,6 +18,33 @@ import { RATE_CLASS } from './rateLevel.ts'
 /** The chip that marks an option nobody can take, on its card and on its row of the totals. */
 export function ExampleChip() {
   return <span className="chip chip-example">{CHIP_EXAMPLE}</span>
+}
+
+/** Asks for an option's repayment schedule in the chat; null while the check takes no request,
+ * during a turn or once archived. */
+export type ShowSchedule = ((option: OptionCard) => void) | null
+
+/** An option's total today as a link that asks for its schedule. */
+export function ScheduleTotal({
+  option,
+  total,
+  onShowSchedule,
+}: {
+  option: OptionCard
+  total: string
+  onShowSchedule: ShowSchedule
+}) {
+  return (
+    <button
+      type="button"
+      className="underline-link"
+      title={TO_SCHEDULE}
+      disabled={onShowSchedule === null}
+      onClick={onShowSchedule === null ? undefined : () => onShowSchedule(option)}
+    >
+      {withValues(total)}
+    </button>
+  )
 }
 
 /** The id of an option's card on the page, which a lender's chip in the conversation leads to. */
@@ -60,6 +89,9 @@ interface Props {
   /** Asks the conversation how the repayment methods differ; null while the check takes no
    * request, during a turn or once archived. */
   onAskMethods: (() => void) | null
+  /** Where the card ends with the option's total today, the request for its schedule; undefined
+   * where the card's fold holds the totals. */
+  onShowSchedule?: ShowSchedule
 }
 
 /** The track's line, with the method's name offering the question about the methods. */
@@ -88,9 +120,10 @@ function trackLine(option: OptionCard, onAskMethods: Props['onAskMethods']): Rea
  * take the colour of a value, as in the conversation; a payment today above the check's ceiling
  * is red, and its tooltip says so with both amounts. The method's name in the track and the words
  * of its chip each open a tooltip whose link asks the conversation how the repayment methods
- * differ.
+ * differ. Where the card is given onShowSchedule, it ends with the option's total today, which
+ * asks for its schedule.
  */
-export function OptionCardView({ option, onAskMethods }: Props) {
+export function OptionCardView({ option, onAskMethods, onShowSchedule }: Props) {
   const className = [
     'option',
     ...(option.isPreferred ? ['option-preferred'] : []),
@@ -143,6 +176,16 @@ export function OptionCardView({ option, onAskMethods }: Props) {
       )}
       {option.noWorstCase !== null && <p className="option-price">{option.noWorstCase}</p>}
       {option.balloon !== null && <p className="option-balloon">{option.balloon}</p>}
+      {onShowSchedule !== undefined && option.totalToday !== null && (
+        <p className="option-price">
+          {TOTALS_HEADINGS.today}:{' '}
+          <ScheduleTotal
+            option={option}
+            total={option.totalToday}
+            onShowSchedule={onShowSchedule}
+          />
+        </p>
+      )}
     </article>
   )
 }

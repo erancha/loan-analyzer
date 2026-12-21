@@ -93,10 +93,12 @@ const trackKindNames = (track: ListedTrack) =>
   TRACK_KIND[track.rate_kind][track.cpi_linked ? 'linked' : 'unlinked']
 export const trackKind = (track: ListedTrack) => trackKindNames(track)[0]
 export const trackKindFull = (track: ListedTrack) => trackKindNames(track)[1]
-/** The number a loaded track's name ends with ("מסלול 5"), which the assistant calls the track
- * by; empty for a name that ends with none and for a track with no name. */
+/** The number a track's name ends with ("מסלול 5"), which the assistant calls the track by;
+ * empty for a name that ends with none. */
+export const nameNumber = (name: string) => /\d+$/.exec(name)?.[0] ?? ''
+/** A loaded track's number by its name; empty for a track with no name. */
 export const trackNumber = (track: ListedTrack) =>
-  track.name === null ? '' : (/\d+$/.exec(track.name)?.[0] ?? '')
+  track.name === null ? '' : nameNumber(track.name)
 export const trackRate = (track: ListedTrack) => `${decimalText(track.rate_today)}%`
 /** A loaded track's kind on its card: the abbreviation with the full words after it where they
  * differ, then its rate. */

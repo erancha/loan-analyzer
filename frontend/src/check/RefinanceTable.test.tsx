@@ -20,9 +20,9 @@ test('a row per track, each against its average, then the whole mortgage', () =>
   expect(rows()).toEqual([
     ['מסלול', 'ריבית', 'החזר חודשי', 'הפרש בסך התשלומים'],
     ['היום', 'ממוצע', 'היום', 'בממוצע'],
-    ['מסלול 1', '4.2%', '3.9%', '1,971 ₪', '1,935 ₪', '6,087 ₪'],
-    ['מסלול 2', '4.5%', 'לא הושווה: לא הוזן מרווח ממוצע מהפריים'],
-    ['מסלול 3', '3.1%', '3.2%', '1,222 ₪', 'דומה לממוצע'],
+    ['1', '4.2%', '3.9%', '1,971 ₪', '1,935 ₪', '6,087 ₪'],
+    ['2', '4.5%', 'לא הושווה: לא הוזן מרווח ממוצע מהפריים'],
+    ['3', '3.1%', '3.2%', '1,222 ₪', 'דומה לממוצע'],
     ['כל המשכנתא', '4,393 ₪', '4,357 ₪', '6,087 ₪'],
   ])
   expect(screen.getByRole('table', { name: /מיחזור לריבית הממוצעת/ })).toBeInTheDocument()
@@ -54,9 +54,19 @@ test('a track whose rate changes, or with no average, says why it is not compare
   })
 
   expect(rows().slice(2)).toEqual([
-    ['מסלול 1', '4.2%', 'לא הושווה: הריבית משתנה'],
-    ['מסלול 4', '4.2%', 'לא הושווה: אין ממוצע'],
-    ['מסלול 5', '4.2%', '3.9%', '1,971 ₪', 'מתחת לממוצע'],
+    ['1', '4.2%', 'לא הושווה: הריבית משתנה'],
+    ['4', '4.2%', 'לא הושווה: אין ממוצע'],
+    ['5', '4.2%', '3.9%', '1,971 ₪', 'מתחת לממוצע'],
     ['כל המשכנתא', '4,393 ₪', '4,357 ₪', ''],
   ])
+})
+
+test('a row is headed by its track number, or by the whole name when it ends with none', () => {
+  const [fixed] = refinanceThree.rows
+  renderTable({ ...refinanceThree, rows: [fixed, { ...fixed, name: 'מסלול פריים' }] })
+
+  const [numbered, named] = rows().slice(2)
+  expect(numbered[0]).toBe('1')
+  expect(screen.getByTitle('מסלול 1')).toHaveTextContent('1')
+  expect(named[0]).toBe('מסלול פריים')
 })

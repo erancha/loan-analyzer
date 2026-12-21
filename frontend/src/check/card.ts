@@ -60,7 +60,7 @@ import {
   termText,
   untilChangeLine,
 } from './copy.ts'
-import { lenderGap, type CheckState } from './events.ts'
+import { isMortgage, lenderGap, type CheckState } from './events.ts'
 import { rateLevel, type RateLevel } from './rateLevel.ts'
 
 export interface OptionCard {
@@ -126,15 +126,21 @@ export interface CardModel {
   check: 'unchecked' | 'fits' | 'above'
   /** The line under the decision for every check but 'fits'. */
   checkNote: string | null
-  /** The check's ceiling with where it came from, or that none is set yet. */
-  ceiling: { label: string; amount: string; source: string | null }
+  /** The check's ceiling with where it came from, or that none is set yet; null on a mortgage
+   * track with no ceiling of its own, whose folder's card holds the mortgage's limit. */
+  ceiling: { label: string; amount: string; source: string | null } | null
   /** The preferred option, then the alternative when there is one. */
   recommended: OptionCard[]
   others: { title: string; options: OptionCard[] } | null
   /** One note per offer awaiting its lender's answer; such an offer is not in the comparison. */
   awaiting: string[]
+  /** Why the preferred option is recommended, and the figures behind the options. Both are null
+   * with no recommendation, and on a mortgage track, where each option's card ends with its
+   * total (`totalOnOptions`). */
   reasoning: string | null
   fold: { assumptions: string[] } | null
+  /** Whether each option's card ends with its total today, which opens its schedule. */
+  totalOnOptions: boolean
 }
 
 /** A prime spread as " + 0.5%" or " − 0.5%"; empty when the spread is absent or zero. */
@@ -335,7 +341,8 @@ function checkOf(
     return { check: 'above', checkNote: aboveCeilingText(peak, state.ceiling.amount) }
   }
   if (recommendation.payment_ceiling !== null) return { check: 'fits', checkNote: null }
-  return { check: 'unchecked', checkNote: UNCHECKED_NOTE }
+  // A mortgage track's payment is weighed against a limit on its folder's card.
+  return { check: 'unchecked', checkNote: isMortgage(state) ? null : UNCHECKED_NOTE }
 }
 
 /** Whether every track of the option runs for the check's confirmed term, or no term is set yet. */
@@ -423,7 +430,9 @@ export function buildCard(state: CheckState): CardModel {
   })
   const ceiling =
     state.ceiling === null
-      ? { label: CEILING_LABEL, amount: CEILING_NOT_SET, source: null }
+      ? isMortgage(state)
+        ? null
+        : { label: CEILING_LABEL, amount: CEILING_NOT_SET, source: null }
       : {
           label: CEILING_LABEL,
           amount: formatShekels(state.ceiling.amount),
@@ -440,6 +449,7 @@ export function buildCard(state: CheckState): CardModel {
       awaiting,
       reasoning: null,
       fold: null,
+      totalOnOptions: isMortgage(state),
     }
   }
 
@@ -455,7 +465,12 @@ export function buildCard(state: CheckState): CardModel {
     recommended: recommendedCards,
     others,
     awaiting,
-    reasoning: recommendation.reasoning,
-    fold: { assumptions: assumptionsOf(preferred, shown) },
+    ...(isMortgage(state)
+      ? { reasoning: null, fold: null, totalOnOptions: true }
+      : {
+          reasoning: recommendation.reasoning,
+          fold: { assumptions: assumptionsOf(preferred, shown) },
+          totalOnOptions: false,
+        }),
   }
 }

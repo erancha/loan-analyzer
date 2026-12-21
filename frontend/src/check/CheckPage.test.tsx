@@ -168,6 +168,7 @@ function renderPage(
   onMessagesChanged = vi.fn(),
 ) {
   const onShowChat = vi.fn()
+  const onCardReady = vi.fn()
   render(
     <CheckPage
       checkId="c1"
@@ -183,14 +184,22 @@ function renderPage(
       showFinances={showFinances}
       firstCheck={false}
       onTermCardLive={onTermCardLive}
-      onCardReady={vi.fn()}
+      onCardReady={onCardReady}
       onShowCard={onShowCard}
       onShowChat={onShowChat}
       messages={messages}
       onMessagesChanged={onMessagesChanged}
     />,
   )
-  return { onChecksChanged, onClone, onTermCardLive, onShowCard, onShowChat, onMessagesChanged }
+  return {
+    onChecksChanged,
+    onClone,
+    onTermCardLive,
+    onShowCard,
+    onShowChat,
+    onMessagesChanged,
+    onCardReady,
+  }
 }
 
 /** The page with this message status and every other argument at its default. */
@@ -1197,6 +1206,15 @@ test('a folder planned for a ceiling states it, then the term the ceiling gave',
   )
   expect(card).not.toHaveTextContent('ל-360 חודשים')
   expect(screen.queryByText(EMPTY_CARD)).not.toBeInTheDocument()
+})
+
+test("a folder's card pane opens once its plan is in, though the folder holds no option", () => {
+  stubApi()
+  const { onCardReady } = renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  expect(onCardReady).toHaveBeenLastCalledWith(false)
+  emit(planned(null, '4346.20'))
+  expect(onCardReady).toHaveBeenLastCalledWith(true)
 })
 
 test('a folder planned for a term states it with no ceiling', () => {

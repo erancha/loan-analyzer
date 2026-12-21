@@ -30,7 +30,7 @@ type LandingStep = { title: string; tail?: { text: string; link: string }; text:
  * answers with what each offer really is and takes follow-up questions; the person's finances
  * come up only if they choose to bring them. A step's text shows **marked** words in bold. */
 export const LANDING_STEPS: LandingStep[] = [
-  { title: 'מתארים לעוזר האישי את ההלוואה המבוקשת', text: 'מטרה, סכום והחזר חודשי מרבי.' },
+  { title: 'מתארים לעוזר האישי את ההלוואה המבוקשת', text: "בצ'אט או בטופס קצר." },
   {
     title: 'מעבירים לעוזר האישי הצעות שקיבלתם',
     tail: { text: 'מגורמים מממנים', link: 'גורמים מממנים' },
