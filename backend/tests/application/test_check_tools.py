@@ -656,7 +656,10 @@ async def test_save_offer_stores_engine_figures_and_emits_structured(world: Worl
         "Bank",
         "2026-10-20",
     )
-    event = world.sink.events[-1]
+    # The check had no term, so the offer's own becomes it.
+    event, term_set = world.sink.events[-2:]
+    assert term_set.type == "term.set"
+    assert term_set.data == {"term_months": PRIME_TRACK["term_months"]}
     assert event.type == "option.saved"
     assert event.data["option_id"] == "option-1"
     assert event.data["result"] == PRIME_SIMULATION.structured
@@ -1093,7 +1096,7 @@ async def test_a_saved_option_is_compared_with_the_others_of_its_term(world: Wor
     ) in result
 
 
-async def test_a_clear_gap_is_marked_clear_and_another_term_is_not_compared(
+async def test_a_clear_gap_is_marked_clear_and_an_offer_of_another_term_is_refused(
     world: World,
 ) -> None:
     await world.tools.set_loan(None, "24000")
@@ -1106,10 +1109,11 @@ async def test_a_clear_gap_is_marked_clear_and_another_term_is_not_compared(
     await world.tools.save_offer([track], "Fund")
     clear = await world.tools.save_offer([track], "Bank")
     longer = {**track, "term_months": track["term_months"] + 12}
-    other_term = await world.tools.save_offer([longer], "Agency")
 
     assert "first_payment 149 גבוה (ברור), total_paid 2965 גבוה (ברור)" in clear
-    assert "compared against" not in other_term
+    # The first offer gave the check its term, and options of different terms never compare.
+    with pytest.raises(ToolError, match="options of different terms are never compared"):
+        await world.tools.save_offer([longer], "Agency")
 
 
 async def two_offer_tracks(world: World) -> None:
@@ -2502,6 +2506,25 @@ async def test_leumis_offer_is_identified_as_prime_plus_6(world: World) -> None:
     assert asked["prime_total"] is True  # type: ignore[index]
     assert "under recommend" in result
     assert await world.awaiting.list(CHECK) == []
+
+
+async def test_a_check_with_no_term_takes_its_first_offers_term_so_the_form_can_add_one(
+    world: World,
+) -> None:
+    await world.tools.set_loan("רכב", "45000")
+    world.engine.readings = LEUMI_READINGS
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+
+    await world.tools.read_offer("לאומי", "45000", 60, "6", "972", ["prime", "fixed"], None)
+
+    assert (await world.check()).term_months == 60
+    assert world.events_of(TERM_SET) == [{"term_months": 60}]
+    await world.tools.save_form_offer(
+        "קרן הפנסיה", [{"rate_kind": "prime", "rate": "0.5", "cpi_linked": False}], 84, "spitzer"
+    )
+    options = await world.options.list(CHECK)
+    terms = [option.loan["tracks"][0]["term_months"] for option in options]  # type: ignore[index]
+    assert terms == [60, 60]
 
 
 async def test_an_offer_quoted_for_more_is_identified_on_its_own_amount_and_saved_on_the_checks(

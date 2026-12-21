@@ -523,7 +523,8 @@ of the two the quote lacks. A yes saves its reading, the identified one or the o
 card, on the check's loan amount at the check's term, as an offer whose lender allows terms up
 to the longer of the two; a no removes the offer, which stays out of the comparison. An offer
 that covers the check is saved on the check's amount and term as above. A check with no term
-yet takes an offer at its own.
+yet takes an offer at its own, and the first real offer saved makes that term the check's
+confirmed one, so the offer form, which prices at the check's term, can add the next offer.
 
 The same holds when the check's loan amount changes. A recommendation and every option belong to
 the amount they were made for, so a new amount withdraws the recommendation of another amount and

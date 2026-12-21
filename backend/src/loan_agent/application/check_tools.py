@@ -1493,7 +1493,9 @@ class CheckTools:
         does replacing it, the correction taking its change month when it states none; the
         existing loan is one track, so its correction is one loan replacing it alone.
         simulations, when given, are the loans' prices taken before the call, one per loan: they
-        replace the pricing alone, and every other refusal above still applies."""
+        replace the pricing alone, and every other refusal above still applies. On a check with
+        no term, the term of a lender's offer becomes the check's confirmed term; the person's
+        existing loan confirms none."""
         assert option_id is None or len(loans) == 1, "an id names one option"
         assert not simulations or len(simulations) == len(loans), "one price per loan"
         tool = "save_offer" if source == "offer" else "save_examples"
@@ -1595,6 +1597,12 @@ class CheckTools:
             )
         if source == "offer":
             await self._remove_examples(kept)
+        if source == "offer" and not existing and check.term_months is None:
+            # The offer form prices a new offer at the check's term, so the first offer's term
+            # becomes the check's, as the term card would confirm it.
+            (first_term,) = {months for option, _ in priced for months in _terms(option)}
+            assert isinstance(first_term, int), "a track's term is a whole number of months"
+            await self.save_term(first_term)
         every = await self._deps.options.list(self._check_id)
         saved = []
         for option, _ in priced:
