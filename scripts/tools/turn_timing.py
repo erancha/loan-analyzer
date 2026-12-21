@@ -13,7 +13,8 @@ Core building blocks:
 - SCENARIOS and steps_of: the scenarios a run can follow, each the requests the page would send
   for an offer from the offer form or for one described in words, or for five offers that
   reach one check both ways, with a question the person types after them when the run asks one;
-  or a mortgage folder loaded from the sample mortgage, with questions code must answer
+  or a mortgage folder loaded from the sample mortgage, with questions code must answer; or the
+  demo's car loan, whose dealer offer in words is compared with a pension fund's
 - _folder_problems: whether a folder's turn called its tool and stated the amount code computes
 - _answer_problems: the amounts in the answer to that question that no stored figure explains
 - run_once: one run of the scenario on a new check, with its turns' times, calls and facts
@@ -416,6 +417,48 @@ def _five_offers() -> Scenario:
     return Scenario(steps, 5)
 
 
+def _demo_car() -> Scenario:
+    """The demo's check: a car loan of 150,000 whose term card is left unanswered, a dealer's
+    offer typed as dealers word it, 60 payments of 3,190 ₪ with no rate, which waits on the card
+    until its fixed, unlinked reading of 10.04% is confirmed and gives the check its term; the
+    ceiling question that follows the recommendation, answered with 3,200 ₪, which the dealer's
+    payment fits; then a pension fund's offer from the form at prime + 0.5%, which costs less."""
+    limit = Decimal(3200)
+    return Scenario(
+        [
+            _opening(150000),
+            _typed("dealer, typed", "סוכנות הרכב: 150 אלף ל-60 חודשים, 3,190 ₪ קבוע בחודש"),
+            Step(
+                "reading",
+                "PUT",
+                "/awaiting-offers/{awaiting_id}",
+                {"reading": "fixed_unlinked"},
+                takes_turn=False,
+            ),
+            _typed(
+                "reading confirmed",
+                "אישור: ריבית קבועה 10.04%, לא צמודה למדד",
+                checks_recommendation=True,
+                options=1,
+            ),
+            Step(
+                "ceiling 3,200",
+                "POST",
+                "/messages",
+                {"text": "מה ההחזר החודשי הגבוה ביותר שנוח לך? 3,200 ₪"},
+                takes_turn=True,
+                ceiling=limit,
+                checks_recommendation=True,
+                options=1,
+            ),
+            _offer_step(
+                "pension fund, form", "קרן הפנסיה", [("prime", "0.5", False)], 60, ceiling=limit
+            ),
+        ],
+        2,
+    )
+
+
 SCENARIOS = {
     "one-track": _form_offer(
         40000,
@@ -438,6 +481,7 @@ SCENARIOS = {
     "words-36": _offer_in_words(30000, 1000, 36, 950, "8.71"),
     "five-offers": _five_offers(),
     "mortgage-folder": _mortgage_folder(),
+    "demo-car": _demo_car(),
 }
 
 

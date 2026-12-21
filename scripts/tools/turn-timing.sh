@@ -5,8 +5,8 @@
 # turn_timing.py beside this script.
 #
 #   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers|
-#                                  mortgage-folder] [--ask TEXT] [--replies] [--runs N] [--pause S]
-#                                  [--keep-as ACCOUNT_ID]
+#                                  mortgage-folder|demo-car] [--ask TEXT] [--replies] [--runs N]
+#                                  [--pause S] [--keep-as ACCOUNT_ID]
 #
 # Options:
 #   --scenario S  one-track (default): a 40,000 ₪ car loan over 48 months and an offer from the
@@ -30,6 +30,11 @@
 #                 for the balance of the tracks that pay over 1,500 ₪ a month, and for the
 #                 linkage differences of track 3, which only its pasted lines hold; --ask does
 #                 not combine with it
+#                 demo-car: the demo's check, a 150,000 ₪ car loan with its term card left open;
+#                 a dealer's offer typed as 60 payments of 3,190 ₪ with no rate, whose fixed,
+#                 unlinked reading of 10.04% is confirmed on its card; a ceiling of 3,200 ₪ as
+#                 the answer to the ceiling question; then a pension fund's offer at prime +
+#                 0.5% from the offer form, at the term the dealer's offer gave the check
 #   --ask TEXT    after the scenario's last turn, the person types TEXT in the chat, such as a
 #                 question about the recommendation; the run prints the tools the model called in
 #                 that turn and its answer, and flags each shekel amount in the answer that no
@@ -63,10 +68,11 @@
 # left running in the database.
 #
 # A run makes real model calls on LLM_API_KEY: a one-track run 1 call, a two-tracks run about 5, a
-# words-60 or words-36 run 2, a five-offers run about 12, a mortgage-folder run 7, and --ask adds
-# 1 or 2. With gpt-6.1-terra a call costs under half a cent while the provider's cache holds the
-# fixed instructions, and about 3 cents when it has to write them: a turn's first call and a later
-# call of a turn keep an entry each, which lives 30 minutes after its last use.
+# words-60 or words-36 run 2, a five-offers run about 12, a mortgage-folder run 7, a demo-car run
+# 5, and --ask adds 1 or 2. With gpt-6.1-terra a call costs under half a cent while the
+# provider's cache holds the fixed instructions, and about 3 cents when it has to write them: a
+# turn's first call and a later call of a turn keep an entry each, which lives 30 minutes after its
+# last use.
 #
 # Examples:
 #   ./scripts/tools/turn-timing.sh
@@ -97,8 +103,8 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --scenario)
-      [[ "${2:-}" =~ ^(one-track|two-tracks|words-60|words-36|five-offers|mortgage-folder)$ ]] ||
-        { print_help >&2; exit 2; }
+      scenarios='one-track|two-tracks|words-60|words-36|five-offers|mortgage-folder|demo-car'
+      [[ "${2:-}" =~ ^($scenarios)$ ]] || { print_help >&2; exit 2; }
       SCENARIO="$2"
       shift 2
       ;;
