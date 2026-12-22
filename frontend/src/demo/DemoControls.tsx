@@ -7,13 +7,24 @@ import {
   DEMO_JUMP_SIGNS,
   DEMO_PAUSE,
   DEMO_PAUSE_HINT,
+  DEMO_PROGRESS,
   DEMO_RESTART,
   DEMO_RESUME,
   DEMO_SPEED,
   DEMO_SPEED_HINTS,
   DEMO_START,
+  DEMO_STEP_AHEAD,
+  DEMO_STEP_BACK,
+  DEMO_STEP_OF,
 } from '../copy.ts'
+import type { Mode } from './backend.ts'
+import { EnterLink } from './DemoBanner.tsx'
 import type { DemoClock, Rate } from './clock.ts'
+
+/** What the start panel offers to replay; only the loan has a recording yet. */
+export type Demo = 'loan' | 'mortgage'
+const DEMOS: Demo[] = ['loan', 'mortgage']
+const MODES: Mode[] = ['drive', 'watch']
 
 const RATES: Rate[] = [1, 2]
 const JUMP_MS = DEMO_JUMP_SECONDS * 1000
@@ -29,6 +40,12 @@ const TYPING = 'input, textarea, select, button, [contenteditable]'
 function minutesAndSeconds(ms: number): string {
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** A share in whole percent, and the class of its quarter's colour: q1 below 25, q4 from 75. */
+function progressOf(done: number, total: number): { percent: number; quarter: string } {
+  const percent = total === 0 ? 0 : Math.min(100, Math.floor((done / total) * 100))
+  return { percent, quarter: `demo-progress-q${Math.min(4, Math.floor(percent / 25) + 1)}` }
 }
 
 /** The demo time played over its total, as a video player shows them: "0:42 / 2:05". */
@@ -78,10 +95,10 @@ interface Sign {
  * that, and a scroll fires no tap. Each toggle shows a sign for a moment, since the conversation
  * itself does not change when it pauses.
  */
-function useTapToPause(clock: DemoClock, ended: boolean): Sign | null {
+function useTapToPause(clock: DemoClock, off: boolean): Sign | null {
   const [sign, setSign] = useState<Sign | null>(null)
   useEffect(() => {
-    if (ended) return
+    if (off) return
     let hide: ReturnType<typeof setTimeout> | undefined
     const toggle = () => {
       if (clock.paused()) clock.resume()
@@ -120,24 +137,34 @@ function useTapToPause(clock: DemoClock, ended: boolean): Sign | null {
       document.removeEventListener('keydown', onKey)
       clearTimeout(hide)
     }
-  }, [clock, ended])
+  }, [clock, off])
   return sign
 }
 
 /**
- * The panel a first visit opens under the bar while the replay waits: a button per speed, which
- * sets the bar's, the replay's length at the chosen speed, how to pause and jump, and the button
- * that starts the replay. The page under it is shaded, and the bar's speed control points at it.
+ * The panel a first visit opens under the bar while the replay waits: which demo (the mortgage's
+ * disabled until it has a recording), whether the visitor drives or watches, and the button that
+ * starts the replay, with a link under it that skips the demo for the analyzer. Watching, it adds
+ * a button per speed, which sets the bar's, the replay's length at the chosen speed and how to
+ * pause and jump, and the bar's speed control points at it; driving, the number of steps and that
+ * the demo waits at each. Above the start button, a phone reads that a computer shows the demo
+ * best. The page under it is shaded.
  */
 function StartPanel({
   rate,
   totalMs,
+  mode,
+  sends,
   onSpeed,
+  onMode,
   onStart,
 }: {
   rate: Rate
   totalMs: number
+  mode: Mode
+  sends: number
   onSpeed: (rate: Rate) => void
+  onMode: (mode: Mode) => void
   onStart: () => void
 }) {
   return (
@@ -145,33 +172,76 @@ function StartPanel({
       {createPortal(<div className="demo-shade" aria-hidden="true" />, document.body)}
       <div className="demo-start" role="dialog" aria-label={DEMO_START.title}>
         <p className="demo-start-title">{DEMO_START.title}</p>
-        <p className="demo-start-note">{DEMO_START.speed}</p>
-        <span className="opening-choices">
-          {RATES.map((option) => (
+        <p className="demo-start-note demo-start-question">{DEMO_START.what}</p>
+        <span className="opening-choices" role="group" aria-label={DEMO_START.what}>
+          {DEMOS.map((demo) => (
+            <button
+              key={demo}
+              type="button"
+              className="opening-choice"
+              aria-pressed={demo === 'loan'}
+              disabled={demo === 'mortgage'}
+            >
+              {DEMO_START.demos[demo]}
+            </button>
+          ))}
+        </span>
+        <p className="demo-start-note demo-start-question">{DEMO_START.how}</p>
+        <span className="opening-choices" role="group" aria-label={DEMO_START.how}>
+          {MODES.map((option) => (
             <button
               key={option}
               type="button"
               className="opening-choice"
-              aria-pressed={rate === option}
-              onClick={() => onSpeed(option)}
+              aria-pressed={mode === option}
+              onClick={() => onMode(option)}
             >
-              {DEMO_SPEED_HINTS[option]}
+              {DEMO_START.modes[option]}
             </button>
           ))}
         </span>
-        <p className="demo-start-note">
-          {DEMO_START.length(minutesAndSeconds(totalMs / rate))}
-        </p>
-        <p>{DEMO_START.pause}</p>
-        <p>
-          {DEMO_START.jumps.lead} <bdi dir="ltr">{DEMO_JUMP_SIGNS.back}</bdi>{' '}
-          {DEMO_START.jumps.join}
-          <bdi dir="ltr">{DEMO_JUMP_SIGNS.ahead}</bdi> {DEMO_START.jumps.rest}
-        </p>
+        {mode === 'watch' && (
+          <>
+            <p className="demo-start-note demo-start-question">{DEMO_START.speed}</p>
+            <span className="opening-choices">
+              {RATES.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="opening-choice"
+                  aria-pressed={rate === option}
+                  onClick={() => onSpeed(option)}
+                >
+                  {DEMO_SPEED_HINTS[option]}
+                </button>
+              ))}
+            </span>
+          </>
+        )}
+        {mode === 'drive' ? (
+          <>
+            <p className="demo-start-note">{DEMO_START.steps(sends)}</p>
+            <p>{DEMO_START.drives}</p>
+          </>
+        ) : (
+          <>
+            <p className="demo-start-note">
+              {DEMO_START.length(minutesAndSeconds(totalMs / rate))}
+            </p>
+            <p>{DEMO_START.pause}</p>
+            <p>
+              {DEMO_START.jumps.lead} <bdi dir="ltr">{DEMO_JUMP_SIGNS.back}</bdi>{' '}
+              {DEMO_START.jumps.join}
+              <bdi dir="ltr">{DEMO_JUMP_SIGNS.ahead}</bdi> {DEMO_START.jumps.rest}
+            </p>
+          </>
+        )}
+        <p className="demo-start-device">{DEMO_START.device}</p>
         {/* Focused, so the space bar starts the replay as it resumes it later. */}
         <button type="button" className="demo-start-button" autoFocus onClick={onStart}>
           {DEMO_START.start}
         </button>
+        <EnterLink label={DEMO_START.skip} className="demo-start-skip" />
       </div>
     </>
   )
@@ -184,7 +254,12 @@ function StartPanel({
  * on the conversation and the space bar pause and resume too. Once the replay ends, there is
  * nothing left to hold: pause is disabled and taps change nothing. seek starts the replay again
  * at a demo time within it. On a first visit (start) the replay waits, paused, under a start
- * panel, which the first resume closes, from the panel, the bar or the space bar.
+ * panel, which the first resume closes, from the panel, the bar or the space bar. A full-width
+ * progress bar under the buttons fills with the time played, or, driving, with the gestures made,
+ * a colour per quarter. Driving, the bar moves by steps, a step being one send of the person: a
+ * step back and ahead (goToStep), and which step the replay is on. The replay waits on the
+ * visitor's click at every gesture, at normal speed, so it has no pause, no tap or space bar to
+ * pause, no jumps of time, no speed and no time; the start panel's button alone starts it.
  */
 export function DemoControls({
   clock,
@@ -192,12 +267,29 @@ export function DemoControls({
   replay,
   seek,
   start = false,
+  mode,
+  progress,
+  sends,
+  choose,
+  step,
+  goToStep,
 }: {
   clock: DemoClock
   totalMs: number
   replay: Promise<void>
   seek: (ms: number) => void
   start?: boolean
+  mode: Mode
+  /** The visitor's gestures made of all the replay asks for, when driving. */
+  progress: () => { done: number; total: number }
+  /** How many times the person sends in the recording. */
+  sends: number
+  /** Loads the demo again with the start panel's choice. */
+  choose: (choice: { demo: 'loan'; mode: Mode }) => void
+  /** Which step, one send of the person, the driven replay is on, of how many. */
+  step: () => { current: number; total: number }
+  /** Loads the driven demo again at the start of a step. */
+  goToStep: (step: number) => void
 }) {
   const bar = useBarUnderHeader()
   const paused = useSyncExternalStore(clock.subscribe, clock.paused)
@@ -219,8 +311,17 @@ export function DemoControls({
     const tick = setInterval(() => setElapsed(clock.elapsed()), TICK_MS)
     return () => clearInterval(tick)
   }, [clock])
-  const sign = useTapToPause(clock, ended)
+  // Driving, the replay already waits on the visitor at every step, so there is nothing to hold.
+  const sign = useTapToPause(clock, ended || mode === 'drive')
   const played = () => (ended ? totalMs : clock.elapsed())
+  const made = progress()
+  const at = step()
+  // Once the replay ends, a step back shows the last step again from its start.
+  const stepBack = ended ? at.total : at.current - 1
+  const shown =
+    mode === 'drive'
+      ? progressOf(made.done, made.total)
+      : progressOf(ended ? totalMs : elapsed, totalMs)
   return createPortal(
     <>
       {sign !== null &&
@@ -230,67 +331,121 @@ export function DemoControls({
           </div>,
           document.body,
         )}
-      <button
-        type="button"
-        aria-label={paused ? DEMO_RESUME : DEMO_PAUSE}
-        title={DEMO_PAUSE_HINT}
-        disabled={ended}
-        onClick={() => (paused ? clock.resume() : clock.pause())}
-      >
-        <span aria-hidden="true">{paused ? '▶' : '⏸'}</span>
-        <span className="demo-caption">{paused ? DEMO_RESUME : DEMO_PAUSE}</span>
-      </button>
+      {mode === 'watch' && (
+        <button
+          type="button"
+          aria-label={paused ? DEMO_RESUME : DEMO_PAUSE}
+          title={DEMO_PAUSE_HINT}
+          disabled={ended}
+          onClick={() => (paused ? clock.resume() : clock.pause())}
+        >
+          <span aria-hidden="true">{paused ? '▶' : '⏸'}</span>
+          <span className="demo-caption">{paused ? DEMO_RESUME : DEMO_PAUSE}</span>
+        </button>
+      )}
       <button type="button" aria-label={DEMO_RESTART} title={DEMO_RESTART} onClick={() => seek(0)}>
         <span aria-hidden="true">↻</span>
         <span className="demo-caption">{DEMO_RESTART}</span>
       </button>
-      <button
-        type="button"
-        dir="ltr"
-        aria-label={DEMO_BACK}
-        title={DEMO_BACK}
-        onClick={() => seek(Math.max(0, played() - JUMP_MS))}
-      >
-        {DEMO_JUMP_SIGNS.back}
-      </button>
-      <button
-        type="button"
-        dir="ltr"
-        aria-label={DEMO_AHEAD}
-        title={DEMO_AHEAD}
-        disabled={ended}
-        onClick={() => seek(Math.min(totalMs, played() + JUMP_MS))}
-      >
-        {DEMO_JUMP_SIGNS.ahead}
-      </button>
-      <span
-        key={rings}
-        role="group"
-        aria-label={DEMO_SPEED}
-        className={rings > 0 ? 'demo-speed demo-speed-ring' : 'demo-speed'}
-      >
-        {RATES.map((option) => (
+      {mode === 'drive' && (
+        <>
           <button
-            key={option}
+            type="button"
+            aria-label={DEMO_STEP_BACK}
+            title={DEMO_STEP_BACK}
+            disabled={stepBack < 1}
+            onClick={() => goToStep(stepBack)}
+          >
+            <span aria-hidden="true">→</span>
+            <span className="demo-caption">{DEMO_STEP_BACK}</span>
+          </button>
+          <span className="demo-step">{DEMO_STEP_OF(at.current, at.total)}</span>
+          <button
+            type="button"
+            className="demo-step-ahead"
+            aria-label={DEMO_STEP_AHEAD}
+            title={DEMO_STEP_AHEAD}
+            disabled={ended || at.current >= at.total}
+            onClick={() => goToStep(at.current + 1)}
+          >
+            <span className="demo-caption">{DEMO_STEP_AHEAD}</span>
+            <span aria-hidden="true">←</span>
+          </button>
+        </>
+      )}
+      {mode === 'watch' && (
+        <>
+          <button
             type="button"
             dir="ltr"
-            title={DEMO_SPEED_HINTS[option]}
-            aria-pressed={rate === option}
-            onClick={() => clock.setRate(option)}
+            aria-label={DEMO_BACK}
+            title={DEMO_BACK}
+            onClick={() => seek(Math.max(0, played() - JUMP_MS))}
           >
-            {option}×
+            {DEMO_JUMP_SIGNS.back}
           </button>
-        ))}
-      </span>
+          <button
+            type="button"
+            dir="ltr"
+            aria-label={DEMO_AHEAD}
+            title={DEMO_AHEAD}
+            disabled={ended}
+            onClick={() => seek(Math.min(totalMs, played() + JUMP_MS))}
+          >
+            {DEMO_JUMP_SIGNS.ahead}
+          </button>
+        </>
+      )}
+      {mode === 'watch' && (
+        <span
+          key={rings}
+          role="group"
+          aria-label={DEMO_SPEED}
+          className={rings > 0 ? 'demo-speed demo-speed-ring' : 'demo-speed'}
+        >
+          {RATES.map((option) => (
+            <button
+              key={option}
+              type="button"
+              dir="ltr"
+              title={DEMO_SPEED_HINTS[option]}
+              aria-pressed={rate === option}
+              onClick={() => clock.setRate(option)}
+            >
+              {option}×
+            </button>
+          ))}
+        </span>
+      )}
       {/* Digits and signs read left to right even on a right-to-left page, here, in the jumps
           and in the speeds. */}
-      <span className="demo-time" dir="ltr">
-        {playbackTime(ended ? totalMs : elapsed, totalMs)}
-      </span>
+      {mode === 'watch' && (
+        <span className="demo-time" dir="ltr">
+          {playbackTime(ended ? totalMs : elapsed, totalMs)}
+        </span>
+      )}
+      <div
+        className="demo-progress"
+        role="progressbar"
+        aria-label={DEMO_PROGRESS}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={shown.percent}
+      >
+        <div
+          className={`demo-progress-fill ${shown.quarter}`}
+          style={{ width: `${shown.percent}%` }}
+        />
+      </div>
       {starting && (
         <StartPanel
           rate={rate}
           totalMs={totalMs}
+          mode={mode}
+          sends={sends}
+          onMode={(option) => {
+            if (option !== mode) choose({ demo: 'loan', mode: option })
+          }}
           onSpeed={(option) => {
             clock.setRate(option)
             setRings(rings + 1)

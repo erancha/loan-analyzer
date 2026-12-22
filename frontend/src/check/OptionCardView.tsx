@@ -160,7 +160,7 @@ export function OptionCardView({ option, onAskMethods, onShowSchedule }: Props) 
         <p className="option-price">{withValues(option.untilChange)}</p>
       )}
       {option.price !== null && option.price.interest !== null && (
-        <p className="option-price">{withValues(option.price.interest)}</p>
+        <p className="option-price offer-interest">{withValues(option.price.interest)}</p>
       )}
       {option.price !== null && option.price.rate !== null && (
         <p className="option-price">

@@ -2,18 +2,20 @@ import type {
   AwaitingSummary,
   CheckEvent,
   MarketRates,
+  OptionSaved,
   CheckSummary,
-  Question,
   RecommendationPresented,
   User,
 } from '../api/types.ts'
-import { comparesOptions } from '../check/card.ts'
+import { buildCard, comparesOptions, hasTotal, interestOf } from '../check/card.ts'
 import { REPLY_HEADINGS } from '../check/copy.ts'
 import { initialState, reduce } from '../check/events.ts'
-import type { ChatEntry } from '../check/events.ts'
+import type { ChatEntry, CheckState } from '../check/events.ts'
 import { hasFinancialDetails } from '../check/FinancesPanel.tsx'
+import { exceeds, subtractAmounts, wholeShekels } from '../money.ts'
+import { TABS } from '../shell/copy.ts'
 import { createDemoClock } from './clock.ts'
-import { type Fill, fillOf } from './fills.ts'
+import { type Fill, fillsOf } from './fills.ts'
 
 /**
  * Every event the server stores for a check; deltas and retractions are live only, so a recording
@@ -42,6 +44,8 @@ export interface Pace {
   typedChars: number
   /** Between two keys the person types. */
   keyMs: number
+  /** Between two keys of a box the visitor started, driving. */
+  fastKeyMs: number
   /** Before each box, choice or button after the first of one send. */
   fieldMs: number
   /** From the last key or choice to the send. */
@@ -49,6 +53,8 @@ export interface Pace {
   sendMs: number
   /** From the sign of a tap to the tap itself, so the eye is there when it lands. */
   tapMs: number
+  /** How long a circle around a figure holds the replay. */
+  emphasisMs: number
 }
 
 /**
@@ -65,9 +71,11 @@ export type Action =
   | { press: string; within: string }
   | { expand: string; within: string }
 
-/** The button that sends the form in the latest element matching the selector. */
+/** The button that sends from the latest element matching the selector: its submit button, or
+ * the button of that text where a plain button sends, as a chip does. */
 export interface Sends {
   sends: string
+  button?: string
 }
 
 /**
@@ -79,6 +87,30 @@ export type Entry = Action | { points: Exclude<Action, { box: string }> | Sends 
 
 /** Does an entry on the page; the returned call empties a typed box again. */
 export type ShowEntry = (entry: Entry) => () => void
+
+/** Who moves the replay past what the person filled in and sent: the visitor's own gestures, or
+ * the demo clock alone. */
+export type Mode = 'drive' | 'watch'
+
+/** Resolves once the visitor makes the gesture on the control of an action or a send; first says
+ * it is the first gesture of the whole replay. */
+export type AwaitGesture = (target: Action | Sends, first: boolean) => Promise<void>
+
+/**
+ * A figure the replay circles once a turn brought it: the totals that stand far above the
+ * cheapest, or the recommended offer's interest a shorter term lowered, by amount whole shekels.
+ */
+export type Emphasis = { mark: 'gap' } | { mark: 'saving'; amount: string }
+
+/** Circles the figure of an emphasis on the page; the returned call removes the circle. */
+export type ShowEmphasis = (emphasis: Emphasis) => () => void
+
+/** What the replay asks of the page beyond its entries. */
+export interface DemoPage {
+  mode: Mode
+  awaitGesture: AwaitGesture
+  showEmphasis: ShowEmphasis
+}
 
 /** Fired on window when the visitor does something only a server could carry out. */
 export const DEMO_UNAVAILABLE_EVENT = 'loan-analyzer:demo-unavailable'
@@ -213,42 +245,85 @@ function examplesOnly({ preferred, alternative }: RecommendationPresented): bool
 /** One step of the replay: the demo time it waits, then what it changes on the page. */
 type Step = { waitMs: number } & (
   | { kind: 'entry'; entry: Entry }
+  | { kind: 'gate'; target: Action | Sends }
   | { kind: 'clear' }
   | { kind: 'delta'; messageId: string; text: string }
   | { kind: 'event'; event: StoredEvent }
+  | { kind: 'emphasis'; emphasis: Emphasis; holdMs: number }
 )
+
+/** The replay as steps, and the index of the step each send of the person begins at. */
+interface StepsOf {
+  steps: Step[]
+  sendStarts: number[]
+}
+
+/** The demo time a step takes: its wait, and the hold of a circle it shows. */
+function durationOf(step: Step): number {
+  return step.waitMs + (step.kind === 'emphasis' ? step.holdMs : 0)
+}
+
+/** Whether the card's figures mark a total as far above the cheapest. */
+function hasLargeGap(state: CheckState): boolean {
+  if (state.recommendation === null) return false
+  const fold = buildCard(state).fold
+  return fold !== null && Object.values(fold.gaps).some((gap) => gap?.level === 'large')
+}
+
+/** The recommended offer of a check that has one and whose card states its interest. */
+function recommendedOf(state: CheckState): OptionSaved | null {
+  if (state.recommendation === null) return null
+  const option = state.options.get(state.recommendation.preferred.option_id)
+  if (option === undefined) throw new Error('the recommendation names an offer the check lacks')
+  return option.source === 'example' || !hasTotal(option) ? null : option
+}
+
+/** The conversation's tab button, pressed to come back from the circled figures. */
+function chatTabPress(): Action {
+  const chat = TABS.find((tab) => tab.pane === 'chat')
+  if (chat === undefined) throw new Error('the tab bar has no conversation tab')
+  return { press: chat.label, within: '.tab-bar' }
+}
 
 /** Whether two message lists hold the same entries, which a reducer may copy without change. */
 function sameEntries(before: ChatEntry[], after: ChatEntry[]): boolean {
   return before.length === after.length && before.every((entry, index) => entry === after[index])
 }
 
-/** The events from index up to the next turn's start: what one send of the person holds. */
-function batchAt(events: StoredEvent[], index: number): StoredEvent[] {
-  const end = events.findIndex(
-    (event, at) => at > index && event.type === 'turn.status' && event.data.status === 'running',
-  )
-  return events.slice(index, end === -1 ? undefined : end)
+/** A box's value as steps, typed key by key: the first key after firstWaitMs, the rest keyMs
+ * apart. */
+function typedSteps(entry: { box: string; value: string }, firstWaitMs: number, keyMs: number) {
+  const keys = [...entry.value]
+  return keys.map((_key, at): Step => {
+    const value = keys.slice(0, at + 1).join('')
+    const waitMs = at === 0 ? firstWaitMs : keyMs
+    return { waitMs, kind: 'entry', entry: { box: entry.box, value } }
+  })
 }
 
-/** A fill as steps: each box typed key by key, each tap after its sign, a pause before each field
- * after the first. */
-function fillSteps(fill: Fill, firstWaitMs: number, pace: Pace): Step[] {
+/**
+ * A fill as steps. Watching: each box typed key by key, each tap after its sign, a pause before
+ * each field after the first. Driving: each box and each tap waits for the visitor's gesture on
+ * its control, then happens at once, a box typed at the fast pace.
+ */
+function fillSteps(fill: Fill, firstWaitMs: number, pace: Pace, mode: Mode): Step[] {
   const steps: Step[] = []
   let waitMs = firstWaitMs
   for (const entry of fill.entries) {
-    if ('box' in entry) {
-      const keys = [...entry.value]
-      keys.forEach((_key, at) => {
-        const value = keys.slice(0, at + 1).join('')
-        steps.push({ waitMs, kind: 'entry', entry: { box: entry.box, value } })
-        waitMs = pace.keyMs
-      })
+    if (mode === 'drive') {
+      steps.push({ waitMs, kind: 'gate', target: entry })
+      if ('box' in entry) steps.push(...typedSteps(entry, 0, pace.fastKeyMs))
+      else steps.push({ waitMs: 0, kind: 'entry', entry })
+      waitMs = 0
     } else {
-      steps.push({ waitMs, kind: 'entry', entry: { points: entry } })
-      steps.push({ waitMs: pace.tapMs, kind: 'entry', entry })
+      if ('box' in entry) {
+        steps.push(...typedSteps(entry, waitMs, pace.keyMs))
+      } else {
+        steps.push({ waitMs, kind: 'entry', entry: { points: entry } })
+        steps.push({ waitMs: pace.tapMs, kind: 'entry', entry })
+      }
+      waitMs = pace.fieldMs
     }
-    waitMs = pace.fieldMs
   }
   return steps
 }
@@ -261,28 +336,57 @@ function fillSteps(fill: Fill, firstWaitMs: number, pace: Pace): Step[] {
  * waits a moment too. Each tap, and each send whose button is known, follows the sign of a tap
  * on its control by a moment. Once the last event has played, the recommended offer is opened
  * from its reply. Whether an event adds to the conversation is what the page's own reducer makes
- * of it, so the replay and the page agree.
+ * of it, so the replay and the page agree. Driving, a fill's boxes and taps and its send each wait
+ * for the visitor's gesture where watching waits a moment.
  */
-function stepsOf(recording: Recording, pace: Pace): Step[] {
+function stepsOf(recording: Recording, pace: Pace, mode: Mode): StepsOf {
   const steps: Step[] = []
-  // The question a message from the person answers: the latest one asked since they last wrote.
-  let live: Question | null = null
+  const sendStarts: number[] = []
+  const fills = fillsOf(recording.events)
   let state = initialState
   // Whether the next event is the first the person sends since the last turn ended.
   let sending = true
-  recording.events.forEach((event, index) => {
+  let sends = 0
+  // Whether the gap was circled; the next fill then starts back on the conversation's tab.
+  let gapShown = false
+  let backToChat = false
+  // The recommended offer and its interest when a shorter term was set, until the next
+  // recommendation; then the saving, until the turn ends.
+  let shortened: OptionSaved | null = null
+  let saving: Emphasis | null = null
+  const emphasis = (shown: Emphasis): Step => ({
+    waitMs: pace.pauseMs,
+    kind: 'emphasis',
+    emphasis: shown,
+    holdMs: pace.emphasisMs,
+  })
+  const last = recording.events.at(-1)
+  recording.events.forEach((event) => {
     const next = reduce(state, event)
     let waitMs = sameEntries(state.messages, next.messages) ? pace.quietMs : pace.pauseMs
     if (sending) {
-      const fill = fillOf(batchAt(recording.events, index), state, live)
+      sendStarts.push(steps.length)
+      let fill = fills[sends]
+      sends += 1
+      // Driving, the gesture's own wait reaches the control through its tab.
+      if (backToChat && fill !== null && mode === 'watch') {
+        fill = { ...fill, entries: [chatTabPress(), ...fill.entries] }
+      }
+      backToChat = false
       if (fill === null) {
         waitMs += pace.sendMs
       } else {
         // The empty form shows for the full pause before the person starts on it.
-        steps.push(...fillSteps(fill, pace.pauseMs, pace))
+        steps.push(...fillSteps(fill, pace.pauseMs, pace, mode))
+        const filled = fill.entries.length > 0
         waitMs = pace.entryMs
-        if (fill.sent !== null) {
-          steps.push({ waitMs, kind: 'entry', entry: { points: { sends: fill.sent } } })
+        if (fill.sent !== null && mode === 'drive') {
+          steps.push({ waitMs: filled ? 0 : pace.pauseMs, kind: 'gate', target: fill.sent })
+          waitMs = 0
+        } else if (fill.sent !== null) {
+          // A send with nothing filled in before it shows its form for the full pause first.
+          const signMs = filled ? waitMs : pace.pauseMs
+          steps.push({ waitMs: signMs, kind: 'entry', entry: { points: fill.sent } })
           waitMs = pace.tapMs
         }
         if (fill.emptied) {
@@ -291,9 +395,18 @@ function stepsOf(recording: Recording, pace: Pace): Step[] {
         }
       }
     }
+    if (event.type === 'term.set' && state.termMonths !== null) {
+      shortened = event.data.term_months < state.termMonths ? recommendedOf(state) : null
+    }
+    if (event.type === 'recommendation.presented' && shortened !== null) {
+      const after = recommendedOf(next)
+      if (after !== null && after.option_id === shortened.option_id) {
+        const [before, now] = [interestOf(shortened), interestOf(after)].map(wholeShekels)
+        if (exceeds(before, now)) saving = { mark: 'saving', amount: subtractAmounts(before, now) }
+      }
+      shortened = null
+    }
     state = next
-    if (event.type === 'question.asked') live = event.data.question
-    if (event.type === 'message.user') live = null
     sending = event.type === 'turn.status' && event.data.status === 'idle'
     if (event.type === 'message.assistant') {
       const { message_id: messageId, text } = event.data
@@ -303,6 +416,16 @@ function stepsOf(recording: Recording, pace: Pace): Step[] {
       }
     }
     steps.push({ waitMs, kind: 'event', event })
+    if (sending && !gapShown && hasLargeGap(state)) {
+      steps.push(emphasis({ mark: 'gap' }))
+      gapShown = true
+      backToChat = true
+    }
+    // The last turn's saving comes once its offer is open, after the closing press.
+    if (sending && saving !== null && event !== last) {
+      steps.push(emphasis(saving))
+      saving = null
+    }
   })
   // The replay ends where a person would look next: the recommended offer, opened from the
   // heading of the reply that names it, which on a phone switches to the recommendation's tab.
@@ -312,7 +435,8 @@ function stepsOf(recording: Recording, pace: Pace): Step[] {
     steps.push({ waitMs: pace.pauseMs, kind: 'entry', entry: { points: entry } })
     steps.push({ waitMs: pace.tapMs, kind: 'entry', entry })
   }
-  return steps
+  if (saving !== null) steps.push(emphasis(saving))
+  return { steps, sendStarts }
 }
 
 /**
@@ -323,13 +447,14 @@ function stepsOf(recording: Recording, pace: Pace): Step[] {
 function resumePoint(steps: Step[], startMs: number): { index: number; atMs: number } {
   let index = 0
   let atMs = 0
-  while (index < steps.length && atMs + steps[index].waitMs < startMs) {
-    atMs += steps[index].waitMs
+  while (index < steps.length && atMs + durationOf(steps[index]) < startMs) {
+    atMs += durationOf(steps[index])
     index += 1
   }
-  while (index > 0 && (steps[index - 1].kind === 'entry' || steps[index - 1].kind === 'clear')) {
+  const filling = (step: Step) => ['entry', 'gate', 'clear'].includes(step.kind)
+  while (index > 0 && filling(steps[index - 1])) {
     index -= 1
-    atMs -= steps[index].waitMs
+    atMs -= durationOf(steps[index])
   }
   return { index, atMs }
 }
@@ -339,9 +464,11 @@ function resumePoint(steps: Step[], startMs: number): { index: number; atMs: num
  * and an EventSource that demo/main.tsx installs before the real app renders.
  *
  * - One timeline starts when the backend is created, on a demo clock the visitor can pause and
- *   speed up; totalMs is its length at the recording's pace. It starts at startMs of demo time,
- *   with the events due by then already played. A stream that connects later first gets the
- *   events already played, as the server's replay does, then the rest as they play.
+ *   speed up; totalMs is its length at the recording's pace. It starts at a demo time, or at the
+ *   start of a step (one send of the person, counted from 1), with the events due by then already
+ *   played; stepStarts gives each step's demo time, and step which one is playing. A stream that
+ *   connects later first gets the events already played, as the server's replay does, then the
+ *   rest as they play.
  * - A recorded reply is stored whole, so the timeline types it out as cumulative deltas first.
  * - Before each send of the person, showEntry fills in the form or box it came from, key by key,
  *   with the sign of a tap ahead of each tap.
@@ -350,22 +477,48 @@ function resumePoint(steps: Step[], startMs: number): { index: number; atMs: num
  * - A message sent from the page is accepted and answered by nothing. Every action of the visitor,
  *   accepted or not, fires DEMO_UNAVAILABLE_EVENT; a read the page is not known to make is
  *   refused, so a new call surfaces instead of hanging the demo.
+ * - Driving, the timeline stops before each box, tap and send of the person until the visitor
+ *   makes that gesture (page.awaitGesture); progress counts the gestures made of all it asks.
+ * - After the turn that first marks a total as far above the cheapest, and after the turn whose
+ *   shorter term lowered the recommended offer's interest, page.showEmphasis circles the figure
+ *   and the timeline holds for emphasisMs.
+ * - A demo that opens signed out answers that nobody is signed in until signIn, so the page
+ *   shows its landing first; sends counts the person's sends in the recording.
  * - finished resolves when the timeline has played its last event.
  */
 export function createDemoBackend(
   recording: Recording,
   pace: Pace,
   showEntry: ShowEntry,
-  startMs = 0,
+  start: number | { step: number } = 0,
+  page: DemoPage = {
+    mode: 'watch',
+    awaitGesture: () => Promise.resolve(),
+    showEmphasis: () => () => {},
+  },
+  opening: { signedIn: boolean } = { signedIn: true },
 ) {
   const listeners = new Set<(event: CheckEvent) => void>()
   const broadcast = (event: CheckEvent) => {
     for (const listener of listeners) listener(event)
   }
 
-  const steps = stepsOf(recording, pace)
-  const totalMs = steps.reduce((sum, step) => sum + step.waitMs, 0)
-  const resume = resumePoint(steps, startMs)
+  const { steps, sendStarts } = stepsOf(recording, pace, page.mode)
+  const msAt = (index: number) =>
+    steps.slice(0, index).reduce((sum, step) => sum + durationOf(step), 0)
+  const sends = fillsOf(recording.events).length
+  let signedIn = opening.signedIn
+  const isGate = (step: Step) => step.kind === 'gate'
+  const gates = steps.filter(isGate).length
+  const totalMs = msAt(steps.length)
+  // A step starts exactly where its send begins; a demo time, after the last step due before it.
+  const resume =
+    typeof start === 'number'
+      ? resumePoint(steps, start)
+      : { index: sendStarts[start.step - 1], atMs: msAt(sendStarts[start.step - 1]) }
+  let passed = steps.slice(0, resume.index).filter(isGate).length
+  // The index of the step playing, or waiting on the visitor.
+  let at = resume.index
   const played = steps
     .slice(0, resume.index)
     .flatMap((step) => (step.kind === 'event' ? [step.event] : []))
@@ -373,12 +526,28 @@ export function createDemoBackend(
 
   async function play() {
     let clear = () => {}
-    for (const step of steps.slice(resume.index)) {
+    // Driving, the gap's circle stays until the next step asks for the visitor's gesture.
+    let uncircle = () => {}
+    for (const [offset, step] of steps.slice(resume.index).entries()) {
+      at = resume.index + offset
       await clock.wait(step.waitMs)
       if (step.kind === 'entry') {
         const undo = showEntry(step.entry)
         // The sign on the send button comes between the last key and the send, and empties nothing.
         if (!('points' in step.entry)) clear = undo
+      }
+      if (step.kind === 'gate') {
+        uncircle()
+        uncircle = () => {}
+        await page.awaitGesture(step.target, passed === 0)
+        passed += 1
+      }
+      if (step.kind === 'emphasis') {
+        const remove = page.showEmphasis(step.emphasis)
+        await clock.wait(step.holdMs)
+        // The saving's circle stays to the end of the replay.
+        if (step.emphasis.mark === 'gap' && page.mode === 'drive') uncircle = remove
+        else if (step.emphasis.mark === 'gap') remove()
       }
       if (step.kind === 'clear') clear()
       if (step.kind === 'delta') {
@@ -410,7 +579,7 @@ export function createDemoBackend(
 
   const accepted = () => new Response(null, { status: 202 })
   const routes: Record<string, () => Response> = {
-    'GET /api/auth/me': () => json(DEMO_USER),
+    'GET /api/auth/me': () => (signedIn ? json(DEMO_USER) : json({ detail: 'Not signed in' }, 401)),
     'GET /api/account-data': () =>
       json({
         checks: checks(),
@@ -494,5 +663,24 @@ export function createDemoBackend(
     }
   }
 
-  return { fetch, EventSource: DemoEventSource, finished, clock, totalMs }
+  const progress = () => ({ done: passed, total: gates })
+  const stepNow = () => ({
+    current: Math.max(1, sendStarts.filter((index) => index <= at).length),
+    total: sendStarts.length,
+  })
+  const signIn = () => {
+    signedIn = true
+  }
+  return {
+    fetch,
+    EventSource: DemoEventSource,
+    finished,
+    clock,
+    totalMs,
+    progress,
+    step: stepNow,
+    stepStarts: sendStarts.map(msAt),
+    sends,
+    signIn,
+  }
 }

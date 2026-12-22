@@ -32,12 +32,12 @@ a phone, right after the question on a wider screen; it gives way to the ✕ whi
 open. Two elements flash when the page opens, in an order the visit decides (`firstVisit.ts` keeps
 in the browser whether it has opened the page before): on a first visit the demo link flashes twice
 after 5 seconds and the sign-in button once after 9; on a later visit the button flashes once after
-3 seconds and the demo link once after 6. The demo link's tooltip states the demo's length in
-seconds at normal speed, naming that speed, and says it is a recorded check best seen on a
-computer. Under the card, one line of links holds a WhatsApp invite, then the GitHub source. The
-invite is three paragraphs: the pitch, the page's own address and the demo's. Under the card's
-steps a small muted line says what is new and what is due next: a mortgage track today, a whole
-mix later.
+3 seconds and the demo link once after 6. The demo link's tooltip gives the number of steps the
+visitor drives and the length of watching it in seconds at 1×. Under the card, one line of links
+holds a WhatsApp invite, then the GitHub source. The invite is three paragraphs: the pitch, the
+demo's address and then the page's own, so a reader sees the demo before being asked to sign in.
+Under the card's steps a small muted line says what is new and what is due next: a mortgage track
+today, a whole mix later.
 
 A signed-in person sees a header whose account menu (`shell/AccountMenu.tsx`) names the account and
 holds sign-out, and one open check. The open check is kept in the URL hash as `#check=<id>`; a hash
@@ -48,27 +48,70 @@ check, on a first visit or after deleting the last one, gets a new check created
 opening card says what a check does; if the creation fails, the page shows the error and a
 "פתיחת בדיקה חדשה" button to try again.
 
-The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/demo/`). Before the app
-renders, it replaces `fetch` and `EventSource` with a backend that replays one check's stored events
-on a demo clock (`demo/clock.ts`). A bar under the header (`demo/DemoControls.tsx`) lets the visitor
-pause and resume the clock, restart the replay, jump ten seconds back or ahead, play at 1× or 2×,
-and see the time played of the whole replay. A first visit waits, paused, under a start panel that
-hangs from the bar over a shaded page: two speed buttons that set the bar's speed and ring its
-control, the length at that speed, how to pause and jump, and a button that starts the replay. Any
-resume closes the panel, and a jump or a restart reloads the page without it. The speed preset is
-1× (`DEMO_START_RATE` of `copy.ts`), and the choice of 2× is the visitor's; the clock carries a
-wait in progress across a pause or a change of speed.
-An event waits the full pause only when it adds to the
-conversation, as the page's own reducer decides; one that only updates the card or the page's state
-waits a short one. A tap on the conversation's surface, or the space bar, also pauses and resumes
-it, with a sign in the conversation's middle for a moment; a tap on a button, a link or a box does
-what it does. It types each reply out as deltas, since the server stores replies whole. Before each
-message the person sent, it types the value key by key into its box, where it stays a moment: an
-answer in its question's box, any other message in the chat's composer. It answers the checks list
-from the events played so far. A recorded clone names the last event it shares with its source, and
-the demo rebuilds the source from those shared events and its clone note: once the replay passes the
-clone, the list shows both, and the source opens on its whole conversation. `sql-helper.sh
---demo-check <id>` writes the recording from the stack's database.
+The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/demo/`), one per
+demo, `recording.<demo>.json`, loaded only when that demo is chosen. Before the app renders, it
+replaces `fetch` and `EventSource` with a backend that replays the check's stored events on a demo
+clock (`demo/clock.ts`). The address names the demo (`demo`; only the loan has a recording) and the
+mode (`mode=drive`, the default, or `mode=watch`).
+
+The landing page's link opens the demo on the landing page itself (`demo/opening.ts`), which the
+visitor only watches: after a second a tap opens why to sign in with Google, whose explanation stays
+a second so the visitor learns it is there; then a tap sign lands on the Google sign-in button, and
+the demo signs in without leaving for Google. A bar under the header (`demo/DemoControls.tsx`) then
+holds a restart and a full-width progress bar under its buttons, coloured anew at every quarter. A
+first visit waits, paused, under a start panel that hangs from the bar over a shaded page: what to
+show (the loan; the mortgage is marked as coming soon), how ("לנסות בעצמי", driving, or "רק לצפות",
+watching), a button that starts the replay, and under it a text link, "דילוג ומעבר לעוזר האישי",
+that leaves the demo for the analyzer as the end panel's button does. Driving, it gives the number
+of steps and says the demo waits at each; watching, it adds two speed buttons that set the bar's
+speed and ring its control, the length at the chosen speed and how to pause and jump. On a touch
+screen a muted line above the start button says the demo works on a phone but is best met first on a
+computer. A mode chosen there, a jump or a restart reloads the page with the address naming it, past
+the opening and, apart from the mode, past the panel. The speed preset is 1× (`DEMO_START_RATE` of
+`copy.ts`), and driving always plays at it; the clock carries a wait in progress across a pause or a
+change of speed.
+
+Watching, the replay plays on the clock alone, and the bar adds pause and resume, 1× or 2×, jumps of
+ten seconds back or ahead and the time played; its progress is that time. Driving, the replay stops
+at every box, choice and button the person used before each send, and at the send itself
+(`demo/gate.ts`): it scrolls the control into view and waits for the visitor's gesture there, under
+the pulsing yellow sign a watched replay shows over a tap. A box also carries a line above it saying
+that any key, or on a touch screen a tap, types into it; on a computer the box holds the cursor, and
+a click in it counts as well. The first click of the whole replay carries a line too, "לחצו כאן כדי
+להמשיך", since its sign alone looks as it does when watched. While the demo waits on the chat box
+with a term card open, a note over the dimmed card says the card can be left and offers written in
+the chat. The demo takes the gesture and performs the recorded action itself, so the page behaves as
+when watched: the first key or click in a box types the whole recorded value quickly, a click
+presses the button, and nothing is sent before the click on the send button. A click that would
+change another control or send something is taken too, and the waiting control's sign swells again;
+a list a phone's own picker changed, with no press to cancel, gets its value back. The tab bar,
+toggles and links stay free, and a control on another tab is reached through its tab button, marked
+first. The progress is the gestures made of all the replay asks for. Since the replay waits on the
+visitor at every step, the bar has no pause, no speed and no jumps of time, and neither a tap nor
+the space bar pauses it. It moves by steps instead, a step being one message the person sent: "צעד
+קודם" and "צעד הבא" reload the page at the start of the step before or after, its earlier events
+already played and its gestures counted in the progress, and "צעד N מתוך 7" names the step. Once the
+replay ends, a step back returns to the start of the last step.
+
+Two figures are circled in both modes (`demo/emphasis.ts`), each derived from the events: after the
+turn that first marks a total far above the cheapest, a red ellipse around each such total; after
+the turn whose shorter term lowered the recommended offer's interest, a green ellipse around that
+interest and a popup saying by how much, from the two figures the card shows in whole shekels. On a
+phone each first opens the recommendation's tab. A circle holds the replay for 3 seconds and follows
+its figure on scroll and resize; the red one stays until the next step, the green one and its popup
+to the end.
+
+An event waits the full pause only when it adds to the conversation, as the page's own reducer
+decides; one that only updates the card or the page's state waits a short one. Watching, a tap on
+the conversation's surface, or the space bar, also pauses and resumes it, with a sign in the
+conversation's middle for a moment; a tap on a button, a link or a box does what it does. It types
+each reply out as deltas, since the server stores replies whole. Before each message the person
+sent, it types the value into its box, where it stays a moment: an answer in its question's box,
+any other message in the chat's composer. It answers the checks list from the events played so
+far. A recorded clone names the last event it shares with its source, and the demo rebuilds the
+source from those shared events and its clone note: once the replay passes the clone, the list
+shows both, and the source opens on its whole conversation. `sql-helper.sh --demo-check <id>
+[loan|mortgage]` writes a demo's recording from the stack's database.
 
 A visitor may click anything in the demo, and no server is there to carry an action out. Every
 request but a read counts as the visitor's action: the demo's banner (`demo/DemoBanner.tsx`) then

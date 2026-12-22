@@ -21,7 +21,7 @@ function choose(list: HTMLSelectElement, value: string) {
  * The page's control of that label, the latest one when a closed question left an older one
  * behind: by its aria-label, or by the text of the label element that names it.
  */
-function controlLabelled(label: string): Element {
+export function controlLabelled(label: string): Element {
   const named = [...document.querySelectorAll(`[aria-label="${CSS.escape(label)}"]`)]
   const labelled = [...document.querySelectorAll<HTMLLabelElement>('label[for]')]
     .filter((element) => element.textContent === label)
@@ -52,7 +52,7 @@ function buttonOf(text: string, within: string): HTMLButtonElement {
 const TAP_SIGN_MS = 1000
 
 /** Shows a sign over an element's middle for a moment, the way a screen recording marks a tap. */
-function showTap(element: Element) {
+export function showTap(element: Element) {
   const area = element.getBoundingClientRect()
   const sign = document.createElement('div')
   sign.className = 'demo-tap'
@@ -73,7 +73,7 @@ function listLabelled(label: string): HTMLSelectElement {
 type Tap = Exclude<Action, { box: string }> | Sends
 
 /** The control a tap lands on, or null for a toggle that is open already and stays untouched. */
-function tapped(entry: Tap): HTMLElement | null {
+export function tapped(entry: Tap): HTMLElement | null {
   if ('tick' in entry) {
     const inputs = latest(entry.within).querySelectorAll<HTMLInputElement>(
       'input[type="radio"], input[type="checkbox"]',
@@ -91,6 +91,7 @@ function tapped(entry: Tap): HTMLElement | null {
     return toggle.getAttribute('aria-expanded') === 'false' ? toggle : null
   }
   if ('sends' in entry) {
+    if (entry.button !== undefined) return buttonOf(entry.button, entry.sends)
     const button = latest(entry.sends).querySelector<HTMLElement>('button[type="submit"]')
     if (button === null) throw new Error(`${entry.sends} has no send button`)
     return button

@@ -20,7 +20,15 @@ import {
   withSeq,
 } from '../test/fixtures.ts'
 import { createDemoBackend, DEMO_UNAVAILABLE_EVENT } from './backend.ts'
-import type { Entry, Recording } from './backend.ts'
+import type { Action, Emphasis, Entry, Recording, Sends, StoredEvent } from './backend.ts'
+import {
+  OFFER_LENDER_LABEL,
+  OFFER_MONTHS_LABEL,
+  offerRateBox,
+  OPENING_MODE,
+} from '../check/copy.ts'
+import loan from './recording.loan.json'
+import { REPLY_HEADINGS } from '../check/copy.ts'
 import { awaitingLink } from '../shell/copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
@@ -35,6 +43,8 @@ const PACE = {
   entryMs: 0,
   sendMs: 0,
   tapMs: 0,
+  fastKeyMs: 0,
+  emphasisMs: 0,
 }
 const noEntry = () => () => {}
 /** What the replay did of what it showed, without the signs of the taps to come. */
@@ -87,7 +97,11 @@ test('the demo signs in and replays the recorded check into the page, which asks
 })
 
 test('the demo lists the check with the loan and term the replay has set so far', async () => {
-  const backend = createDemoBackend({ events: recording.events.slice(0, 1), source: null }, PACE, noEntry)
+  const backend = createDemoBackend(
+    { events: recording.events.slice(0, 1), source: null },
+    PACE,
+    noEntry,
+  )
   const [empty] = (await (await backend.fetch('/api/account-data')).json()).checks
   expect(empty).toMatchObject({
     id: 'demo',
@@ -326,6 +340,8 @@ test("the demo fills the opening card before its loan, and types the card's line
     fieldMs: 50,
     entryMs: 700,
     tapMs: 20,
+    fastKeyMs: 0,
+    emphasisMs: 0,
   }
   const timed = createDemoBackend({ events, source: null }, paced, noEntry)
   // The empty card shows for the pause; its goal is ticked a tap's moment after the sign, its five
@@ -383,13 +399,21 @@ test('a replay that starts midway has played what was due, and fills a form from
     const paced = { ...PACE, pauseMs: 100, quietMs: 100, keyMs: 10, fieldMs: 50, entryMs: 700 }
     // The opening card is sent at 890 and the turn ends at 1190; the message's keys start at 1290,
     // so 1300 lands on its second key.
-    const backend = createDemoBackend({ events, source: null }, paced, (entry) => {
-      shown.push(entry)
-      return () => {}
-    }, 1300)
+    const backend = createDemoBackend(
+      { events, source: null },
+      paced,
+      (entry) => {
+        shown.push(entry)
+        return () => {}
+      },
+      1300,
+    )
     expect(backend.clock.elapsed()).toBe(1190)
     const [summary] = (await (await backend.fetch('/api/account-data')).json()).checks
-    expect(summary).toMatchObject({ loan: { amount: '29000' }, messages: { first_at: summary.created_at } })
+    expect(summary).toMatchObject({
+      loan: { amount: '29000' },
+      messages: { first_at: summary.created_at },
+    })
 
     await vi.runAllTimersAsync()
     await backend.finished
@@ -435,11 +459,12 @@ test('a recorded clone lists its source once the replay passes the clone, with i
   const backend = createDemoBackend(clone, PACE, noEntry)
   await vi.waitFor(async () => {
     const listed = (await (await backend.fetch('/api/account-data')).json()).checks
-    expect(listed.map((check: { id: string; term_months: number }) => [check.id, check.term_months]))
-      .toEqual([
-        ['demo', 48],
-        ['demo-source', 36],
-      ])
+    expect(
+      listed.map((check: { id: string; term_months: number }) => [check.id, check.term_months]),
+    ).toEqual([
+      ['demo', 48],
+      ['demo-source', 36],
+    ])
   })
   const stream = new backend.EventSource('/api/checks/demo-source/events')
   const types: string[] = []
@@ -451,7 +476,11 @@ test('a recorded clone lists its source once the replay passes the clone, with i
 
 test('a recorded clone whose source ends at an event it lacks is refused', () => {
   expect(() =>
-    createDemoBackend({ events: recording.events, source: { sharedThroughSeq: 12 } }, PACE, noEntry),
+    createDemoBackend(
+      { events: recording.events, source: { sharedThroughSeq: 12 } },
+      PACE,
+      noEntry,
+    ),
   ).toThrow('no event 12')
 })
 
@@ -468,6 +497,8 @@ test("the replay's total is its length at 1×, and at 2× it plays in half that"
       entryMs: 500,
       sendMs: 2000,
       tapMs: 400,
+      fastKeyMs: 0,
+      emphasisMs: 0,
     }
     const atOne = createDemoBackend(recording, paced, noEntry)
     let started = Date.now()
@@ -508,19 +539,21 @@ test("a waiting offer's card is opened from the checks list and its reading tick
     userMessage(1, 'אני רוצה רכב'),
     turnStatus(2, 'running'),
     offerAwaiting(3, awaitingAvis),
-    turnStatus(4, 'idle'),
-    offerSettled(5, awaitingAvis.awaiting_id, avisReading('fixed_unlinked')),
-    turnStatus(6, 'running'),
-    questionAsked(7, { field: null, text: 'לאיזו תקופה?', choices: ['36 חודשים', 'אחר'] }),
-    turnStatus(8, 'idle'),
-    userMessage(9, 'לאיזו תקופה? 36 חודשים'),
+    // A reply after the card, so the card is no longer what the conversation ends with.
+    assistantMessage(4, 'm0', 'קצר'),
+    turnStatus(5, 'idle'),
+    offerSettled(6, awaitingAvis.awaiting_id, avisReading('fixed_unlinked')),
+    turnStatus(7, 'running'),
+    questionAsked(8, { field: null, text: 'לאיזו תקופה?', choices: ['36 חודשים', 'אחר'] }),
+    turnStatus(9, 'idle'),
+    userMessage(10, 'לאיזו תקופה? 36 חודשים'),
   ]
   const paced = { ...PACE, pauseMs: 100, quietMs: 100, fieldMs: 50, entryMs: 700, sendMs: 1000 }
   const timed = createDemoBackend({ events, source: null }, paced, noEntry)
   // The typed message shows for the pause and stays the entry's moment; so does the card's answer,
   // with a field's pause before each of its three taps on the checks list and its tick. The tap on
   // a choice, which fills nothing, waits the send's moment beside its pause.
-  expect(timed.totalMs).toBe(2 * (100 + 700) + 3 * 50 + 6 * 100 + (100 + 1000))
+  expect(timed.totalMs).toBe(2 * (100 + 700) + 3 * 50 + 7 * 100 + (100 + 1000))
 
   const shown: Entry[] = []
   createDemoBackend({ events, source: null }, PACE, (entry) => {
@@ -537,4 +570,353 @@ test("a waiting offer's card is opened from the checks list and its reading tick
     },
     { tick: 0, within: '#awaiting-a-1' },
   ])
+})
+
+const FAST_KEY_MS = 15
+
+/** A gesture the replay waits on, and the call that makes it. */
+interface Asked {
+  target: Action | Sends
+  first: boolean
+  make: () => void
+}
+
+/** A backend that drives the car-loan recording from its start or from a step, with the gestures
+ * it asks for as they come. */
+function driven(start: number | { step: number } = 0) {
+  const asked: Asked[] = []
+  const shown: Entry[] = []
+  const awaitGesture = (target: Action | Sends, first: boolean) =>
+    new Promise<void>((resolve) => asked.push({ target, first, make: resolve }))
+  const showEntry = (entry: Entry) => {
+    shown.push(entry)
+    return () => {}
+  }
+  const backend = createDemoBackend(
+    loan as Recording,
+    { ...PACE, fastKeyMs: FAST_KEY_MS },
+    showEntry,
+    start,
+    { mode: 'drive', awaitGesture, showEmphasis: () => () => {} },
+  )
+  const played: string[] = []
+  const source = new backend.EventSource('/api/checks/demo/events')
+  for (const type of ['loan.set', 'message.user', 'turn.status', 'option.saved']) {
+    source.addEventListener(type, () => played.push(type))
+  }
+  /** Makes every gesture asked so far, and lets the replay run on to the next one. */
+  const makeAll = async (from: number) => {
+    for (const gesture of asked.slice(from)) gesture.make()
+    await vi.runAllTimersAsync()
+  }
+  return { backend, asked, shown, played, makeAll }
+}
+
+test('driving, the replay plays nothing until the visitor makes the gesture', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, played } = driven()
+    await vi.runAllTimersAsync()
+    expect(played).toEqual([])
+    expect(asked.map((gesture) => gesture.target)).toEqual([{ tick: 0, within: '.opening-card' }])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('driving, each box, tap and send asks for one gesture, in the order of the fill', async () => {
+  vi.useFakeTimers()
+  try {
+    const { backend, asked, makeAll } = driven()
+    let made = 0
+    await vi.runAllTimersAsync()
+    while (made < asked.length) {
+      const until = asked.length
+      await makeAll(made)
+      made = until
+    }
+    await backend.finished
+    const targets = asked.map(({ target }) =>
+      'box' in target ? `box ${target.box}` : 'sends' in target ? `sends ${target.sends}` : 'tap',
+    )
+    const form = targets.indexOf(`box ${OFFER_LENDER_LABEL}`)
+    expect(targets.slice(form, form + 5)).toEqual([
+      `box ${OFFER_LENDER_LABEL}`,
+      'tap',
+      `box ${offerRateBox(1)}`,
+      `box ${OFFER_MONTHS_LABEL}`,
+      'sends .offer-form',
+    ])
+    expect(targets.filter((target) => target.startsWith('sends'))).toHaveLength(7)
+    expect(backend.progress()).toEqual({
+      done: asked.length,
+      total: asked.length,
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('driving, a box types its whole value at the fast pace after its gesture', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, shown, makeAll } = driven()
+    await vi.runAllTimersAsync()
+    await makeAll(0)
+    const amount = asked[1]
+    expect(amount.target).toEqual({ box: OPENING_MODE.loan, value: '150000' })
+    expect(shown.filter((entry) => 'box' in entry)).toEqual([])
+    const started = Date.now()
+    amount.make()
+    await vi.advanceTimersByTimeAsync(5 * FAST_KEY_MS)
+    expect(shown.at(-1)).toEqual({ box: OPENING_MODE.loan, value: '150000' })
+    expect(Date.now() - started).toBe(5 * FAST_KEY_MS)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('driving, progress counts the gestures made of all the replay asks for', async () => {
+  vi.useFakeTimers()
+  try {
+    const { backend, makeAll } = driven()
+    await vi.runAllTimersAsync()
+    const { total } = backend.progress()
+    expect(total).toBeGreaterThan(7)
+    expect(backend.progress().done).toBe(0)
+    await makeAll(0)
+    expect(backend.progress()).toEqual({ done: 1, total })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+/** Makes every gesture the driven replay asks for, to its end, noting the step each came in. */
+async function driveToEnd({ backend, asked, makeAll }: ReturnType<typeof driven>) {
+  const steps: number[] = []
+  await vi.runAllTimersAsync()
+  for (let made = 0; made < asked.length;) {
+    const until = asked.length
+    steps.push(...asked.slice(made).map(() => backend.step().current))
+    await makeAll(made)
+    made = until
+  }
+  await backend.finished
+  return steps
+}
+
+test('driving, the step counts the sends begun, one to seven', async () => {
+  vi.useFakeTimers()
+  try {
+    const run = driven()
+    const steps = await driveToEnd(run)
+    expect(steps[0]).toBe(1)
+    expect(steps.at(-1)).toBe(7)
+    expect([...new Set(steps)]).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(run.backend.step()).toEqual({ current: 7, total: 7 })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('driving, only the first gesture of the replay is asked as its first', async () => {
+  vi.useFakeTimers()
+  try {
+    const whole = driven()
+    await driveToEnd(whole)
+    expect(whole.asked.map((gesture) => gesture.first).indexOf(true)).toBe(0)
+    expect(whole.asked.filter((gesture) => gesture.first)).toHaveLength(1)
+
+    const { asked } = driven({ step: 3 })
+    await vi.runAllTimersAsync()
+    expect(asked[0].first).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('driving, a replay started at a step has played the sends before it and asks for its first gesture', async () => {
+  vi.useFakeTimers()
+  try {
+    const whole = driven()
+    const steps = await driveToEnd(whole)
+    const first = steps.indexOf(3)
+
+    const { backend, asked } = driven({ step: 3 })
+    await vi.runAllTimersAsync()
+    expect(asked).toHaveLength(1)
+    expect(asked[0].target).toEqual(whole.asked[first].target)
+    expect(backend.step()).toEqual({ current: 3, total: 7 })
+    expect(backend.progress()).toEqual({ done: first, total: whole.asked.length })
+    expect(backend.clock.elapsed()).toBe(backend.stepStarts[2])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('watching, the replay waits on no gesture', async () => {
+  vi.useFakeTimers()
+  try {
+    const backend = createDemoBackend(loan as Recording, PACE, noEntry)
+    await vi.runAllTimersAsync()
+    await backend.finished
+    expect(backend.progress()).toEqual({ done: 0, total: 0 })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+const EMPHASIS_MS = 3000
+
+/** A backend over the car-loan recording that records each emphasis with the last event played
+ * and the last entry shown before it, and each removal of its circle. */
+function emphasized(mode: 'drive' | 'watch') {
+  const shown: Entry[] = []
+  const played: StoredEvent[] = []
+  const asked: Asked[] = []
+  const emphases: { emphasis: Emphasis; after: StoredEvent | undefined; entry?: Entry }[] = []
+  const removed: Emphasis[] = []
+  const showEmphasis = (emphasis: Emphasis) => {
+    emphases.push({ emphasis, after: played.at(-1), entry: shown.at(-1) })
+    return () => removed.push(emphasis)
+  }
+  const backend = createDemoBackend(
+    loan as Recording,
+    { ...PACE, emphasisMs: EMPHASIS_MS },
+    (entry) => {
+      shown.push(entry)
+      return () => {}
+    },
+    0,
+    {
+      mode,
+      awaitGesture: (target, first) =>
+        mode === 'watch'
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => asked.push({ target, first, make: resolve })),
+      showEmphasis,
+    },
+  )
+  const source = new backend.EventSource('/api/checks/demo/events')
+  for (const type of new Set(loan.events.map((event) => event.type))) {
+    source.addEventListener(type, (frame) => {
+      played.push({ type, seq: Number(frame.lastEventId) } as StoredEvent)
+    })
+  }
+  return { backend, emphases, removed, played, asked }
+}
+
+test('a turn that brings a total marked as a large gap is followed by the gap emphasis', async () => {
+  vi.useFakeTimers()
+  try {
+    const { backend, emphases } = emphasized('watch')
+    await vi.runAllTimersAsync()
+    await backend.finished
+    const gaps = emphases.filter(({ emphasis }) => emphasis.mark === 'gap')
+    expect(gaps).toHaveLength(1)
+    // The pension fund's offer's turn: the dealer's total stands 20,527 ₪ above it.
+    expect(gaps[0].after).toEqual({ type: 'turn.status', seq: 39 })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("a shorter term that lowers the recommended offer's interest is followed by the saving", async () => {
+  vi.useFakeTimers()
+  try {
+    const { backend, emphases } = emphasized('watch')
+    await vi.runAllTimersAsync()
+    await backend.finished
+    const savings = emphases.filter(({ emphasis }) => emphasis.mark === 'saving')
+    // 20,874 ₪ of interest over 60 months, 18,742 ₪ over 54.
+    expect(savings.map(({ emphasis }) => emphasis)).toEqual([{ mark: 'saving', amount: '2132' }])
+    expect(savings[0].entry).toEqual({ press: REPLY_HEADINGS[1], within: '.chat-log' })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("watching, each emphasis holds the replay for emphasisMs and the gap's circle is then removed", async () => {
+  vi.useFakeTimers()
+  try {
+    const { emphases, removed, played } = emphasized('watch')
+    while (emphases.length === 0) await vi.advanceTimersByTimeAsync(10)
+    const count = played.length
+    await vi.advanceTimersByTimeAsync(EMPHASIS_MS - 20)
+    expect(played).toHaveLength(count)
+    expect(removed).toEqual([])
+    await vi.advanceTimersByTimeAsync(20)
+    expect(removed).toEqual([{ mark: 'gap' }])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("the saving's circle stays to the end, and finished waits for the popup", async () => {
+  vi.useFakeTimers()
+  try {
+    const { backend, emphases, removed } = emphasized('watch')
+    let ended = false
+    void backend.finished.then(() => (ended = true))
+    while (emphases.length < 2) await vi.advanceTimersByTimeAsync(10)
+    await vi.advanceTimersByTimeAsync(EMPHASIS_MS - 20)
+    expect(ended).toBe(false)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(ended).toBe(true)
+    expect(removed).toEqual([{ mark: 'gap' }])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("driving, the gap's circle holds before the next mark and leaves as that step starts", async () => {
+  vi.useFakeTimers()
+  try {
+    const { emphases, removed, asked } = emphasized('drive')
+    let made = 0
+    while (emphases.length === 0) {
+      await vi.advanceTimersByTimeAsync(10)
+      for (const gesture of asked.slice(made)) gesture.make()
+      made = asked.length
+    }
+    await vi.advanceTimersByTimeAsync(EMPHASIS_MS - 20)
+    expect(asked).toHaveLength(made)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(asked).toHaveLength(made + 1)
+    expect(asked[made].target).toEqual({ sends: '.term-form' })
+    expect(removed).toEqual([{ mark: 'gap' }])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a recording with one offer only has no emphasis', async () => {
+  vi.useFakeTimers()
+  try {
+    const emphases: Emphasis[] = []
+    const backend = createDemoBackend(recording, { ...PACE, emphasisMs: EMPHASIS_MS }, noEntry, 0, {
+      mode: 'watch',
+      awaitGesture: () => Promise.resolve(),
+      showEmphasis: (emphasis) => {
+        emphases.push(emphasis)
+        return () => {}
+      },
+    })
+    await vi.runAllTimersAsync()
+    await backend.finished
+    expect(emphases).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a demo that opens signed out answers nobody until it signs in', async () => {
+  const backend = createDemoBackend(recording, PACE, noEntry, 0, undefined, { signedIn: false })
+  expect((await backend.fetch('/api/auth/me')).status).toBe(401)
+  backend.signIn()
+  expect(await (await backend.fetch('/api/auth/me')).json()).toMatchObject({ name: 'הדגמה' })
+})
+
+test('the backend counts the sends of its recording', () => {
+  expect(createDemoBackend(loan as Recording, PACE, noEntry).sends).toBe(7)
 })

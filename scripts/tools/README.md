@@ -9,8 +9,8 @@ act on the stack's EC2 instance. Each prints its full usage with `--help`.
   their next sign-in is a first visit, `--clone <from> <to>`, which copies one account's checks
   to another that has no records, `--ec2 --preview --copy-live`, which replaces the preview's
   database with production's and migrates it (`--copy-live` alone does it for this machine's
-  database), and `--demo-check <check-id>`, which writes a check's stored events to the recording
-  `demo.html` replays.
+  database), and `--demo-check <check-id> [loan|mortgage]`, which writes a check's stored events to
+  the recording `demo.html` replays for that demo.
 - `turn-timing.sh [--scenario S] [--ask TEXT] [--replies] [--runs N] [--pause S]
   [--keep-as ACCOUNT_ID]` — runs one fixed scenario N times against the local stack with the real
   model and prints each turn's time, each model call's seconds and reasoning tokens, and whether

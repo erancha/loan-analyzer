@@ -27,7 +27,7 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   (`vMAJOR.MINOR`) plus the commits since it, so a checkout needs the tags.
 - The demo page is `frontend/demo.html` with `src/demo/`, not `docs/demo/` as global section 7
   says: it is the real app over a recorded check, so it builds and ships with the page.
-  `sql-helper.sh --demo-check <id>` writes its recording.
+  `sql-helper.sh --demo-check <id> [loan|mortgage]` writes that demo's recording.
 - The layer rules are enforced by `lint-imports` from each `pyproject.toml`: `loan_engine` is
   `service → market → domain`, with `domain` importing no framework but pydantic; `loan_agent`
   is `platform → application → ports → domain`, with `adapters` implementing the ports; of the
@@ -79,26 +79,27 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   `lib/ec2.sh`, `lib/settings-guard.sh` and the pre-commit hook are shared with them byte for byte,
   so change them in all four.
 - `lib/settings-guard.sh` — the checks behind the pre-commit hook.
-- `tools/sql-helper.sh [--ec2]` — psql on the stack's database; `--counts`, `--rows`,
-  `--backup <file>`, `--restore <file>`, `--people`, `--reset <account-id>`, `--reset-all`,
-  `--clone <from> <to>` (refuses a target with records), `--demo-check <id>`; `--ec2 --preview`
-  acts on the preview, and `--ec2 --preview --copy-live` copies production's database into it
-  and migrates it; `--copy-live` alone does the same into the local database. No dump holds the
-  metrics schemas; `deploy.sh --metrics` builds them again after a restore or a copy.
+- `tools/sql-helper.sh [--ec2]` — psql on the stack's database; `--counts`, `--rows`, `--backup
+  <file>`, `--restore <file>`, `--people`, `--reset <account-id>`, `--reset-all`, `--clone <from>
+  <to>` (refuses a target with records), `--demo-check <id> [loan|mortgage]`; `--ec2 --preview` acts
+  on the preview, and `--ec2 --preview --copy-live` copies production's database into it and
+  migrates it; `--copy-live` alone does the same into the local database. No dump holds the metrics
+  schemas; `deploy.sh --metrics` builds them again after a restore or a copy.
 - `tools/lock.sh` — recompiles each component's `requirements.txt` inside its Dockerfile's
   Python image after editing a dependency list.
 - `tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers|
-  mortgage-folder|demo-car] [--ask TEXT] [--replies] [--runs N] [--pause S]
-  [--keep-as ACCOUNT_ID]` — times the agent's turns on one fixed scenario (a one-track offer from
-  the form; a two-track offer, then ceilings of 1,000 and 2,000; as `words-60` and `words-36`, a
-  ceiling typed on the term card and an offer described in words, confirmed on its card; as
-  `five-offers`, two offers from the form and three typed in words that wait on their lenders,
-  answered on their cards; as `mortgage-folder`, a folder loaded from the page's sample mortgage,
-  then questions about its tracks; or, as `demo-car`, the check the demo replays, a dealer's offer
-  typed with no rate against a pension fund's from the form), N times on the local stack with the
-  real model, and checks each recommendation and that every option runs for the check's term, and in
-  a folder that each turn called its tool and stated the amount code computes; `--ask` adds a turn
-  the person types after the scenario, and prints the tools the model called and its answer;
-  `--replies` prints what the person read in every turn; `--keep-as` signs in as that account and
-  keeps the run's check, to read on the local page; it starts its own agent on port 8111 that signs
-  in with a test key, so it needs no Google sign-in and never runs on the preview or production.
+  mortgage-folder|demo-car] [--ask TEXT] [--replies] [--runs N] [--pause S] [--keep-as ACCOUNT_ID]`
+  — times the agent's turns on one fixed scenario (a one-track offer from the form; a two-track
+  offer, then ceilings of 1,000 and 2,000; as `words-60` and `words-36`, a ceiling typed on the term
+  card and an offer described in words, confirmed on its card; as `five-offers`, two offers from the
+  form and three typed in words that wait on their lenders, answered on their cards; as
+  `mortgage-folder`, a folder loaded from the page's sample mortgage, then questions about its
+  tracks; or, as `demo-car`, the check the demo replays, a dealer's offer typed with no rate against
+  a pension fund's from the form, then the shorter term the recommendation suggests), N times on the
+  local stack with the real model, and checks each recommendation and that every option runs for the
+  check's term, and in a folder that each turn called its tool and stated the amount code computes;
+  `--ask` adds a turn the person types after the scenario, and prints the tools the model called and
+  its answer; `--replies` prints what the person read in every turn; `--keep-as` signs in as that
+  account and keeps the run's check, to read on the local page; it starts its own agent on port 8111
+  that signs in with a test key, so it needs no Google sign-in and never runs on the preview or
+  production.

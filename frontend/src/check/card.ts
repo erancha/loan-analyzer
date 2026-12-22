@@ -225,7 +225,7 @@ const NOTABLE_GAP_PERCENT = 2.5
 const LARGE_GAP_PERCENT = 5
 
 /** Whether the option has a total: one whose rate changes to one not known today has none. */
-function hasTotal(option: OptionSaved): boolean {
+export function hasTotal(option: OptionSaved): boolean {
   const change = option.figures.until_change
   return change === undefined || change === null
 }
@@ -308,13 +308,18 @@ function optionCard(
   }
 }
 
+/** An offer's interest as its card states it: what it pays in total beyond its principal. */
+export function interestOf(option: OptionSaved): string {
+  const principal = decimalText(option.loan.tracks[0].principal)
+  return subtractAmounts(option.figures.total_paid, principal)
+}
+
 function priceOf(option: OptionSaved, track: Track, total: boolean): OptionCard['price'] {
   if (option.source === 'example') return null
-  const principal = decimalText(track.principal)
   const interest = total
     ? interestLine(
-        formatShekels(subtractAmounts(option.figures.total_paid, principal)),
-        formatShekels(principal),
+        formatShekels(interestOf(option)),
+        formatShekels(decimalText(track.principal)),
         track.cpi_linked,
       )
     : null

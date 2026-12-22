@@ -311,10 +311,7 @@ test('signed out links to the demo, the WhatsApp invite, the source and the samp
   expect(demo.parentElement).toBe(signInQuestion.parentElement)
   // The demo's tab keeps its tie to this one, so its link into the analyzer can return here.
   expect(demo).toHaveAttribute('rel', 'opener')
-  expect(demo).toHaveAttribute(
-    'title',
-    'שיחה מוקלטת של 150 שניות במהירות רגילה, מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב',
-  )
+  expect(demo).toHaveAttribute('title', 'הדגמה אינטראקטיבית ב-7 צעדים, או צפייה של 90 שניות')
   const invite = new URL(
     screen.getByRole('link', { name: 'הזמנת חברים ב-WhatsApp' }).getAttribute('href') as string,
   )
@@ -325,8 +322,8 @@ test('signed out links to the demo, the WhatsApp invite, the source and the samp
   expect(paragraphs).toEqual([
     "היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ'אט מה הציעו לכם, ועוזר אישי מבוסס בינה מלאכותית" +
       ' משווה ביניהן, מסביר וממליץ. 🏠 חדש: תיק משכנתא עם מסלולים.',
-    `🎁 השימוש בחינם:\n${window.location.origin}`,
-    `▶️ יש גם הדגמה קצרה, בלי להירשם:\n${window.location.origin}/demo.html`,
+    `▶️ הדגמה קצרה, בלי להירשם:\n${window.location.origin}/demo.html`,
+    `🎁 והשימוש עצמו בחינם:\n${window.location.origin}`,
   ])
   const source = screen.getByRole('link', { name: 'קוד המקור ב-GitHub' })
   expect(source).toHaveAttribute('href', 'https://github.com/erancha/loan-analyzer')

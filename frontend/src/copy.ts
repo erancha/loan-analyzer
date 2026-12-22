@@ -67,7 +67,10 @@ export const versionLine = (version: string, commitDate: string) =>
 
 /** How long the recorded check on demo.html replays at 1×, to the nearest ten seconds; a test
  * holds it to the recording. */
-export const DEMO_SECONDS = 150
+export const DEMO_SECONDS = 90
+/** How many times the person sends in the recorded check, each a step the visitor drives; a test
+ * holds it to the recording. */
+export const DEMO_STEPS = 7
 /** The speed the demo's start panel presets: the recording's own pace, so a first-time visitor
  * can read along; the panel and the playback bar switch to 2×. */
 export const DEMO_START_RATE = 1
@@ -78,6 +81,9 @@ export const DEMO_SPEED_HINTS = { 1: 'מהירות רגילה', 2: 'מהירות
 export const DEMO_PATH = '/demo.html'
 /** How far the demo's playback bar jumps back or ahead. */
 export const DEMO_JUMP_SECONDS = 10
+/** The popup beside the recommended offer's interest once a shorter term lowered it; the amount
+ * as the page formats money. */
+export const DEMO_SAVING = (amount: string) => `הריבית קטנה ב-${amount} ₪ לאחר קיצור התקופה 🙂`
 /** The landing card's link to the demo: the bare word, so it shares a phone's line with the
  * sign-in question. */
 export const DEMO_LINK = 'הדגמה'
@@ -85,12 +91,9 @@ export const DEMO_LINK = 'הדגמה'
  * it. */
 export const DEMO_MARK = '▶️'
 export const INVITE_MARK = '💬'
-/** The demo link's tooltip, which only a computer shows: the demo's length at the speed its start
- * panel presets, named, and a recommendation of a computer, where the chat and the card show side
- * by side. */
-export const DEMO_HINT =
-  `שיחה מוקלטת של ${DEMO_SECONDS / DEMO_START_RATE} שניות ב${DEMO_SPEED_HINTS[DEMO_START_RATE]},` +
-  ' מהשאלה הראשונה ועד ההמלצה; מומלץ לראות במסך מחשב'
+/** The demo link's tooltip, which only a computer shows: the steps the visitor drives, or the
+ * demo's length when watched at 1×. */
+export const DEMO_HINT = `הדגמה אינטראקטיבית ב-${DEMO_STEPS} צעדים, או צפייה של ${DEMO_SECONDS} שניות`
 /** The banner over the replayed check on demo.html. */
 export const DEMO_BANNER = 'הדגמה מוקלטת'
 /** The demo's playback bar: pause and resume, the restart, the jumps back and ahead, and the
@@ -105,9 +108,15 @@ export const DEMO_AHEAD = `${DEMO_JUMP_SECONDS} שניות קדימה`
 /** The signs on the jump buttons, which the start panel names too. */
 export const DEMO_JUMP_SIGNS = { back: `−${DEMO_JUMP_SECONDS}`, ahead: `+${DEMO_JUMP_SECONDS}` }
 export const DEMO_SPEED = 'מהירות'
+/** The driven demo's bar: a step back and ahead, a step being one send of the person, and which
+ * step the replay is on. */
+export const DEMO_STEP_BACK = 'צעד קודם'
+export const DEMO_STEP_AHEAD = 'צעד הבא'
+export const DEMO_STEP_OF = (current: number, total: number) => `צעד ${current} מתוך ${total}`
 /** The panel a first visit to demo.html opens over the waiting replay: its title, the speed
  * question its buttons answer, the length at the chosen speed, the ways to pause, the jump
- * buttons' line around their two signs, and the button that starts the replay. */
+ * buttons' line around their two signs, the line that suggests a computer to a phone, the
+ * button that starts the replay, and the link that skips the demo for the analyzer. */
 export const DEMO_START = {
   title: 'לפני שמתחילים',
   speed: 'באיזו מהירות לצפות?',
@@ -123,7 +132,32 @@ export const DEMO_START = {
       ` ${DEMO_JUMP_SECONDS} שניות קדימה.`,
   },
   start: 'התחלת ההדגמה',
+  skip: 'דילוג ומעבר לעוזר האישי',
+  device: 'ההדגמה עובדת היטב גם בנייד, אבל מומלץ לחוות אותה לראשונה במחשב.',
+  what: 'מה להדגים?',
+  demos: { loan: 'הלוואה', mortgage: 'משכנתא (בקרוב)' },
+  how: 'איך?',
+  modes: { drive: 'לנסות בעצמי', watch: 'רק לצפות' },
+  steps: (count: number) => `${count} צעדים`,
+  drives: 'ההדגמה עוצרת בכל צעד ומסמנת איפה ללחוץ.',
 }
+/** The line above the control of the driven replay's first click, saying a click moves the demo
+ * on, since the sign on the control alone looks as it does when the visitor watches. */
+export const DEMO_CLICK_LINE = 'לחצו כאן כדי להמשיך'
+
+/** The line beside the driven demo's sign on a box it waits on: on a computer any key types the
+ * recorded value, on a touch screen a tap. */
+export const DEMO_TYPE_LINE = {
+  key: 'לחצו על מקש כלשהו כדי להקליד',
+  finger: 'הקישו כאן כדי להקליד',
+}
+/** Laid over an open term card while the driven demo waits on the chat box, where the person
+ * went on describing an offer instead of answering the card. */
+export const DEMO_TERM_CARD_NOTE =
+  'אפשר להתעלם מהטופס בינתיים: כל עוד ההחזר המרבי או מספר החודשים עדיין לא הוחלטו, אפשר להמשיך' +
+  " ולכתוב בצ'אט למטה את ההצעות שקיבלת."
+/** The name of the bar's progress, which fills with the time played or the steps made. */
+export const DEMO_PROGRESS = 'התקדמות ההדגמה'
 /** The notice on demo.html when the visitor's action needs a server: the sentence, then its link
  * into the analyzer, which ends it. */
 export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדגמה. כדי לנסות בעצמך,'
@@ -134,14 +168,14 @@ export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
 export const DEMO_ENDED = { title: 'ההדגמה הסתיימה', enter: 'חזרה לעוזר האישי' } as const
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
 /** The invite message's three paragraphs, in the voice of the friend who sends it. pitch says
- * who the analyzer is for and how it works; site leads into the page's own address; demo leads
- * into the demo's address, which needs no sign-in. */
+ * who the analyzer is for and how it works; demo leads into the demo's address, which needs no
+ * sign-in; site leads into the page's own address. */
 export const INVITE_MESSAGE = {
   pitch:
     'היי! 👋 מתלבטים בין הצעות להלוואה? כותבים בצ\'אט מה הציעו לכם, ועוזר אישי מבוסס בינה מלאכותית' +
     ' משווה ביניהן, מסביר וממליץ. 🏠 חדש: תיק משכנתא עם מסלולים.',
-  site: '🎁 השימוש בחינם:',
-  demo: `${DEMO_MARK} יש גם הדגמה קצרה, בלי להירשם:`,
+  demo: `${DEMO_MARK} הדגמה קצרה, בלי להירשם:`,
+  site: '🎁 והשימוש עצמו בחינם:',
 }
 export const SOURCE_LINK = 'קוד המקור ב-GitHub'
 

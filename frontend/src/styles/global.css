@@ -13,6 +13,11 @@
   --accent: #1f5fbf;
   --green: #1d7a46;
   --green-bg: #e3f4ea;
+  /* The demo's progress, a colour per quarter played, from cool to green. */
+  --progress-q1: #3b6fd4;
+  --progress-q2: #1f8fb0;
+  --progress-q3: #1f9a78;
+  --progress-q4: var(--green);
   --amber: #a35f00;
   --amber-bg: #fdf0d9;
   --falling: #e0a800;
@@ -43,6 +48,10 @@
     --accent: #6ea4f0;
     --green: #5fcf8f;
     --green-bg: #17301f;
+    --progress-q1: #6f9bf0;
+    --progress-q2: #4fb8d6;
+    --progress-q3: #4cc59f;
+    --progress-q4: var(--green);
     --amber: #f0b45a;
     --amber-bg: #33260f;
     --falling: #f0c94a;
@@ -2581,6 +2590,17 @@ button.checks-new {
   margin-inline-start: 4px;
 }
 
+/* The step ahead reads its caption before its arrow. */
+.demo-step-ahead .demo-caption {
+  margin-inline: 0 4px;
+}
+
+/* Which step the driven replay is on, between the step buttons. */
+.demo-step {
+  color: var(--mute);
+  white-space: nowrap;
+}
+
 /* A phone's bar keeps to one row: pause and restart show their signs alone. */
 @media (max-width: 899px) {
   .demo-controls {
@@ -2694,8 +2714,13 @@ button.checks-new {
   font-size: 0.85rem;
 }
 
+/* Each question sits on the row of choices it asks about, apart from the row above it. */
+.demo-start .demo-start-question {
+  margin-bottom: 4px;
+}
+
 .demo-start .opening-choices {
-  margin-bottom: 6px;
+  margin-bottom: 16px;
 }
 
 .demo-start .opening-choice {
@@ -2877,4 +2902,188 @@ button.checks-new {
 /* A note's link to another check stands apart from the text above it. */
 .check-note > button {
   margin-block-start: 12px;
+}
+
+/* A control the driven demo waits on holds the tap sign, pulsing until the visitor's gesture; the
+   sign jumps once more when the visitor tries another control. */
+.demo-tap.demo-tap-waiting {
+  animation: demo-tap-waiting 1.2s ease-in-out infinite;
+}
+
+.demo-tap.demo-tap-waiting.demo-tap-again {
+  animation:
+    demo-tap-again 0.4s ease-out,
+    demo-tap-waiting 1.2s ease-in-out 0.4s infinite;
+}
+
+@keyframes demo-tap-waiting {
+  50% {
+    scale: 1.25;
+  }
+}
+
+@keyframes demo-tap-again {
+  from {
+    scale: 1.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-tap.demo-tap-waiting {
+    animation: none;
+  }
+}
+
+/* A thin, see-through stroke, the way a marker rings a figure, so the text it crosses still
+ * reads. */
+.demo-circle {
+  position: absolute;
+  z-index: 40;
+  pointer-events: none;
+  overflow: visible;
+  fill: none;
+  stroke-width: 2.5px;
+  stroke-opacity: 0.55;
+  stroke-linecap: round;
+  animation: demo-circle 0.5s ease-out;
+}
+
+.demo-circle-gap {
+  stroke: var(--gap-large);
+}
+
+.demo-circle-saving {
+  stroke: var(--green);
+}
+
+@keyframes demo-circle {
+  from {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+.demo-popup {
+  position: absolute;
+  z-index: 41;
+  pointer-events: none;
+  padding: 0.5rem 0.8rem;
+  border: 2px solid var(--green);
+  border-radius: 8px;
+  background: var(--green-bg);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+  max-width: calc(100vw - 24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-circle {
+    animation: none;
+  }
+}
+
+/* The demo's progress takes a row of its own across the bar, under its buttons. */
+.demo-progress {
+  flex-basis: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.demo-progress-fill {
+  height: 100%;
+  transition:
+    width 0.25s linear,
+    background-color 0.4s;
+}
+
+.demo-progress-q1 {
+  background: var(--progress-q1);
+}
+
+.demo-progress-q2 {
+  background: var(--progress-q2);
+}
+
+.demo-progress-q3 {
+  background: var(--progress-q3);
+}
+
+.demo-progress-q4 {
+  background: var(--progress-q4);
+}
+
+.demo-controls .demo-time {
+  font-size: 0.75rem;
+}
+
+/* The driven demo's line above a box it waits on, saying a key types into it. */
+.demo-type-line {
+  position: fixed;
+  z-index: 30;
+  translate: -50% calc(-100% - 8px);
+  pointer-events: none;
+  max-width: calc(100vw - 24px);
+  padding: 0.3rem 0.7rem;
+  border: 2px solid var(--amber);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 20%);
+}
+
+/* The driven demo's note laid over an open term card it lets the visitor leave: the card shows
+ * dimmed under it, and clicks go through to the card, which the demo's gate holds. */
+.demo-card-note {
+  position: fixed;
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  pointer-events: none;
+}
+
+.demo-card-note[hidden] {
+  display: none;
+}
+
+.demo-card-note p {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border: 2px solid var(--amber);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.5;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+}
+
+/* The start panel's way past the demo: a text link, so the start button stays the one action. */
+/* The start panel's line suggesting a computer first, which only a touch screen shows. */
+.demo-start .demo-start-device {
+  display: none;
+  font-size: 0.85rem;
+  color: var(--mute);
+}
+
+@media (pointer: coarse) {
+  .demo-start .demo-start-device {
+    display: block;
+  }
+}
+
+.demo-start .demo-start-skip {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  font-size: 0.9rem;
 }

@@ -134,10 +134,14 @@ function incrementDigits(digits: string): string {
  * fractional digit.
  */
 export function formatAmount(amount: string): string {
+  return wholeShekels(amount).replace(/\B(?=(\d{3})+$)/g, ',')
+}
+
+/** An amount in whole shekels, rounded half up on the first fractional digit: 1804.5 -> 1805. */
+export function wholeShekels(amount: string): string {
   assertDecimal(amount)
   const [whole, fraction = ''] = amount.split('.')
-  const rounded = fraction !== '' && fraction[0] >= '5' ? incrementDigits(whole) : whole
-  return rounded.replace(/\B(?=(\d{3})+$)/g, ',')
+  return fraction !== '' && fraction[0] >= '5' ? incrementDigits(whole) : whole
 }
 
 export const MINUS = '−'

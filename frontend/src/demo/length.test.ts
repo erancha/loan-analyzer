@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest'
-import { DEMO_SECONDS } from '../copy.ts'
+import { DEMO_SECONDS, DEMO_STEPS } from '../copy.ts'
 import { createDemoBackend } from './backend.ts'
 import type { Recording } from './backend.ts'
 import { PACE } from './pace.ts'
-import recording from './recording.json'
+import recording from './recording.loan.json'
 
 test("the seconds the demo's link promises are its length at 1×", async () => {
   vi.useFakeTimers()
@@ -17,4 +17,8 @@ test("the seconds the demo's link promises are its length at 1×", async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('the steps the demo link promises are the sends of the recording', () => {
+  expect(createDemoBackend(recording as Recording, PACE, () => () => {}).sends).toBe(DEMO_STEPS)
 })

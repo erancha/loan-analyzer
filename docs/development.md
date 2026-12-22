@@ -120,23 +120,22 @@ Docker runs the stack; `deploy.sh` and `docker-helper.sh` stop when it is not re
 - [`test.sh`](../scripts/test.sh) — the quality gate, above.
 - [`init-env.sh`](../scripts/init-env.sh) — creates the settings files, above; `--force`
   replaces existing ones, hand-filled keys included.
-- `tools/` — hands-on tools: [`sql-helper.sh`](../scripts/tools/sql-helper.sh) (psql on the
-  stack's database: a shell, `-c`, a SQL file, row counts and rows of every table,
-  `--backup <file>` and `--restore <file>` of the whole database, and `--people` with
-  `--reset <account-id>` or `--reset-all`, which delete a person's records so their next
-  sign-in is a first visit, `--clone <from> <to>`, which copies one account's checks to another
-  with no records, and `--demo-check <id>`, which writes a check's stored events to the
-  recording `demo.html` replays; `--ec2` first acts on the instance, `--ec2 --preview` on the
-  preview, and `--ec2 --preview --copy-live` copies production's database into it; `--copy-live`
-  alone copies it into this machine's database and migrates it there; no dump holds the metrics
-  views),
+- `tools/` — hands-on tools: [`sql-helper.sh`](../scripts/tools/sql-helper.sh) (psql on the stack's
+  database: a shell, `-c`, a SQL file, row counts and rows of every table, `--backup <file>` and
+  `--restore <file>` of the whole database, and `--people` with `--reset <account-id>` or
+  `--reset-all`, which delete a person's records so their next sign-in is a first visit, `--clone
+  <from> <to>`, which copies one account's checks to another with no records, and `--demo-check <id>
+  [loan|mortgage]`, which writes a check's stored events to the recording `demo.html` replays for
+  that demo; `--ec2` first acts on the instance, `--ec2 --preview` on the preview, and `--ec2
+  --preview --copy-live` copies production's database into it; `--copy-live` alone copies it into
+  this machine's database and migrates it there; no dump holds the metrics views),
   [`lock.sh`](../scripts/tools/lock.sh) (recompiles `mcp-server/requirements.txt` and
   `backend/requirements.txt` inside each Dockerfile's Python image; run it after editing a
-  dependency list) and [`turn-timing.sh`](../scripts/tools/turn-timing.sh) (runs one fixed
-  scenario several times against the local stack with the real model, through an agent of its
-  own that signs in with a test key, and prints each turn's time, each model call's seconds and
-  reasoning tokens, and whether each recommendation is the right one).
-  [`tools/README.md`](../scripts/tools/README.md) lists them.
+  dependency list) and [`turn-timing.sh`](../scripts/tools/turn-timing.sh) (runs one fixed scenario
+  several times against the local stack with the real model, through an agent of its own that signs
+  in with a test key, and prints each turn's time, each model call's seconds and reasoning tokens,
+  and whether each recommendation is the right one). [`tools/README.md`](../scripts/tools/README.md)
+  lists them.
 
 `scripts/common.sh` holds what the scripts share: the repo paths, the help printer, the loader
 of the settings files, Compose access, and the virtualenv setup for the engine and the agent.

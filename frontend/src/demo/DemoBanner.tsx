@@ -31,7 +31,13 @@ function openedFromAnalyzerTab(): boolean {
  * shows the analyzer, so the visitor returns there; otherwise, or when the browser refuses the
  * close, it loads the analyzer in the demo's tab.
  */
-function EnterLink({ label = DEMO_ENTER, className }: { label?: string; className?: string }) {
+export function EnterLink({
+  label = DEMO_ENTER,
+  className,
+}: {
+  label?: string
+  className?: string
+}) {
   return (
     <a
       href="/"

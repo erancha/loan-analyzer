@@ -44,10 +44,12 @@
 #                                                    the local agent: reproduces locally what
 #                                                    people saw in production; asks to type the
 #                                                    database's name
-#   ./scripts/tools/sql-helper.sh --demo-check <id>  write the stored events of the check with that
+#   ./scripts/tools/sql-helper.sh --demo-check <id> [loan|mortgage]
+#                                                    write the stored events of the check with that
 #                                                    id (the #check= part of the page's URL) to
-#                                                    frontend/src/demo/recording.json, the
-#                                                    recording demo.html replays
+#                                                    frontend/src/demo/recording.<demo>.json, the
+#                                                    recording demo.html replays for that demo
+#                                                    (loan when none is named)
 #   -h, --help                                       show this help
 #
 # Examples:
@@ -78,7 +80,6 @@ PEOPLE_SQL="$SCRIPT_DIR/tools/sql/people.sql"
 RESET_SQL="$SCRIPT_DIR/tools/sql/reset-people.sql"
 CLONE_SQL="$SCRIPT_DIR/tools/sql/clone-person.sql"
 DEMO_CHECK_SQL="$SCRIPT_DIR/tools/sql/demo-check.sql"
-DEMO_RECORDING="$ROOT/frontend/src/demo/recording.json"
 ROWS_LIMIT=20
 
 TARGET=local
@@ -142,8 +143,10 @@ fi
 
 DEMO_CHECK=""
 if [[ "${1:-}" == --demo-check ]]; then
-  [[ -n "${2:-}" && $# -eq 2 ]] || { print_help >&2; exit 2; }
+  [[ -n "${2:-}" && $# -le 3 && "${3:-loan}" =~ ^(loan|mortgage)$ ]] ||
+    { print_help >&2; exit 2; }
   DEMO_CHECK="$2"
+  DEMO_RECORDING="$ROOT/frontend/src/demo/recording.${3:-loan}.json"
   set --
 fi
 

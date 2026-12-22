@@ -422,7 +422,9 @@ def _demo_car() -> Scenario:
     offer typed as dealers word it, 60 payments of 3,190 ₪ with no rate, which waits on the card
     until its fixed, unlinked reading of 10.04% is confirmed and gives the check its term; the
     ceiling question that follows the recommendation, answered with 3,200 ₪, which the dealer's
-    payment fits; then a pension fund's offer from the form at prime + 0.5%, which costs less."""
+    payment fits; then a pension fund's offer at prime + 0.5%, which costs less, on the form the
+    offer chip opens; and the shorter term of 54 months the recommendation's card suggests under
+    that ceiling, confirmed on the card."""
     limit = Decimal(3200)
     return Scenario(
         [
@@ -451,8 +453,35 @@ def _demo_car() -> Scenario:
                 checks_recommendation=True,
                 options=1,
             ),
+            Step(
+                "offer chip",
+                "POST",
+                "/offer-sample",
+                {"text": "קיבלתי הצעה להלוואה מגורם מממן"},
+                takes_turn=True,
+                ceiling=limit,
+                options=1,
+            ),
             _offer_step(
                 "pension fund, form", "קרן הפנסיה", [("prime", "0.5", False)], 60, ceiling=limit
+            ),
+            Step(
+                "shorter term",
+                "PUT",
+                "/term",
+                {"term_months": 54, "payment_ceiling": None},
+                takes_turn=False,
+            ),
+            Step(
+                "shorter term confirmed",
+                "POST",
+                "/term-confirmation",
+                {"text": "אישור: 54 חודשים"},
+                takes_turn=True,
+                ceiling=limit,
+                checks_recommendation=True,
+                # The dealer quoted 60 months, so at 54 its offer waits on the dealer's answer.
+                options=1,
             ),
         ],
         2,
