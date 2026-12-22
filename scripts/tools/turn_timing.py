@@ -422,7 +422,7 @@ def _demo_car() -> Scenario:
     offer typed as dealers word it, 60 payments of 3,190 ₪ with no rate, which waits on the card
     until its fixed, unlinked reading of 10.04% is confirmed and gives the check its term; the
     ceiling question that follows the recommendation, answered with 3,200 ₪, which the dealer's
-    payment fits; then a pension fund's offer at prime + 0.5%, which costs less, on the form the
+    payment fits; then a pension fund's offer at prime + 1%, which costs less, on the form the
     offer chip opens; and the shorter term of 54 months the recommendation's card suggests under
     that ceiling, confirmed on the card."""
     limit = Decimal(3200)
@@ -463,7 +463,7 @@ def _demo_car() -> Scenario:
                 options=1,
             ),
             _offer_step(
-                "pension fund, form", "קרן הפנסיה", [("prime", "0.5", False)], 60, ceiling=limit
+                "pension fund, form", "קרן הפנסיה", [("prime", "1", False)], 60, ceiling=limit
             ),
             Step(
                 "shorter term",

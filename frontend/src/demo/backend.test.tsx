@@ -754,6 +754,26 @@ test('driving, a replay started at a step has played the sends before it and ask
   }
 })
 
+test('driving, the step after the last rushes through the last step to the end within a second, its gestures made', async () => {
+  vi.useFakeTimers()
+  try {
+    const whole = driven()
+    await driveToEnd(whole)
+
+    const { backend, asked, played } = driven({ step: 8 })
+    let ended = false
+    void backend.finished.then(() => (ended = true))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(ended).toBe(true)
+    expect(asked).toHaveLength(0)
+    expect(played).toEqual(whole.played)
+    expect(backend.step()).toEqual({ current: 7, total: 7 })
+    expect(backend.progress()).toEqual({ done: whole.asked.length, total: whole.asked.length })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('watching, the replay waits on no gesture', async () => {
   vi.useFakeTimers()
   try {
@@ -828,8 +848,8 @@ test("a shorter term that lowers the recommended offer's interest is followed by
     await vi.runAllTimersAsync()
     await backend.finished
     const savings = emphases.filter(({ emphasis }) => emphasis.mark === 'saving')
-    // 20,874 ₪ of interest over 60 months, 18,742 ₪ over 54.
-    expect(savings.map(({ emphasis }) => emphasis)).toEqual([{ mark: 'saving', amount: '2132' }])
+    // 22,951 ₪ of interest over 60 months, 20,599 ₪ over 54.
+    expect(savings.map(({ emphasis }) => emphasis)).toEqual([{ mark: 'saving', amount: '2352' }])
     expect(savings[0].entry).toEqual({ press: REPLY_HEADINGS[1], within: '.chat-log' })
   } finally {
     vi.useRealTimers()

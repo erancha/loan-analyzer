@@ -103,6 +103,7 @@ export const DEMO_RESUME = 'המשך'
 /** The pause button's tooltip: the two ways to pause and resume without reaching for the bar. */
 export const DEMO_PAUSE_HINT = 'אפשר גם בלחיצה על אזור ריק בשיחה, או במקש הרווח'
 export const DEMO_RESTART = 'מההתחלה'
+export const DEMO_TO_END = 'לסיום'
 export const DEMO_BACK = `${DEMO_JUMP_SECONDS} שניות אחורה`
 export const DEMO_AHEAD = `${DEMO_JUMP_SECONDS} שניות קדימה`
 /** The signs on the jump buttons, which the start panel names too. */
@@ -163,9 +164,30 @@ export const DEMO_PROGRESS = 'התקדמות ההדגמה'
 export const DEMO_UNAVAILABLE = 'הפעולה הזאת לא זמינה בהדגמה. כדי לנסות בעצמך,'
 export const DEMO_ENTER = 'נכנסים לניתוח הלוואות'
 export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
-/** The panel the end of the replay brings: its title, and the line before the link into the
- * analyzer. */
-export const DEMO_ENDED = { title: 'ההדגמה הסתיימה', enter: 'חזרה לעוזר האישי' } as const
+/** The steps of the replay a claim of the end panel names: one step, or the first and last. */
+export const DEMO_STEPS_NAMED = (steps: readonly [number] | readonly [number, number]) =>
+  steps.length === 1 ? `צעד ${steps[0]}` : `צעדים ${steps[0]}–${steps[1]}`
+/** The panel the end of the replay brings: its title; what the car-loan demo showed, one
+ * paragraph whose every claim names the steps of the replay that show it (said, then its steps
+ * in parentheses, then what follows them); the closing line; the link into the analyzer. */
+export const DEMO_ENDED = {
+  title: 'ההדגמה הסתיימה. מה למדנו?',
+  lessons: [
+    {
+      said: 'מאחורי ”3,190 ₪ בחודש“ של סוכנות הרכב הסתתרה ריבית של 10.04%',
+      steps: [2, 3],
+      then: '. ',
+    },
+    {
+      said: 'העוזר שמר על ההחזר בתקרה שבחרת, המליץ על ההצעה הזולה בסך הכול',
+      steps: [4, 6],
+      then: ' ',
+    },
+    { said: 'והראה איך לקצר ולחסוך עוד', steps: [7], then: '. ' },
+  ],
+  closing: 'ההחלטה שלך, בעיניים פקוחות.',
+  enter: 'חזרה לעוזר האישי',
+} as const
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'
 /** The invite message's three paragraphs, in the voice of the friend who sends it. pitch says
  * who the analyzer is for and how it works; demo leads into the demo's address, which needs no

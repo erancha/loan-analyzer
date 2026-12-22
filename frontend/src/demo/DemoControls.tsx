@@ -16,6 +16,7 @@ import {
   DEMO_STEP_AHEAD,
   DEMO_STEP_BACK,
   DEMO_STEP_OF,
+  DEMO_TO_END,
 } from '../copy.ts'
 import type { Mode } from './backend.ts'
 import { EnterLink } from './DemoBanner.tsx'
@@ -280,17 +281,19 @@ function StartPanel({
 
 /**
  * The demo's playback bar: pause and resume, a restart from the beginning at any point, jumps of
- * DEMO_JUMP_SECONDS back and ahead, the speed (1× or 2×), and the time played of the whole
- * replay. On a phone, pause and restart show their signs alone, so the bar keeps to one row. A tap
- * on the conversation and the space bar pause and resume too. Once the replay ends, there is
- * nothing left to hold: pause is disabled and taps change nothing. seek starts the replay again
- * at a demo time within it. On a first visit (start) the replay waits, paused, under a start
- * panel, which the first resume closes, from the panel, the bar or the space bar. A full-width
- * progress bar under the buttons fills with the time played, or, driving, with the gestures made,
- * a colour per quarter. Driving, the bar moves by steps, a step being one send of the person: a
- * step back and ahead (goToStep), and which step the replay is on. The replay waits on the
- * visitor's click at every gesture, at normal speed, so it has no pause, no tap or space bar to
- * pause, no jumps of time, no speed and no time; the start panel's button alone starts it.
+ * DEMO_JUMP_SECONDS back and ahead, a jump to the end, the speed (1× or 2×), and the time played
+ * of the whole replay. On a phone, pause, restart and the jump to the end show their signs alone,
+ * so the bar keeps to one row. A tap on the conversation and the space bar pause and resume too.
+ * Once the replay ends, there is nothing left to hold or skip: pause and the jumps ahead are
+ * disabled and taps change nothing. seek starts the replay again at a demo time within it. On a
+ * first visit (start) the replay waits, paused, under a start panel, which the first resume
+ * closes, from the panel, the bar or the space bar. A full-width progress bar under the buttons
+ * fills with the time played, or, driving, with the gestures made, a colour per quarter.
+ * Driving, the bar moves by steps, a step being one send of the person: a step back and ahead
+ * (goToStep), the step ahead of the last and the jump to the end going to the end panel, and
+ * which step the replay is on. The replay waits on the visitor's click at every gesture, at
+ * normal speed, so it has no pause, no tap or space bar to pause, no jumps of ten seconds, no
+ * speed and no time; the start panel's button alone starts it.
  */
 export function DemoControls({
   clock,
@@ -349,6 +352,19 @@ export function DemoControls({
   const at = step()
   // Once the replay ends, a step back shows the last step again from its start.
   const stepBack = ended ? at.total : at.current - 1
+  const toEnd = (
+    <button
+      type="button"
+      className="demo-step-ahead"
+      aria-label={DEMO_TO_END}
+      title={DEMO_TO_END}
+      disabled={ended}
+      onClick={() => (mode === 'drive' ? goToStep(at.total + 1) : seek(totalMs))}
+    >
+      <span className="demo-caption">{DEMO_TO_END}</span>
+      <span aria-hidden="true">⇤</span>
+    </button>
+  )
   const shown =
     mode === 'drive'
       ? progressOf(made.done, made.total)
@@ -396,12 +412,13 @@ export function DemoControls({
             className="demo-step-ahead"
             aria-label={DEMO_STEP_AHEAD}
             title={DEMO_STEP_AHEAD}
-            disabled={ended || at.current >= at.total}
+            disabled={ended}
             onClick={() => goToStep(at.current + 1)}
           >
             <span className="demo-caption">{DEMO_STEP_AHEAD}</span>
             <span aria-hidden="true">←</span>
           </button>
+          {toEnd}
         </>
       )}
       {mode === 'watch' && (
@@ -425,6 +442,7 @@ export function DemoControls({
           >
             {DEMO_JUMP_SIGNS.ahead}
           </button>
+          {toEnd}
         </>
       )}
       {mode === 'watch' && (

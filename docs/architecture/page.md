@@ -87,11 +87,14 @@ change another control or send something is taken too, and the waiting control's
 a list a phone's own picker changed, with no press to cancel, gets its value back. The tab bar,
 toggles and links stay free, and a control on another tab is reached through its tab button, marked
 first. The progress is the gestures made of all the replay asks for. Since the replay waits on the
-visitor at every step, the bar has no pause, no speed and no jumps of time, and neither a tap nor
-the space bar pauses it. It moves by steps instead, a step being one message the person sent: "צעד
-קודם" and "צעד הבא" reload the page at the start of the step before or after, its earlier events
-already played and its gestures counted in the progress, and "צעד N מתוך 7" names the step. Once the
-replay ends, a step back returns to the start of the last step.
+visitor at every step, the bar has no pause, no speed and no jumps of ten seconds, and neither a
+tap nor the space bar pauses it. It moves by steps instead, a step being one message the person
+sent: "צעד קודם" and "צעד הבא" reload the page at the start of the step before or after, its earlier
+events already played and its gestures counted in the progress, and "צעד N מתוך 7" names the step.
+"צעד הבא" on the last step, and "לסיום" on any step, play the last step twenty times faster, its
+gestures made for the visitor, so the end panel opens at once over the screen the replay ends on.
+Watching, "לסיום" jumps to the replay's end. Once the replay ends, "לסיום" is disabled in both
+modes, and driving, a step back returns to the start of the last step.
 
 Two figures are circled in both modes (`demo/emphasis.ts`), each derived from the events: after the
 turn that first marks a total far above the cheapest, a red ellipse around each such total; after
@@ -120,8 +123,12 @@ action the demo has no answer for never settles, so the page shows no failure of
 closes the demo's tab when the tab it was opened from still shows the analyzer, which returns the
 visitor there; otherwise it loads the analyzer in the demo's tab. Until the replay ends, the
 button that opens a new check is disabled, so a visitor is not led out of the recording midway.
-When it ends, a panel says "ההדגמה הסתיימה" over the same link, drawn as a full-width primary
-button, "חזרה לעוזר האישי"; its ✕ closes it, leaving the replay's last screen in view. On a computer
+When it ends, a panel says "ההדגמה הסתיימה. מה למדנו?" and, in one short paragraph, what the demo
+showed: the rate hidden behind the dealer's monthly payment, the cheapest offer in total within the
+ceiling, the shorter term; each claim names the steps that show it, such as "(צעדים 2–3)", which
+after five seconds, once the summary has been read, restarts the replay at its first step. Under it
+is the same link, drawn as a full-width primary button, "חזרה לעוזר האישי"; its ✕ closes the panel,
+leaving the replay's last screen in view. On a computer
 it floats at the bottom of the window; on a phone it is a card in the page, right under the
 recommendation, so it covers neither the recommendation nor the gain's popup.
 

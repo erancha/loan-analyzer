@@ -110,7 +110,7 @@ async function main() {
   if (root === null) throw new Error('missing #root element')
   createRoot(root).render(
     <StrictMode>
-      <DemoBanner replay={backend.finished} />
+      <DemoBanner replay={backend.finished} goToStep={goToStep} />
       <Root />
     </StrictMode>,
   )

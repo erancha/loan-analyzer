@@ -6,12 +6,13 @@ import {
   DEMO_ENDED,
   DEMO_ENTER,
   DEMO_NOTICE_CLOSE,
+  DEMO_STEPS_NAMED,
   DEMO_UNAVAILABLE,
 } from '../copy.ts'
 import { NEW_CHECK } from '../shell/copy.ts'
 import { DEMO_UNAVAILABLE_EVENT } from './backend.ts'
 import { FOLD_ID } from '../check/RecommendationCard.tsx'
-import { DemoBanner } from './DemoBanner.tsx'
+import { DemoBanner, LESSON_LINKS_AFTER_MS } from './DemoBanner.tsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -19,6 +20,7 @@ afterEach(() => {
 })
 
 const ENDED = Promise.resolve()
+const noJump = () => {}
 /** A replay still playing, so the panel its end brings stays away. */
 const PLAYING = new Promise<void>(() => {})
 
@@ -29,13 +31,13 @@ function refuseAnAction() {
 }
 
 test('the banner alone shows until an action is unavailable', () => {
-  render(<DemoBanner replay={PLAYING} />)
+  render(<DemoBanner replay={PLAYING} goToStep={noJump} />)
   expect(screen.getByText(DEMO_BANNER)).toBeInTheDocument()
   expect(screen.queryByRole('status')).toBeNull()
 })
 
 test('an unavailable action shows the notice, with a link into the analyzer in the same tab', () => {
-  render(<DemoBanner replay={PLAYING} />)
+  render(<DemoBanner replay={PLAYING} goToStep={noJump} />)
   refuseAnAction()
   expect(screen.getByRole('status')).toHaveTextContent(DEMO_UNAVAILABLE)
   const link = screen.getByRole('link', { name: DEMO_ENTER })
@@ -45,7 +47,7 @@ test('an unavailable action shows the notice, with a link into the analyzer in t
 
 test('the notice closes, and the next unavailable action shows it again', async () => {
   const user = userEvent.setup()
-  render(<DemoBanner replay={PLAYING} />)
+  render(<DemoBanner replay={PLAYING} goToStep={noJump} />)
   refuseAnAction()
   await user.click(screen.getByRole('button', { name: DEMO_NOTICE_CLOSE }))
   expect(screen.queryByRole('status')).toBeNull()
@@ -60,7 +62,7 @@ test('the notice closes, and the next unavailable action shows it again', async 
 async function enterWithOpener(opener: unknown) {
   vi.stubGlobal('opener', opener)
   const close = vi.spyOn(window, 'close').mockImplementation(() => {})
-  render(<DemoBanner replay={PLAYING} />)
+  render(<DemoBanner replay={PLAYING} goToStep={noJump} />)
   refuseAnAction()
   const link = screen.getByRole('link', { name: DEMO_ENTER })
   link.addEventListener('click', (event) => event.preventDefault())
@@ -97,7 +99,7 @@ test('the new-check button is held while the recording replays, and released at 
   render(
     <>
       <button type="button">{NEW_CHECK}</button>
-      <DemoBanner replay={replay} />
+      <DemoBanner replay={replay} goToStep={noJump} />
     </>,
   )
   const button = screen.getByRole('button', { name: NEW_CHECK })
@@ -109,22 +111,28 @@ test('the new-check button is held while the recording replays, and released at 
   expect(button).toBeEnabled()
 })
 
-test('once the replay ends, a panel says so, with one button into the analyzer', async () => {
-  render(<DemoBanner replay={ENDED} />)
+test('once the replay ends, a panel says what the demo showed, each with its steps, and leads into the analyzer', async () => {
+  render(<DemoBanner replay={ENDED} goToStep={noJump} />)
 
   const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
   const enter = within(panel).getByRole('link', { name: DEMO_ENDED.enter })
   expect(enter).toHaveAttribute('href', '/')
   expect(enter).toHaveClass('primary')
-  expect(panel).toHaveTextContent(`${DEMO_ENDED.title}${DEMO_ENDED.enter}`)
+  const lessons = DEMO_ENDED.lessons.map(
+    ({ said, steps, then }) => `${said} (${DEMO_STEPS_NAMED(steps)})${then}`,
+  )
+  expect(panel).toHaveTextContent(
+    `${DEMO_ENDED.title}${lessons.join('')}${DEMO_ENDED.closing}${DEMO_ENDED.enter}`,
+    { normalizeWhitespace: false },
+  )
 })
 
 test('the end panel stays away while the replay plays, and closes to show the last screen', async () => {
   const user = userEvent.setup()
-  const { rerender } = render(<DemoBanner replay={PLAYING} />)
+  const { rerender } = render(<DemoBanner replay={PLAYING} goToStep={noJump} />)
   expect(screen.queryByRole('dialog')).toBeNull()
 
-  rerender(<DemoBanner replay={ENDED} />)
+  rerender(<DemoBanner replay={ENDED} goToStep={noJump} />)
   const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
   await user.click(within(panel).getByRole('button', { name: DEMO_NOTICE_CLOSE }))
 
@@ -140,7 +148,7 @@ function renderOverFigures(narrow: boolean) {
         <p>recommendation</p>
         <details id={FOLD_ID} />
       </div>
-      <DemoBanner replay={ENDED} />
+      <DemoBanner replay={ENDED} goToStep={noJump} />
     </>,
   )
 }
@@ -155,4 +163,27 @@ test('on a computer the end panel stays out of the page', async () => {
   renderOverFigures(false)
   const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
   expect(panel.closest('.card')).toBeNull()
+})
+
+test('5 seconds after the end, the steps of each claim restart the replay at the first of them', async () => {
+  vi.useFakeTimers()
+  try {
+    const goToStep = vi.fn<(step: number) => void>()
+    render(<DemoBanner replay={ENDED} goToStep={goToStep} />)
+    await act(async () => {})
+    const [first, second] = DEMO_ENDED.lessons
+    const label = `(${DEMO_STEPS_NAMED(second.steps)})`
+    expect(screen.queryByRole('button', { name: label })).toBeNull()
+
+    act(() => void vi.advanceTimersByTime(LESSON_LINKS_AFTER_MS - 1))
+    expect(screen.queryByRole('button', { name: label })).toBeNull()
+    act(() => void vi.advanceTimersByTime(1))
+
+    act(() => screen.getByRole('button', { name: label }).click())
+    expect(goToStep).toHaveBeenCalledWith(second.steps[0])
+    act(() => screen.getByRole('button', { name: `(${DEMO_STEPS_NAMED(first.steps)})` }).click())
+    expect(goToStep).toHaveBeenLastCalledWith(first.steps[0])
+  } finally {
+    vi.useRealTimers()
+  }
 })

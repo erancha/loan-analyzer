@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FOLD_ID } from '../check/RecommendationCard.tsx'
 import {
@@ -6,6 +6,7 @@ import {
   DEMO_ENDED,
   DEMO_ENTER,
   DEMO_NOTICE_CLOSE,
+  DEMO_STEPS_NAMED,
   DEMO_UNAVAILABLE,
 } from '../copy.ts'
 import { NEW_CHECK } from '../shell/copy.ts'
@@ -88,11 +89,28 @@ function usePlaceInPage(): HTMLElement | null {
   return place
 }
 
-/** The panel the end of the replay brings: the demo is over, and a button into the analyzer,
- * whose landing page explains the rest. On a phone it sits in the page and scrolls into view.
+// How long the end panel is read before the steps of its claims become links, so a visitor
+// reads the summary before leaving it for a step.
+export const LESSON_LINKS_AFTER_MS = 5_000
+
+/** The panel the end of the replay brings: the demo is over, what it showed with the steps that
+ * show each claim, and a button into the analyzer, whose landing page explains the rest. From
+ * LESSON_LINKS_AFTER_MS on, a claim's steps restart the replay at the first of them, which plays
+ * on to this panel again. On a phone it sits in the page and scrolls into view.
  * It closes to leave the replay's last screen in view. */
-function EndedPanel({ onClose }: { onClose: () => void }) {
+function EndedPanel({
+  onClose,
+  goToStep,
+}: {
+  onClose: () => void
+  goToStep: (step: number) => void
+}) {
   const titleId = useId()
+  const [linked, setLinked] = useState(false)
+  useEffect(() => {
+    const link = setTimeout(() => setLinked(true), LESSON_LINKS_AFTER_MS)
+    return () => clearTimeout(link)
+  }, [])
   const place = usePlaceInPage()
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -104,6 +122,29 @@ function EndedPanel({ onClose }: { onClose: () => void }) {
       <p id={titleId} className="demo-ended-title">
         {DEMO_ENDED.title}
       </p>
+      <p>
+        {DEMO_ENDED.lessons.map(({ said, steps, then }) => {
+          const named = `(${DEMO_STEPS_NAMED(steps)})`
+          return (
+            <Fragment key={named}>
+              {said}{' '}
+              {linked ? (
+                <button
+                  type="button"
+                  className="link-button demo-ended-steps"
+                  onClick={() => goToStep(steps[0])}
+                >
+                  {named}
+                </button>
+              ) : (
+                <span className="demo-ended-steps">{named}</span>
+              )}
+              {then}
+            </Fragment>
+          )
+        })}
+        {DEMO_ENDED.closing}
+      </p>
       <EnterLink label={DEMO_ENDED.enter} className="primary" />
     </div>
   )
@@ -114,12 +155,19 @@ function EndedPanel({ onClose }: { onClose: () => void }) {
  * What demo.html shows over the replayed check: the banner that says the page is a recording, and,
  * once the visitor tries an action only a server could carry out, a notice that it is unavailable
  * here, with a link into the analyzer. The notice stays until closed and returns with the next
- * such action. Once the replay ends, a panel says the demo is over, with the same link.
+ * such action. Once the replay ends, a panel says the demo is over and what it showed, with the
+ * same link.
  *
  * Until the replay ends, the button that opens a new check is disabled, so a visitor is not led
  * out of the recording midway.
  */
-export function DemoBanner({ replay }: { replay: Promise<void> }) {
+export function DemoBanner({
+  replay,
+  goToStep,
+}: {
+  replay: Promise<void>
+  goToStep: (step: number) => void
+}) {
   const [unavailable, setUnavailable] = useState(false)
   const [ended, setEnded] = useState(false)
   useEffect(() => {
@@ -144,7 +192,7 @@ export function DemoBanner({ replay }: { replay: Promise<void> }) {
           <CloseButton onClose={() => setUnavailable(false)} />
         </p>
       )}
-      {ended && <EndedPanel onClose={() => setEnded(false)} />}
+      {ended && <EndedPanel onClose={() => setEnded(false)} goToStep={goToStep} />}
     </>
   )
 }

@@ -213,7 +213,7 @@ test('once the replay ends, a tap on the conversation changes nothing', async ()
   expect(clock.paused()).toBe(false)
 })
 
-test('the jumps start the replay ten seconds back or ahead, and the restart at its beginning', async () => {
+test('the jumps start the replay ten seconds back or ahead, the restart at its beginning, the end button at its end', async () => {
   const user = userEvent.setup()
   renderHeader()
   const seek = vi.fn()
@@ -233,6 +233,8 @@ test('the jumps start the replay ten seconds back or ahead, and the restart at i
   expect(seek).toHaveBeenLastCalledWith(0)
   await user.click(screen.getByRole('button', { name: '10 שניות קדימה' }))
   expect(seek).toHaveBeenLastCalledWith(expect.closeTo(52_000, -3))
+  await user.click(screen.getByRole('button', { name: 'לסיום' }))
+  expect(seek).toHaveBeenLastCalledWith(TOTAL_MS)
 })
 
 test('once the replay ends, the restart and the jump back are left', async () => {
@@ -252,6 +254,7 @@ test('once the replay ends, the restart and the jump back are left', async () =>
   await user.click(await screen.findByRole('button', { name: 'מההתחלה' }))
   expect(seek).toHaveBeenLastCalledWith(0)
   expect(screen.getByRole('button', { name: '10 שניות קדימה' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'לסיום' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: '10 שניות אחורה' }))
   expect(seek).toHaveBeenLastCalledWith(TOTAL_MS - 10_000)
 })
@@ -555,13 +558,29 @@ test('driving, the bar names the step and moves a sent message back or ahead', a
   expect(goToStep).toHaveBeenLastCalledWith(4)
 })
 
-test('driving, the first step has no step back and the last no step ahead', () => {
+test('driving, the first step has no step back, and a step ahead from the last goes to the end', async () => {
+  const user = userEvent.setup()
   renderDriven(1)
   expect(screen.getByRole('button', { name: 'צעד קודם' })).toBeDisabled()
   cleanup()
-  renderDriven(7)
-  expect(screen.getByRole('button', { name: 'צעד הבא' })).toBeDisabled()
+  const goToStep = renderDriven(7)
   expect(screen.getByRole('button', { name: 'צעד קודם' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'צעד הבא' }))
+  expect(goToStep).toHaveBeenLastCalledWith(8)
+})
+
+test('driving, the end button goes to the end from any step', async () => {
+  const user = userEvent.setup()
+  const goToStep = renderDriven(2)
+  await user.click(screen.getByRole('button', { name: 'לסיום' }))
+  expect(goToStep).toHaveBeenLastCalledWith(8)
+})
+
+test('driving, once the replay ends, there is no step ahead and no end button', async () => {
+  renderDriven(7, Promise.resolve())
+  await act(async () => {})
+  expect(screen.getByRole('button', { name: 'צעד הבא' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'לסיום' })).toBeDisabled()
 })
 
 test('driving, once the replay ends, a step back returns to the start of the last step', async () => {

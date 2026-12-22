@@ -2590,7 +2590,7 @@ button.checks-new {
   margin-inline-start: 4px;
 }
 
-/* The step ahead reads its caption before its arrow. */
+/* The step ahead and the jump to the end read their caption before their sign. */
 .demo-step-ahead .demo-caption {
   margin-inline: 0 4px;
 }
@@ -2887,8 +2887,23 @@ button.checks-new {
   font-size: 1.05rem;
 }
 
-.demo-ended button {
+.demo-ended > button {
   float: inline-end;
+}
+
+/* A claim's steps, a quiet aside that never breaks across lines. */
+.demo-ended-steps {
+  color: var(--mute);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+/* Once they lead to their steps, they read as a link. */
+button.demo-ended-steps {
+  padding: 0;
+  color: var(--accent);
+  font-size: 0.85em;
+  text-decoration: underline;
 }
 
 /* The way into the analyzer spans the panel, a link drawn as the card's primary button. */
@@ -3000,9 +3015,9 @@ body:has(.demo-starting) .demo-tap {
 /* The demo's progress takes a row of its own across the bar, under its buttons. */
 .demo-progress {
   flex-basis: 100%;
-  height: 6px;
+  height: 12px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 6px;
   background: var(--line);
 }
 

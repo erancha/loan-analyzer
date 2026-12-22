@@ -459,6 +459,9 @@ function resumePoint(steps: Step[], startMs: number): { index: number; atMs: num
   return { index, atMs }
 }
 
+// How many times faster the last step plays when the visitor skips it for the end.
+const RUSH = 20
+
 /**
  * The page's backend for the demo: one recorded check replayed on a clock, served through a fetch
  * and an EventSource that demo/main.tsx installs before the real app renders.
@@ -466,7 +469,9 @@ function resumePoint(steps: Step[], startMs: number): { index: number; atMs: num
  * - One timeline starts when the backend is created, on a demo clock the visitor can pause and
  *   speed up; totalMs is its length at the recording's pace. It starts at a demo time, or at the
  *   start of a step (one send of the person, counted from 1), with the events due by then already
- *   played; stepStarts gives each step's demo time, and step which one is playing. A stream that
+ *   played; the step after the last plays the last step RUSH times faster, its gestures made for
+ *   the visitor, so the end comes at once with the screen the last step leaves. stepStarts gives
+ *   each step's demo time, and step which one is playing. A stream that
  *   connects later first gets the events already played, as the server's replay does, then the
  *   rest as they play.
  * - A recorded reply is stored whole, so the timeline types it out as cumulative deltas first.
@@ -511,11 +516,18 @@ export function createDemoBackend(
   const isGate = (step: Step) => step.kind === 'gate'
   const gates = steps.filter(isGate).length
   const totalMs = msAt(steps.length)
+  // The step after the last is the last step rushed to the end.
+  const rushing = typeof start !== 'number' && start.step === sendStarts.length + 1
   // A step starts exactly where its send begins; a demo time, after the last step due before it.
   const resume =
     typeof start === 'number'
       ? resumePoint(steps, start)
-      : { index: sendStarts[start.step - 1], atMs: msAt(sendStarts[start.step - 1]) }
+      : stepStart(rushing ? sendStarts.length : start.step)
+  function stepStart(step: number): { index: number; atMs: number } {
+    if (step < 1 || step > sendStarts.length) throw new Error(`the replay has no step ${step}`)
+    return { index: sendStarts[step - 1], atMs: msAt(sendStarts[step - 1]) }
+  }
+  const wait = (ms: number) => clock.wait(rushing ? ms / RUSH : ms)
   let passed = steps.slice(0, resume.index).filter(isGate).length
   // The index of the step playing, or waiting on the visitor.
   let at = resume.index
@@ -530,7 +542,7 @@ export function createDemoBackend(
     let uncircle = () => {}
     for (const [offset, step] of steps.slice(resume.index).entries()) {
       at = resume.index + offset
-      await clock.wait(step.waitMs)
+      await wait(step.waitMs)
       if (step.kind === 'entry') {
         const undo = showEntry(step.entry)
         // The sign on the send button comes between the last key and the send, and empties nothing.
@@ -539,12 +551,12 @@ export function createDemoBackend(
       if (step.kind === 'gate') {
         uncircle()
         uncircle = () => {}
-        await page.awaitGesture(step.target, passed === 0)
+        if (!rushing) await page.awaitGesture(step.target, passed === 0)
         passed += 1
       }
       if (step.kind === 'emphasis') {
         const remove = page.showEmphasis(step.emphasis)
-        await clock.wait(step.holdMs)
+        await wait(step.holdMs)
         // The saving's circle stays to the end of the replay.
         if (step.emphasis.mark === 'gap' && page.mode === 'drive') uncircle = remove
         else if (step.emphasis.mark === 'gap') remove()
