@@ -120,9 +120,10 @@ action the demo has no answer for never settles, so the page shows no failure of
 closes the demo's tab when the tab it was opened from still shows the analyzer, which returns the
 visitor there; otherwise it loads the analyzer in the demo's tab. Until the replay ends, the
 button that opens a new check is disabled, so a visitor is not led out of the recording midway.
-When it ends, a panel in the middle of the screen says "ההדגמה הסתיימה" over the same link, drawn as
-a full-width primary button, "חזרה לעוזר האישי"; its ✕ closes it, leaving the replay's last screen
-in view.
+When it ends, a panel says "ההדגמה הסתיימה" over the same link, drawn as a full-width primary
+button, "חזרה לעוזר האישי"; its ✕ closes it, leaving the replay's last screen in view. On a computer
+it floats at the bottom of the window; on a phone it is a card in the page, right under the
+recommendation, so it covers neither the recommendation nor the gain's popup.
 
 From 900px wide the open check is three columns: the side column (the checks list), the
 conversation, and the recommendation card; a mortgage folder has the first two only. A check that

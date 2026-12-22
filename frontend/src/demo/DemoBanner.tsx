@@ -1,4 +1,6 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { FOLD_ID } from '../check/RecommendationCard.tsx'
 import {
   DEMO_BANNER,
   DEMO_ENDED,
@@ -59,12 +61,45 @@ function CloseButton({ onClose }: { onClose: () => void }) {
   )
 }
 
+// The page shows one pane at a time below this width (global.css switches its layout there too).
+const ONE_PANE = '(max-width: 899px)'
+
+/**
+ * Where the end panel goes on a phone: a place in the page right before the recommendation's
+ * table of figures, so the panel covers neither the recommendation nor the gain's popup over it.
+ * Null on a computer, whose panel floats at the bottom of the window, and on a card with no table.
+ */
+function usePlaceInPage(): HTMLElement | null {
+  const [place] = useState(() => {
+    if (document.getElementById(FOLD_ID) === null || !window.matchMedia(ONE_PANE).matches) {
+      return null
+    }
+    const made = document.createElement('div')
+    made.className = 'demo-ended-place'
+    return made
+  })
+  useLayoutEffect(() => {
+    if (place === null) return
+    const fold = document.getElementById(FOLD_ID)
+    if (fold === null) throw new Error('the table of figures left before the end panel was placed')
+    fold.before(place)
+    return () => place.remove()
+  }, [place])
+  return place
+}
+
 /** The panel the end of the replay brings: the demo is over, and a button into the analyzer,
- * whose landing page explains the rest. It closes to leave the replay's last screen in view. */
+ * whose landing page explains the rest. On a phone it sits in the page and scrolls into view.
+ * It closes to leave the replay's last screen in view. */
 function EndedPanel({ onClose }: { onClose: () => void }) {
   const titleId = useId()
-  return (
-    <div className="demo-ended" role="dialog" aria-labelledby={titleId}>
+  const place = usePlaceInPage()
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (place !== null) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [place])
+  const shown = (
+    <div ref={panel} className="demo-ended" role="dialog" aria-labelledby={titleId}>
       <CloseButton onClose={onClose} />
       <p id={titleId} className="demo-ended-title">
         {DEMO_ENDED.title}
@@ -72,6 +107,7 @@ function EndedPanel({ onClose }: { onClose: () => void }) {
       <EnterLink label={DEMO_ENDED.enter} className="primary" />
     </div>
   )
+  return place === null ? shown : createPortal(shown, place)
 }
 
 /**

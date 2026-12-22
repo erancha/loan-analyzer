@@ -2849,17 +2849,18 @@ button.checks-new {
   margin-inline-start: 12px;
 }
 
-/* The end of the replay: a card in the middle of the screen, in the start panel's look, over the
-   last screen it leaves in view once closed. Its close button sits in the corner. */
+/* The end of the replay: a card at the bottom of the window, in the start panel's look, so the
+   recommendation and the gain's popup above it stay in view. Its close button sits in the
+   corner. On a phone it sits in the page instead (.demo-ended-place). */
 .demo-ended {
   position: fixed;
-  top: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
   left: 50%;
   z-index: 30;
   box-sizing: border-box;
   width: min(var(--form-card-width), calc(100vw - 24px));
   padding: 12px 14px;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -2867,6 +2868,14 @@ button.checks-new {
   color: var(--ink);
   font-size: 0.95rem;
   line-height: 1.5;
+}
+
+/* On a phone the end panel is a card in the page, centered under the recommendation. */
+.demo-ended-place .demo-ended {
+  position: static;
+  width: min(var(--form-card-width), 100%);
+  margin: 12px auto;
+  transform: none;
 }
 
 .demo-ended p {

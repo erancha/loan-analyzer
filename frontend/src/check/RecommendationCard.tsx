@@ -62,7 +62,7 @@ interface FoldProps {
 }
 
 // The card's one table of every option's figures, which a reply's link brings into view.
-const FOLD_ID = 'recommendation-figures'
+export const FOLD_ID = 'recommendation-figures'
 
 /**
  * Opens the table of the figures behind the recommendation, scrolls it into view and highlights it

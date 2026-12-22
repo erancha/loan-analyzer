@@ -10,6 +10,7 @@ import {
 } from '../copy.ts'
 import { NEW_CHECK } from '../shell/copy.ts'
 import { DEMO_UNAVAILABLE_EVENT } from './backend.ts'
+import { FOLD_ID } from '../check/RecommendationCard.tsx'
 import { DemoBanner } from './DemoBanner.tsx'
 
 afterEach(() => {
@@ -128,4 +129,30 @@ test('the end panel stays away while the replay plays, and closes to show the la
   await user.click(within(panel).getByRole('button', { name: DEMO_NOTICE_CLOSE }))
 
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+/** A page whose recommendation card shows its table of figures, on a screen the stub sizes. */
+function renderOverFigures(narrow: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: narrow, media: query }))
+  return render(
+    <>
+      <div className="card">
+        <p>recommendation</p>
+        <details id={FOLD_ID} />
+      </div>
+      <DemoBanner replay={ENDED} />
+    </>,
+  )
+}
+
+test('on a phone the end panel sits in the page, before the table of figures', async () => {
+  renderOverFigures(true)
+  const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
+  expect(panel.parentElement?.nextElementSibling).toBe(document.getElementById(FOLD_ID))
+})
+
+test('on a computer the end panel stays out of the page', async () => {
+  renderOverFigures(false)
+  const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
+  expect(panel.closest('.card')).toBeNull()
 })
