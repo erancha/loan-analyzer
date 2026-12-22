@@ -470,10 +470,10 @@ const RUSH = 20
  *   speed up; totalMs is its length at the recording's pace. It starts at a demo time, or at the
  *   start of a step (one send of the person, counted from 1), with the events due by then already
  *   played; the step after the last plays the last step RUSH times faster, its gestures made for
- *   the visitor, so the end comes at once with the screen the last step leaves. stepStarts gives
- *   each step's demo time, and step which one is playing. A stream that
- *   connects later first gets the events already played, as the server's replay does, then the
- *   rest as they play.
+ *   the visitor and no tap marked, so the end comes at once with the screen the last step leaves.
+ *   stepStarts gives each step's demo time, and step which one is playing. A stream that connects
+ *   later first gets the events already played, as the server's replay does, then the rest as
+ *   they play.
  * - A recorded reply is stored whole, so the timeline types it out as cumulative deltas first.
  * - Before each send of the person, showEntry fills in the form or box it came from, key by key,
  *   with the sign of a tap ahead of each tap.
@@ -543,7 +543,8 @@ export function createDemoBackend(
     for (const [offset, step] of steps.slice(resume.index).entries()) {
       at = resume.index + offset
       await wait(step.waitMs)
-      if (step.kind === 'entry') {
+      // Rushed, a tap's sign would outlast the step and stay over the end panel.
+      if (step.kind === 'entry' && !(rushing && 'points' in step.entry)) {
         const undo = showEntry(step.entry)
         // The sign on the send button comes between the last key and the send, and empties nothing.
         if (!('points' in step.entry)) clear = undo

@@ -59,13 +59,15 @@ visitor only watches: after a second a tap opens why to sign in with Google, who
 a second so the visitor learns it is there; then a tap sign lands on the Google sign-in button, and
 the demo signs in without leaving for Google. A bar under the header (`demo/DemoControls.tsx`) then
 holds a restart and a full-width progress bar under its buttons, coloured anew at every quarter. A
-first visit waits, paused, under a start panel that hangs from the bar over a shaded page: what to
-show (the loan; the mortgage is marked as coming soon), how ("לנסות בעצמי", driving, or "רק לצפות",
-watching), a button that starts the replay, and under it a text link, "דילוג ומעבר לעוזר האישי",
-that leaves the demo for the analyzer as the end panel's button does. Driving, it gives the number
-of steps and says the demo waits at each; watching, it adds two speed buttons that set the bar's
-speed and ring its control, the length at the chosen speed and how to pause and jump. On a touch
-screen a muted line above the start button says the demo works on a phone but is best met first on a
+first visit waits, paused, under a start panel that hangs from the bar over a shaded page, light
+blue like the end panel so neither reads as one of the app's forms: what to show (the loan; the
+mortgage is marked as coming soon), how ("לנסות בעצמי", driving, or "רק לצפות", watching), a button
+that starts the replay, which pulses at 4 and 5.5 seconds and holds the waiting sign from 7 seconds
+for 5 while the visitor has not started, and under it a text link, "דילוג ומעבר לעוזר האישי", that
+leaves the demo for the analyzer as the end panel's button does. Driving, it gives the number of
+steps and says the demo waits at each; watching, it adds two speed buttons that set the bar's speed
+and ring its control, the length at the chosen speed and how to pause and jump. On a touch screen a
+muted line above the start button says the demo works on a phone but is best met first on a
 computer. A mode chosen there, a jump or a restart reloads the page with the address naming it, past
 the opening and, apart from the mode, past the panel. The speed preset is 1× (`DEMO_START_RATE` of
 `copy.ts`), and driving always plays at it; the clock carries a wait in progress across a pause or a
@@ -92,9 +94,9 @@ tap nor the space bar pauses it. It moves by steps instead, a step being one mes
 sent: "צעד קודם" and "צעד הבא" reload the page at the start of the step before or after, its earlier
 events already played and its gestures counted in the progress, and "צעד N מתוך 7" names the step.
 "צעד הבא" on the last step, and "לסיום" on any step, play the last step twenty times faster, its
-gestures made for the visitor, so the end panel opens at once over the screen the replay ends on.
-Watching, "לסיום" jumps to the replay's end. Once the replay ends, "לסיום" is disabled in both
-modes, and driving, a step back returns to the start of the last step.
+gestures made for the visitor and no tap marked, so the end panel opens at once over the screen the
+replay ends on. Watching, "לסיום" jumps to the replay's end. Once the replay ends, "לסיום" is
+disabled in both modes, and driving, a step back returns to the start of the last step.
 
 Two figures are circled in both modes (`demo/emphasis.ts`), each derived from the events: after the
 turn that first marks a total far above the cheapest, a red ellipse around each such total; after

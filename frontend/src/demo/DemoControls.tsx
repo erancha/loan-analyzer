@@ -20,6 +20,7 @@ import {
 } from '../copy.ts'
 import type { Mode } from './backend.ts'
 import { EnterLink } from './DemoBanner.tsx'
+import { showTap } from './fillBox.ts'
 import { waitingSign } from './gate.ts'
 import type { DemoClock, Rate } from './clock.ts'
 
@@ -143,20 +144,31 @@ function useTapToPause(clock: DemoClock, off: boolean): Sign | null {
   return sign
 }
 
+const START_PULSE_AFTER_MS = 4_000
+const START_PULSE_EVERY_MS = 1_500
 const START_NUDGE_AFTER_MS = 7_000
 const START_NUDGE_MS = 5_000
 
-/** Puts the demo's waiting sign on the start button once, from START_NUDGE_AFTER_MS for
- * START_NUDGE_MS. */
+/** Pulses the start button once every START_PULSE_EVERY_MS from START_PULSE_AFTER_MS, then puts
+ * the demo's waiting sign on it from START_NUDGE_AFTER_MS for START_NUDGE_MS. */
 function useStartNudge() {
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     let sign: ReturnType<typeof waitingSign> | null = null
+    const pulses: ReturnType<typeof setTimeout>[] = []
+    for (let at = START_PULSE_AFTER_MS; at < START_NUDGE_AFTER_MS; at += START_PULSE_EVERY_MS) {
+      pulses.push(
+        setTimeout(() => {
+          if (button.current !== null) showTap(button.current)
+        }, at),
+      )
+    }
     const show = setTimeout(() => {
       if (button.current !== null) sign = waitingSign(button.current, null)
     }, START_NUDGE_AFTER_MS)
     const hide = setTimeout(() => sign?.remove(), START_NUDGE_AFTER_MS + START_NUDGE_MS)
     return () => {
+      pulses.forEach(clearTimeout)
       clearTimeout(show)
       clearTimeout(hide)
       sign?.remove()
@@ -172,8 +184,8 @@ function useStartNudge() {
  * a button per speed, which sets the bar's, the replay's length at the chosen speed and how to
  * pause and jump, and the bar's speed control points at it; driving, the number of steps and that
  * the demo waits at each. Above the start button, a phone reads that a computer shows the demo
- * best. The page under it is shaded. A visitor who has not started after START_NUDGE_AFTER_MS
- * sees the demo's waiting sign on the start button for START_NUDGE_MS.
+ * best. The page under it is shaded. A visitor who has not started sees the start button pulse,
+ * then hold the demo's waiting sign for a while (useStartNudge).
  */
 function StartPanel({
   rate,

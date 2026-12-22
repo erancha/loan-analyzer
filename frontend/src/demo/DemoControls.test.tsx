@@ -412,7 +412,7 @@ test('the start panel suggests a computer first, in a line its style shows on a 
   expect(line.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-test('a start panel left alone signs its start button for 5 seconds after 7', async () => {
+test('a start panel left alone pulses its start button at 4 and 5.5 seconds, then signs it for 5 seconds after 7', async () => {
   vi.useFakeTimers()
   renderHeader()
   const clock = createDemoClock()
@@ -427,17 +427,22 @@ test('a start panel left alone signs its start button for 5 seconds after 7', as
       {...WATCHING}
     />,
   )
+  const pulse = () => document.querySelector('.demo-tap:not(.demo-tap-waiting)')
   const sign = () => document.querySelector('.demo-tap-waiting')
-  for (const [ms, shown] of [
-    [6_999, false],
-    [1, true],
-    [4_999, true],
-    [1, false],
+  for (const [ms, pulsing, shown] of [
+    [3_999, false, false],
+    [1, true, false],
+    [1_000, false, false],
+    [500, true, false],
+    [1_499, false, false],
+    [1, false, true],
+    [4_999, false, true],
+    [1, false, false],
   ] as const) {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ms)
     })
-    expect(sign() !== null).toBe(shown)
+    expect([pulse() !== null, sign() !== null]).toEqual([pulsing, shown])
   }
 })
 

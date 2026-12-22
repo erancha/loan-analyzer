@@ -29,6 +29,9 @@
   --gap-large: #cc1a10;
   --user-bubble: #c7d7f9;
   --accent-border: #b6c9ea;
+  /* The demo's own panels, start and end, a light blue apart from the app's white forms. */
+  --demo-panel: #e6effc;
+  --demo-panel-line: #b6c9ea;
   --user-ink: var(--ink);
   --bot-bubble: #e6efeb;
   --side: #e9edf2;
@@ -46,6 +49,8 @@
     --ink: #e8ecf1;
     --mute: #98a3b1;
     --accent: #6ea4f0;
+    --demo-panel: #1c2a40;
+    --demo-panel-line: #33486a;
     --green: #5fcf8f;
     --green-bg: #17301f;
     --progress-q1: #6f9bf0;
@@ -2691,8 +2696,8 @@ button.checks-new {
   width: min(var(--form-card-width), calc(100vw - 24px));
   padding: 12px 14px;
   transform: translateX(-50%);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--demo-panel);
+  border: 1px solid var(--demo-panel-line);
   border-radius: 12px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
   color: var(--ink);
@@ -2861,8 +2866,8 @@ button.checks-new {
   width: min(var(--form-card-width), calc(100vw - 24px));
   padding: 12px 14px;
   transform: translateX(-50%);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--demo-panel);
+  border: 1px solid var(--demo-panel-line);
   border-radius: 12px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
   color: var(--ink);
