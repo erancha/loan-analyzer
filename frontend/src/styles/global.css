@@ -2904,6 +2904,11 @@ button.checks-new {
   margin-block-start: 12px;
 }
 
+/* While the start panel is open, its sign shows over the panel and the shade under it. */
+body:has(.demo-starting) .demo-tap {
+  z-index: 42;
+}
+
 /* A control the driven demo waits on holds the tap sign, pulsing until the visitor's gesture; the
    sign jumps once more when the visitor tries another control. */
 .demo-tap.demo-tap-waiting {

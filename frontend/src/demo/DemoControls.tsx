@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import {
   DEMO_AHEAD,
@@ -19,6 +19,7 @@ import {
 } from '../copy.ts'
 import type { Mode } from './backend.ts'
 import { EnterLink } from './DemoBanner.tsx'
+import { waitingSign } from './gate.ts'
 import type { DemoClock, Rate } from './clock.ts'
 
 /** What the start panel offers to replay; only the loan has a recording yet. */
@@ -141,6 +142,28 @@ function useTapToPause(clock: DemoClock, off: boolean): Sign | null {
   return sign
 }
 
+const START_NUDGE_AFTER_MS = 7_000
+const START_NUDGE_MS = 5_000
+
+/** Puts the demo's waiting sign on the start button once, from START_NUDGE_AFTER_MS for
+ * START_NUDGE_MS. */
+function useStartNudge() {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    let sign: ReturnType<typeof waitingSign> | null = null
+    const show = setTimeout(() => {
+      if (button.current !== null) sign = waitingSign(button.current, null)
+    }, START_NUDGE_AFTER_MS)
+    const hide = setTimeout(() => sign?.remove(), START_NUDGE_AFTER_MS + START_NUDGE_MS)
+    return () => {
+      clearTimeout(show)
+      clearTimeout(hide)
+      sign?.remove()
+    }
+  }, [])
+  return button
+}
+
 /**
  * The panel a first visit opens under the bar while the replay waits: which demo (the mortgage's
  * disabled until it has a recording), whether the visitor drives or watches, and the button that
@@ -148,7 +171,8 @@ function useTapToPause(clock: DemoClock, off: boolean): Sign | null {
  * a button per speed, which sets the bar's, the replay's length at the chosen speed and how to
  * pause and jump, and the bar's speed control points at it; driving, the number of steps and that
  * the demo waits at each. Above the start button, a phone reads that a computer shows the demo
- * best. The page under it is shaded.
+ * best. The page under it is shaded. A visitor who has not started after START_NUDGE_AFTER_MS
+ * sees the demo's waiting sign on the start button for START_NUDGE_MS.
  */
 function StartPanel({
   rate,
@@ -167,6 +191,7 @@ function StartPanel({
   onMode: (mode: Mode) => void
   onStart: () => void
 }) {
+  const startButton = useStartNudge()
   return (
     <>
       {createPortal(<div className="demo-shade" aria-hidden="true" />, document.body)}
@@ -238,7 +263,13 @@ function StartPanel({
         )}
         <p className="demo-start-device">{DEMO_START.device}</p>
         {/* Focused, so the space bar starts the replay as it resumes it later. */}
-        <button type="button" className="demo-start-button" autoFocus onClick={onStart}>
+        <button
+          type="button"
+          className="demo-start-button"
+          ref={startButton}
+          autoFocus
+          onClick={onStart}
+        >
           {DEMO_START.start}
         </button>
         <EnterLink label={DEMO_START.skip} className="demo-start-skip" />
