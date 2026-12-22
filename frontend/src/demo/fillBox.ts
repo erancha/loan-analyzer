@@ -1,12 +1,31 @@
 import type { Action, Entry, Sends } from './backend.ts'
 
+// How many of the replay's own actions are running: their events are the replay's, not the
+// visitor's, so the driven demo's guard lets them reach the page.
+let acting = 0
+
+/** Runs one of the replay's own actions on the page; replayActs is true while it runs. */
+export function asReplay(act: () => void) {
+  acting += 1
+  try {
+    act()
+  } finally {
+    acting -= 1
+  }
+}
+
+/** Whether the event being handled comes from the replay's own action. */
+export function replayActs(): boolean {
+  return acting > 0
+}
+
 /** Sets a box's value the way typing does, so the page's own React state takes it. */
 function type(box: HTMLInputElement | HTMLTextAreaElement, value: string) {
   const prototype = box instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement
   const setter = Object.getOwnPropertyDescriptor(prototype.prototype, 'value')?.set
   if (setter === undefined) throw new Error('the browser exposes no value setter')
   setter.call(box, value)
-  box.dispatchEvent(new Event('input', { bubbles: true }))
+  asReplay(() => box.dispatchEvent(new Event('input', { bubbles: true })))
 }
 
 /** Chooses a list's option the way a pick does, so the page's own React state takes it. */
@@ -14,7 +33,7 @@ function choose(list: HTMLSelectElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
   if (setter === undefined) throw new Error('the browser exposes no value setter')
   setter.call(list, value)
-  list.dispatchEvent(new Event('change', { bubbles: true }))
+  asReplay(() => list.dispatchEvent(new Event('change', { bubbles: true })))
 }
 
 /**
@@ -122,6 +141,9 @@ export function fillBox(entry: Entry): () => void {
     }
   }
   if ('choose' in entry) choose(listLabelled(entry.choose), entry.value)
-  else tapped(entry)?.click()
+  else {
+    const control = tapped(entry)
+    if (control !== null) asReplay(() => control.click())
+  }
   return () => {}
 }

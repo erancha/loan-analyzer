@@ -10,12 +10,14 @@
  * - The marked control waits under the yellow sign a watched replay shows over a tap; a marked box
  *   adds a line above it saying a key, or on a touch screen a tap, types into it, and the first
  *   click of the whole replay a line saying a click moves the demo on.
- * - Waiting on the chat box while a term card is open, a note over the card says it can be left
- *   for the chat, as the person did.
- * - While the demo waits, a gesture that would change another control or send something is taken
- *   too, and the marked control is marked again; another box loses focus as it gains it, and a
- *   list a phone's picker changed gets its value back. What only shows more of the page stays
- *   free: the tab bar, a toggle, a link, the demo's own bar.
+ * - Waiting on the chat box or its send while a term card is open, a note over the card says it
+ *   can be left for the chat, as the person did; it stays until the demo waits on anything else.
+ * - From the first wait to the end of the replay, between waits as well, a gesture that would
+ *   change another control or send something is taken, and a waiting control is marked again;
+ *   another box loses focus as it gains it, and a list a phone's picker changed gets its value
+ *   back. A tab other than the one waited on is taken too, since it would hide the marked
+ *   control. What only shows more of the page stays free: a toggle, a link, the demo's own bar.
+ *   The replay's own actions (asReplay of fillBox.ts) reach the page.
  * - A control on a tab the visitor is not on is reached through that tab's button, marked first.
  * - A choice the page draws as its label is marked, and clicked, on the label.
  * - A tap whose control already holds the recorded state asks for no gesture.
@@ -24,18 +26,20 @@ import { INPUT_LABEL } from '../check/copy.ts'
 import { DEMO_CLICK_LINE, DEMO_TERM_CARD_NOTE, DEMO_TYPE_LINE } from '../copy.ts'
 import { TABS } from '../shell/copy.ts'
 import type { Action, AwaitGesture, Sends } from './backend.ts'
-import { controlLabelled, tapped } from './fillBox.ts'
+import { controlLabelled, replayActs, tapped } from './fillBox.ts'
+import { CHAT_SENDS } from './fills.ts'
 
 // How long the demo looks for a control the page is still rendering, before it fails.
 const FIND_EVERY_MS = 50
 const FIND_TRIES = 60
 // What a gesture changes or sends through, unless it is one of FREE.
-const CHANGING = 'button, input, textarea, select, [role="button"]'
+// A box that opens a list of choices (role combobox) changes a value as a list does.
+const CHANGING = 'button, input, textarea, select, [role="button"], [role="option"]'
 // What only shows more of the page, or belongs to the demo itself.
 const FREE =
-  '.tab-bar, .shell-header, .demo-controls, .demo-start, .demo-banner, .demo-notice, ' +
-  '.demo-ended, button[aria-expanded], a, summary'
-const TYPED_INTO = 'input, textarea, select'
+  '.shell-header, .demo-controls, .demo-start, .demo-banner, .demo-notice, ' +
+  '.demo-ended, button[aria-expanded]:not([role="combobox"]), a, summary'
+const TYPED_INTO = 'input, textarea, select, [role="combobox"]'
 
 type Target = Action | Sends
 
@@ -119,7 +123,7 @@ function laidOver(element: HTMLElement, place: () => void): () => void {
  * demo waits on it, with the line above the control when one is given. The returned remove takes
  * both away.
  */
-function waitingSign(
+export function waitingSign(
   control: HTMLElement,
   line: string | null,
 ): { again: () => void; remove: () => void } {
@@ -185,6 +189,144 @@ function changes(element: Element): boolean {
   return element.closest(CHANGING) !== null && element.closest(FREE) === null
 }
 
+/** The wait open now: the control it marked, and what the visitor's gesture on it does. */
+interface Wait {
+  control: HTMLElement
+  /** A box, whose gesture is a key, a paste or a click (a finger's tap) in it. */
+  typed: boolean
+  /** Whether the demo keeps the gesture from the page; a tab's click goes through. */
+  taken: boolean
+  made: () => void
+  markAgain: () => void
+}
+
+let open: Wait | null = null
+let guarded = false
+// The note over the open term card, kept from the wait on the chat box through the wait on its
+// send, so the card never looks as if it asks for the visitor's gesture meanwhile.
+let cardNote: { card: HTMLElement; remove: () => void } | null = null
+// Each list's value before the visitor reached it: a phone's picker changes a list with no press
+// the demo can cancel, so the change itself is taken and the value put back. The replay's own
+// choices update it.
+const listValues = new Map<HTMLSelectElement, string>()
+
+function inside(event: Event): boolean {
+  return open !== null && event.target instanceof Node && open.control.contains(event.target)
+}
+
+function take(event: Event) {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+function remember(event: Event) {
+  const list = event.target
+  if (list instanceof HTMLSelectElement && !listValues.has(list)) listValues.set(list, list.value)
+}
+
+function putBack(event: Event) {
+  const list = event.target
+  if (!(list instanceof HTMLSelectElement)) return
+  if (replayActs()) {
+    listValues.set(list, list.value)
+    return
+  }
+  if (inside(event) || !changes(list)) return
+  const value = listValues.get(list)
+  if (value === undefined) throw new Error('A list changed before any press or focus on it')
+  take(event)
+  list.value = value
+  open?.markAgain()
+}
+
+// The visitor's gestures, from the first wait to the end of the driven replay: on the open
+// wait's control they make its gesture; anywhere else, one that would change or send something
+// is taken, and the waiting control, if any, is marked again.
+const GUARD = [
+  [
+    'click',
+    (event: MouseEvent) => {
+      if (replayActs()) return
+      if (open !== null && inside(event)) {
+        if (open.taken) take(event)
+        open.made()
+      } else if (event.target instanceof Element && changes(event.target)) {
+        take(event)
+        open?.markAgain()
+      }
+    },
+  ],
+  [
+    'mousedown',
+    (event: MouseEvent) => {
+      // A list opens on the press, before any click: the recorded choice needs no list.
+      if (event.target instanceof HTMLSelectElement && changes(event.target)) {
+        event.preventDefault()
+      }
+    },
+  ],
+  [
+    'keydown',
+    (event: KeyboardEvent) => {
+      const shortcut = event.ctrlKey || event.metaKey || event.key === 'Tab'
+      if (shortcut || !(event.target instanceof Element)) return
+      if (!event.target.matches(TYPED_INTO) || !changes(event.target)) return
+      take(event)
+      if (open !== null && inside(event)) {
+        if (open.typed && event.key.length === 1) open.made()
+      } else open?.markAgain()
+    },
+  ],
+  [
+    'paste',
+    (event: ClipboardEvent) => {
+      if (!(event.target instanceof Element) || !changes(event.target)) return
+      take(event)
+      if (open !== null && inside(event) && open.typed) open.made()
+    },
+  ],
+  [
+    'submit',
+    (event: SubmitEvent) => {
+      if (!replayActs()) take(event)
+    },
+  ],
+  ['pointerdown', remember],
+  ['input', putBack],
+  ['change', putBack],
+  [
+    'focusin',
+    (event: FocusEvent) => {
+      remember(event)
+      // A finger's tap focuses a box before any click, and an on-screen keyboard's keys cannot
+      // be taken, so a box that is not marked loses focus as it gains it.
+      const target = event.target
+      if (!(target instanceof HTMLElement) || inside(event)) return
+      if (!target.matches(TYPED_INTO) || !changes(target)) return
+      target.blur()
+      open?.markAgain()
+    },
+  ],
+] as [string, EventListener][]
+
+/** Starts guarding the page against the visitor's gestures, once per driven replay. */
+function guardPage() {
+  if (guarded) return
+  guarded = true
+  for (const list of document.querySelectorAll('select')) listValues.set(list, list.value)
+  for (const [type, listener] of GUARD) document.addEventListener(type, listener, true)
+}
+
+/** Stops guarding the page, for a test that renders a new one. */
+export function releasePage() {
+  for (const [type, listener] of GUARD) document.removeEventListener(type, listener, true)
+  guarded = false
+  open = null
+  listValues.clear()
+  cardNote?.remove()
+  cardNote = null
+}
+
 /**
  * Marks the control and resolves on the visitor's gesture on it: a click, or for a typed box
  * (typed) its first key, a paste, or a finger's tap. taken says whether the demo keeps the
@@ -196,107 +338,29 @@ function gestureOn(
   taken: boolean,
   first: boolean,
 ): Promise<void> {
+  guardPage()
   return new Promise((resolve) => {
     const finger = typed && window.matchMedia('(pointer: coarse)').matches
-    const inside = (event: Event) => event.target instanceof Node && control.contains(event.target)
-    const take = (event: Event) => {
-      event.preventDefault()
-      event.stopPropagation()
-    }
     const line = typed ? DEMO_TYPE_LINE[finger ? 'finger' : 'key'] : first ? DEMO_CLICK_LINE : null
     const sign = waitingSign(control, line)
-    const markAgain = () => {
-      control.classList.add('demo-marked-again')
-      sign.again()
+    open = {
+      control,
+      typed,
+      taken,
+      made: () => {
+        open = null
+        control.classList.remove('demo-marked', 'demo-marked-again')
+        sign.remove()
+        if (finger) control.removeAttribute('inputmode')
+        // The replay types the recorded value; a key the visitor goes on typing reaches nothing.
+        if (typed) control.blur()
+        resolve()
+      },
+      markAgain: () => {
+        control.classList.add('demo-marked-again')
+        sign.again()
+      },
     }
-    // Each list's value before the visitor reached it: a phone's picker changes a list with no
-    // press the demo can cancel, so the change itself is taken and the value put back.
-    const listValues = new Map<HTMLSelectElement, string>()
-    const remember = (event: Event) => {
-      const list = event.target
-      if (list instanceof HTMLSelectElement && !listValues.has(list)) {
-        listValues.set(list, list.value)
-      }
-    }
-    for (const list of document.querySelectorAll('select')) listValues.set(list, list.value)
-    const putBack = (event: Event) => {
-      const list = event.target
-      if (!(list instanceof HTMLSelectElement) || inside(event) || !changes(list)) return
-      const value = listValues.get(list)
-      if (value === undefined) throw new Error('A list changed before any press or focus on it')
-      take(event)
-      list.value = value
-      markAgain()
-    }
-    const listeners = [
-      [
-        'click',
-        (event: MouseEvent) => {
-          if (inside(event)) {
-            if (taken) take(event)
-            made()
-          } else if (event.target instanceof Element && changes(event.target)) {
-            take(event)
-            markAgain()
-          }
-        },
-      ],
-      [
-        'mousedown',
-        (event: MouseEvent) => {
-          // A list opens on the press, before any click: the recorded choice needs no list.
-          if (event.target instanceof HTMLSelectElement && changes(event.target)) {
-            event.preventDefault()
-          }
-        },
-      ],
-      [
-        'keydown',
-        (event: KeyboardEvent) => {
-          const shortcut = event.ctrlKey || event.metaKey || event.key === 'Tab'
-          if (shortcut || !(event.target instanceof Element)) return
-          if (!event.target.matches(TYPED_INTO) || !changes(event.target)) return
-          take(event)
-          if (inside(event) && typed && event.key.length === 1) made()
-          else if (!inside(event)) markAgain()
-        },
-      ],
-      [
-        'paste',
-        (event: ClipboardEvent) => {
-          if (!(event.target instanceof Element) || !changes(event.target)) return
-          take(event)
-          if (inside(event) && typed) made()
-        },
-      ],
-      ['submit', take],
-      ['pointerdown', remember],
-      ['input', putBack],
-      ['change', putBack],
-      [
-        'focusin',
-        (event: FocusEvent) => {
-          remember(event)
-          // A finger's tap focuses a box before any click, and an on-screen keyboard's keys
-          // cannot be taken, so a box that is not marked loses focus as it gains it.
-          const target = event.target
-          if (!(target instanceof HTMLElement) || inside(event)) return
-          if (!target.matches(TYPED_INTO) || !changes(target)) return
-          target.blur()
-          markAgain()
-        },
-      ],
-    ] as [string, EventListener][]
-    function made() {
-      for (const [type, listener] of listeners) document.removeEventListener(type, listener, true)
-      control.classList.remove('demo-marked', 'demo-marked-again')
-      sign.remove()
-      if (finger) control.removeAttribute('inputmode')
-      // The replay types the recorded value; a key the visitor goes on typing reaches nothing.
-      if (typed) control.blur()
-      resolve()
-    }
-    for (const [type, listener] of listeners) document.addEventListener(type, listener, true)
     control.classList.add('demo-marked')
     if (finger) control.setAttribute('inputmode', 'none')
     control.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -317,8 +381,12 @@ export const awaitGesture: AwaitGesture = async (target, first) => {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
   const card = document.querySelector<HTMLElement>('.term-card')
-  const note = 'box' in target && target.box === INPUT_LABEL && card !== null
-  const removeNote = note ? termCardNote(card) : null
+  const onChat =
+    ('box' in target && target.box === INPUT_LABEL) ||
+    ('sends' in target && target.sends === CHAT_SENDS)
+  if (!onChat || card !== cardNote?.card) {
+    cardNote?.remove()
+    cardNote = onChat && card !== null ? { card, remove: termCardNote(card) } : null
+  }
   await gestureOn(shown, 'box' in target, true, clickFirst)
-  removeNote?.()
 }

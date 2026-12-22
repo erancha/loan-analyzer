@@ -14,6 +14,7 @@
 import { DEMO_SAVING } from '../copy.ts'
 import { formatAmount } from '../money.ts'
 import type { Emphasis, ShowEmphasis } from './backend.ts'
+import { asReplay } from './fillBox.ts'
 import { tabTo } from './gate.ts'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -68,7 +69,8 @@ export const showEmphasis: ShowEmphasis = (emphasis) => {
   const added: Element[] = []
   let place = () => {}
   const first = figuresOf(emphasis)[0]
-  tabTo(first)?.click()
+  const tab = tabTo(first)
+  if (tab !== null) asReplay(() => tab.click())
   // The pressed tab's pane renders on the page's next turn, and only then has a box.
   const drawTimer = setTimeout(() => {
     const figures = figuresOf(emphasis)

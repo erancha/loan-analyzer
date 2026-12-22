@@ -2,13 +2,15 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { stubScrollIntoView, restoreScrollIntoView } from '../test/scrollIntoView.ts'
 import { INPUT_LABEL } from '../check/copy.ts'
-import { awaitGesture } from './gate.ts'
+import { fillBox } from './fillBox.ts'
+import { awaitGesture, releasePage } from './gate.ts'
 
 beforeEach(() => {
   stubScrollIntoView()
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
 })
 afterEach(() => {
+  releasePage()
   // A wait a test leaves open keeps what it laid over the page.
   for (const laid of document.querySelectorAll('.demo-tap, .demo-type-line, .demo-card-note')) {
     laid.remove()
@@ -104,13 +106,15 @@ test('once its first key is taken, the marked box loses focus, so later keys rea
 
 test('focus on another box while one is marked leaves it, and marks the marked one again', async () => {
   render(<Form onSubmit={() => {}} />)
-  waiting({ box: 'שם', value: 'קרן' })
+  const { gesture } = waiting({ box: 'שם', value: 'קרן' })
   await settle()
   const other = screen.getByLabelText('אחר')
 
   other.focus()
   expect(other).not.toHaveFocus()
   expect(screen.getByLabelText('שם')).toHaveClass('demo-marked-again')
+  fireEvent.keyDown(screen.getByLabelText('שם'), { key: 'a' })
+  await gesture
 })
 
 test('a paste into the marked box makes the gesture and pastes nothing', async () => {
@@ -125,7 +129,7 @@ test('a paste into the marked box makes the gesture and pastes nothing', async (
 test('Enter in the marked box sends nothing and is no gesture', async () => {
   const onSubmit = vi.fn()
   render(<Form onSubmit={onSubmit} />)
-  const { state } = waiting({ box: 'שם', value: 'קרן' })
+  const { state, gesture } = waiting({ box: 'שם', value: 'קרן' })
   await settle()
   const box = screen.getByLabelText('שם')
 
@@ -135,13 +139,15 @@ test('Enter in the marked box sends nothing and is no gesture', async () => {
 
   expect(onSubmit).not.toHaveBeenCalled()
   expect(state.made).toBe(false)
+  fireEvent.keyDown(screen.getByLabelText('שם'), { key: 'a' })
+  await gesture
 })
 
 test('a gesture on another control changes nothing and marks the control again', async () => {
   const onOther = vi.fn()
   const onSubmit = vi.fn()
   render(<Form onSubmit={onSubmit} onOther={onOther} />)
-  const { state } = waiting({ box: 'שם', value: 'קרן' })
+  const { state, gesture } = waiting({ box: 'שם', value: 'קרן' })
   await settle()
 
   fireEvent.click(screen.getByRole('button', { name: 'הוספה' }))
@@ -153,15 +159,19 @@ test('a gesture on another control changes nothing and marks the control again',
   expect(onSubmit).not.toHaveBeenCalled()
   expect(state.made).toBe(false)
   expect(screen.getByLabelText('שם')).toHaveClass('demo-marked-again')
+  fireEvent.keyDown(screen.getByLabelText('שם'), { key: 'a' })
+  await gesture
 })
 
 test('what only shows more of the page stays free while the demo waits', async () => {
   render(<Form onSubmit={() => {}} />)
-  waiting({ box: 'שם', value: 'קרן' })
+  const { gesture } = waiting({ box: 'שם', value: 'קרן' })
   await settle()
 
   expect(fireEvent.click(screen.getByRole('button', { name: 'פרטים' }))).toBe(true)
   expect(fireEvent.keyDown(screen.getByLabelText('אחר'), { key: 'Tab' })).toBe(true)
+  fireEvent.keyDown(screen.getByLabelText('שם'), { key: 'a' })
+  await gesture
 })
 
 test('a tap that already holds its recorded state asks for no gesture', async () => {
@@ -210,9 +220,11 @@ test('a marked box says a key types into it, or on a touch screen a tap, until t
   expect(document.querySelector('.demo-type-line')).toBeNull()
 
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
-  void waiting({ box: 'שם', value: 'קרן' })
+  const tapped = waiting({ box: 'שם', value: 'קרן' }).gesture
   await settle()
   expect(screen.getByText('הקישו כאן כדי להקליד')).toBeInTheDocument()
+  fireEvent.click(screen.getByLabelText('שם'))
+  await tapped
 })
 
 test('a marked button has no line, since the sign on it says to click', async () => {
@@ -287,10 +299,85 @@ function WithList({ onChange }: { onChange: () => void }) {
   )
 }
 
+test("between waits a picker's change goes back too, while the replay's own choice holds", async () => {
+  const onChange = vi.fn()
+  render(<WithList onChange={onChange} />)
+  const { gesture } = waiting({ sends: '.offer-form' })
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: 'שליחה' }))
+  await gesture
+  const list = screen.getByLabelText<HTMLSelectElement>('איך מחזירים')
+
+  fireEvent.pointerDown(list)
+  list.value = 'קרן שווה'
+  fireEvent.change(list)
+  expect(list.value).toBe('שפיצר')
+  expect(onChange).not.toHaveBeenCalled()
+
+  fillBox({ choose: 'איך מחזירים', value: 'קרן שווה' })
+  expect(list.value).toBe('קרן שווה')
+  expect(onChange).toHaveBeenCalledOnce()
+  fireEvent.pointerDown(list)
+  list.value = 'שפיצר'
+  fireEvent.change(list)
+  expect(list.value).toBe('קרן שווה')
+})
+
+test("between waits a click that would send is taken, while the replay's own click lands", async () => {
+  const onSubmit = vi.fn()
+  render(<Form onSubmit={onSubmit} />)
+  const { gesture } = waiting({ box: 'שם', value: 'קרן' })
+  await settle()
+  fireEvent.keyDown(screen.getByLabelText('שם'), { key: 'a' })
+  await gesture
+
+  fireEvent.click(screen.getByRole('button', { name: 'שליחה' }))
+  expect(onSubmit).not.toHaveBeenCalled()
+  fillBox({ press: 'שליחה', within: '.offer-form' })
+  expect(onSubmit).toHaveBeenCalledOnce()
+})
+
+function WithChoiceBox({ onOpen, onPick }: { onOpen: () => void; onPick: () => void }) {
+  return (
+    <>
+      <Form onSubmit={() => {}} />
+      <span className="choice-box">
+        <button type="button" role="combobox" aria-expanded="true" onClick={onOpen}>
+          שפיצר
+        </button>
+        <ul role="listbox">
+          <li role="option" aria-selected="false" onClick={onPick}>
+            קרן שווה
+          </li>
+        </ul>
+      </span>
+    </>
+  )
+}
+
+test('a box that opens a list of choices stays shut, and its choices change nothing', async () => {
+  const onOpen = vi.fn()
+  const onPick = vi.fn()
+  render(<WithChoiceBox onOpen={onOpen} onPick={onPick} />)
+  const { gesture } = waiting({ box: 'שם', value: 'קרן' })
+  await settle()
+  const opener = screen.getByRole('combobox')
+
+  fireEvent.click(opener)
+  fireEvent.click(screen.getByRole('option'))
+  expect(fireEvent.keyDown(opener, { key: 'Enter' })).toBe(false)
+  expect(onOpen).not.toHaveBeenCalled()
+  expect(onPick).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('שם')).toHaveClass('demo-marked-again')
+
+  fireEvent.keyDown(screen.getByLabelText('שם'), { key: 'a' })
+  await gesture
+})
+
 test('a list changed by a picker the demo could not stop goes back to its value', async () => {
   const onChange = vi.fn()
   render(<WithList onChange={onChange} />)
-  const { state } = waiting({ sends: '.offer-form' })
+  const { state, gesture } = waiting({ sends: '.offer-form' })
   await settle()
   const list = screen.getByLabelText<HTMLSelectElement>('איך מחזירים')
 
@@ -301,6 +388,8 @@ test('a list changed by a picker the demo could not stop goes back to its value'
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'שליחה' })).toHaveClass('demo-marked-again')
   expect(state.made).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'שליחה' }))
+  await gesture
 })
 
 function ChatUnderTermCard() {
@@ -309,29 +398,47 @@ function ChatUnderTermCard() {
       <div className="bubble term-card">
         <input aria-label="החזר חודשי מרבי" />
       </div>
-      <textarea aria-label={INPUT_LABEL} />
+      <form className="chat-input">
+        <textarea aria-label={INPUT_LABEL} />
+        <button type="submit">שליחה</button>
+      </form>
     </>
   )
 }
 
-test('waiting on the chat box, a note over an open term card says it can be left', async () => {
+test('from the chat box through its send, a note over an open term card says it can be left', async () => {
   render(<ChatUnderTermCard />)
-  const { gesture } = waiting({ box: INPUT_LABEL, value: 'הצעה' })
+  const note = () => document.querySelector('.demo-card-note')
+  const typed = waiting({ box: INPUT_LABEL, value: 'הצעה' }).gesture
   await settle()
-  expect(document.querySelector('.demo-card-note')).toHaveTextContent(
+  expect(note()).toHaveTextContent(
     'אפשר להתעלם מהטופס בינתיים: כל עוד ההחזר המרבי או מספר החודשים עדיין לא הוחלטו',
   )
-
   fireEvent.keyDown(screen.getByLabelText(INPUT_LABEL), { key: 'a' })
-  await gesture
-  expect(document.querySelector('.demo-card-note')).toBeNull()
+  await typed
+  expect(note()).not.toBeNull()
+
+  const sent = waiting({ sends: '.chat-input' }).gesture
+  await settle()
+  expect(document.querySelectorAll('.demo-card-note')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'שליחה' }))
+  await sent
+  expect(note()).not.toBeNull()
+
+  const answered = waiting({ box: 'החזר חודשי מרבי', value: '3200' }).gesture
+  await settle()
+  expect(note()).toBeNull()
+  fireEvent.keyDown(screen.getByLabelText('החזר חודשי מרבי'), { key: '3' })
+  await answered
 })
 
 test('waiting on a box of the term card itself, no note covers the card', async () => {
   render(<ChatUnderTermCard />)
-  void waiting({ box: 'החזר חודשי מרבי', value: '3200' })
+  const { gesture } = waiting({ box: 'החזר חודשי מרבי', value: '3200' })
   await settle()
   expect(document.querySelector('.demo-card-note')).toBeNull()
+  fireEvent.keyDown(screen.getByLabelText('החזר חודשי מרבי'), { key: '3' })
+  await gesture
 })
 
 test('on a touch screen a tap on the marked box keeps the keyboard closed', async () => {
@@ -383,6 +490,20 @@ test('a control on another tab is reached through its marked tab button', async 
   rerender(<Panes active="chat" />)
   await vi.waitFor(() => expect(send).toHaveClass('demo-marked'))
   expect(tab).not.toHaveClass('demo-marked')
+  expect(state.made).toBe(false)
+
+  fireEvent.click(send)
+  await gesture
+})
+
+test('a tab the demo does not wait on stays shut, and the waiting control is marked again', async () => {
+  render(<Panes active="chat" />)
+  const { state, gesture } = waiting({ sends: '.term-form' })
+  await settle()
+  const send = screen.getByRole('button', { name: 'אישור' })
+
+  expect(fireEvent.click(screen.getByRole('tab', { name: 'המלצה' }))).toBe(false)
+  expect(send).toHaveClass('demo-marked-again')
   expect(state.made).toBe(false)
 
   fireEvent.click(send)

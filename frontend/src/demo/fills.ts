@@ -29,6 +29,9 @@ import type { CheckState } from '../check/events.ts'
 import { awaitingLink, TABS } from '../shell/copy.ts'
 import type { Action, Sends, StoredEvent } from './backend.ts'
 
+/** What a chat message's send presses: the form around the chat box. */
+export const CHAT_SENDS = '.chat-input'
+
 /**
  * What the person does on the page before one send, in order, whether the last box empties once
  * it is sent, as the chat box and a question's own box do (a card or form closes instead), and
@@ -192,7 +195,7 @@ export function fillOf(
   }
   const entry = typedEntry(text, live)
   if (entry === null) return null
-  const sends = 'box' in entry && entry.box === INPUT_LABEL ? '.chat-input' : '.bubble-question'
+  const sends = 'box' in entry && entry.box === INPUT_LABEL ? CHAT_SENDS : '.bubble-question'
   return { entries: [entry], emptied: true, sent: { sends } }
 }
 
