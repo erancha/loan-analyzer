@@ -424,10 +424,10 @@ function fillSteps(
  * from its reply. Whether an event adds to the conversation is what the page's own reducer makes
  * of it, so the replay and the page agree. Driving, a fill's boxes and taps and its send each wait
  * for the visitor's gesture where watching waits a moment. closing is what the person does once the
- * last turn has ended, a step of its own: a look at another check, which the page shows for a pause
- * before the replay ends.
+ * last turn has ended, each list a step of its own: a look at another check, which the page shows
+ * for a pause before the next step or the replay's end.
  */
-function stepsOf(events: StoredEvent[], pace: Pace, mode: Mode, closing: Action[]): StepsOf {
+function stepsOf(events: StoredEvent[], pace: Pace, mode: Mode, closing: Action[][]): StepsOf {
   const steps: Step[] = []
   const sendStarts: number[] = []
   const fills = fillsOf(events)
@@ -525,9 +525,9 @@ function stepsOf(events: StoredEvent[], pace: Pace, mode: Mode, closing: Action[
     steps.push({ waitMs: pace.tapMs, kind: 'entry', entry })
   }
   if (saving !== null) steps.push(emphasis(saving))
-  if (closing.length > 0) {
+  for (const entries of closing) {
     sendStarts.push(steps.length)
-    steps.push(...fillSteps({ entries: closing }, pace.pauseMs, pace, mode))
+    steps.push(...fillSteps({ entries }, pace.pauseMs, pace, mode))
     steps.push({ waitMs: pace.pauseMs, kind: 'settle' })
   }
   return { steps, sendStarts }
@@ -621,11 +621,21 @@ export function createDemoBackend(
     earlier === null
       ? []
       : folderListed(EARLIER_CHECK_ID, EARLIER_AT, earlier.events, earlier.tracks)
-  // The earlier folder's row in the checks list, which on a phone is on the list's own tab.
-  const closing: Action[] =
+  // The earlier folder's row in the checks list, which on a phone is on the list's own tab, then
+  // the planned folder's, the list's first, so the replay ends on the folder it planned.
+  const closing: Action[][] =
     earlier === null
       ? []
-      : [tabPress('side'), { press: listedTitle(earlierListed[0]), within: '.checks-list' }]
+      : [
+          [tabPress('side'), { press: listedTitle(earlierListed[0]), within: '.checks-list' }],
+          [
+            tabPress('side'),
+            {
+              press: listedTitle(folderListed(DEMO_CHECK_ID, STARTED_AT, events, tracks)[0]),
+              within: '.checks-list .check-entry:first-child',
+            },
+          ],
+        ]
   const { steps, sendStarts } = stepsOf(events, pace, page.mode, closing)
   const msAt = (index: number) =>
     steps.slice(0, index).reduce((sum, step) => sum + durationOf(step), 0)

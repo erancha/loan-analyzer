@@ -35,6 +35,12 @@ const EARLIER_OPENED = [
   { press: "משכנתא - בנק א'", within: '.checks-list' },
 ]
 
+// The planned folder's row, the list's first, which the replay returns to at its end.
+const PLANNED_OPENED = [
+  { press: TABS[0].label, within: '.tab-bar' },
+  { press: "משכנתא - בנק א'", within: '.checks-list .check-entry:first-child' },
+]
+
 async function listed(backend: ReturnType<typeof createDemoBackend>): Promise<CheckSummary[]> {
   return (await (await backend.fetch('/api/account-data')).json()).checks
 }
@@ -174,20 +180,24 @@ test("a track's note reads its folder's view, titled by the bank", async () => {
   expect(view).toMatchObject({ id: 'demo', folder: true, folder_lender: "בנק א'", loan: null })
 })
 
-test('the replay has three steps: the folder, its plan, and the earlier folder opened', () => {
+test('the replay has four steps: the folder, its plan, the earlier folder opened, and the plan again', () => {
   const { backend } = driven()
-  expect(backend.sends).toBe(3)
-  expect(backend.step().total).toBe(3)
+  expect(backend.sends).toBe(4)
+  expect(backend.step().total).toBe(4)
 })
 
-test("driving, the gestures end with a press on the earlier folder's row", async () => {
+test("driving, the gestures end with a press on the earlier folder's row, then on the planned one's", async () => {
   const run = driven()
   await driveToEnd(run)
   const targets = run.asked.map(({ target }) => target)
   expect(targets[0]).toEqual({ tick: 2, within: '.opening-card' })
   expect(targets).toContainEqual({ box: MORTGAGE_PLAN_FORM.offer.lender, value: "בנק א'" })
-  expect(targets.slice(-3)).toEqual([{ sends: '.plan-form' }, ...EARLIER_OPENED])
-  expect(run.shown.slice(-2)).toEqual(EARLIER_OPENED)
+  expect(targets.slice(-5)).toEqual([
+    { sends: '.plan-form' },
+    ...EARLIER_OPENED,
+    ...PLANNED_OPENED,
+  ])
+  expect(run.shown.slice(-4)).toEqual([...EARLIER_OPENED, ...PLANNED_OPENED])
   expect(run.backend.progress()).toEqual({ done: targets.length, total: targets.length })
 })
 
@@ -201,27 +211,35 @@ test('driving, the plan is step 2: it starts again at the open plan form', async
   const { backend, asked, shown } = driven({ step: 2 })
   await vi.waitFor(() => expect(asked).toHaveLength(1))
   expect(shown).toEqual(PLAN_FORM_OPEN)
-  expect(backend.step()).toEqual({ current: 2, total: 3 })
+  expect(backend.step()).toEqual({ current: 2, total: 4 })
   expect(asked[0].target).toEqual({ press: CONTINUE, within: '.plan-form' })
   expect((await listed(backend))[1].id).toBe('demo-earlier')
 })
 
-test('driving, the last step waits on the earlier folder, with the plan already played', async () => {
+test('driving, step 3 waits on the earlier folder, with the plan already played', async () => {
   const { backend, asked } = driven({ step: 3 })
   await vi.waitFor(() => expect(asked).toHaveLength(1))
-  expect(backend.step()).toEqual({ current: 3, total: 3 })
+  expect(backend.step()).toEqual({ current: 3, total: 4 })
   expect(asked[0].target).toEqual(EARLIER_OPENED[0])
   expect((await listed(backend))[0]).toMatchObject({ id: 'demo', folder_lender: "בנק א'" })
 })
 
-test("watching, the replay ends with a press on the earlier folder's row, after its sign", async () => {
+test('driving, the last step waits on the way back to the planned folder', async () => {
+  const { backend, asked } = driven({ step: 4 })
+  await vi.waitFor(() => expect(asked).toHaveLength(1))
+  expect(backend.step()).toEqual({ current: 4, total: 4 })
+  expect(asked[0].target).toEqual(PLANNED_OPENED[0])
+})
+
+test("watching, the replay ends with a press on the planned folder's row, after the earlier one's", async () => {
   const shown: Entry[] = []
   const backend = createDemoBackend(recording, PACE, (entry) => {
     shown.push(entry)
     return () => {}
   })
   await backend.finished
-  expect(shown.slice(-2)).toEqual([{ points: EARLIER_OPENED[1] }, EARLIER_OPENED[1]])
+  expect(shown.slice(-6, -4)).toEqual([{ points: EARLIER_OPENED[1] }, EARLIER_OPENED[1]])
+  expect(shown.slice(-2)).toEqual([{ points: PLANNED_OPENED[1] }, PLANNED_OPENED[1]])
 })
 
 test('the replay ends a pause after the earlier folder is opened, once the page shows it', async () => {
@@ -254,5 +272,5 @@ test("the end panel's figures are the recording's: both folders' sums, terms and
   expect(payment).toContain(`מ-${before.months / 12} שנים ל-${now.months / 12},`)
   expect(gap).toContain(formatShekels(before.gap))
   expect(gap).toContain(formatShekels(now.gap))
-  expect(DEMO_ENDED.demos.mortgage.lessons.map((lesson) => lesson.steps)).toEqual([[2], [3]])
+  expect(DEMO_ENDED.demos.mortgage.lessons.map((lesson) => lesson.steps)).toEqual([[2], [3, 4]])
 })

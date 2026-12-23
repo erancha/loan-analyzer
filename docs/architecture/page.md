@@ -123,16 +123,17 @@ The mortgage demo's recording is a folder with the tracks loaded in it, each a c
 events, and an earlier folder: the same mortgage and offer planned under a lower ceiling, finished,
 with its own tracks. The earlier folder is in the checks list from the replay's start, dated a day
 before it, so the list shows both plans' payments and totals one under the other. The replay has
-three steps. The opening card makes the folder: the mortgage goal, the plan's amount, and "המשך",
+four steps. The opening card makes the folder: the mortgage goal, the plan's amount, and "המשך",
 which the replay presses for real, because the page itself carries the amount to the folder's plan
 form; the demo's server accepts that send without its notice. The plan form, open on the amount, is
 filled step by step, the bank's offer last, and "שמירה" brings the tracks and their comparison with
 the averages; both sends are read from the turn's `mortgage.planned` event (`demo/fills.ts`). A
 replay that starts at the plan form (a step back, a jump in time) plays only the stored events,
-which hold no amount yet, so it first opens the form and puts the amount in it. The last step opens
-the earlier folder from its row in the list (on a phone, through the list's tab), and the replay
-ends a pause later, once the page shows it: the two rows and that folder's comparison hold the
-figures the end panel names. The tracks join the checks list once the replay has loaded them, each
+which hold no amount yet, so it first opens the form and puts the amount in it. The third step
+opens the earlier folder from its row in the list (on a phone, through the list's tab), and the
+last returns to the planned folder from its row, each shown for a pause, so the replay ends on the
+folder it planned: the two rows and the two folders' comparisons hold the figures the end panel
+names. The tracks join the checks list once the replay has loaded them, each
 with the figures of its line, and a track's stream is its whole history. A recording holds no times,
 so the demo dates the events whose time the page reads, a folder's and a track's opening notes, by
 the replay's start. `turn-timing.sh --scenario demo-mortgage` makes the folder the recording is
