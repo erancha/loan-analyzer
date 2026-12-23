@@ -415,8 +415,9 @@ test('the start panel suggests a computer first, in a line its style shows on a 
   expect(line.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-/** The start panel of a first visit to that demo in that mode, on fake timers. */
-function renderStartPanel(demo: 'loan' | 'mortgage', mode: 'drive' | 'watch') {
+/** The start panel of that demo in that mode, on fake timers: as a first visit meets it, or as
+ * a choice the visitor made there loads it again. */
+function renderStartPanel(demo: 'loan' | 'mortgage', mode: 'drive' | 'watch', tour = true) {
   vi.useFakeTimers()
   renderHeader()
   const clock = createDemoClock()
@@ -433,6 +434,7 @@ function renderStartPanel(demo: 'loan' | 'mortgage', mode: 'drive' | 'watch') {
       demo={demo}
       mode={mode}
       choose={choose}
+      tour={tour}
     />,
   )
   return choose
@@ -495,23 +497,37 @@ test('a visitor who touches the start panel sees no further taps on its choices'
   expect([selected(), tapSign()]).toEqual([['הלוואה', 'לנסות בעצמי'], null])
 })
 
-test('the start button pulses at 5 and 6.5 seconds, then holds the waiting sign for 5 seconds after 8', async () => {
+const waitingSign = () => document.querySelector('.demo-tap-waiting')
+
+test('after the taps on its choices, the start button holds the waiting sign for 5 seconds', async () => {
   renderStartPanel('loan', 'watch')
-  // Touched, so the only taps left to see are the start button's.
-  fireEvent.pointerDown(screen.getByRole('dialog', { name: 'לפני שמתחילים' }))
-  const sign = () => document.querySelector('.demo-tap-waiting')
-  for (const [ms, pulsing, shown] of [
-    [4_999, false, false],
-    [1, true, false],
-    [1_000, false, false],
-    [500, true, false],
-    [1_499, false, false],
-    [1, false, true],
-    [4_999, false, true],
-    [1, false, false],
+  for (const [ms, shown] of [
+    [4_999, false],
+    [1, true],
+    [4_999, true],
+    [1, false],
   ] as const) {
     await passes(ms)
-    expect([tapSign() !== null, sign() !== null]).toEqual([pulsing, shown])
+    expect(waitingSign() !== null).toBe(shown)
+    // The start button takes the waiting sign alone, with no tap before it.
+    if (shown) expect(tapSign()).toBeNull()
+  }
+})
+
+test('a start panel the visitor chose in shows no taps, and signs its start button after 2 seconds', async () => {
+  renderStartPanel('mortgage', 'drive', false)
+  for (const [ms, shown] of [
+    [1_999, false],
+    [1, true],
+    [4_999, true],
+    [1, false],
+  ] as const) {
+    await passes(ms)
+    expect([selected(), tapSign(), waitingSign() !== null]).toEqual([
+      ['משכנתא', 'לנסות בעצמי'],
+      null,
+      shown,
+    ])
   }
 })
 

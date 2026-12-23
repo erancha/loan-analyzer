@@ -10,8 +10,8 @@
  *   the demo, the mode, the speed and whether the replay was paused; a driven replay's step jump
  *   names the step instead (step, from 1). A first load, which names no demo time, waits paused
  *   under the bar's start panel, at DEMO_START_RATE until a watching visitor picks a speed; a
- *   demo or a mode picked there loads the page again with it, past the opening. Driving always
- *   plays at DEMO_START_RATE.
+ *   demo or a mode picked there loads the page again with it, past the opening and with no taps
+ *   on the panel's choices. Driving always plays at DEMO_START_RATE.
  */
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -41,6 +41,8 @@ const mode: Mode = params.get('mode') === 'watch' ? 'watch' : 'drive'
 // A jump or a restart names its demo time, a step jump its step; a first visit names neither, and
 // waits for its start.
 const firstVisit = !params.has('at') && !params.has('step')
+// A choice on the start panel names the mode, so only an address that names none opens the
+// landing page and shows the panel's choices by taps.
 const opening = firstVisit && !params.has('mode')
 // The replay opens the check its place shows. A refreshed address still names the check the
 // replay had reached, which a replay starting earlier is not on.
@@ -101,6 +103,7 @@ async function main() {
             replay={backend.finished}
             seek={seek}
             start={firstVisit}
+            tour={opening}
             demo={demo}
             mode={mode}
             progress={backend.progress}

@@ -144,49 +144,42 @@ function useTapToPause(clock: DemoClock, off: boolean): Sign | null {
   return sign
 }
 
-const START_PULSE_AFTER_MS = 5_000
-const START_PULSE_EVERY_MS = 1_500
-const START_NUDGE_AFTER_MS = 8_000
+// How long a start panel a choice of the visitor loaded waits before it signs its start button.
+const START_NUDGE_AFTER_MS = 2_000
 const START_NUDGE_MS = 5_000
 
-/** Pulses the start button once every START_PULSE_EVERY_MS from START_PULSE_AFTER_MS, then puts
- * the demo's waiting sign on it from START_NUDGE_AFTER_MS for START_NUDGE_MS. */
-function useStartNudge() {
+/** Puts the demo's waiting sign on the start button from that long after the panel opened, for
+ * START_NUDGE_MS. */
+function useStartNudge(afterMs: number) {
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     let sign: ReturnType<typeof waitingSign> | null = null
-    const pulses: ReturnType<typeof setTimeout>[] = []
-    for (let at = START_PULSE_AFTER_MS; at < START_NUDGE_AFTER_MS; at += START_PULSE_EVERY_MS) {
-      pulses.push(
-        setTimeout(() => {
-          if (button.current !== null) showTap(button.current)
-        }, at),
-      )
-    }
     const show = setTimeout(() => {
       if (button.current !== null) sign = waitingSign(button.current, null)
-    }, START_NUDGE_AFTER_MS)
-    const hide = setTimeout(() => sign?.remove(), START_NUDGE_AFTER_MS + START_NUDGE_MS)
+    }, afterMs)
+    const hide = setTimeout(() => sign?.remove(), afterMs + START_NUDGE_MS)
     return () => {
-      pulses.forEach(clearTimeout)
       clearTimeout(show)
       clearTimeout(hide)
       sign?.remove()
     }
-  }, [])
+  }, [afterMs])
   return button
 }
 
 const TOUR_EVERY_MS = 1_000
+// One beat after the tour's last tap.
+const TOUR_MS = (DEMOS.length + MODES.length + 1) * TOUR_EVERY_MS
 
 /**
  * Shows a visitor who has not touched the start panel what it offers: every TOUR_EVERY_MS a tap
  * sign lands on one of its choices, which shows as selected until the next, the other demo and
  * then the loaded one, the other mode and then the loaded one, so the panel ends as it opened.
- * The taps choose nothing, since a real choice loads the demo again. Returns what to show as
- * selected, where each choice registers its button, and what ends the taps.
+ * The taps choose nothing, since a real choice loads the demo again; a panel such a choice loaded
+ * (not on) shows none. Returns what to show as selected, where each choice registers its button,
+ * and what ends the taps.
  */
-function useChoiceTour(demo: Demo, mode: Mode) {
+function useChoiceTour(on: boolean, demo: Demo, mode: Mode) {
   const [shown, setShown] = useState({ demo, mode })
   // Key: a demo or a mode. Value: the button that chooses it.
   const buttons = useRef(new Map<Demo | Mode, HTMLButtonElement>())
@@ -197,6 +190,7 @@ function useChoiceTour(demo: Demo, mode: Mode) {
     setShown({ demo, mode })
   }, [demo, mode])
   useEffect(() => {
+    if (!on) return
     const stops = [
       ...[...DEMOS.filter((option) => option !== demo), demo].map((option) => ({
         tapped: option,
@@ -219,7 +213,7 @@ function useChoiceTour(demo: Demo, mode: Mode) {
       ),
     )
     return () => timers.current.forEach(clearTimeout)
-  }, [demo, mode])
+  }, [on, demo, mode])
   const register = (option: Demo | Mode) => (button: HTMLButtonElement | null) => {
     if (button !== null) buttons.current.set(option, button)
   }
@@ -233,9 +227,9 @@ function useChoiceTour(demo: Demo, mode: Mode) {
  * a button per speed, which sets the bar's, the replay's length at the chosen speed and how to
  * pause and jump, and the bar's speed control points at it; driving, the number of steps and that
  * the demo waits at each. Above the start button, a phone reads that a computer shows the demo
- * best. The page under it is shaded. A visitor who has not touched it sees a tap on each choice
- * (useChoiceTour); one who has not started then sees the start button pulse and hold the demo's
- * waiting sign for a while (useStartNudge).
+ * best. The page under it is shaded. On a first appearance (tour), a visitor who has not touched it
+ * sees a tap on each choice (useChoiceTour); one who has not started then sees the start button
+ * hold the demo's waiting sign for a while (useStartNudge).
  */
 function StartPanel({
   demo,
@@ -247,6 +241,7 @@ function StartPanel({
   onDemo,
   onMode,
   onStart,
+  toured,
 }: {
   demo: Demo
   rate: Rate
@@ -257,9 +252,10 @@ function StartPanel({
   onDemo: (demo: Demo) => void
   onMode: (mode: Mode) => void
   onStart: () => void
+  toured: boolean
 }) {
-  const startButton = useStartNudge()
-  const tour = useChoiceTour(demo, mode)
+  const startButton = useStartNudge(toured ? TOUR_MS : START_NUDGE_AFTER_MS)
+  const tour = useChoiceTour(toured, demo, mode)
   return (
     <>
       {createPortal(<div className="demo-shade" aria-hidden="true" />, document.body)}
@@ -376,6 +372,7 @@ export function DemoControls({
   replay,
   seek,
   start = false,
+  tour = false,
   demo = 'loan',
   mode,
   progress,
@@ -389,6 +386,9 @@ export function DemoControls({
   replay: Promise<void>
   seek: (ms: number) => void
   start?: boolean
+  /** Whether the start panel shows its choices by taps: on its first appearance, not when a choice
+   * the visitor made there loaded it. */
+  tour?: boolean
   /** Which demo is replayed, which the start panel shows chosen. */
   demo?: Demo
   mode: Mode
@@ -566,6 +566,7 @@ export function DemoControls({
       </div>
       {starting && (
         <StartPanel
+          toured={tour}
           rate={rate}
           totalMs={totalMs}
           demo={demo}
