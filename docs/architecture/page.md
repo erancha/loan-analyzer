@@ -63,16 +63,19 @@ holds a restart and a full-width progress bar under its buttons, coloured anew a
 first visit waits, paused, under a start panel that hangs from the bar over a shaded page, light
 blue like the end panel so neither reads as one of the app's forms: what to show (the loan or the
 mortgage; a choice loads that demo), how ("לנסות בעצמי", driving, or "רק לצפות", watching), a button
-that starts the replay, which pulses at 4 and 5.5 seconds and holds the waiting sign from 7 seconds
-for 5 while the visitor has not started, and under it a text link, "דילוג ומעבר לעוזר האישי", that
-leaves the demo for the analyzer as the end panel's button does. Driving, it gives the number of
-steps and says the demo waits at each; watching, it adds two speed buttons that set the bar's speed
-and ring its control, the length at the chosen speed and how to pause and jump. On a touch screen a
-muted line above the start button says the demo works on a phone but is best met first on a
-computer. A mode chosen there, a jump or a restart reloads the page with the address naming it, past
-the opening and, apart from the mode, past the panel. The speed preset is 1× (`DEMO_START_RATE` of
-`copy.ts`), and driving always plays at it; the clock carries a wait in progress across a pause or a
-change of speed.
+that starts the replay, and under it a text link, "דילוג ומעבר לעוזר האישי", that leaves the demo
+for the analyzer as the end panel's button does. Driving, it gives the number of steps and says the
+demo waits at each; watching, it adds two speed buttons that set the bar's speed and ring its
+control, the length at the chosen speed and how to pause and jump. On a touch screen a muted line
+above the start button says the demo works on a phone but is best met first on a computer. While the
+visitor has not touched the panel, a tap sign lands on one of its choices every second from the
+first, and that choice shows as selected until the next: the other demo, the loaded one, the other
+mode, the loaded one; the taps choose nothing, so the panel ends as it opened. The start button then
+pulses at 5 and 6.5 seconds and holds the waiting sign from 8 seconds for 5 while the visitor has
+not started. A mode chosen there, a jump or a restart reloads the page with the address naming it,
+past the opening and, apart from the mode, past the panel. The speed preset is 1× (`DEMO_START_RATE`
+of `copy.ts`), and driving always plays at it; the clock carries a wait in progress across a pause
+or a change of speed.
 
 Watching, the replay plays on the clock alone, and the bar adds pause and resume, 1× or 2×, jumps of
 ten seconds back or ahead and the time played; its progress is that time. Driving, the replay stops

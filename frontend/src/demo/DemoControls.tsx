@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import {
   DEMO_AHEAD,
@@ -24,7 +24,7 @@ import { showTap } from './fillBox.ts'
 import { waitingSign } from './gate.ts'
 import type { DemoClock, Rate } from './clock.ts'
 
-/** What the start panel offers to replay; only the loan has a recording yet. */
+/** What the start panel offers to replay. */
 export type Demo = 'loan' | 'mortgage'
 const DEMOS: Demo[] = ['loan', 'mortgage']
 const MODES: Mode[] = ['drive', 'watch']
@@ -144,9 +144,9 @@ function useTapToPause(clock: DemoClock, off: boolean): Sign | null {
   return sign
 }
 
-const START_PULSE_AFTER_MS = 4_000
+const START_PULSE_AFTER_MS = 5_000
 const START_PULSE_EVERY_MS = 1_500
-const START_NUDGE_AFTER_MS = 7_000
+const START_NUDGE_AFTER_MS = 8_000
 const START_NUDGE_MS = 5_000
 
 /** Pulses the start button once every START_PULSE_EVERY_MS from START_PULSE_AFTER_MS, then puts
@@ -177,6 +177,55 @@ function useStartNudge() {
   return button
 }
 
+const TOUR_EVERY_MS = 1_000
+
+/**
+ * Shows a visitor who has not touched the start panel what it offers: every TOUR_EVERY_MS a tap
+ * sign lands on one of its choices, which shows as selected until the next, the other demo and
+ * then the loaded one, the other mode and then the loaded one, so the panel ends as it opened.
+ * The taps choose nothing, since a real choice loads the demo again. Returns what to show as
+ * selected, where each choice registers its button, and what ends the taps.
+ */
+function useChoiceTour(demo: Demo, mode: Mode) {
+  const [shown, setShown] = useState({ demo, mode })
+  // Key: a demo or a mode. Value: the button that chooses it.
+  const buttons = useRef(new Map<Demo | Mode, HTMLButtonElement>())
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const stop = useCallback(() => {
+    timers.current.forEach(clearTimeout)
+    timers.current = []
+    setShown({ demo, mode })
+  }, [demo, mode])
+  useEffect(() => {
+    const stops = [
+      ...[...DEMOS.filter((option) => option !== demo), demo].map((option) => ({
+        tapped: option,
+        shown: { demo: option, mode },
+      })),
+      ...[...MODES.filter((option) => option !== mode), mode].map((option) => ({
+        tapped: option,
+        shown: { demo, mode: option },
+      })),
+    ]
+    timers.current = stops.map((next, index) =>
+      setTimeout(
+        () => {
+          const button = buttons.current.get(next.tapped)
+          if (button === undefined) throw new Error(`the start panel has no ${next.tapped} choice`)
+          setShown(next.shown)
+          showTap(button)
+        },
+        (index + 1) * TOUR_EVERY_MS,
+      ),
+    )
+    return () => timers.current.forEach(clearTimeout)
+  }, [demo, mode])
+  const register = (option: Demo | Mode) => (button: HTMLButtonElement | null) => {
+    if (button !== null) buttons.current.set(option, button)
+  }
+  return { shown, register, stop }
+}
+
 /**
  * The panel a first visit opens under the bar while the replay waits: which demo, the car loan
  * or the mortgage, whether the visitor drives or watches, and the button that
@@ -184,8 +233,9 @@ function useStartNudge() {
  * a button per speed, which sets the bar's, the replay's length at the chosen speed and how to
  * pause and jump, and the bar's speed control points at it; driving, the number of steps and that
  * the demo waits at each. Above the start button, a phone reads that a computer shows the demo
- * best. The page under it is shaded. A visitor who has not started sees the start button pulse,
- * then hold the demo's waiting sign for a while (useStartNudge).
+ * best. The page under it is shaded. A visitor who has not touched it sees a tap on each choice
+ * (useChoiceTour); one who has not started then sees the start button pulse and hold the demo's
+ * waiting sign for a while (useStartNudge).
  */
 function StartPanel({
   demo,
@@ -209,10 +259,17 @@ function StartPanel({
   onStart: () => void
 }) {
   const startButton = useStartNudge()
+  const tour = useChoiceTour(demo, mode)
   return (
     <>
       {createPortal(<div className="demo-shade" aria-hidden="true" />, document.body)}
-      <div className="demo-start" role="dialog" aria-label={DEMO_START.title}>
+      <div
+        className="demo-start"
+        role="dialog"
+        aria-label={DEMO_START.title}
+        onPointerDownCapture={tour.stop}
+        onKeyDownCapture={tour.stop}
+      >
         <p className="demo-start-title">{DEMO_START.title}</p>
         <p className="demo-start-note demo-start-question">{DEMO_START.what}</p>
         <span className="opening-choices" role="group" aria-label={DEMO_START.what}>
@@ -221,7 +278,8 @@ function StartPanel({
               key={option}
               type="button"
               className="opening-choice"
-              aria-pressed={demo === option}
+              aria-pressed={tour.shown.demo === option}
+              ref={tour.register(option)}
               onClick={() => onDemo(option)}
             >
               {DEMO_START.demos[option]}
@@ -235,7 +293,8 @@ function StartPanel({
               key={option}
               type="button"
               className="opening-choice"
-              aria-pressed={mode === option}
+              aria-pressed={tour.shown.mode === option}
+              ref={tour.register(option)}
               onClick={() => onMode(option)}
             >
               {DEMO_START.modes[option]}

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createDemoClock } from './clock.ts'
@@ -415,11 +415,13 @@ test('the start panel suggests a computer first, in a line its style shows on a 
   expect(line.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-test('a start panel left alone pulses its start button at 4 and 5.5 seconds, then signs it for 5 seconds after 7', async () => {
+/** The start panel of a first visit to that demo in that mode, on fake timers. */
+function renderStartPanel(demo: 'loan' | 'mortgage', mode: 'drive' | 'watch') {
   vi.useFakeTimers()
   renderHeader()
   const clock = createDemoClock()
   clock.pause()
+  const choose = vi.fn()
   render(
     <DemoControls
       clock={clock}
@@ -428,12 +430,78 @@ test('a start panel left alone pulses its start button at 4 and 5.5 seconds, the
       seek={noSeek}
       start
       {...WATCHING}
+      demo={demo}
+      mode={mode}
+      choose={choose}
     />,
   )
-  const pulse = () => document.querySelector('.demo-tap:not(.demo-tap-waiting)')
+  return choose
+}
+
+const passes = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+const tapSign = () => document.querySelector('.demo-tap:not(.demo-tap-waiting)')
+/** The names of the start panel's choices that show as selected. */
+const selected = () =>
+  [...document.querySelectorAll('.demo-start .opening-choice[aria-pressed="true"]')].map(
+    (button) => button.textContent,
+  )
+
+test('a start panel left alone shows a tap on each choice, a second apart, and ends as it opened', async () => {
+  const choose = renderStartPanel('loan', 'drive')
+  await passes(999)
+  expect([selected(), tapSign()]).toEqual([['הלוואה', 'לנסות בעצמי'], null])
+  for (const shown of [
+    ['משכנתא', 'לנסות בעצמי'],
+    ['הלוואה', 'לנסות בעצמי'],
+    ['הלוואה', 'רק לצפות'],
+    ['הלוואה', 'לנסות בעצמי'],
+  ]) {
+    await passes(tapSign() === null ? 1 : 1_000)
+    expect(selected()).toEqual(shown)
+    expect(tapSign()).not.toBeNull()
+  }
+  // The taps only show the choices: none of them loads another demo.
+  expect(choose).not.toHaveBeenCalled()
+})
+
+test('the taps end on the demo and the mode the address opened', async () => {
+  renderStartPanel('mortgage', 'watch')
+  const seen = []
+  await passes(1_000)
+  for (let tap = 0; tap < 4; tap += 1) {
+    seen.push(selected().slice(0, 2))
+    await passes(1_000)
+  }
+  expect(seen).toEqual([
+    ['הלוואה', 'רק לצפות'],
+    ['משכנתא', 'רק לצפות'],
+    ['משכנתא', 'לנסות בעצמי'],
+    ['משכנתא', 'רק לצפות'],
+  ])
+})
+
+test('a visitor who touches the start panel sees no further taps on its choices', async () => {
+  renderStartPanel('loan', 'drive')
+  await passes(1_500)
+  expect(selected()).toEqual(['משכנתא', 'לנסות בעצמי'])
+  await act(async () => {
+    fireEvent.pointerDown(screen.getByRole('dialog', { name: 'לפני שמתחילים' }))
+  })
+  expect(selected()).toEqual(['הלוואה', 'לנסות בעצמי'])
+  await passes(1_500)
+  expect([selected(), tapSign()]).toEqual([['הלוואה', 'לנסות בעצמי'], null])
+})
+
+test('the start button pulses at 5 and 6.5 seconds, then holds the waiting sign for 5 seconds after 8', async () => {
+  renderStartPanel('loan', 'watch')
+  // Touched, so the only taps left to see are the start button's.
+  fireEvent.pointerDown(screen.getByRole('dialog', { name: 'לפני שמתחילים' }))
   const sign = () => document.querySelector('.demo-tap-waiting')
   for (const [ms, pulsing, shown] of [
-    [3_999, false, false],
+    [4_999, false, false],
     [1, true, false],
     [1_000, false, false],
     [500, true, false],
@@ -442,10 +510,8 @@ test('a start panel left alone pulses its start button at 4 and 5.5 seconds, the
     [4_999, false, true],
     [1, false, false],
   ] as const) {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ms)
-    })
-    expect([pulse() !== null, sign() !== null]).toEqual([pulsing, shown])
+    await passes(ms)
+    expect([tapSign() !== null, sign() !== null]).toEqual([pulsing, shown])
   }
 })
 
