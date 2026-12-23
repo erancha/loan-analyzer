@@ -35,10 +35,12 @@ const EARLIER_OPENED = [
   { press: "משכנתא - בנק א'", within: '.checks-list' },
 ]
 
-// The planned folder's row, the list's first, which the replay returns to at its end.
+// The planned folder's row, the list's first, which the replay returns to at its end, and then
+// the list's tab again, so a phone ends on the list of both folders.
 const PLANNED_OPENED = [
   { press: TABS[0].label, within: '.tab-bar' },
   { press: "משכנתא - בנק א'", within: '.checks-list .check-entry:first-child' },
+  { press: TABS[0].label, within: '.tab-bar' },
 ]
 
 async function listed(backend: ReturnType<typeof createDemoBackend>): Promise<CheckSummary[]> {
@@ -192,12 +194,12 @@ test("driving, the gestures end with a press on the earlier folder's row, then o
   const targets = run.asked.map(({ target }) => target)
   expect(targets[0]).toEqual({ tick: 2, within: '.opening-card' })
   expect(targets).toContainEqual({ box: MORTGAGE_PLAN_FORM.offer.lender, value: "בנק א'" })
-  expect(targets.slice(-5)).toEqual([
+  expect(targets.slice(-6)).toEqual([
     { sends: '.plan-form' },
     ...EARLIER_OPENED,
     ...PLANNED_OPENED,
   ])
-  expect(run.shown.slice(-4)).toEqual([...EARLIER_OPENED, ...PLANNED_OPENED])
+  expect(run.shown.slice(-5)).toEqual([...EARLIER_OPENED, ...PLANNED_OPENED])
   expect(run.backend.progress()).toEqual({ done: targets.length, total: targets.length })
 })
 
@@ -231,15 +233,16 @@ test('driving, the last step waits on the way back to the planned folder', async
   expect(asked[0].target).toEqual(PLANNED_OPENED[0])
 })
 
-test("watching, the replay ends with a press on the planned folder's row, after the earlier one's", async () => {
+test("watching, the replay ends on the list's tab, after a press on the earlier folder's row and one on the planned folder's", async () => {
   const shown: Entry[] = []
   const backend = createDemoBackend(recording, PACE, (entry) => {
     shown.push(entry)
     return () => {}
   })
   await backend.finished
-  expect(shown.slice(-6, -4)).toEqual([{ points: EARLIER_OPENED[1] }, EARLIER_OPENED[1]])
-  expect(shown.slice(-2)).toEqual([{ points: PLANNED_OPENED[1] }, PLANNED_OPENED[1]])
+  expect(shown.slice(-8, -6)).toEqual([{ points: EARLIER_OPENED[1] }, EARLIER_OPENED[1]])
+  expect(shown.slice(-4, -2)).toEqual([{ points: PLANNED_OPENED[1] }, PLANNED_OPENED[1]])
+  expect(shown.slice(-2)).toEqual([{ points: PLANNED_OPENED[2] }, PLANNED_OPENED[2]])
 })
 
 test('the replay ends a pause after the earlier folder is opened, once the page shows it', async () => {

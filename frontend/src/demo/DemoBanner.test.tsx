@@ -177,6 +177,41 @@ test("on a phone with no table of figures, the end panel sits before the chat's 
   expect(panel.parentElement?.nextElementSibling).toBe(screen.getByTestId('comparison'))
 })
 
+/** A phone's page on that pane, with the checks list in its own pane and a comparison in the
+ * chat's. */
+function renderPhonePage(pane: 'side' | 'chat') {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }))
+  return render(
+    <>
+      <div className="check-page" data-active-pane={pane}>
+        <div className="pane-side">
+          <nav className="checks-list" data-testid="list" />
+          <section data-testid="under-list" />
+        </div>
+        <div className="pane-chat">
+          <div className="bubble" data-testid="comparison">
+            <table className="refinance-table" />
+          </div>
+        </div>
+      </div>
+      <DemoBanner replay={ENDED} goToStep={noJump} demo="mortgage" />
+    </>,
+  )
+}
+
+test('on a phone that ended on the checks list, the end panel sits right under the list', async () => {
+  renderPhonePage('side')
+  const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
+  expect(panel.parentElement?.previousElementSibling).toBe(screen.getByTestId('list'))
+  expect(panel.parentElement?.nextElementSibling).toBe(screen.getByTestId('under-list'))
+})
+
+test("on a phone that ended on the chat, the checks list does not take the end panel", async () => {
+  renderPhonePage('chat')
+  const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
+  expect(panel.parentElement?.nextElementSibling).toBe(screen.getByTestId('comparison'))
+})
+
 test('on a computer the end panel stays out of the page', async () => {
   renderOverFigures(false)
   const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })

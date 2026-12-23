@@ -66,17 +66,24 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 // The page shows one pane at a time below this width (global.css switches its layout there too).
 const ONE_PANE = '(max-width: 899px)'
 
-/** What the end panel sits before on a phone: the recommendation's table of figures, or, on a
- * page with none, the chat's latest comparison with the averages. Null on a page with neither. */
-function resultInPage(): Element | null {
+/**
+ * Where the end panel goes on a phone, so it covers nothing the replay ended on: right after the
+ * checks list, when the replay ended on the list's pane; else right before the recommendation's
+ * table of figures, or, on a page with none, before the chat's latest comparison with the
+ * averages. Null on a page with none of them.
+ */
+function resultInPage(): { result: Element; side: 'before' | 'after' } | null {
+  const list = document.querySelector('.check-page[data-active-pane="side"] .checks-list')
+  if (list !== null) return { result: list, side: 'after' }
   const comparison = [...document.querySelectorAll('.refinance-table')].at(-1)
-  return document.getElementById(FOLD_ID) ?? comparison?.closest('.bubble') ?? null
+  const result = document.getElementById(FOLD_ID) ?? comparison?.closest('.bubble') ?? null
+  return result === null ? null : { result, side: 'before' }
 }
 
 /**
- * Where the end panel goes on a phone: a place in the page right before the result the replay
- * ended on (resultInPage), so the panel covers neither it nor the gain's popup over the
- * recommendation. Null on a computer, whose panel floats at the bottom of the window, and on a
+ * Where the end panel goes on a phone: a place in the page beside the result the replay ended on
+ * (resultInPage), so the panel covers neither it nor the gain's popup over the recommendation.
+ * Null on a computer, whose panel floats at the bottom of the window, and on a
  * page with no such result.
  */
 function usePlaceInPage(): HTMLElement | null {
@@ -88,9 +95,9 @@ function usePlaceInPage(): HTMLElement | null {
   })
   useLayoutEffect(() => {
     if (place === null) return
-    const result = resultInPage()
-    if (result === null) throw new Error('the result left before the end panel was placed')
-    result.before(place)
+    const found = resultInPage()
+    if (found === null) throw new Error('the result left before the end panel was placed')
+    found.result[found.side](place)
     return () => place.remove()
   }, [place])
   return place

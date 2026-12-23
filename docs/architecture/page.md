@@ -133,34 +133,34 @@ form; the demo's server accepts that send without its notice. The plan form, ope
 filled step by step, the bank's offer last, and "שמירה" brings the tracks and their comparison with
 the averages; both sends are read from the turn's `mortgage.planned` event (`demo/fills.ts`). A
 replay that starts at the plan form (a step back, a jump in time) plays only the stored events,
-which hold no amount yet, so it first opens the form and puts the amount in it. The third step
-opens the earlier folder from its row in the list (on a phone, through the list's tab), and the
-last returns to the planned folder from its row, each shown for a pause, so the replay ends on the
-folder it planned: the two rows and the two folders' comparisons hold the figures the end panel
-names. The tracks join the checks list once the replay has loaded them, each
-with the figures of its line, and a track's stream is its whole history. A recording holds no times,
-so the demo dates the events whose time the page reads, a folder's and a track's opening notes, by
-the replay's start. `turn-timing.sh --scenario demo-mortgage` makes the folder the recording is
-written from and `--scenario demo-mortgage-earlier` the earlier one, with no model call.
+which hold no amount yet, so it first opens the form and puts the amount in it. The third step opens
+the earlier folder from its row in the list (on a phone, through the list's tab), and the last
+returns to the planned folder from its row, each shown for a pause, so the replay ends on the folder
+it planned, and then presses the list's tab again, so a phone ends on the list rather than on the
+chat a folder opens: the two rows and the two folders' comparisons hold the figures the end panel
+names. The tracks join the checks list once the replay has loaded them, each with the figures of its
+line, and a track's stream is its whole history. A recording holds no times, so the demo dates the
+events whose time the page reads, a folder's and a track's opening notes, by the replay's start.
+`turn-timing.sh --scenario demo-mortgage` makes the folder the recording is written from and
+`--scenario demo-mortgage-earlier` the earlier one, with no model call.
 
 A visitor may click anything in the demo, and no server is there to carry an action out. Every
 request but a read counts as the visitor's action: the demo's banner (`demo/DemoBanner.tsx`) then
 shows a notice that the action is unavailable in the demo, with a link into the analyzer, and an
 action the demo has no answer for never settles, so the page shows no failure of its own. The link
 closes the demo's tab when the tab it was opened from still shows the analyzer, which returns the
-visitor there; otherwise it loads the analyzer in the demo's tab. Until the replay ends, the
-button that opens a new check is disabled, so a visitor is not led out of the recording midway.
-When it ends, a panel says "ההדגמה הסתיימה. מה למדנו?" and, in one short paragraph, what that demo
-showed: for the loan, the rate hidden behind the dealer's monthly payment, the cheapest offer in
-total within the ceiling, the shorter term; for the mortgage, what each monthly payment makes of
-the term and the total paid, and how the offer's gap from the averages grows with the term. Each
-claim names the steps that show it, such as "(צעדים 2–3)", which
-after five seconds, once the summary has been read, restarts the replay at its first step. Under it
-is the same link, drawn as a full-width primary button, "חזרה לעוזר האישי"; its ✕ closes the panel,
-leaving the replay's last screen in view. On a computer
-it floats at the bottom of the window; on a phone it is a card in the page, right under the
-recommendation, so it covers neither the recommendation nor the gain's popup, and in the
-mortgage demo right above the chat's comparison with the averages.
+visitor there; otherwise it loads the analyzer in the demo's tab. Until the replay ends, the button
+that opens a new check is disabled, so a visitor is not led out of the recording midway. When it
+ends, a panel says "ההדגמה הסתיימה. מה למדנו?" and, in one short paragraph, what that demo showed:
+for the loan, the rate hidden behind the dealer's monthly payment, the cheapest offer in total
+within the ceiling, the shorter term; for the mortgage, what each monthly payment makes of the term
+and the total paid, and how the offer's gap from the averages grows with the term. Each claim names
+the steps that show it, such as "(צעדים 2–3)", which after five seconds, once the summary has been
+read, restarts the replay at its first step. Under it is the same link, drawn as a full-width
+primary button, "חזרה לעוזר האישי"; its ✕ closes the panel, leaving the replay's last screen in
+view. On a computer it floats at the bottom of the window; on a phone it is a card in the page,
+right under the recommendation, so it covers neither the recommendation nor the gain's popup, and in
+the mortgage demo right under the checks list, whose two rows it compares.
 
 From 900px wide the open check is three columns: the side column (the checks list), the
 conversation, and the recommendation card; a mortgage folder has the first two only. A check that

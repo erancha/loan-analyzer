@@ -622,7 +622,9 @@ export function createDemoBackend(
       ? []
       : folderListed(EARLIER_CHECK_ID, EARLIER_AT, earlier.events, earlier.tracks)
   // The earlier folder's row in the checks list, which on a phone is on the list's own tab, then
-  // the planned folder's, the list's first, so the replay ends on the folder it planned.
+  // the planned folder's, the list's first, so the replay ends on the folder it planned; then the
+  // list's tab again, since opening a folder leaves a phone on the chat, away from the two rows
+  // the end panel compares.
   const closing: Action[][] =
     earlier === null
       ? []
@@ -634,6 +636,7 @@ export function createDemoBackend(
               press: listedTitle(folderListed(DEMO_CHECK_ID, STARTED_AT, events, tracks)[0]),
               within: '.checks-list .check-entry:first-child',
             },
+            tabPress('side'),
           ],
         ]
   const { steps, sendStarts } = stepsOf(events, pace, page.mode, closing)
