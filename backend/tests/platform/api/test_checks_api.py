@@ -34,7 +34,7 @@ from fakes import NOW, PRIME_SIMULATION, PRIME_TRACK, SAMPLE_SIMULATIONS, awaiti
 from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.domain.models import Check, Finances, LoanRequest, OptionSource
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
-from loan_agent.ports.engine import EngineError, PrimeMargin
+from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin
 
 TIMEOUT_SECONDS = 5.0
 
@@ -56,6 +56,20 @@ def test_the_sample_mortgage_is_served_to_a_signed_in_person(client: TestClient)
 
     assert response.status_code == 200
     assert response.json() == {"text": SAMPLE_TEXT}
+
+
+def test_account_data_gives_the_averages_a_mortgage_plan_starts_at(
+    world: World, client: TestClient
+) -> None:
+    assert client.get("/api/account-data").json()["mortgage_plan_rates"] == {
+        "fixed_rate": "4.62",
+        "linked_rate": "3.29",
+        "prime_margin": None,
+    }
+
+    world.engine.prime_margin = PrimeMargin(Decimal("-0.59"), date(2026, 11, 1))
+
+    assert client.get("/api/account-data").json()["mortgage_plan_rates"]["prime_margin"] == "-0.59"
 
 
 def test_list_shows_only_the_persons_checks_newest_first(world: World, client: TestClient) -> None:
@@ -242,6 +256,7 @@ def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
         "rate_today": str(seeded.summary.price.rate_today),
         "cpi_linked": track["cpi_linked"],
         "first_payment": str(seeded.summary.first_payment),
+        "total_paid": str(seeded.summary.total_paid),
     }
 
 
@@ -1337,6 +1352,37 @@ def test_a_plan_with_a_prime_share_the_engine_does_not_take_answers_422(
     with world.client(public_key) as client:
         folder = a_folder_of(client)
         body = {**PLAN, "prime_share": share}
+
+        assert client.post(f"/api/checks/{folder}/mortgage-plan", json=body).status_code == 422
+
+
+OFFER = {"lender": "בנק א'", "fixed_rate": "4.92", "prime_margin": "-0.29", "linked_rate": "3.59"}
+
+
+def test_a_plan_with_a_bank_s_offer_is_planned_at_its_rates(world: World, public_key: Path) -> None:
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        response = client.post(f"/api/checks/{folder}/mortgage-plan", json={**PLAN, "offer": OFFER})
+        world.drain(client)
+
+    assert response.status_code == 202
+    (call,) = [asked for name, asked in world.engine.calls if name == "plan_mortgage"]
+    assert call["rates"] == PlanRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59"))
+
+
+@pytest.mark.parametrize(
+    "offer",
+    [{**OFFER, "lender": "  "}, {**OFFER, "prime_margin": "-2"}, {**OFFER, "fixed_rate": "4.925"}],
+    ids=["no lender", "margin under the lowest", "three decimals"],
+)
+def test_a_plan_with_an_offer_the_engine_does_not_take_answers_422(
+    world: World, public_key: Path, offer: dict[str, str]
+) -> None:
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+        body = {**PLAN, "offer": offer}
 
         assert client.post(f"/api/checks/{folder}/mortgage-plan", json=body).status_code == 422
 

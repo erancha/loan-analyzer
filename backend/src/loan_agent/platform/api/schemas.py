@@ -8,10 +8,15 @@ from typing import Any, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from loan_agent.application.mortgage_plan import PlanOffer
 from loan_agent.application.tool_arguments import (
+    MAX_ANNUAL_RATE,
     MAX_MORTGAGE_TERM,
     MAX_PRIME_SHARE,
+    MAX_PRIME_SPREAD,
+    MIN_ANNUAL_RATE,
     MIN_MORTGAGE_TERM,
+    MIN_PRIME_SPREAD,
     MIN_TERM,
 )
 from loan_agent.domain.models import (
@@ -26,6 +31,7 @@ from loan_agent.domain.models import (
     ReadingKind,
 )
 from loan_agent.domain.models import Recommendation as DomainRecommendation
+from loan_agent.ports.engine import PlanRates
 from loan_agent.ports.repositories import MessageSpan
 
 
@@ -79,6 +85,9 @@ class TrackSummary(BaseModel):
     cpi_linked: bool
     first_payment: Decimal
     """The first month's payment, which the folder totals over its tracks."""
+    total_paid: Decimal
+    """Everything the track repays over its months, interest included, at its rate and the CPI
+    as assumed today; the folder totals it over its tracks."""
 
     @classmethod
     def of(cls, existing: Option, name: str | None) -> Self | None:
@@ -95,6 +104,7 @@ class TrackSummary(BaseModel):
             rate_today=price.rate_today,
             cpi_linked=cast(bool, track["cpi_linked"]),
             first_payment=existing.summary.first_payment,
+            total_paid=existing.summary.total_paid,
         )
 
 
@@ -219,6 +229,16 @@ class MarketRates(BaseModel):
     down to half a percent, and half a percent at least."""
 
 
+class MortgagePlanRates(BaseModel):
+    """The market's averages a bank's offer on the plan form starts at: the fixed unlinked rate,
+    the CPI-linked rate on top of the CPI, and the entered average margin over prime, None
+    while none is entered."""
+
+    fixed_rate: Decimal
+    linked_rate: Decimal
+    prime_margin: Decimal | None
+
+
 class AccountData(BaseModel):
     checks: list[CheckSummary]
     """The live checks, newest first."""
@@ -228,6 +248,8 @@ class AccountData(BaseModel):
     """For a consumer loan's check."""
     mortgage_market_rates: MarketRates
     """For a mortgage track's check."""
+    mortgage_plan_rates: MortgagePlanRates
+    """For a mortgage folder's plan form."""
 
 
 class CheckView(BaseModel):
@@ -335,14 +357,38 @@ class PrimeAverage(Message):
     month: date
 
 
+class MortgageOffer(BaseModel):
+    """A bank's offer the plan form prices the mortgage at: the bank's name and its rate per
+    track, the prime track's as a margin over prime, negative under it."""
+
+    lender: str = Field(min_length=1, max_length=40)
+    fixed_rate: Decimal = Field(ge=MIN_ANNUAL_RATE, le=MAX_ANNUAL_RATE, decimal_places=2)
+    prime_margin: Decimal = Field(ge=MIN_PRIME_SPREAD, le=MAX_PRIME_SPREAD, decimal_places=2)
+    linked_rate: Decimal = Field(ge=MIN_ANNUAL_RATE, le=MAX_ANNUAL_RATE, decimal_places=2)
+
+    @field_validator("lender")
+    @classmethod
+    def _named(cls, lender: str) -> str:
+        if not lender.strip():
+            raise ValueError("the bank's name is empty")
+        return lender.strip()
+
+    def planned(self) -> PlanOffer:
+        return PlanOffer(
+            self.lender, PlanRates(self.fixed_rate, self.prime_margin, self.linked_rate)
+        )
+
+
 class MortgagePlanRequest(BaseModel):
     """The folder's plan form: the mortgage's amount, the largest part of it at a prime rate in
-    percent, and either the term or the largest first payment of all its tracks together."""
+    percent, either the term or the largest first payment of all its tracks together, and a
+    bank's offer when the person has one."""
 
     amount: Decimal = Field(gt=0)
     prime_share: Decimal = Field(ge=0, le=MAX_PRIME_SHARE, decimal_places=2)
     term_months: int | None = Field(default=None, ge=MIN_MORTGAGE_TERM, le=MAX_MORTGAGE_TERM)
     payment_limit: Decimal | None = Field(default=None, gt=0)
+    offer: MortgageOffer | None = None
 
     @model_validator(mode="after")
     def _one_of_term_and_limit(self) -> Self:

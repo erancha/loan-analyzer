@@ -30,8 +30,8 @@ import { controlLabelled, replayActs, tapped } from './fillBox.ts'
 import { CHAT_SENDS } from './fills.ts'
 
 // How long the demo looks for a control the page is still rendering, before it fails.
-const FIND_EVERY_MS = 50
-const FIND_TRIES = 60
+export const FIND_EVERY_MS = 50
+export const FIND_TRIES = 60
 // What a gesture changes or sends through, unless it is one of FREE.
 // A box that opens a list of choices (role combobox) changes a value as a list does.
 const CHANGING = 'button, input, textarea, select, [role="button"], [role="option"]'
@@ -88,6 +88,13 @@ function shownOf(control: HTMLElement): HTMLElement {
   return control
 }
 
+/** Where the sign of a tap on a shown control goes: the checkbox or radio a label shows beside its
+ * text, since such a label may span its row, or the control itself. */
+function tapPointOf(shown: HTMLElement): HTMLElement {
+  const held = shown instanceof HTMLLabelElement ? shown.control : null
+  return held !== null && held.getBoundingClientRect().width > 0 ? held : shown
+}
+
 /** The button of the tab that holds the control, when the visitor is on another tab. */
 export function tabTo(control: HTMLElement): HTMLElement | null {
   const bar = shownTabBar()
@@ -132,7 +139,7 @@ export function waitingSign(
   sign.setAttribute('aria-hidden', 'true')
   const removals = [
     laidOver(sign, () => {
-      const area = control.getBoundingClientRect()
+      const area = tapPointOf(control).getBoundingClientRect()
       sign.style.left = `${area.left + area.width / 2}px`
       sign.style.top = `${area.top + area.height / 2}px`
     }),

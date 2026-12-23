@@ -72,6 +72,7 @@ import type {
   CheckSummary,
   MarketRatesByKind,
   MessageStatus,
+  MortgagePlanned,
   Reading,
 } from '../api/types.ts'
 import { isMarketSample, isMethodsQuestion, isOfferSample } from './serverSamples.ts'
@@ -190,6 +191,11 @@ function revealCardFigures(state: CheckState) {
  * it from a second place. A mortgage folder's card column holds the folder card in place of the
  * recommendation card, since each of its tracks is a check with a recommendation card of its own.
  */
+/** The bank a folder's plan was priced at; null for a plan at the averages and any other check. */
+function offerLender(plan: MortgagePlanned | null): string | null {
+  return plan === null || plan.offer === undefined ? null : plan.offer.lender
+}
+
 export function CheckPage({
   checkId,
   listed,
@@ -458,7 +464,7 @@ export function CheckPage({
     return true
   }
 
-  const cardWidth = useCardWidth()
+  const cardWidth = useCardWidth(listed.folder)
   const fresh = listed.messages === null && !listed.folder && state.messages.length === 0
   const offersOpen = state.loan !== null && state.termMonths !== null
 
@@ -513,6 +519,8 @@ export function CheckPage({
             marketRates={
               isMortgage(state) ? marketRates.mortgage_market_rates : marketRates.market_rates
             }
+            planAverages={marketRates.mortgage_plan_rates}
+            offerLender={offerLender(state.mortgagePlan)}
             cardReplyId={recommendationReplyId(state)}
             cardPhrases={state.recommendation === null ? [] : cardPhrases(state.recommendation)}
             onShowCard={() => {

@@ -55,6 +55,7 @@ from loan_agent.application.agent_graph import (
 from loan_agent.application.check_tools import CheckTools, ToolDeps, ToolError
 from loan_agent.application.event_sink import CheckEventSink, check_channel
 from loan_agent.application.methods_answer import METHODS_ANSWER
+from loan_agent.application.mortgage_plan import PlanOffer
 from loan_agent.domain.errors import (
     CheckArchivedError,
     CheckNotFoundError,
@@ -97,6 +98,7 @@ from loan_agent.ports.engine import (
     EngineError,
     MortgagePlan,
     OfferTerm,
+    PlanRates,
     PrimeMargin,
     ScenarioFigures,
 )
@@ -2584,6 +2586,62 @@ async def test_a_planned_mortgage_loads_its_tracks_with_no_model_call(world: Wor
     assert events[-1] == ("turn.status", {"status": "idle"})
     planned = {"amount": "900000", "term_months": 240, "payment_limit": None}
     assert ("mortgage.planned", {**planned, "first_payment": "5932.58"}) in events
+
+
+async def test_a_plan_with_an_offer_loads_its_tracks_under_the_bank_at_its_rates(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    rates = PlanRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59"))
+
+    await checks.send_mortgage_plan(
+        PERSON,
+        folder.id,
+        Decimal(900000),
+        Decimal("33.33"),
+        term_months=240,
+        payment_limit=None,
+        offer=PlanOffer("בנק א'", rates),
+    )
+    await checks.drain()
+
+    events = await stored(world, folder.id)
+    (sent,) = [data["text"] for type, data in events if type == "message.user"]
+    assert sent.split("\n\n")[0] == "הצעת המשכנתא של בנק א'."
+    assert "סכום 300,015 ₪. ל-240 חודשים." in sent
+    (planned,) = [data for type, data in events if type == "mortgage.planned"]
+    assert planned["offer"] == {
+        "lender": "בנק א'",
+        "fixed_rate": "4.92",
+        "prime_margin": "-0.29",
+        "linked_rate": "3.59",
+    }
+    assert (await world.checks.get(PERSON.id, folder.id)).folder_lender == "בנק א'"
+    (call,) = [asked for name, asked in world.engine.calls if name == "plan_mortgage"]
+    assert call["rates"] == rates
+    # The offer is weighed against the averages at once, as a table and with no model call.
+    assert model.received == []
+    (shown,) = [data for type, data in events if type == "refinance.shown"]
+    assert shown["offer"] is True
+    assert [row["name"] for row in shown["rows"]] == ["מסלול 1", "מסלול 2", "מסלול 3"]
+    types = [type for type, _ in events]
+    assert types.index("mortgage.planned") < types.index("refinance.shown")
+
+
+async def test_a_plan_without_an_offer_names_no_offer(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await plan_a_mortgage(checks, folder)
+
+    events = await stored(world, folder.id)
+    (planned,) = [data for type, data in events if type == "mortgage.planned"]
+    assert "offer" not in planned
+    assert "refinance.shown" not in [type for type, _ in events]
 
 
 async def test_a_plan_no_term_brings_under_its_limit_tells_the_person(world: World) -> None:

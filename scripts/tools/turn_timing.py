@@ -14,7 +14,9 @@ Core building blocks:
   for an offer from the offer form or for one described in words, or for five offers that
   reach one check both ways, with a question the person types after them when the run asks one;
   or a mortgage folder loaded from the sample mortgage, with questions code must answer; or the
-  demo's car loan, whose dealer offer in words is compared with a pension fund's
+  demo's car loan, whose dealer offer in words is compared with a pension fund's; or the demo's
+  mortgage, two folders planned from a bank's offer a little above each market average under two
+  ceilings, which no model call answers
 - _folder_problems: whether a folder's turn called its tool and stated the amount code computes
 - _answer_problems: the amounts in the answer to that question that no stored figure explains
 - run_once: one run of the scenario on a new check, with its turns' times, calls and facts
@@ -74,7 +76,9 @@ class Step:
     question typed after the scenario, whose reply's amounts are checked against the stored
     figures. In a mortgage folder: tool is the tool the step's turn must call; states gives,
     from the folder's tracks as the checks list shows them, the shekel amount its reply must
-    state."""
+    state. body_from builds the body from the account's data when the body depends on the day's
+    market averages; all_above requires the turn to show a comparison table whose every track
+    stands above its average."""
 
     name: str
     method: str
@@ -89,6 +93,8 @@ class Step:
     options: int | None = None
     tool: str | None = None
     states: Callable[[list[dict[str, Any]]], Decimal] | None = None
+    body_from: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    all_above: bool = False
 
 
 @dataclass(frozen=True)
@@ -326,10 +332,10 @@ def _five_offers() -> Scenario:
     term at 54 months, then five offers as one person brought them. Two come from the offer
     form: Bank ABGD at prime + 6% for up to 60 months, whose payment at 54 months passes the
     ceiling, and Hadar with two tracks for up to 84, on the form the offer chip opens. Three are
-    typed: Bank Lamens over 5 years, Ofek over 5 years by its payment alone, and Nativ for 20,000
+    typed: Bank A over 5 years, Ofek over 5 years by its payment alone, and Nativ for 20,000
     over 2 years, first typed as a wish to borrow and then corrected. None of the three covers the
     check, so each waits on its lender: Nativ and Ofek then lend the check's loan for its term, and
-    Lamens does not."""
+    Bank A does not."""
     limit = Decimal(1000)
     held = {"ceiling": limit, "checks_recommendation": True}
     steps = [
@@ -366,8 +372,8 @@ def _five_offers() -> Scenario:
             options=3,
         ),
         _typed(
-            "Lamens, typed",
-            "מבנק למנס הציעו לי פריים פלוס 6\nהלוואה של 45\n5 שנים\n972 שח קבוע",
+            "Bank A, typed",
+            "מבנק א' הציעו לי פריים פלוס 6\nהלוואה של 45\n5 שנים\n972 שח קבוע",
             options=3,
             **held,
         ),
@@ -406,10 +412,10 @@ def _five_offers() -> Scenario:
             **held,
         ),
         *_lender_answer(
-            "Lamens declines",
-            "למנס",
+            "Bank A declines",
+            "א'",
             {"covers": False},
-            "לא: אין הצעה של בנק למנס על 54 חודשים",
+            "לא: אין הצעה של בנק א' על 54 חודשים",
             options=5,
             **held,
         ),
@@ -488,6 +494,54 @@ def _demo_car() -> Scenario:
     )
 
 
+# How far above each market average the demo's bank offers, in percentage points: past the 0.25
+# within which a rate counts as similar to its average.
+DEMO_OFFER_ABOVE = Decimal("0.3")
+
+
+def _demo_mortgage_plan(payment_limit: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """The plan form's request for the demo: 1,000,000 ₪ under that ceiling a month, a third at
+    prime, with the offer of "בנק א'" at each of the day's averages plus DEMO_OFFER_ABOVE."""
+
+    def plan(account_data: dict[str, Any]) -> dict[str, Any]:
+        averages = account_data["mortgage_plan_rates"]
+        return {
+            "amount": "1000000",
+            "prime_share": "33.33",
+            "payment_limit": payment_limit,
+            "offer": {
+                "lender": "בנק א'",
+                **{
+                    rate: str(Decimal(averages[rate]) + DEMO_OFFER_ABOVE)
+                    for rate in ("fixed_rate", "prime_margin", "linked_rate")
+                },
+            },
+        }
+
+    return plan
+
+
+def _demo_mortgage(payment_limit: str) -> Scenario:
+    """A folder of the mortgage demo: an empty folder, then the plan form with a bank's offer
+    under that ceiling, which the agent answers in code with the folder's tracks and their
+    comparison with the averages."""
+    return Scenario(
+        [
+            Step("folder", "POST", "/folder", None, takes_turn=False),
+            Step(
+                "plan, offer",
+                "POST",
+                "/mortgage-plan",
+                None,
+                takes_turn=True,
+                body_from=_demo_mortgage_plan(payment_limit),
+                all_above=True,
+            ),
+        ],
+        options=0,
+    )
+
+
 SCENARIOS = {
     "one-track": _form_offer(
         40000,
@@ -511,7 +565,11 @@ SCENARIOS = {
     "five-offers": _five_offers(),
     "mortgage-folder": _mortgage_folder(),
     "demo-car": _demo_car(),
+    "demo-mortgage": _demo_mortgage("7500"),
+    "demo-mortgage-earlier": _demo_mortgage("5000"),
 }
+# The scenarios whose check is a mortgage folder, which holds no options for --ask to check.
+FOLDER_SCENARIOS = ("mortgage-folder", "demo-mortgage", "demo-mortgage-earlier")
 
 
 def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
@@ -667,7 +725,7 @@ class TurnEvents:
     turn's start to its end by the events' own times, the tools the model called, the replies
     the person read, the offer the turn left waiting on its lender, if any, the lender of each
     offer it left waiting by the offer's id, the ids of the offers that stopped waiting in it,
-    and the questions the screen asked."""
+    the questions the screen asked, and the comparison tables with the averages it showed."""
 
     seq: int
     seconds: float
@@ -677,6 +735,7 @@ class TurnEvents:
     waiting: dict[str, str]
     answered: list[str]
     questions: list[dict[str, Any]]
+    comparisons: list[dict[str, Any]]
 
 
 def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnEvents:
@@ -688,6 +747,7 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
     waiting: dict[str, str] = {}
     answered: list[str] = []
     questions: list[dict[str, Any]] = []
+    comparisons: list[dict[str, Any]] = []
     headers = {"Last-Event-ID": str(after_seq)}
     deadline = time.monotonic() + TURN_TIMEOUT_SECONDS
     with client.stream(
@@ -722,6 +782,8 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
                 answered.append(json.loads(line[6:])["awaiting_id"])
             elif line.startswith("data: ") and event_type == "question.asked":
                 questions.append(json.loads(line[6:])["question"])
+            elif line.startswith("data: ") and event_type == "refinance.shown":
+                comparisons.append(json.loads(line[6:]))
             elif line.startswith("data: ") and event_type == "turn.status":
                 data = json.loads(line[6:])
                 at = _seconds_of(data["at"])
@@ -737,6 +799,7 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
                         waiting,
                         answered,
                         questions,
+                        comparisons,
                     )
     raise SystemExit(
         f"the event stream of check {check_id} closed before its turn ended"
@@ -867,6 +930,18 @@ def _folder_problems(
     return problems
 
 
+def _above_average_problems(comparisons: list[dict[str, Any]]) -> list[str]:
+    """What a turn that had to show every track above its average got wrong."""
+    if not comparisons:
+        return ["no comparison table followed the plan"]
+    return [
+        f"{row['name']} is {row['against']}, not above its average"
+        for comparison in comparisons
+        for row in comparison["rows"]
+        if row["against"] != "above"
+    ]
+
+
 def _track(option: dict[str, Any]) -> str:
     (track,) = option["loan"]["tracks"]
     if track["rate_kind"] == "prime":
@@ -914,8 +989,12 @@ def run_once(
                     turns.append(Turn(step.name, 0, [], [], [], [], [problem]))
                 continue
             path = step.path.format(awaiting_id=awaiting_id)
+            body = step.body
+            if step.body_from is not None:
+                account_data = client.get("/api/account-data").raise_for_status().json()
+                body = step.body_from(account_data)
             response = client.request(
-                step.method, f"/api/checks/{check_id}{path}", json=step.body
+                step.method, f"/api/checks/{check_id}{path}", json=body
             )
             if response.status_code >= 400:
                 raise SystemExit(f"{step.name}: {response.status_code} {response.text}")
@@ -955,6 +1034,8 @@ def run_once(
                 turn.problems = _folder_problems(
                     step, events, _folder_tracks(client, check_id)
                 )
+            if step.all_above:
+                turn.problems = _above_average_problems(events.comparisons)
             turns.append(turn)
     finally:
         if keep:
@@ -1024,7 +1105,7 @@ def main(argv: list[str]) -> int:
     arguments = parser.parse_args(argv)
     runs_wanted = arguments.runs
     scenario = SCENARIOS[arguments.scenario]
-    if arguments.ask is not None and arguments.scenario == "mortgage-folder":
+    if arguments.ask is not None and arguments.scenario in FOLDER_SCENARIOS:
         parser.error(
             "--ask checks its answer against a loan's options, which a folder lacks"
         )

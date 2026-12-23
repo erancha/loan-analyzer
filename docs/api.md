@@ -40,7 +40,8 @@ time of the next allowed message in the body and in `Retry-After`
   folder, `folder_lender`, the bank its tracks come from (null until one is named), `folder_id`, the
   folder a loaded track's check belongs to, `track`, that track's `name` as the bank gives it (null
   when the person's text left it out), its rate kind (`fixed`, `prime`, or `changing`), rate today,
-  CPI linkage and first month's payment (null for any other check), and `messages`, the times of the
+  CPI linkage, first month's payment and `total_paid`, everything it repays with its interest (null
+  for any other check), and `messages`, the times of the
   person's first message and of the latest message (null before the first); `archived_count`, how
   many archived checks the person holds; and `market_rates`, the same for every check: the engine's
   latest average bank rate on consumer loans (`average`), the rate over which a rate is above it
@@ -48,6 +49,9 @@ time of the next allowed message in the body and in `Retry-After`
   to half a percent (`fixed_example`), and the average less today's prime, rounded down the same way
   and half a percent at least (`prime_margin_example`). `mortgage_market_rates` holds the same four
   for a mortgage check, from the average rate on new housing loans at a fixed unlinked rate.
+  `mortgage_plan_rates` holds the averages a folder's plan form hints at in a bank's offer: the
+  fixed unlinked rate (`fixed_rate`), the CPI-linked rate (`linked_rate`), and the entered average
+  margin over prime (`prime_margin`, null while none is entered).
 - `GET /api/archived-checks` — the person's archived checks, newest first, each as in `checks`
   above. The page asks for them when it shows them (the archived group unfolded, an archived check
   opened, or no live check), so its load does not pay for checks kept folded away.
@@ -102,12 +106,17 @@ that holds an option or an awaiting offer, reach the model, and only those count
 - `POST /api/checks/{check_id}/mortgage-plan` — the plan form of an empty mortgage folder: `amount`,
   `prime_share` (percent of the amount at a prime rate, 0 to 66.66, two decimals at most) and
   exactly one of `term_months` (1 to 360) and `payment_limit` (the largest first payment of all
-  tracks together). The engine plans the tracks ([domain rules](domain-rules.md#a-planned-
-  mortgage)); the plan is stored as the person's message, in the text a pasted mortgage has, and its
-  tracks load as checks of their own with no model call, uncounted, followed by `mortgage.planned`,
-  what the plan asked for. Answers 202; 409 for a check that is no folder or a folder that holds a
-  track; 422 for a body outside those ranges and, with the reason, for a plan the engine refuses,
-  such as one with a track under 1,000 ₪; otherwise the errors of a message.
+  tracks together), and optionally a bank's `offer`: its `lender` (1 to 40 characters, not blank),
+  `fixed_rate` and `linked_rate` (0 to 30) and `prime_margin` (−1.5 to 20, negative under prime),
+  two decimals at most. The engine plans the tracks, at the offer's rates when there is one ([domain
+  rules](domain-rules.md#a-planned-mortgage)); the plan is stored as the person's message, in the
+  text a pasted mortgage has, and its tracks load as checks of their own with no model call (an
+  offer's are then compared with the market's averages as a table in the conversation),
+  uncounted, followed by `mortgage.planned`, what the plan asked for, the offer included. With an
+  offer, the text and the folder's lender name that bank. Answers 202; 409 for a check that is no
+  folder or a folder that holds a track; 422 for a body outside those ranges and, with the reason,
+  for a plan the engine refuses, such as one with a track under 1,000 ₪; otherwise the errors of a
+  message.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
   on a check that holds an option or an awaiting offer, a model turn.

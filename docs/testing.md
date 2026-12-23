@@ -464,7 +464,13 @@ that the link closes the demo's tab only when the tab it was opened from still s
 that the new-check button is held until the replay ends, and that the end brings a panel with
 the same link, which closes to leave the last screen; `demo/holdButtons.test.tsx` covers the
 hold itself, and `demo/length.test.ts` holds the seconds the landing page's demo link promises to
-the recording's replay length at 1×.
+the recording's replay length at 1×. `demo/fills.mortgage.test.ts` and
+`demo/backend.mortgage.test.tsx` prove the mortgage recording's replay: the folder made from the
+opening card and planned on its form, the tracks listed under the folder once loaded, a track's
+stream as its whole history, the two steps and their gestures ending on the plan's send,
+and the end panel's figures held to the recording. `backend/tests/scripts/test_turn_timing.py`
+proves the scenario that records it: the offer at each average plus 0.3, and that a track not
+above its average is reported.
 
 **Smaller modules.** `check/emphasis.test.tsx` proves a reply's marks: bold spans, a marked line as
 a heading, amounts, percentages and months marked as values, and a phrase given as a link linked

@@ -32,6 +32,7 @@ from loan_agent.ports.engine import (
     MortgagePlan,
     OfferTerm,
     PlannedTrack,
+    PlanRates,
     ProposedTerm,
     ScenarioFigures,
 )
@@ -153,13 +154,16 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         prime_share: str,
         term_months: int | None = None,
         payment_limit: str | None = None,
+        rates: dict[str, str] | None = None,
     ) -> CallToolResult:
-        asked = {
+        asked: dict[str, object] = {
             "principal": principal,
             "prime_share": prime_share,
             "term_months": term_months,
             "payment_limit": payment_limit,
         }
+        if rates is not None:
+            asked["rates"] = rates
         calls.append(("plan_mortgage", asked))
         plan = _fixture("plan_mortgage")
         return _result(plan, json.dumps(plan))
@@ -574,3 +578,18 @@ async def test_plan_mortgage_parses_the_term_and_each_track_s_rate(
             },
         ),
     ]
+
+
+async def test_plan_mortgage_sends_a_bank_s_offered_rates(
+    engine: McpLoanEngine, stub: StubEngine
+) -> None:
+    await engine.plan_mortgage(
+        Decimal(900000),
+        Decimal("33.33"),
+        term_months=240,
+        payment_limit=None,
+        rates=PlanRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59")),
+    )
+
+    ((_, asked),) = stub.calls
+    assert asked["rates"] == {"fixed_rate": "4.92", "prime_margin": "-0.29", "linked_rate": "3.59"}

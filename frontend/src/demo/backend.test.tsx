@@ -20,6 +20,7 @@ import {
   withSeq,
 } from '../test/fixtures.ts'
 import { createDemoBackend, DEMO_UNAVAILABLE_EVENT } from './backend.ts'
+import { asReplay } from './fillBox.ts'
 import type { Action, Emphasis, Entry, Recording, Sends, StoredEvent } from './backend.ts'
 import {
   OFFER_LENDER_LABEL,
@@ -216,6 +217,18 @@ test('an action the demo has no answer for says so and never settles, so the pag
   })
   expect(count).toBe(1)
   expect(settled).not.toHaveBeenCalled()
+})
+
+test("a send one of the replay's own presses makes is accepted and says nothing", async () => {
+  const backend = createDemoBackend(recording, PACE, noEntry)
+  const count = await unavailableCount(async () => {
+    let sent: Promise<Response> | null = null
+    asReplay(() => {
+      sent = backend.fetch('/api/checks/demo/folder', { method: 'POST' })
+    })
+    expect((await sent!).status).toBe(202)
+  })
+  expect(count).toBe(0)
 })
 
 test('an action the demo accepts says it is unavailable too; reading the page says nothing', async () => {

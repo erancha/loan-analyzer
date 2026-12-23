@@ -967,9 +967,10 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "left, and returns the difference in the total paid per track and in all, with the "
             "mortgage's first payment today and after, or with table true shows them on the "
             "screen as a table. Call it "
-            "for every question about what refinancing to the market's average would change. "
-            "State each difference as an estimate before the early repayment fee, never as a "
-            "saving, and never compute a total at another rate yourself.",
+            "for every question about what refinancing to the market's average would change, and "
+            "in a folder planned from a bank's offer for every question whether that offer is "
+            "good. State each difference as the result's basis says, never as a saving, and "
+            "never compute a total at another rate yourself.",
             args_schema=RefinanceAtAverageArgs,
         ),
         StructuredTool.from_function(

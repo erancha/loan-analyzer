@@ -26,7 +26,7 @@ import {
   statusPrime,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
-import { MARKET_RATES, trackLoaded, tracksAdded } from '../test/fixtures.ts'
+import { MARKET_RATES, PLAN_AVERAGES, trackLoaded, tracksAdded } from '../test/fixtures.ts'
 import type { ChatEntry, ChatMessage, CheckState, QuestionEntry } from './events.ts'
 
 const AT = '2026-12-18T09:30:00+00:00'
@@ -58,6 +58,8 @@ const noQuestion = {
   loanAmount: '45000',
   termMonths: null,
   marketRates: MARKET_RATES,
+  planAverages: PLAN_AVERAGES,
+  offerLender: null,
   opening: null,
   mortgage: false,
   loadedTrack: false,
@@ -675,6 +677,21 @@ describe('added mortgage tracks', () => {
       'אם אמחזר את המסלולים שלי לריבית הממוצעת בשוק, מה יהיה ההחזר החודשי, ' +
         'וכמה אחסוך בסך התשלומים, אם בכלל? ',
     )
+  })
+
+  test("offer no refinancing chip in a folder planned from a bank's offer", () => {
+    render(
+      <Chat
+        {...noQuestion}
+        messages={[...exchange, { id: 'ta-3', role: 'tracksAdded', added, at: AT }]}
+        offerLender="בנק א'"
+        turn="idle"
+        failure={null}
+        notice={null}
+        onSend={vi.fn()}
+      />,
+    )
+    expect(chipLabels()).toEqual(['פריים ומדדים'])
   })
 
   test('offer no refinancing chip while no track was created', () => {

@@ -4,6 +4,7 @@
   is marked as one, and a fixed one may name the month its rate changes
 - min_principal(), min_term(), max_term(): the smallest loan and the shortest and longest term
   of a consumer loan or of a mortgage
+- PlanRates: a bank's offered rate per track of a planned mortgage
 - Loan: one or more tracks borrowed together
 - Profile: the borrower's monthly income and fixed expenses
 - Scenario: a future the person names, as a yearly CPI rise and a yearly prime rise;
@@ -139,6 +140,30 @@ class Track(_Model):
         if self.balloon_amount >= self.principal:
             raise ValueError("balloon_amount must be below principal")
         return self
+
+
+class PlanRates(_Model):
+    """A bank's offered rates for a planned mortgage, one per planned track, in place of the
+    market's averages."""
+
+    fixed_rate: Decimal = Field(
+        ge=MIN_ANNUAL_RATE,
+        le=MAX_ANNUAL_RATE,
+        decimal_places=2,
+        description="The fixed unlinked track's annual percent",
+    )
+    prime_margin: Decimal = Field(
+        ge=MIN_PRIME_SPREAD,
+        le=MAX_PRIME_SPREAD,
+        decimal_places=2,
+        description="The prime track's percent over prime, negative under it",
+    )
+    linked_rate: Decimal = Field(
+        ge=MIN_ANNUAL_RATE,
+        le=MAX_ANNUAL_RATE,
+        decimal_places=2,
+        description="The CPI-linked fixed track's annual percent on top of the CPI",
+    )
 
 
 class Loan(_Model):

@@ -29,6 +29,37 @@ test('a row per track, each against its average, then the whole mortgage', () =>
   expect(screen.getByText(/לפני עמלת פירעון מוקדם/)).toBeInTheDocument()
 })
 
+test("a bank's offer is set against the averages, with no cost of refinancing", () => {
+  renderTable({ ...refinanceThree, offer: true })
+
+  expect(rows()[1]).toEqual(['בהצעה', 'ממוצע', 'בהצעה', 'בממוצע'])
+  expect(screen.getByRole('table', { name: 'ההצעה מול הריבית הממוצעת בבנקים' })).toBeInTheDocument()
+  expect(screen.getByText('אומדן לפי הריבית הממוצעת בבנקים, ולא הצעה של בנק אחר.')).toBeVisible()
+  expect(screen.queryByText(/עמלת פירעון מוקדם/)).not.toBeInTheDocument()
+})
+
+/** The classes of a row's cells after its heading. */
+function classesOf(row: HTMLElement): string[] {
+  return Array.from(row.querySelectorAll('td'), (cell) => cell.className)
+}
+
+test("a bank's offer above the average marks its own figures, and leaves the averages plain", () => {
+  renderTable({ ...refinanceThree, offer: true })
+  const [, , above, , similar, total] = within(screen.getByRole('table')).getAllByRole('row')
+
+  expect(classesOf(above)).toEqual(['rate-high', '', 'rate-high', '', 'rate-high'])
+  expect(classesOf(similar)).toEqual(['', '', '', ''])
+  expect(classesOf(total)).toEqual(['rate-high', '', 'rate-high'])
+})
+
+test('a refinancing marks what the average would lower, and its totals stay plain', () => {
+  renderTable()
+  const [, , above, , , total] = within(screen.getByRole('table')).getAllByRole('row')
+
+  expect(classesOf(above)).toEqual(['rate-high', '', '', 'scenario-lower', 'scenario-lower'])
+  expect(classesOf(total)).toEqual(['', '', ''])
+})
+
 test('a rate above its average is flagged, and the average names its month and kind', () => {
   const [fixed] = refinanceThree.rows
   const prime = { ...fixed, name: 'מסלול 2', rate_kind: 'prime' as const }

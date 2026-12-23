@@ -1,21 +1,25 @@
 import type {
   AwaitingSummary,
   CheckEvent,
+  CheckView,
   MarketRates,
+  MortgagePlanRates,
   OptionSaved,
   CheckSummary,
   RecommendationPresented,
   User,
 } from '../api/types.ts'
 import { buildCard, comparesOptions, hasTotal, interestOf } from '../check/card.ts'
-import { REPLY_HEADINGS } from '../check/copy.ts'
+import { listedTitle, REPLY_HEADINGS } from '../check/copy.ts'
 import { initialState, reduce } from '../check/events.ts'
 import type { ChatEntry, CheckState } from '../check/events.ts'
 import { hasFinancialDetails } from '../check/FinancesPanel.tsx'
 import { exceeds, subtractAmounts, wholeShekels } from '../money.ts'
 import { TABS } from '../shell/copy.ts'
 import { createDemoClock } from './clock.ts'
-import { type Fill, fillsOf } from './fills.ts'
+import { replayActs } from './fillBox.ts'
+import { FIND_EVERY_MS, FIND_TRIES } from './gate.ts'
+import { datedNow, endsSend, type Fill, fillsOf, STARTED_AT } from './fills.ts'
 
 /**
  * Every event the server stores for a check; deltas and retractions are live only, so a recording
@@ -23,14 +27,25 @@ import { type Fill, fillsOf } from './fills.ts'
  */
 export type StoredEvent = Exclude<CheckEvent, { type: 'message.delta' | 'message.retracted' }>
 
+/** A track loaded in a recorded mortgage folder: the id of its check, and its stored events. */
+export interface RecordedTrack {
+  id: string
+  events: StoredEvent[]
+}
+
 /**
  * One check's stored events in seq order, as sql-helper.sh --demo-check writes them. A recorded
  * clone names its source: the source's events are the clone's copied ones, up to and including
- * the event at sharedThroughSeq, followed by the note that it was cloned.
+ * the event at sharedThroughSeq, followed by the note that it was cloned. A recorded mortgage
+ * folder holds the tracks loaded in it, oldest first; a recording made before folders were
+ * recorded has no tracks. It may also hold an earlier folder, finished, with its own tracks: the
+ * same mortgage planned another way, which the demo lists from its start.
  */
 export interface Recording {
   events: StoredEvent[]
   source: { sharedThroughSeq: number } | null
+  tracks?: RecordedTrack[]
+  earlier?: { events: StoredEvent[]; tracks: RecordedTrack[] } | null
 }
 
 /** How the replay paces a recording: the pause before an event the conversation shows, and the
@@ -125,11 +140,16 @@ const TURN_ROUTES = [
   'offer-sample',
   'schedule',
   'opening',
+  'folder',
+  'mortgage-plan',
   'term-confirmation',
   'term-ceiling',
   'unanswered',
 ]
 const SOURCE_CHECK_ID = 'demo-source'
+const EARLIER_CHECK_ID = 'demo-earlier'
+// The earlier folder was planned the day before, so the list puts it under the replayed check.
+const EARLIER_AT = new Date(Date.parse(STARTED_AT) - 24 * 60 * 60 * 1000).toISOString()
 /** The bank average the recording was priced with. */
 const MARKET_RATES: MarketRates = {
   average: '7.9',
@@ -137,10 +157,22 @@ const MARKET_RATES: MarketRates = {
   fixed_example: '7.5',
   prime_margin_example: '1.5',
 }
+/** The averages the mortgage recording was priced with: a fixed unlinked track's, and what the
+ * plan form's empty rate boxes hint at. */
+const MORTGAGE_MARKET_RATES: MarketRates = {
+  average: '4.62',
+  above_from: '4.87',
+  fixed_example: '4.5',
+  prime_margin_example: '0.5',
+}
+const MORTGAGE_PLAN_RATES: MortgagePlanRates = {
+  fixed_rate: '4.62',
+  linked_rate: '3.29',
+  prime_margin: '-0.59',
+}
 const DEMO_USER: User = { id: 'demo', email: 'demo@example.com', name: 'הדגמה', messages: null }
 // The checks list's created_at, which the list shows; the replay starts the check now, and a clone
 // is listed a moment after its source, so the list puts it first, as it does the newest check.
-const STARTED_AT = new Date().toISOString()
 const CLONED_AT = new Date(Date.parse(STARTED_AT) + 1000).toISOString()
 
 /** A stored event's seq, which only a live delta lacks. */
@@ -231,6 +263,51 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
   }
 }
 
+/** A recorded track as the checks list shows it under its folder, made at createdAt: its line's
+ * figures are those its check opened with and its one option was priced at. */
+function trackSummaryOf(track: RecordedTrack, folderId: string, createdAt: string): CheckSummary {
+  const loaded = latestOf(track.events, 'track.loaded')
+  const priced = latestOf(track.events, 'recommendation.presented')?.data.preferred
+  if (loaded === undefined || priced === undefined || priced === null) {
+    throw new Error(`the recorded track ${track.id} lacks its loading or its priced option`)
+  }
+  const { name, rate_kind, rate_today, cpi_linked } = loaded.data
+  const { first_payment, total_paid } = priced.figures
+  return {
+    ...summaryOf(track.id, createdAt, track.events),
+    folder_id: folderId,
+    track: { name, rate_kind, rate_today, cpi_linked, first_payment, total_paid },
+  }
+}
+
+/** A recorded folder's tracks, dated at, each naming the folder's id in the demo as the check it
+ * was loaded in, where the recording names the folder's own id. */
+function tracksOf(recorded: RecordedTrack[], folderId: string, at: string): RecordedTrack[] {
+  return recorded.map(({ id, events }) => ({
+    id,
+    events: datedNow(events, at).map((event) =>
+      event.type === 'track.loaded'
+        ? { ...event, data: { ...event.data, source_check_id: folderId } }
+        : event,
+    ),
+  }))
+}
+
+/** A folder with its tracks loaded as the checks list shows it, titled by their bank, then the
+ * tracks. */
+function folderListed(
+  id: string,
+  createdAt: string,
+  events: StoredEvent[],
+  tracks: RecordedTrack[],
+): CheckSummary[] {
+  const lender = latestOf(tracks[0].events, 'track.loaded')?.data.lender ?? null
+  return [
+    { ...summaryOf(id, createdAt, events), folder_lender: lender },
+    ...tracks.map((track) => trackSummaryOf(track, id, createdAt)),
+  ]
+}
+
 type Listener = (frame: MessageEvent<string>) => void
 
 function json(body: unknown, status = 200): Response {
@@ -246,10 +323,14 @@ function examplesOnly({ preferred, alternative }: RecommendationPresented): bool
 type Step = { waitMs: number } & (
   | { kind: 'entry'; entry: Entry }
   | { kind: 'gate'; target: Action | Sends }
+  // Done only by a replay that starts at its fill: see Fill.restores.
+  | { kind: 'restore'; entry: Action }
   | { kind: 'clear' }
   | { kind: 'delta'; messageId: string; text: string }
   | { kind: 'event'; event: StoredEvent }
   | { kind: 'emphasis'; emphasis: Emphasis; holdMs: number }
+  // Changes nothing: the wait alone lets the page show what the step before it opened.
+  | { kind: 'settle' }
 )
 
 /** The replay as steps, and the index of the step each send of the person begins at. */
@@ -278,11 +359,11 @@ function recommendedOf(state: CheckState): OptionSaved | null {
   return option.source === 'example' || !hasTotal(option) ? null : option
 }
 
-/** The conversation's tab button, pressed to come back from the circled figures. */
-function chatTabPress(): Action {
-  const chat = TABS.find((tab) => tab.pane === 'chat')
-  if (chat === undefined) throw new Error('the tab bar has no conversation tab')
-  return { press: chat.label, within: '.tab-bar' }
+/** The tab button of a pane, pressed to bring the pane into view on a phone. */
+function tabPress(pane: (typeof TABS)[number]['pane']): Action {
+  const tab = TABS.find((each) => each.pane === pane)
+  if (tab === undefined) throw new Error(`the tab bar has no ${pane} tab`)
+  return { press: tab.label, within: '.tab-bar' }
 }
 
 /** Whether two message lists hold the same entries, which a reducer may copy without change. */
@@ -306,7 +387,12 @@ function typedSteps(entry: { box: string; value: string }, firstWaitMs: number, 
  * each field after the first. Driving: each box and each tap waits for the visitor's gesture on
  * its control, then happens at once, a box typed at the fast pace.
  */
-function fillSteps(fill: Fill, firstWaitMs: number, pace: Pace, mode: Mode): Step[] {
+function fillSteps(
+  fill: Pick<Fill, 'entries'>,
+  firstWaitMs: number,
+  pace: Pace,
+  mode: Mode,
+): Step[] {
   const steps: Step[] = []
   let waitMs = firstWaitMs
   for (const entry of fill.entries) {
@@ -337,12 +423,14 @@ function fillSteps(fill: Fill, firstWaitMs: number, pace: Pace, mode: Mode): Ste
  * on its control by a moment. Once the last event has played, the recommended offer is opened
  * from its reply. Whether an event adds to the conversation is what the page's own reducer makes
  * of it, so the replay and the page agree. Driving, a fill's boxes and taps and its send each wait
- * for the visitor's gesture where watching waits a moment.
+ * for the visitor's gesture where watching waits a moment. closing is what the person does once the
+ * last turn has ended, a step of its own: a look at another check, which the page shows for a pause
+ * before the replay ends.
  */
-function stepsOf(recording: Recording, pace: Pace, mode: Mode): StepsOf {
+function stepsOf(events: StoredEvent[], pace: Pace, mode: Mode, closing: Action[]): StepsOf {
   const steps: Step[] = []
   const sendStarts: number[] = []
-  const fills = fillsOf(recording.events)
+  const fills = fillsOf(events)
   let state = initialState
   // Whether the next event is the first the person sends since the last turn ended.
   let sending = true
@@ -360,8 +448,8 @@ function stepsOf(recording: Recording, pace: Pace, mode: Mode): StepsOf {
     emphasis: shown,
     holdMs: pace.emphasisMs,
   })
-  const last = recording.events.at(-1)
-  recording.events.forEach((event) => {
+  const last = events.at(-1)
+  events.forEach((event) => {
     const next = reduce(state, event)
     let waitMs = sameEntries(state.messages, next.messages) ? pace.quietMs : pace.pauseMs
     if (sending) {
@@ -370,12 +458,13 @@ function stepsOf(recording: Recording, pace: Pace, mode: Mode): StepsOf {
       sends += 1
       // Driving, the gesture's own wait reaches the control through its tab.
       if (backToChat && fill !== null && mode === 'watch') {
-        fill = { ...fill, entries: [chatTabPress(), ...fill.entries] }
+        fill = { ...fill, entries: [tabPress('chat'), ...fill.entries] }
       }
       backToChat = false
       if (fill === null) {
         waitMs += pace.sendMs
       } else {
+        for (const entry of fill.restores ?? []) steps.push({ waitMs: 0, kind: 'restore', entry })
         // The empty form shows for the full pause before the person starts on it.
         steps.push(...fillSteps(fill, pace.pauseMs, pace, mode))
         const filled = fill.entries.length > 0
@@ -407,7 +496,7 @@ function stepsOf(recording: Recording, pace: Pace, mode: Mode): StepsOf {
       shortened = null
     }
     state = next
-    sending = event.type === 'turn.status' && event.data.status === 'idle'
+    sending = endsSend(event)
     if (event.type === 'message.assistant') {
       const { message_id: messageId, text } = event.data
       for (let end = pace.typedChars; end < text.length; end += pace.typedChars) {
@@ -436,6 +525,11 @@ function stepsOf(recording: Recording, pace: Pace, mode: Mode): StepsOf {
     steps.push({ waitMs: pace.tapMs, kind: 'entry', entry })
   }
   if (saving !== null) steps.push(emphasis(saving))
+  if (closing.length > 0) {
+    sendStarts.push(steps.length)
+    steps.push(...fillSteps({ entries: closing }, pace.pauseMs, pace, mode))
+    steps.push({ waitMs: pace.pauseMs, kind: 'settle' })
+  }
   return { steps, sendStarts }
 }
 
@@ -451,7 +545,7 @@ function resumePoint(steps: Step[], startMs: number): { index: number; atMs: num
     atMs += durationOf(steps[index])
     index += 1
   }
-  const filling = (step: Step) => ['entry', 'gate', 'clear'].includes(step.kind)
+  const filling = (step: Step) => ['entry', 'gate', 'clear', 'restore'].includes(step.kind)
   while (index > 0 && filling(steps[index - 1])) {
     index -= 1
     atMs -= durationOf(steps[index])
@@ -478,17 +572,23 @@ const RUSH = 20
  * - Before each send of the person, showEntry fills in the form or box it came from, key by key,
  *   with the sign of a tap ahead of each tap.
  * - The checks list answers what the events played so far imply. A recorded clone's source joins
- *   it once the replay passes the clone, whole, with its own stream.
+ *   it once the replay passes the clone, whole, with its own stream. A recorded folder's tracks
+ *   join it once the replay has loaded them, each whole, with its own stream. A recorded earlier
+ *   folder is in it from the start with its tracks, each whole, with its own stream, and the
+ *   replay's last step opens it from the list.
  * - A message sent from the page is accepted and answered by nothing. Every action of the visitor,
- *   accepted or not, fires DEMO_UNAVAILABLE_EVENT; a read the page is not known to make is
- *   refused, so a new call surfaces instead of hanging the demo.
+ *   accepted or not, fires DEMO_UNAVAILABLE_EVENT, and a send one of the replay's own presses
+ *   makes (the opening card's, which carries a mortgage's amount to the plan form) does not; a
+ *   read the page is not known to make is refused, so a new call surfaces instead of hanging the
+ *   demo.
  * - Driving, the timeline stops before each box, tap and send of the person until the visitor
  *   makes that gesture (page.awaitGesture); progress counts the gestures made of all it asks.
  * - After the turn that first marks a total as far above the cheapest, and after the turn whose
  *   shorter term lowered the recommended offer's interest, page.showEmphasis circles the figure
  *   and the timeline holds for emphasisMs.
  * - A demo that opens signed out answers that nobody is signed in until signIn, so the page
- *   shows its landing first; sends counts the person's sends in the recording.
+ *   shows its landing first; sends counts the replay's steps: the person's sends in the
+ *   recording, and the opening of an earlier folder.
  * - finished resolves when the timeline has played its last event.
  */
 export function createDemoBackend(
@@ -508,10 +608,28 @@ export function createDemoBackend(
     for (const listener of listeners) listener(event)
   }
 
-  const { steps, sendStarts } = stepsOf(recording, pace, page.mode)
+  const events = datedNow(recording.events)
+  const tracks = tracksOf(recording.tracks ?? [], DEMO_CHECK_ID, STARTED_AT)
+  const earlier =
+    recording.earlier === undefined || recording.earlier === null
+      ? null
+      : {
+          events: datedNow(recording.earlier.events, EARLIER_AT),
+          tracks: tracksOf(recording.earlier.tracks, EARLIER_CHECK_ID, EARLIER_AT),
+        }
+  const earlierListed =
+    earlier === null
+      ? []
+      : folderListed(EARLIER_CHECK_ID, EARLIER_AT, earlier.events, earlier.tracks)
+  // The earlier folder's row in the checks list, which on a phone is on the list's own tab.
+  const closing: Action[] =
+    earlier === null
+      ? []
+      : [tabPress('side'), { press: listedTitle(earlierListed[0]), within: '.checks-list' }]
+  const { steps, sendStarts } = stepsOf(events, pace, page.mode, closing)
   const msAt = (index: number) =>
     steps.slice(0, index).reduce((sum, step) => sum + durationOf(step), 0)
-  const sends = fillsOf(recording.events).length
+  const sends = sendStarts.length
   let signedIn = opening.signedIn
   const isGate = (step: Step) => step.kind === 'gate'
   const gates = steps.filter(isGate).length
@@ -536,13 +654,33 @@ export function createDemoBackend(
     .flatMap((step) => (step.kind === 'event' ? [step.event] : []))
   const clock = createDemoClock(resume.atMs)
 
+  /** Does a restoring entry once the page has rendered the control it lands on. */
+  async function restore(entry: Action) {
+    for (let tries = 1; ; tries += 1) {
+      try {
+        showEntry(entry)
+        return
+      } catch (error) {
+        if (tries === FIND_TRIES) throw error
+        await new Promise((resolve) => setTimeout(resolve, FIND_EVERY_MS))
+      }
+    }
+  }
+
   async function play() {
+    // Whether the replay has played a step of its own, so the page holds what a fill starts from.
+    let reached = resume.index === 0
     let clear = () => {}
     // Driving, the gap's circle stays until the next step asks for the visitor's gesture.
     let uncircle = () => {}
     for (const [offset, step] of steps.slice(resume.index).entries()) {
       at = resume.index + offset
       await wait(step.waitMs)
+      if (step.kind === 'restore') {
+        if (!reached) await restore(step.entry)
+        continue
+      }
+      reached = true
       // Rushed, a tap's sign would outlast the step and stay over the end panel.
       if (step.kind === 'entry' && !(rushing && 'points' in step.entry)) {
         const undo = showEntry(step.entry)
@@ -577,10 +715,19 @@ export function createDemoBackend(
 
   const source = sourceEvents(recording)
 
-  /** The list: the replayed check, and its source once the replay has passed the clone. */
+  /** The list: the replayed check, its source once the replay has passed the clone, and a
+   * folder's tracks once the replay has loaded them, when the folder takes their bank's name;
+   * then the earlier folder with its tracks. */
   function checks(): CheckSummary[] {
+    return [...replayed(), ...earlierListed]
+  }
+
+  function replayed(): CheckSummary[] {
     const last = played.at(-1)
     const shared = recording.source?.sharedThroughSeq
+    if (played.some((event) => event.type === 'mortgage_tracks.added')) {
+      return folderListed(DEMO_CHECK_ID, STARTED_AT, played, tracks)
+    }
     if (source === null || last === undefined || shared === undefined || seqOf(last) <= shared) {
       return [summaryOf(DEMO_CHECK_ID, STARTED_AT, played)]
     }
@@ -588,6 +735,24 @@ export function createDemoBackend(
       summaryOf(DEMO_CHECK_ID, CLONED_AT, played),
       summaryOf(SOURCE_CHECK_ID, STARTED_AT, source),
     ]
+  }
+
+  /** A folder as its track's opening note reads it, to title its link back to the folder. */
+  function folderView(folder: CheckSummary): CheckView {
+    return {
+      id: folder.id,
+      created_at: folder.created_at,
+      loan: null,
+      term_months: null,
+      payment_ceiling: null,
+      ceiling_source: null,
+      finances: { net_fixed_income: null, fixed_expenses: null },
+      options: [],
+      recommendation: null,
+      archived: false,
+      folder: folder.folder,
+      folder_lender: folder.folder_lender,
+    }
   }
 
   const accepted = () => new Response(null, { status: 202 })
@@ -598,12 +763,19 @@ export function createDemoBackend(
         checks: checks(),
         archived_count: 0,
         market_rates: MARKET_RATES,
-        // The demo's check is a consumer loan's, so a mortgage's rates are never read.
-        mortgage_market_rates: MARKET_RATES,
+        mortgage_market_rates: MORTGAGE_MARKET_RATES,
+        mortgage_plan_rates: MORTGAGE_PLAN_RATES,
       }),
     ...Object.fromEntries(
       TURN_ROUTES.map((route) => [`POST /api/checks/${DEMO_CHECK_ID}/${route}`, accepted]),
     ),
+    // Only a track reads a check's view, its folder's, so a recording with no track serves none.
+    ...(tracks.length > 0 && {
+      [`GET /api/checks/${DEMO_CHECK_ID}`]: () => json(folderView(replayed()[0])),
+    }),
+    ...(earlier !== null && {
+      [`GET /api/checks/${EARLIER_CHECK_ID}`]: () => json(folderView(earlierListed[0])),
+    }),
   }
   // A reading confirmed, or the lender's answer on the amount, on any awaiting offer's card.
   const READING = new RegExp(`^PUT /api/checks/${DEMO_CHECK_ID}/awaiting-offers/[^/]+(/amount)?$`)
@@ -616,7 +788,7 @@ export function createDemoBackend(
   async function fetch(path: string, init?: RequestInit): Promise<Response> {
     const method = init?.method ?? 'GET'
     const key = `${method} ${path}`
-    if (method !== 'GET') window.dispatchEvent(new Event(DEMO_UNAVAILABLE_EVENT))
+    if (method !== 'GET' && !replayActs()) window.dispatchEvent(new Event(DEMO_UNAVAILABLE_EVENT))
     if (READING.test(key)) return new Response(null, { status: 204 })
     const route = routes[key]
     if (route !== undefined) return route()
@@ -631,8 +803,11 @@ export function createDemoBackend(
     onerror: (() => void) | null = null
     private readonly typed = new Map<string, Listener[]>()
     private readonly forward = (event: CheckEvent) => {
+      // A frame carries its event's time inside its data, as the server's does.
+      const at = 'at' in event ? event.at : undefined
+      const data = at === undefined ? event.data : { ...event.data, at }
       const frame = new MessageEvent(event.type, {
-        data: JSON.stringify(event.data),
+        data: JSON.stringify(data),
         lastEventId: event.seq === null ? '' : String(event.seq),
       })
       for (const listener of this.typed.get(event.type) ?? []) listener(frame)
@@ -646,6 +821,20 @@ export function createDemoBackend(
         queueMicrotask(() => {
           if (this.readyState === DemoEventSource.CLOSED) return
           for (const event of source) this.forward(event)
+        })
+        return
+      }
+      // A folder's track is loaded whole in one turn of the folder's, and the earlier folder is
+      // finished with its tracks, so each one's stream is its history too.
+      const whole = [
+        ...tracks,
+        ...(earlier === null ? [] : [{ id: EARLIER_CHECK_ID, events: earlier.events }]),
+        ...(earlier?.tracks ?? []),
+      ].find(({ id }) => url === `/api/checks/${id}/events`)
+      if (whole !== undefined) {
+        queueMicrotask(() => {
+          if (this.readyState === DemoEventSource.CLOSED) return
+          for (const event of whole.events) this.forward(event)
         })
         return
       }

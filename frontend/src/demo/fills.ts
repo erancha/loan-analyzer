@@ -2,32 +2,58 @@
  * What the person did on the page before each send of a recorded check, worked out from the
  * events the send stored: fillOf names the boxes typed, the choices ticked and the buttons
  * pressed, in order, for the opening card, the offer form, the term card, an awaiting offer's
- * card, a question's own box, a chip and the chat box; fillsOf gives a whole recording's, a
- * send after a send.
+ * card, a question's own box, a chip and the chat box, and for a mortgage folder made from the
+ * opening card and planned on its form; fillsOf gives a whole recording's, a send after a send.
  */
-import type { AwaitingOffer, OptionSaved, Question, Track } from '../api/types.ts'
+import type {
+  AwaitingOffer,
+  MortgagePlanned,
+  OptionSaved,
+  Question,
+  Track,
+} from '../api/types.ts'
 import {
   ANSWER,
   answerLine,
   CEILING_LABEL,
   cloneLine,
+  CONTINUE,
+  FOLDER_PLAN_CHIP,
   INPUT_LABEL,
+  MORTGAGE_PLAN_FORM,
+  MORTGAGE_PURPOSE,
   OFFER_ADD_TRACK,
   OFFER_LENDER_LABEL,
   OFFER_MONTHS_LABEL,
   OFFER_SAMPLE,
-  OPENING_MODE,
   type OfferKind,
   offerKindBox,
   offerRateBox,
+  OPENING_MODE,
+  OPENING_PURPOSE_CHOICES,
   PURPOSE_CHOICES,
   questionLabel,
+  SKIP_TO_FOLDER,
   STAY_CHOICE,
+  TERM_BOX_LABEL,
 } from '../check/copy.ts'
 import { initialState, reduce } from '../check/events.ts'
 import type { CheckState } from '../check/events.ts'
 import { awaitingLink, TABS } from '../shell/copy.ts'
 import type { Action, Sends, StoredEvent } from './backend.ts'
+
+/** When the replay started, which dates what the recording holds no time for. */
+export const STARTED_AT = new Date().toISOString()
+
+// The events whose time the page reads, to date the note each one leaves in a folder's
+// conversation or a track's.
+const DATED = ['mortgage.folder', 'mortgage_tracks.added', 'track.loaded']
+
+/** A recording's events, those of DATED given a time, the replay's start unless another is
+ * named, since a recording holds none. */
+export function datedNow(events: StoredEvent[], at = STARTED_AT): StoredEvent[] {
+  return events.map((event) => (DATED.includes(event.type) ? { ...event, at } : event))
+}
 
 /** What a chat message's send presses: the form around the chat box. */
 export const CHAT_SENDS = '.chat-input'
@@ -41,8 +67,11 @@ export interface Fill {
   entries: Action[]
   emptied: boolean
   // The button that sent it; null when the recording does not tell which of a card's buttons
-  // the person pressed.
+  // the person pressed, or when the last entry presses it.
   sent: Sends | null
+  // What the page already shows when the replay reaches this fill from the send before it, where
+  // that is more than the stored events give: a replay that starts at the fill does these first.
+  restores?: Action[]
 }
 
 /**
@@ -133,17 +162,83 @@ function openAwaitingEntries(state: CheckState, offer: AwaitingOffer): Action[] 
 }
 
 /**
+ * A folder's plan form filled as the person filled it for the plan its turn stored. The form is
+ * open on the amount the opening card gave, so the person goes on step by step, each closed by its
+ * button: the amount as it stands; the largest monthly payment, or the term when the plan was
+ * given one; and a bank's offer, ticked open, with the bank's name and a rate per track. The part
+ * at prime is left as the form opens it, since the plan's event does not hold it.
+ */
+function planFormEntries(planned: MortgagePlanned): Action[] {
+  const next: Action = { press: CONTINUE, within: '.plan-form' }
+  const entries: Action[] = [next]
+  if (planned.payment_limit !== null) {
+    entries.push({ box: CEILING_LABEL, value: planned.payment_limit })
+  } else {
+    entries.push(
+      { tick: 1, within: '.plan-form .calculate-by' },
+      { box: TERM_BOX_LABEL, value: String(planned.term_months) },
+    )
+  }
+  entries.push(next)
+  if (planned.offer !== undefined) {
+    const { lender, fixed_rate, prime_margin, linked_rate } = planned.offer
+    entries.push(
+      { tick: 0, within: '.plan-offer-toggle' },
+      { box: MORTGAGE_PLAN_FORM.offer.lender, value: lender },
+      { box: MORTGAGE_PLAN_FORM.offer.fixed, value: fixed_rate },
+      { box: MORTGAGE_PLAN_FORM.offer.primeMargin, value: prime_margin },
+      { box: MORTGAGE_PLAN_FORM.offer.linked, value: linked_rate },
+    )
+  }
+  return entries
+}
+
+/**
  * What the person filled in before one send: batch is what the recording holds from the send's
- * first event up to the turn it starts, state the check before it, live the question it may
- * answer. Null for a send that fills nothing: a tap, a chip. An answer on an awaiting offer's card
- * first brings the card into view from the checks list.
+ * first event up to the turn it starts, turn what the recording holds of that turn, state the
+ * check before the send, live the question it may answer, plan the recording's mortgage plan.
+ * Null for a send that fills nothing: a tap, a chip. An answer on an awaiting offer's card first
+ * brings the card into view from the checks list.
  */
 export function fillOf(
   batch: StoredEvent[],
+  turn: StoredEvent[],
   state: CheckState,
   live: Question | null,
+  plan: MortgagePlanned | null,
 ): Fill | null {
   const [first] = batch
+  if (first.type === 'mortgage.folder') {
+    const goal: Action = {
+      tick: OPENING_PURPOSE_CHOICES.indexOf(MORTGAGE_PURPOSE),
+      within: '.opening-card',
+    }
+    // A folder the recording never plans: the goal alone, and the card's skip button.
+    if (plan === null) {
+      const sent = { sends: '.opening-card', button: SKIP_TO_FOLDER }
+      return { entries: [goal], emptied: false, sent }
+    }
+    // The goal with the amount to plan. The card's button is pressed for real, as an entry and
+    // not as a send, because the page itself carries the amount to the folder's plan form.
+    const entries: Action[] = [
+      goal,
+      { box: OPENING_MODE.loan, value: plan.amount },
+      { press: CONTINUE, within: '.opening-card' },
+    ]
+    return { entries, emptied: false, sent: null }
+  }
+  const planned = turn.find((event) => event.type === 'mortgage.planned')
+  if (planned !== undefined) {
+    return {
+      entries: planFormEntries(planned.data),
+      emptied: false,
+      sent: { sends: '.plan-form' },
+      restores: [
+        { press: FOLDER_PLAN_CHIP, within: '.folder-note' },
+        { box: MORTGAGE_PLAN_FORM.amount, value: planned.data.amount },
+      ],
+    }
+  }
   if (first.type === 'loan.set' && state.messages.length === 0) {
     const { purpose, amount } = first.data
     if (purpose === null) throw new Error('the opening card sends a loan with its goal')
@@ -199,30 +294,58 @@ export function fillOf(
   return { entries: [entry], emptied: true, sent: { sends } }
 }
 
-/** The events from index up to the next turn's start: what one send of the person holds. */
-function batchAt(events: StoredEvent[], index: number): StoredEvent[] {
-  const end = events.findIndex(
-    (event, at) => at > index && event.type === 'turn.status' && event.data.status === 'running',
+/** Whether the next event the recording holds is the person's next send: a turn has ended, or
+ * the check became a mortgage folder, which starts no turn. */
+export function endsSend(event: StoredEvent): boolean {
+  return (
+    event.type === 'mortgage.folder' ||
+    (event.type === 'turn.status' && event.data.status === 'idle')
   )
+}
+
+function startsTurn(event: StoredEvent): boolean {
+  return event.type === 'turn.status' && event.data.status === 'running'
+}
+
+/** What one send of the person holds: the events from index up to the next turn's start, or
+ * through the event that ends the send where no turn starts. */
+function batchAt(events: StoredEvent[], index: number): StoredEvent[] {
+  if (endsSend(events[index])) return [events[index]]
+  const end = events.findIndex((event, at) => at > index && startsTurn(event))
   return events.slice(index, end === -1 ? undefined : end)
+}
+
+/** The turn a send at index starts: the events from its start through its end; none for a send
+ * that starts no turn. */
+function turnAt(events: StoredEvent[], index: number): StoredEvent[] {
+  if (endsSend(events[index])) return []
+  const start = events.findIndex((event, at) => at > index && startsTurn(event))
+  if (start === -1) return []
+  const end = events.findIndex((event, at) => at > start && endsSend(event))
+  return events.slice(start, end === -1 ? undefined : end + 1)
 }
 
 /**
  * A recorded check's fills, one per send of the person in order: a send is what the recording
- * holds between one turn's end and the next turn's start, and the first one opens the check.
+ * holds between one turn's end and the next turn's start, and the first one opens the check; a
+ * send that makes the check a mortgage folder starts no turn, and the next send follows it.
  */
-export function fillsOf(events: StoredEvent[]): (Fill | null)[] {
+export function fillsOf(recorded: StoredEvent[]): (Fill | null)[] {
+  const events = datedNow(recorded)
   const fills: (Fill | null)[] = []
   // The question a message from the person answers: the latest one asked since they last wrote.
   let live: Question | null = null
   let state = initialState
   let sending = true
+  const plan = events.find((event) => event.type === 'mortgage.planned')?.data ?? null
   events.forEach((event, index) => {
-    if (sending) fills.push(fillOf(batchAt(events, index), state, live))
+    if (sending) {
+      fills.push(fillOf(batchAt(events, index), turnAt(events, index), state, live, plan))
+    }
     state = reduce(state, event)
     if (event.type === 'question.asked') live = event.data.question
     if (event.type === 'message.user') live = null
-    sending = event.type === 'turn.status' && event.data.status === 'idle'
+    sending = endsSend(event)
   })
   return fills
 }

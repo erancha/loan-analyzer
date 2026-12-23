@@ -209,6 +209,25 @@ test('a choice drawn as its label is marked on the label, whose click makes the 
   expect(label).not.toHaveClass('demo-marked')
 })
 
+test('a label that shows its checkbox waits under a sign over the checkbox, not its own middle', async () => {
+  render(
+    <div className="plan-form">
+      <label className="plan-offer-toggle">
+        <input type="checkbox" readOnly />
+        יש לי הצעה מבנק
+      </label>
+    </div>,
+  )
+  const box = screen.getByRole<HTMLInputElement>('checkbox')
+  const area = (left: number, width: number) => () => new DOMRect(left, 100, width, 16)
+  box.getBoundingClientRect = area(300, 16)
+  box.labels![0].getBoundingClientRect = area(0, 320)
+  waiting({ tick: 0, within: '.plan-form' })
+  await settle()
+  expect(box.labels![0]).toHaveClass('demo-marked')
+  expect(document.querySelector<HTMLElement>('.demo-tap-waiting')!.style.left).toBe('308px')
+})
+
 test('a marked box says a key types into it, or on a touch screen a tap, until the gesture', async () => {
   render(<Form onSubmit={() => {}} />)
   const { gesture } = waiting({ box: 'שם', value: 'קרן' })

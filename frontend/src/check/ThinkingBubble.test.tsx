@@ -15,7 +15,7 @@ afterEach(() => {
 const bubble = () => document.querySelector('.bubble-thinking')!
 
 test('without a start time the bubble counts from its appearance and names the step', () => {
-  render(<ThinkingBubble steps={[{ step: 1, tools: [] }]} startedAt={null} />)
+  render(<ThinkingBubble steps={[{ step: 1, tools: [] }]} startedAt={null} offer={false} />)
   expect(bubble()).toHaveTextContent(/^העוזר חושב \(שלב 1\)/)
 
   act(() => vi.advanceTimersByTime(99_000))
@@ -24,7 +24,7 @@ test('without a start time the bubble counts from its appearance and names the s
 
 test("the seconds count from the turn's start, so a bubble shown again keeps its time", () => {
   const startedAt = new Date(Date.now() - 95_000).toISOString()
-  render(<ThinkingBubble steps={[{ step: 1, tools: [] }]} startedAt={startedAt} />)
+  render(<ThinkingBubble steps={[{ step: 1, tools: [] }]} startedAt={startedAt} offer={false} />)
   expect(bubble()).toHaveTextContent(/^העוזר חושב, 95 שניות \(שלב 1\)/)
 
   act(() => vi.advanceTimersByTime(4_000))
@@ -36,8 +36,19 @@ test('a step that chose tools says what they do', () => {
     { step: 1, tools: [] },
     { step: 2, tools: ['set_loan', 'save_offer'] },
   ]
-  render(<ThinkingBubble steps={steps} startedAt={null} />)
+  render(<ThinkingBubble steps={steps} startedAt={null} offer={false} />)
   expect(bubble()).toHaveTextContent(/^העוזר שומר את סכום ההלוואה, מחשב את ההצעה \(שלב 2\)/)
+})
+
+test("in a folder planned from a bank's offer, the comparison is named as the offer's", () => {
+  render(
+    <ThinkingBubble
+      steps={[{ step: 1, tools: ['refinance_at_average'] }]}
+      startedAt={null}
+      offer
+    />,
+  )
+  expect(bubble()).toHaveTextContent(/^העוזר משווה את ההצעה לריבית הממוצעת \(שלב 1\)/)
 })
 
 test('the hint says what a step is and lists the turn\'s steps', async () => {
@@ -45,7 +56,7 @@ test('the hint says what a step is and lists the turn\'s steps', async () => {
     { step: 1, tools: ['set_loan'] },
     { step: 2, tools: [] },
   ]
-  render(<ThinkingBubble steps={steps} startedAt={null} />)
+  render(<ThinkingBubble steps={steps} startedAt={null} offer={false} />)
   await userEvent.click(screen.getByRole('button'))
   const hint = screen.getByRole('tooltip')
   expect(hint).toHaveClass('open')
@@ -55,7 +66,9 @@ test('the hint says what a step is and lists the turn\'s steps', async () => {
 
 test('a tool with no activity text shows as thinking and is logged', () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-  render(<ThinkingBubble steps={[{ step: 3, tools: ['new_tool'] }]} startedAt={null} />)
+  render(
+    <ThinkingBubble steps={[{ step: 3, tools: ['new_tool'] }]} startedAt={null} offer={false} />,
+  )
   expect(bubble()).toHaveTextContent(/^העוזר חושב \(שלב 3\)/)
   expect(logged).toHaveBeenCalled()
   logged.mockRestore()

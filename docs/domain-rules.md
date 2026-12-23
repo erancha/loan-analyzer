@@ -312,15 +312,16 @@ entered average margin. Code prices that track at the average over its months le
 difference in the total paid, each total rounded to the shekel first, per track and for all of them,
 and the first payment of the whole mortgage today and with those tracks at the average. A prime
 track has no average while no margin is entered, and a track whose rate changes has no known total
-past the change, so neither is compared. A prime track loaded before a margin was entered is priced
-again the first time its folder is read after one is (`open_tracks` in
-`application/check_tools.py`), and its check keeps that price. Every difference is an estimate at
-the average rate, before the early repayment fee and any other cost of refinancing, and the model is
-told to say so and never to call it a saving. The model answers in a few sentences and offers
-the comparison as a table; on a yes, or when the person asks for a table, the same comparison
-reaches the page as a table whose every figure is code's, and the model, which then receives none
-of them, writes a sentence or two beside it. A comparison asked for again with the same figures
-leads to the latest table rather than draw it twice.
+past the change, so neither is compared. In a folder planned from a bank's offer the same figures
+weigh the offer against the averages, with the same rule for which track is compared. A prime track
+loaded before a margin was entered is priced again the first time its folder is read after one is
+(`open_tracks` in `application/check_tools.py`), and its check keeps that price. Every difference is
+an estimate at the average rate, before the early repayment fee and any other cost of refinancing,
+and the model is told to say so and never to call it a saving. The model answers in a few sentences
+and offers the comparison as a table; on a yes, or when the person asks for a table, the same
+comparison reaches the page as a table whose every figure is code's, and the model, which then
+receives none of them, writes a sentence or two beside it. A comparison asked for again with the
+same figures leads to the latest table rather than draw it twice.
 
 ### Loading an existing mortgage track
 
@@ -387,6 +388,10 @@ term, as tracks in whole shekels that sum to the amount, each a Spitzer track of
   over prime ([Market data](market-data.md#the-entered-prime-margin)), or at prime itself while
   none is entered. A share of 0 leaves it out.
 - A fixed track linked to the CPI at the published average of such tracks.
+
+With a bank's offer (`PlanRates` in `domain/models.py`: a fixed unlinked rate, a margin over
+prime from −1.5 to 20, and a CPI-linked rate), every track takes its offered rate in place of the
+average, and the term search below runs at those rates.
 
 The two fixed tracks share the rest evenly, the linked one taking the odd shekel. The prime share
 runs from 0 to 66.66% (`MAX_PRIME_SHARE` in `domain/limits.py`): the Bank of Israel's directive

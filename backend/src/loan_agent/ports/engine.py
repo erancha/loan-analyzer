@@ -85,6 +85,17 @@ class PlannedTrack:
 
 
 @dataclass(frozen=True)
+class PlanRates:
+    """A bank's offered rates for a planned mortgage, in place of the market's averages: the
+    fixed unlinked track's annual percent, the prime track's margin over prime (negative under
+    it), and the CPI-linked track's annual percent on top of the CPI."""
+
+    fixed_rate: Decimal
+    prime_margin: Decimal
+    linked_rate: Decimal
+
+
+@dataclass(frozen=True)
 class MortgagePlan:
     """A new mortgage planned for an amount: its tracks, whose principals sum to it, all over
     term_months."""
@@ -187,11 +198,13 @@ class LoanEngine(Protocol):
         *,
         term_months: int | None,
         payment_limit: Decimal | None,
+        rates: PlanRates | None = None,
     ) -> MortgagePlan:
         """A mortgage of principal with prime_share percent of it at a prime rate, over
         term_months or, given payment_limit instead, over the shortest term whose first payments
-        together are below it. Exactly one of the two is given. Raises EngineError for a plan
-        the engine refuses, such as one with a track under the smallest it prices."""
+        together are below it. Exactly one of the two is given. Its tracks take the market's
+        averages, or rates, a bank's offer, when given. Raises EngineError for a plan the engine
+        refuses, such as one with a track under the smallest it prices."""
         ...
 
     async def comfortable_term(

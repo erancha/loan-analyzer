@@ -44,12 +44,15 @@
 #                                                    the local agent: reproduces locally what
 #                                                    people saw in production; asks to type the
 #                                                    database's name
-#   ./scripts/tools/sql-helper.sh --demo-check <id> [loan|mortgage]
+#   ./scripts/tools/sql-helper.sh --demo-check <id> [loan|mortgage [<earlier-id>]]
 #                                                    write the stored events of the check with that
 #                                                    id (the #check= part of the page's URL) to
 #                                                    frontend/src/demo/recording.<demo>.json, the
 #                                                    recording demo.html replays for that demo
-#                                                    (loan when none is named)
+#                                                    (loan when none is named); a mortgage
+#                                                    folder's holds its tracks' events too, and
+#                                                    those of the folder with the earlier id,
+#                                                    which the demo lists from its start
 #   -h, --help                                       show this help
 #
 # Examples:
@@ -143,9 +146,10 @@ fi
 
 DEMO_CHECK=""
 if [[ "${1:-}" == --demo-check ]]; then
-  [[ -n "${2:-}" && $# -le 3 && "${3:-loan}" =~ ^(loan|mortgage)$ ]] ||
+  [[ -n "${2:-}" && $# -le 4 && "${3:-loan}" =~ ^(loan|mortgage)$ ]] ||
     { print_help >&2; exit 2; }
   DEMO_CHECK="$2"
+  DEMO_EARLIER="${4:-}"
   DEMO_RECORDING="$ROOT/frontend/src/demo/recording.${3:-loan}.json"
   set --
 fi
@@ -305,10 +309,13 @@ elif [[ -n "$CLONE_FROM" ]]; then
   compose exec -T db "${PSQL[@]}" -q -At -v "from=$CLONE_FROM" -v "to=$CLONE_TO" \
     < "$CLONE_SQL" | tail -n 1 | xargs -I{} echo "Copied {} checks to account $CLONE_TO."
 elif [[ -n "$DEMO_CHECK" ]]; then
-  recording="$(compose exec -T db "${PSQL[@]}" -At -v "check=$DEMO_CHECK" < "$DEMO_CHECK_SQL")"
+  recording="$(compose exec -T db "${PSQL[@]}" -At -v "check=$DEMO_CHECK" \
+    -v "earlier=$DEMO_EARLIER" < "$DEMO_CHECK_SQL")"
   [[ -n "$recording" ]] ||
     { echo "No events of check $DEMO_CHECK ($TARGET); copy its id from #check= in the URL" >&2
       exit 1; }
+  [[ -z "$DEMO_EARLIER" || "$recording" != *'"earlier" : null'* ]] ||
+    { echo "No events of the earlier check $DEMO_EARLIER ($TARGET)" >&2; exit 1; }
   python3 -m json.tool --indent 2 --no-ensure-ascii <<< "$recording" > "$DEMO_RECORDING"
   echo "Wrote ${DEMO_RECORDING#"$ROOT"/}; check it holds no real figures before committing."
 elif [[ -n "$SQL_FILE" ]]; then

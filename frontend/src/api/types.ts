@@ -226,6 +226,8 @@ export interface CheckSummary {
     rate_today: string
     cpi_linked: boolean
     first_payment: string
+    /** Everything the track repays over its months, interest included. */
+    total_paid: string
   } | null
 }
 
@@ -431,6 +433,18 @@ export interface MortgagePlanned {
   term_months: number
   payment_limit: string | null
   first_payment: string
+  /** The bank's offer the plan was priced at; absent for a plan at the market's averages, and in
+   * events stored before plans took offers. */
+  offer?: MortgageOffer
+}
+
+/** A bank's offer for a planned mortgage: its name and a rate per track, annual percent, the prime
+ * track's as a margin over prime, negative under it. */
+export interface MortgageOffer {
+  lender: string
+  fixed_rate: string
+  prime_margin: string
+  linked_rate: string
 }
 
 /** The opening event of a check loaded from a track of an existing mortgage. A `changing` track
@@ -508,7 +522,10 @@ export interface MarketRates {
   prime_margin_example: string
 }
 
-export type MarketRatesByKind = Pick<AccountData, 'market_rates' | 'mortgage_market_rates'>
+export type MarketRatesByKind = Pick<
+  AccountData,
+  'market_rates' | 'mortgage_market_rates' | 'mortgage_plan_rates'
+>
 
 /** What the page loads for a signed-in person. */
 export interface AccountData {
@@ -520,6 +537,17 @@ export interface AccountData {
   market_rates: MarketRates
   /** For a mortgage track's check. */
   mortgage_market_rates: MarketRates
+  /** The averages a bank's offer on a folder's plan form starts at. */
+  mortgage_plan_rates: MortgagePlanRates
+}
+
+/** The market's averages for a planned mortgage's three tracks, annual percent: the fixed
+ * unlinked rate, the CPI-linked rate on top of the CPI, and the entered average margin over prime,
+ * null while none is entered. */
+export interface MortgagePlanRates {
+  fixed_rate: string
+  linked_rate: string
+  prime_margin: string | null
 }
 
 /** An offer whose loan type is unclear, with the readings the person can confirm one of. */
@@ -714,6 +742,9 @@ export interface RefinanceRow {
 export interface RefinanceShown {
   rows: RefinanceRow[]
   totals: { first_payment: string; first_payment_at_average: string; difference: string | null }
+  /** Set in a folder planned from a bank's offer, whose rates the table sets against the
+   * averages; absent otherwise. */
+  offer?: true
 }
 
 /** A scenario asked for again while its table, still in the conversation, holds the same rows:

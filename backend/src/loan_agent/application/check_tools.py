@@ -27,7 +27,8 @@ chart or a table on the person's screen, with the recommendation code makes from
   folder's open tracks as their own checks hold them; and the balance, first payment and total
   paid of a set of tracks added in code
 - refinance_at_average: for a mortgage folder, the tool that prices each named track whose rate
-  is above the market's average at that average, with the difference in the total paid
+  is above the market's average at that average, with the difference in the total paid; in a
+  folder planned from a bank's offer, it weighs that offer
 - ask_prime_average: the form an admin enters the average margin on mortgage prime tracks in
 - track_statement, track_statements: the tool that returns the lines the person pasted about
   the open tracks the model names, and each track's lines as its check stores them
@@ -108,6 +109,7 @@ from loan_agent.ports.events import (
     LOAN_SET,
     MESSAGE_COUNTED,
     MESSAGE_USER,
+    MORTGAGE_PLANNED,
     MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_DROPPED,
@@ -347,6 +349,17 @@ _REFINANCE_BASIS = (
     "the same at the average rate, an estimate and not a bank's offer, before the early "
     "repayment fee and any other cost of refinancing; a linked track's totals include the "
     "CPI's rise as assumed today"
+)
+# The same for a folder planned from a bank's offer, which nobody has taken yet.
+_OFFER_BASIS = (
+    "each difference is the total paid over the track's term at the bank's offered rate minus "
+    "the same at the average rate, an estimate from the averages and not another bank's offer; "
+    "a linked track's totals include the CPI's rise as assumed today"
+)
+# What an answer about a bank's offer ends with, so the person leaves with what to ask for.
+_OFFER_REQUEST = (
+    "after the figures, suggest asking {lender} for a lower rate on each track above the "
+    "average, naming each such track and its average rate; name no track that is not above it"
 )
 # How a refinancing answer in words ends, so the person only confirms to see the table.
 _REFINANCE_OFFER = (
@@ -1962,6 +1975,9 @@ class CheckTools:
         compare: a prime track while no average margin is entered, and a track whose rate
         changes, whose total past the change is not known.
 
+        In a folder planned from a bank's offer, the same figures weigh that offer against the
+        averages: the basis says so, and the answer ends with what to ask that bank for.
+
         With table, the comparison reaches the page as a table, a row per named track and the
         totals, and the model's result holds none of its figures; the same table asked for again
         leads to the latest one. Without it, the model gets the figures and offers the table.
@@ -1973,6 +1989,7 @@ class CheckTools:
                 "this check is not a mortgage folder and holds no tracks; answer without "
                 "refinance_at_average"
             )
+        offer = await self._planned_offer()
         tracks = await open_tracks(folder, self._deps)
         _require_open_tracks(names, [name for name, _ in tracks])
         rows = [await self._refinance_row(name, held) for name, held in tracks if name in names]
@@ -1997,8 +2014,10 @@ class CheckTools:
                 else None
             ),
         }
+        basis = _REFINANCE_BASIS if offer is None else _OFFER_BASIS
         if table:
-            return await self._show_refinance(rows, totals)
+            return await self._show_refinance(rows, totals, basis, offer is not None)
+        request = None if offer is None else _OFFER_REQUEST.format(lender=offer["lender"])
         return summary(
             {
                 "above_average": "; ".join(map(_refinance_clause, repriced)) or None,
@@ -2019,10 +2038,19 @@ class CheckTools:
                     cast(str, row["name"]) for row in rows if row["not_compared"] is not None
                 )
                 or None,
-                "basis": _REFINANCE_BASIS,
+                "basis": basis,
+                **({} if request is None else {"request": request}),
                 "table": _REFINANCE_OFFER,
             }
         )
+
+    async def show_offer_comparison(self) -> None:
+        """Draws the comparison of every open track of the folder with the market's averages on
+        the page, with no model call: what a folder planned from a bank's offer shows once its
+        tracks load."""
+        folder = await self._check()
+        names = [name for name, _ in await open_tracks(folder, self._deps)]
+        await self.refinance_at_average(names, table=True)
 
     async def _refinance_row(self, name: str, held: Option) -> dict[str, object]:
         """One track's row of the refinancing comparison: its rate against the average of its
@@ -2067,11 +2095,18 @@ class CheckTools:
         }
 
     async def _show_refinance(
-        self, rows: Sequence[Mapping[str, object]], totals: Mapping[str, object]
+        self,
+        rows: Sequence[Mapping[str, object]],
+        totals: Mapping[str, object],
+        basis: str,
+        offer: bool,
     ) -> str:
-        """Draws the comparison on the page, or leads to the latest table when it holds the
-        same rows and totals, and tells the model what to write beside it."""
-        table = {"rows": [_table_row(row) for row in rows], "totals": totals}
+        """Draws the comparison on the page, marked as a bank's offer's in a folder planned from
+        one, or leads to the latest table when it holds the same rows and totals, and tells the
+        model what to write beside it."""
+        table: dict[str, object] = {"rows": [_table_row(row) for row in rows], "totals": totals}
+        if offer:
+            table["offer"] = True
         shown = await self._deps.sink.all_of(self._check_id, REFINANCE_SHOWN)
         if shown and shown[-1] == table:
             await self._deps.sink.emit(self._check_id, REFINANCE_RECALLED, {})
@@ -2087,8 +2122,16 @@ class CheckTools:
         return (
             f"The table comparing the tracks with the market's average {where}. Reply with one "
             "or two sentences that repeat none of its figures, saying that the differences are "
-            f"an estimate: {_REFINANCE_BASIS}."
+            f"an estimate: {basis}."
         )
+
+    async def _planned_offer(self) -> Mapping[str, str] | None:
+        """The bank's offer the folder was planned from, as its mortgage.planned holds it; None
+        for a folder planned at the averages, pasted or loaded from the sample."""
+        planned = await self._deps.sink.all_of(self._check_id, MORTGAGE_PLANNED)
+        if not planned:
+            return None
+        return cast(Mapping[str, Mapping[str, str]], planned[-1]).get("offer")
 
     async def track_statement(self, names: Sequence[str]) -> str:
         """The lines the person pasted about each open track the model names, as the lender's

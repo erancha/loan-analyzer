@@ -52,6 +52,7 @@ from loan_engine.domain.limits import (
 from loan_engine.domain.models import (
     DEFAULT_SCENARIO,
     Loan,
+    PlanRates,
     Profile,
     Scenario,
     Track,
@@ -858,6 +859,13 @@ def register_tools(
                 "this, ₪ per month",
             ),
         ] = None,
+        rates: Annotated[
+            PlanRates | None,
+            Field(
+                description="A bank's offered rate per track, in place of the averages; the "
+                "term search runs at them"
+            ),
+        ] = None,
     ) -> MortgagePlan:
         """Call this to plan a new mortgage for an amount as a few tracks: a prime track at
         prime_share of it, and the rest split evenly between a fixed unlinked track and a fixed
@@ -866,7 +874,8 @@ def register_tools(
         prime while none is entered. Pass exactly one of term_months and payment_limit: with a
         limit, the term is the shortest, in steps of 6 months, at which the tracks' first
         payments together are below it, or the longest the analyzer prices when none is; the
-        plan's first_payment then tells which. Refuses a plan with a track under the smallest
+        plan's first_payment then tells which. With rates, a bank's offer, each track takes its
+        offered rate in place of the average. Refuses a plan with a track under the smallest
         mortgage track.
         """
         if (term_months is None) == (payment_limit is None):
@@ -875,8 +884,10 @@ def register_tools(
         try:
             if term_months is None:
                 assert payment_limit is not None
-                term_months = policy.planned_term(principal, prime_share, payment_limit, market)
-            tracks = policy.planned_tracks(principal, prime_share, term_months, market)
+                term_months = policy.planned_term(
+                    principal, prime_share, payment_limit, market, rates
+                )
+            tracks = policy.planned_tracks(principal, prime_share, term_months, market, rates)
         except ValueError as refused:
             raise ToolError(str(refused)) from refused
         return MortgagePlan(

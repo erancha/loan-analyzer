@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react'
 import type { TurnStep } from '../api/types.ts'
 import { stepsHint, thinkingLine } from './copy.ts'
 import { FieldHint } from './FieldHint.tsx'
-import { TOOL_ACTIVITY } from './toolActivity.ts'
+import { OFFER_TOOL_ACTIVITY, TOOL_ACTIVITY } from './toolActivity.ts'
 
 const TICK_MS = 1000
 const HINT_ID = 'thinking-steps'
 
-/** The activities of a step's tools; a tool the page has no text for shows as thinking and is
- * logged, so a tool added to the agent without its text surfaces. */
-function activitiesOf(step: TurnStep): string[] {
-  const activities = step.tools.map((tool) => TOOL_ACTIVITY[tool])
+/** The activities of a step's tools, in an offer folder as the offer's; a tool the page has no
+ * text for shows as thinking and is logged, so a tool added to the agent without its text
+ * surfaces. */
+function activitiesOf(step: TurnStep, offer: boolean): string[] {
+  const activities = step.tools.map(
+    (tool) => (offer ? OFFER_TOOL_ACTIVITY[tool] : undefined) ?? TOOL_ACTIVITY[tool],
+  )
   if (activities.some((activity) => activity === undefined)) {
     console.error('turn.step names a tool with no activity text', step.tools)
     return []
@@ -29,9 +32,12 @@ function activitiesOf(step: TurnStep): string[] {
 export function ThinkingBubble({
   steps,
   startedAt,
+  offer,
 }: {
   steps: TurnStep[]
   startedAt: string | null
+  /** True in a folder planned from a bank's offer. */
+  offer: boolean
 }) {
   const [mounted] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
@@ -43,7 +49,10 @@ export function ThinkingBubble({
   // A device clock a little behind the server's would give a turn that just started negative
   // seconds; it reads as under a second instead.
   const seconds = Math.max(0, Math.floor((now - started) / TICK_MS))
-  const described = steps.map((step) => ({ step: step.step, activities: activitiesOf(step) }))
+  const described = steps.map((step) => ({
+    step: step.step,
+    activities: activitiesOf(step, offer),
+  }))
   const current = described.at(-1)
   const line =
     current === undefined

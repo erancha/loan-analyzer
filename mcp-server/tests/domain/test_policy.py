@@ -12,7 +12,7 @@ import pytest
 from loan_engine.domain.assumptions import LOAN_STEP, PENSION_FUND_RATE, SIMILAR_RATE_POINTS
 from loan_engine.domain.history import MarketHistory, simulate
 from loan_engine.domain.limits import MAX_MORTGAGE_TERM, MAX_TERM
-from loan_engine.domain.models import Track
+from loan_engine.domain.models import PlanRates, Track
 from loan_engine.domain.policy import (
     MarketAverage,
     largest_comfortable_loan,
@@ -404,3 +404,37 @@ def test_a_planned_term_is_the_shortest_whose_first_payments_together_are_below_
 
 def test_a_planned_term_no_limit_reaches_is_the_longest() -> None:
     assert planned_term(Decimal(900000), Decimal(30), Decimal(1000), FLAT) == MAX_MORTGAGE_TERM
+
+
+OFFER = PlanRates(
+    fixed_rate=Decimal("4.92"), prime_margin=Decimal("-0.29"), linked_rate=Decimal("3.59")
+)
+
+
+def test_planned_tracks_take_offered_rates() -> None:
+    fixed, prime, linked = planned_tracks(Decimal(901001), Decimal("33.33"), 360, FLAT, OFFER)
+
+    assert [track.principal for track in (fixed, prime, linked)] == [
+        Decimal(300349),
+        Decimal(300303),
+        Decimal(300349),
+    ]
+    assert fixed.annual_rate == Decimal("4.92")
+    assert prime.prime_spread == Decimal("-0.29")
+    assert (linked.annual_rate, linked.cpi_linked) == (Decimal("3.59"), True)
+
+
+def test_planned_term_searches_at_offered_rates() -> None:
+    principal, share = Decimal(1000000), Decimal("33.33")
+    at_average = planned_term(principal, share, Decimal(6500), FLAT)
+    dearer = PlanRates(
+        fixed_rate=Decimal("6.62"), prime_margin=Decimal("1.41"), linked_rate=Decimal("5.29")
+    )
+
+    assert planned_term(principal, share, Decimal(6500), FLAT, dearer) > at_average
+
+
+def test_planned_term_with_offered_rates_over_the_limit_runs_the_longest() -> None:
+    assert (
+        planned_term(Decimal(900000), Decimal(30), Decimal(1000), FLAT, OFFER) == MAX_MORTGAGE_TERM
+    )

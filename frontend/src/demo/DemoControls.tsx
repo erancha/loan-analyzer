@@ -178,8 +178,8 @@ function useStartNudge() {
 }
 
 /**
- * The panel a first visit opens under the bar while the replay waits: which demo (the mortgage's
- * disabled until it has a recording), whether the visitor drives or watches, and the button that
+ * The panel a first visit opens under the bar while the replay waits: which demo, the car loan
+ * or the mortgage, whether the visitor drives or watches, and the button that
  * starts the replay, with a link under it that skips the demo for the analyzer. Watching, it adds
  * a button per speed, which sets the bar's, the replay's length at the chosen speed and how to
  * pause and jump, and the bar's speed control points at it; driving, the number of steps and that
@@ -188,19 +188,23 @@ function useStartNudge() {
  * then hold the demo's waiting sign for a while (useStartNudge).
  */
 function StartPanel({
+  demo,
   rate,
   totalMs,
   mode,
   sends,
   onSpeed,
+  onDemo,
   onMode,
   onStart,
 }: {
+  demo: Demo
   rate: Rate
   totalMs: number
   mode: Mode
   sends: number
   onSpeed: (rate: Rate) => void
+  onDemo: (demo: Demo) => void
   onMode: (mode: Mode) => void
   onStart: () => void
 }) {
@@ -212,15 +216,15 @@ function StartPanel({
         <p className="demo-start-title">{DEMO_START.title}</p>
         <p className="demo-start-note demo-start-question">{DEMO_START.what}</p>
         <span className="opening-choices" role="group" aria-label={DEMO_START.what}>
-          {DEMOS.map((demo) => (
+          {DEMOS.map((option) => (
             <button
-              key={demo}
+              key={option}
               type="button"
               className="opening-choice"
-              aria-pressed={demo === 'loan'}
-              disabled={demo === 'mortgage'}
+              aria-pressed={demo === option}
+              onClick={() => onDemo(option)}
             >
-              {DEMO_START.demos[demo]}
+              {DEMO_START.demos[option]}
             </button>
           ))}
         </span>
@@ -313,6 +317,7 @@ export function DemoControls({
   replay,
   seek,
   start = false,
+  demo = 'loan',
   mode,
   progress,
   sends,
@@ -325,13 +330,15 @@ export function DemoControls({
   replay: Promise<void>
   seek: (ms: number) => void
   start?: boolean
+  /** Which demo is replayed, which the start panel shows chosen. */
+  demo?: Demo
   mode: Mode
   /** The visitor's gestures made of all the replay asks for, when driving. */
   progress: () => { done: number; total: number }
   /** How many times the person sends in the recording. */
   sends: number
   /** Loads the demo again with the start panel's choice. */
-  choose: (choice: { demo: 'loan'; mode: Mode }) => void
+  choose: (choice: { demo: Demo; mode: Mode }) => void
   /** Which step, one send of the person, the driven replay is on, of how many. */
   step: () => { current: number; total: number }
   /** Loads the driven demo again at the start of a step. */
@@ -502,10 +509,14 @@ export function DemoControls({
         <StartPanel
           rate={rate}
           totalMs={totalMs}
+          demo={demo}
           mode={mode}
           sends={sends}
+          onDemo={(option) => {
+            if (option !== demo) choose({ demo: option, mode })
+          }}
           onMode={(option) => {
-            if (option !== mode) choose({ demo: 'loan', mode: option })
+            if (option !== mode) choose({ demo, mode: option })
           }}
           onSpeed={(option) => {
             clock.setRate(option)

@@ -59,6 +59,7 @@ from loan_agent.platform.api.schemas import (
     FinancesUpdate,
     MarketRates,
     Message,
+    MortgagePlanRates,
     MortgagePlanRequest,
     MortgageSample,
     Opening,
@@ -126,8 +127,8 @@ async def create_check(user: CurrentUser, runner: Runner) -> CreatedCheck:
 @account_router.get("/account-data")
 async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
     """The live checks newest first, with the count of the archived ones, which archived_checks
-    serves; the market rates of a consumer loan and of a mortgage, as the engine holds them at
-    the request."""
+    serves; the market rates of a consumer loan and of a mortgage, and the averages the plan
+    form's bank offer starts at, as the engine holds them at the request."""
     held = await deps.checks.list(user.id)
     live = [check for check in held if check.archived_at is None]
     market = await deps.engine.market_series(1)
@@ -138,6 +139,15 @@ async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
         market_rates=_market_rates(market.consumer_rate, market.above_consumer_rate_from, prime),
         mortgage_market_rates=_market_rates(
             market.mortgage_fixed_rate, market.above_mortgage_fixed_rate_from, prime
+        ),
+        mortgage_plan_rates=MortgagePlanRates(
+            fixed_rate=market.mortgage_fixed_rate,
+            linked_rate=market.mortgage_linked_rate,
+            prime_margin=(
+                None
+                if market.mortgage_prime_margin is None
+                else market.mortgage_prime_margin.margin
+            ),
         ),
     )
 
@@ -234,6 +244,7 @@ async def send_mortgage_plan(
         body.prime_share,
         term_months=body.term_months,
         payment_limit=body.payment_limit,
+        offer=None if body.offer is None else body.offer.planned(),
     )
 
 

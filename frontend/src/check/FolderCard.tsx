@@ -2,9 +2,9 @@ import { useState } from 'react'
 import type { CheckSummary, MortgagePlanned } from '../api/types.ts'
 import { exceeds, formatShekels } from '../money.ts'
 import {
-  FOLDER_TRACKS_COLUMNS,
   FOLDER_TRACKS_TITLE,
   FOLDER_TRACKS_TOTAL,
+  folderTracksColumns,
   openTrack,
   trackAmount,
   trackNumber,
@@ -46,7 +46,9 @@ export function FolderCard({ plan, tracks, onOpenTrack }: Props) {
   return (
     <div className="card">
       {plan !== null && <PlanDecision plan={plan} />}
-      {tracks.length > 0 && <TracksTable tracks={tracks} onOpenTrack={onOpenTrack} />}
+      {tracks.length > 0 && (
+        <TracksTable tracks={tracks} offer={plan?.offer !== undefined} onOpenTrack={onOpenTrack} />
+      )}
     </div>
   )
 }
@@ -76,13 +78,13 @@ function PlanDecision({ plan }: { plan: MortgagePlanned }) {
 }
 
 /**
- * The folder's tracks, a row each: the figures the checks list lines up under the folder, with
- * each track's first payment after them, and a totals row of what they owe and pay together, as
- * the list's totals row sums them. The number cell is a button, so a keyboard reaches the track;
- * a click anywhere on the row opens it too.
+ * The folder's tracks, a row each: the figures the checks list lines up under the folder, with each
+ * track's first payment and everything it repays, interest included, after them, and a totals
+ * row of what they owe, pay a month and repay together; a bank's offer heads their amounts as amounts. The number cell is a
+ * button, so a keyboard reaches the track; a click anywhere on the row opens it too.
  */
-function TracksTable({ tracks, onOpenTrack }: Omit<Props, 'plan'>) {
-  const { owed, monthly } = trackSums(tracks)
+function TracksTable({ tracks, offer, onOpenTrack }: Omit<Props, 'plan'> & { offer: boolean }) {
+  const { owed, monthly, repaid } = trackSums(tracks)
   const total = (sum: string | null) => sum !== null && withValues(trackAmount(sum))
   return (
     <section className="folder-tracks">
@@ -90,7 +92,7 @@ function TracksTable({ tracks, onOpenTrack }: Omit<Props, 'plan'>) {
         <caption className="decision-title">{FOLDER_TRACKS_TITLE}</caption>
         <thead>
           <tr>
-            {FOLDER_TRACKS_COLUMNS.map((column) => (
+            {folderTracksColumns(offer).map((column) => (
               <th key={column} scope="col">
                 {column}
               </th>
@@ -124,6 +126,7 @@ function TracksTable({ tracks, onOpenTrack }: Omit<Props, 'plan'>) {
                 <td>
                   {check.track !== null && withValues(trackAmount(check.track.first_payment))}
                 </td>
+                <td>{check.track !== null && withValues(trackAmount(check.track.total_paid))}</td>
               </tr>
             )
           })}
@@ -136,6 +139,7 @@ function TracksTable({ tracks, onOpenTrack }: Omit<Props, 'plan'>) {
             <td>{total(owed)}</td>
             <td />
             <td>{total(monthly)}</td>
+            <td>{total(repaid)}</td>
           </tr>
         </tfoot>
       </table>

@@ -12,6 +12,7 @@ import {
 import { NEW_CHECK } from '../shell/copy.ts'
 import { DEMO_UNAVAILABLE_EVENT } from './backend.ts'
 import { holdButtons } from './holdButtons.ts'
+import type { Demo } from './DemoControls.tsx'
 
 /**
  * Whether the tab the demo was opened from is still open on this site. The landing page's demo
@@ -65,25 +66,31 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 // The page shows one pane at a time below this width (global.css switches its layout there too).
 const ONE_PANE = '(max-width: 899px)'
 
+/** What the end panel sits before on a phone: the recommendation's table of figures, or, on a
+ * page with none, the chat's latest comparison with the averages. Null on a page with neither. */
+function resultInPage(): Element | null {
+  const comparison = [...document.querySelectorAll('.refinance-table')].at(-1)
+  return document.getElementById(FOLD_ID) ?? comparison?.closest('.bubble') ?? null
+}
+
 /**
- * Where the end panel goes on a phone: a place in the page right before the recommendation's
- * table of figures, so the panel covers neither the recommendation nor the gain's popup over it.
- * Null on a computer, whose panel floats at the bottom of the window, and on a card with no table.
+ * Where the end panel goes on a phone: a place in the page right before the result the replay
+ * ended on (resultInPage), so the panel covers neither it nor the gain's popup over the
+ * recommendation. Null on a computer, whose panel floats at the bottom of the window, and on a
+ * page with no such result.
  */
 function usePlaceInPage(): HTMLElement | null {
   const [place] = useState(() => {
-    if (document.getElementById(FOLD_ID) === null || !window.matchMedia(ONE_PANE).matches) {
-      return null
-    }
+    if (resultInPage() === null || !window.matchMedia(ONE_PANE).matches) return null
     const made = document.createElement('div')
     made.className = 'demo-ended-place'
     return made
   })
   useLayoutEffect(() => {
     if (place === null) return
-    const fold = document.getElementById(FOLD_ID)
-    if (fold === null) throw new Error('the table of figures left before the end panel was placed')
-    fold.before(place)
+    const result = resultInPage()
+    if (result === null) throw new Error('the result left before the end panel was placed')
+    result.before(place)
     return () => place.remove()
   }, [place])
   return place
@@ -93,18 +100,21 @@ function usePlaceInPage(): HTMLElement | null {
 // reads the summary before leaving it for a step.
 export const LESSON_LINKS_AFTER_MS = 5_000
 
-/** The panel the end of the replay brings: the demo is over, what it showed with the steps that
- * show each claim, and a button into the analyzer, whose landing page explains the rest. From
+/** The panel the end of the replay brings: the demo is over, what that demo showed with the steps
+ * that show each claim, and a button into the analyzer, whose landing page explains the rest. From
  * LESSON_LINKS_AFTER_MS on, a claim's steps restart the replay at the first of them, which plays
  * on to this panel again. On a phone it sits in the page and scrolls into view.
  * It closes to leave the replay's last screen in view. */
 function EndedPanel({
+  demo,
   onClose,
   goToStep,
 }: {
+  demo: Demo
   onClose: () => void
   goToStep: (step: number) => void
 }) {
+  const { lessons, closing } = DEMO_ENDED.demos[demo]
   const titleId = useId()
   const [linked, setLinked] = useState(false)
   useEffect(() => {
@@ -123,7 +133,7 @@ function EndedPanel({
         {DEMO_ENDED.title}
       </p>
       <p>
-        {DEMO_ENDED.lessons.map(({ said, steps, then }) => {
+        {lessons.map(({ said, steps, then }) => {
           const named = `(${DEMO_STEPS_NAMED(steps)})`
           return (
             <Fragment key={named}>
@@ -143,7 +153,7 @@ function EndedPanel({
             </Fragment>
           )
         })}
-        {DEMO_ENDED.closing}
+        {closing}
       </p>
       <EnterLink label={DEMO_ENDED.enter} className="primary" />
     </div>
@@ -162,9 +172,12 @@ function EndedPanel({
  * out of the recording midway.
  */
 export function DemoBanner({
+  demo = 'loan',
   replay,
   goToStep,
 }: {
+  /** Which demo is replayed, whose lessons the end panel gives. */
+  demo?: Demo
   replay: Promise<void>
   goToStep: (step: number) => void
 }) {
@@ -192,7 +205,7 @@ export function DemoBanner({
           <CloseButton onClose={() => setUnavailable(false)} />
         </p>
       )}
-      {ended && <EndedPanel onClose={() => setEnded(false)} goToStep={goToStep} />}
+      {ended && <EndedPanel demo={demo} onClose={() => setEnded(false)} goToStep={goToStep} />}
     </>
   )
 }

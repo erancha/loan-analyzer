@@ -3782,6 +3782,89 @@ async def test_refinance_at_average_prices_nothing_when_no_named_track_is_above_
     ]
 
 
+async def _planned_from_an_offer(world: World) -> None:
+    await world.sink.emit(
+        CHECK,
+        "mortgage.planned",
+        {
+            "amount": "900000",
+            "term_months": 168,
+            "payment_limit": None,
+            "first_payment": "4393",
+            "offer": {
+                "lender": "בנק א'",
+                "fixed_rate": "4.2",
+                "prime_margin": "-0.29",
+                "linked_rate": "3.1",
+            },
+        },
+    )
+
+
+async def test_refinance_at_average_in_an_offer_folder_weighs_the_offer_and_ends_with_a_request(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "above", "3.9"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+        fixed,
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    await _planned_from_an_offer(world)
+
+    result = await world.tools.refinance_at_average(["מסלול 1", "מסלול 2"], table=False)
+
+    (basis,) = [line for line in result.splitlines() if line.startswith("basis: ")]
+    assert "offered rate" in basis and "early repayment" not in basis
+    (request,) = [line for line in result.splitlines() if line.startswith("request: ")]
+    assert "בנק א'" in request
+    assert "not_compared: מסלול 2" in result.splitlines()
+
+
+async def test_refinance_at_average_in_an_offer_folder_marks_its_table_as_an_offer(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "above", "3.9"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+        fixed,
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    await _planned_from_an_offer(world)
+
+    result = await world.tools.refinance_at_average(["מסלול 1"], table=True)
+
+    (table,) = world.events_of("refinance.shown")
+    assert cast(dict[str, object], table)["offer"] is True
+    assert "early repayment" not in result
+
+
+async def test_refinance_at_average_in_a_pasted_folder_keeps_the_refinancing_basis(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, prime, linked = SAMPLE_SIMULATIONS
+    world.engine.simulations = [
+        _against_market(fixed, "4.2", "above", "3.9"),
+        _against_market(prime, "4.5", None, None),
+        _against_market(linked, "3.1", "similar", "3.2"),
+        fixed,
+    ]
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    result = await world.tools.refinance_at_average(["מסלול 1"], table=True)
+
+    (table,) = world.events_of("refinance.shown")
+    assert "offer" not in cast(dict[str, object], table)
+    assert "early repayment" in result
+
+
 async def test_refinance_at_average_refuses_a_check_that_is_not_a_folder(world: World) -> None:
     await world.tools.set_loan(None, "80000")
 

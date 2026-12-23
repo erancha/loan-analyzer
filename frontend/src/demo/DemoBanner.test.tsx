@@ -111,18 +111,22 @@ test('the new-check button is held while the recording replays, and released at 
   expect(button).toBeEnabled()
 })
 
-test('once the replay ends, a panel says what the demo showed, each with its steps, and leads into the analyzer', async () => {
-  render(<DemoBanner replay={ENDED} goToStep={noJump} />)
+test.each([
+  'loan',
+  'mortgage',
+] as const)('once the %s replay ends, a panel says what that demo showed, each with its steps, and leads into the analyzer', async (demo) => {
+  render(<DemoBanner demo={demo} replay={ENDED} goToStep={noJump} />)
 
   const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
   const enter = within(panel).getByRole('link', { name: DEMO_ENDED.enter })
   expect(enter).toHaveAttribute('href', '/')
   expect(enter).toHaveClass('primary')
-  const lessons = DEMO_ENDED.lessons.map(
+  const shown = DEMO_ENDED.demos[demo]
+  const lessons = shown.lessons.map(
     ({ said, steps, then }) => `${said} (${DEMO_STEPS_NAMED(steps)})${then}`,
   )
   expect(panel).toHaveTextContent(
-    `${DEMO_ENDED.title}${lessons.join('')}${DEMO_ENDED.closing}${DEMO_ENDED.enter}`,
+    `${DEMO_ENDED.title}${lessons.join('')}${shown.closing}${DEMO_ENDED.enter}`,
     { normalizeWhitespace: false },
   )
 })
@@ -159,6 +163,20 @@ test('on a phone the end panel sits in the page, before the table of figures', a
   expect(panel.parentElement?.nextElementSibling).toBe(document.getElementById(FOLD_ID))
 })
 
+test("on a phone with no table of figures, the end panel sits before the chat's comparison", async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }))
+  render(
+    <>
+      <div className="bubble" data-testid="comparison">
+        <table className="refinance-table" />
+      </div>
+      <DemoBanner replay={ENDED} goToStep={noJump} demo="mortgage" />
+    </>,
+  )
+  const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
+  expect(panel.parentElement?.nextElementSibling).toBe(screen.getByTestId('comparison'))
+})
+
 test('on a computer the end panel stays out of the page', async () => {
   renderOverFigures(false)
   const panel = await screen.findByRole('dialog', { name: DEMO_ENDED.title })
@@ -171,7 +189,7 @@ test('5 seconds after the end, the steps of each claim restart the replay at the
     const goToStep = vi.fn<(step: number) => void>()
     render(<DemoBanner replay={ENDED} goToStep={goToStep} />)
     await act(async () => {})
-    const [first, second] = DEMO_ENDED.lessons
+    const [first, second] = DEMO_ENDED.demos.loan.lessons
     const label = `(${DEMO_STEPS_NAMED(second.steps)})`
     expect(screen.queryByRole('button', { name: label })).toBeNull()
 

@@ -9,20 +9,25 @@ export const DEFAULT_CARD_WIDTH = 470
 /** The checks list's column; wide enough that an entry's title fits its first line and its term
  * its second, and that a mortgage track's line shows an amount of six figures whole. The page
  * grid reads it from --side-width. */
+/** The same for a mortgage folder, whose table of tracks has seven columns. */
+export const FOLDER_CARD_WIDTH = 560
 const SIDE_WIDTH = 320
 /** What the card may never take from the page: the sidebar and a readable chat. */
 const RESERVED_WIDTH = SIDE_WIDTH + 360
 const STEP = 20
 const STORAGE_KEY = 'card-width'
 
-function stored(): number {
+/** The width the person left the card at; null until they drag it. */
+function stored(): number | null {
   const value = Number(localStorage.getItem(STORAGE_KEY))
-  return Number.isFinite(value) && value >= MIN_CARD_WIDTH ? value : DEFAULT_CARD_WIDTH
+  return Number.isFinite(value) && value >= MIN_CARD_WIDTH ? value : null
 }
 
-/** The card pane's width, which the person widens by dragging its border toward the chat. */
-export function useCardWidth() {
-  const [width, setWidth] = useState(stored)
+/** The card pane's width, which the person widens by dragging its border toward the chat; until
+ * they do, a mortgage folder's card is wider than a loan's. */
+export function useCardWidth(folder: boolean) {
+  const [set, setWidth] = useState(stored)
+  const width = set ?? (folder ? FOLDER_CARD_WIDTH : DEFAULT_CARD_WIDTH)
   const resize = (next: number, pageWidth: number) => {
     const clamped = Math.round(
       Math.min(

@@ -184,7 +184,6 @@ body {
 
 .reply-value {
   color: var(--accent);
-  font-weight: 600;
 }
 
 /* A rate above the bank average on consumer loans, and one at least twice it; the flag beside
@@ -465,6 +464,49 @@ fieldset.field.changed {
   font-size: 0.85rem;
 }
 
+/* The plan form's tick that opens a bank's offer. */
+/* A finished step of the plan form folded into one line: the panel's frame around its figures,
+   and a chevron at its end that says a tap opens it again. */
+.plan-step-folded {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.plan-step-chevron {
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.plan-offer-toggle {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A margin typed left to right, so its minus sign stays before the digits, aligned as the other
+   boxes are. */
+.signed-rate {
+  text-align: right;
+}
+
 .question-lead-in,
 .question-label {
   position: relative;
@@ -567,6 +609,11 @@ fieldset.field.changed {
 /* The term form's flex display outranks the hidden attribute's own rule. */
 .plan-form[hidden] {
   display: none;
+}
+
+/* A label sits closer to its own box than to the box above it. */
+.plan-form .opening-row + .opening-row {
+  margin-top: 14px;
 }
 
 .plan-form .calculate-by legend {
@@ -719,7 +766,8 @@ fieldset.field.changed {
   text-overflow: ellipsis;
 }
 
-.choice-box > button::after {
+.choice-box > button::after,
+.chip-menu > .sample-chip::after {
   flex: none;
   width: 0.4em;
   height: 0.4em;
@@ -729,7 +777,8 @@ fieldset.field.changed {
   content: "";
 }
 
-.choice-box > ul {
+.choice-box > ul,
+.chip-menu > ul {
   position: absolute;
   z-index: 2;
   inset-inline-start: 0;
@@ -758,8 +807,42 @@ fieldset.field.changed {
   color: var(--accent);
 }
 
-/* An example in an empty box is fainter than the labels, so it never reads as a typed value. */
-.offer-form input::placeholder {
+/* A chip that opens a menu: a chevron at the chip's end, and the menu floating under it in the
+   drop-down's frame, at the conversation's small-print size, each item on one line. */
+.chip-menu {
+  position: relative;
+}
+
+.chip-menu > .sample-chip::after {
+  display: inline-block;
+  margin-inline-start: 0.4em;
+}
+
+.chip-menu > ul {
+  font-size: 0.8rem;
+}
+
+.chip-menu [role="menuitem"] {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip-menu [role="menuitem"]:hover {
+  background: var(--side);
+}
+
+/* An example or a hint in any empty box of the page is fainter than the labels and the typed
+   text, so it never reads as a typed value. */
+input::placeholder,
+textarea::placeholder {
   color: var(--mute);
   opacity: 0.5;
 }
@@ -1196,6 +1279,23 @@ button.primary.looks-disabled,
   color: var(--mute);
 }
 
+/* A window narrower than 600px takes a pixel off the text of a card's decision section and of a
+   folder's table, and narrows the folder card's edges and its table's gaps, so the table's seven
+   columns fit a phone 400px wide. */
+@media (max-width: 599px) {
+  .pane-card {
+    --narrow-shrink: 1px;
+  }
+
+  .pane-card .card:has(.folder-tracks) {
+    padding-inline: 8px;
+  }
+
+  .pane-card .folder-tracks-table :is(th, td) {
+    padding-inline: 2px;
+  }
+}
+
 .decision {
   margin: 0 0 12px;
 }
@@ -1203,21 +1303,21 @@ button.primary.looks-disabled,
 .decision-title {
   margin: 0 0 4px;
   color: var(--mute);
-  font-size: 0.85rem;
+  font-size: calc(0.85rem - var(--narrow-shrink, 0px));
   font-weight: 600;
 }
 
 .decision p {
   margin: 0;
   font-weight: 600;
-  font-size: calc(1em - 1px);
+  font-size: calc(1em - 1px - var(--narrow-shrink, 0px));
 }
 
 .decision .check-note,
 .decision .ceiling-line {
   margin: 4px 0 0;
   color: var(--mute);
-  font-size: 0.9rem;
+  font-size: calc(0.9rem - var(--narrow-shrink, 0px));
   font-weight: 400;
 }
 
@@ -1226,7 +1326,7 @@ button.primary.looks-disabled,
 .folder-tracks-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: calc(0.9rem - 1px - var(--narrow-shrink, 0px));
   font-variant-numeric: tabular-nums;
 }
 
@@ -1234,7 +1334,7 @@ button.primary.looks-disabled,
   text-align: right;
 }
 
-/* Six columns share the folder card's width, which on a tablet is narrow, so the gap between
+/* Seven columns share the folder card's width, which on a tablet is narrow, so the gap between
    them is kept small. */
 .folder-tracks-table :is(th, td) {
   padding: 4px 3px;
@@ -1548,13 +1648,7 @@ button.primary.looks-disabled,
   font-size: var(--fine-print);
 }
 
-/* A scenario figure against today's: red when it costs more, green when less, bold either way
-   so a change stands out from the figures that stay. */
-.scenario-higher,
-.scenario-lower {
-  font-weight: 600;
-}
-
+/* A scenario figure against today's: red when it costs more, green when less. */
 .scenario-higher {
   color: var(--red);
 }
@@ -1576,6 +1670,45 @@ button.primary.looks-disabled,
 /* A refinancing row's heading, a track's number or the whole mortgage, stays on one line. */
 .refinance-table th[scope='row'] {
   white-space: nowrap;
+}
+
+/* A figure above the market's average, a rate or what it costs, in the dark red of a high rate;
+   only the whole mortgage's row is bold. */
+.refinance-table .rate-high {
+  color: var(--rate-high);
+}
+
+.refinance-table tfoot td {
+  font-weight: 600;
+}
+
+/* A heading over two columns sits right on their own headings, with no line between. */
+.refinance-table th[scope='colgroup'] {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.refinance-table thead tr + tr th {
+  padding-top: 0;
+}
+
+/* The difference's heading is the table's longest, so it breaks into two lines rather than
+   widening its column past the amounts under it. */
+.refinance-table .refinance-difference-heading {
+  width: 5em;
+}
+
+/* On a narrow screen the track numbers stand without their column's heading, which only a screen
+   reader says. */
+@media (max-width: 599px) {
+  .refinance-track-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* A schedule of years scrolls inside its own box, its heading and totals kept in view, so two
@@ -2347,6 +2480,22 @@ button.checks-new {
 }
 
 .check-finances {
+  position: relative;
+  z-index: 1;
+}
+
+/* A mortgage folder's two rows of sums: what its tracks owe, an arrow and what they repay with
+   interest; under them the tracks' count, and the monthly payment under the repaid total. */
+.check-sums {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  gap: 4px 6px;
+  color: var(--mute);
+  font-size: 0.9rem;
+}
+
+/* Raised above the select button's click area, so its tooltip shows. */
+.check-sum {
   position: relative;
   z-index: 1;
 }

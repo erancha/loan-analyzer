@@ -507,13 +507,19 @@ export const SKIP = 'דילוג'
  * with no loan. */
 export const SKIP_TO_FOLDER = SKIP
 export const FOLDER_TITLE = MORTGAGE_PURPOSE
-/** The note that opens a mortgage folder's conversation: what the person does there. */
-export const FOLDER_NOTE =
-  'תיק משכנתא. הדביקו כאן את פרטי המסלולים מהבנק, וכל מסלול ייפתח כבדיקה משלו.'
-/** The folder note's invitation, while the folder holds no track, to try a made-up mortgage; its
- * chip fills the chat box with the sample, which the person may edit before sending. */
-export const FOLDER_SAMPLE_INVITE =
-  'עוד אין משכנתא? אפשר לתכנן משכנתא חדשה, או להתנסות במשכנתא לדוגמא ולשנות בה מה שרוצים.'
+/** The note that opens an empty mortgage folder's conversation: its two ways to start, planning a
+ * new mortgage before an existing one, each a chip. */
+export const FOLDER_NOTE = 'תיק משכנתא: לתכנן חדשה, או לבדוק קיימת.'
+/** Opens and closes the folder note's menu of existing mortgages: the person's own, or the
+ * sample. */
+export const FOLDER_HELD_CHIP = 'משכנתא קיימת'
+/** The menu's item that points the person to the chat box, where they paste their own mortgage's
+ * tracks. */
+export const FOLDER_OWN_CHIP = 'משכנתא שלי'
+/** The chat box's placeholder once the person chose their own mortgage. */
+export const FOLDER_PASTE_PLACEHOLDER = 'הדביקו כאן את פרטי המסלולים מהבנק'
+/** The menu's item that fills the chat box with a made-up mortgage, which the person may edit
+ * before sending. */
 export const FOLDER_SAMPLE_CHIP = 'משכנתא לדוגמא'
 /** Opens and closes the folder note's form that plans a new mortgage. */
 export const FOLDER_PLAN_CHIP = 'תכנון משכנתא חדשה'
@@ -521,6 +527,18 @@ export const FOLDER_PLAN_CHIP = 'תכנון משכנתא חדשה'
 // Israel has at least a third of a mortgage at a fixed rate.
 export const MAX_PRIME_SHARE = '66.66'
 export const DEFAULT_PRIME_SHARE = '33.33'
+/**
+ * The highest percent a row of each kind takes, the engine's own limits: fixed interest up to 30%
+ * (MAX_ANNUAL_RATE) and a margin over prime up to 20 (MAX_PRIME_SPREAD). Prime is the Bank of
+ * Israel rate plus 1.5 (the engine's PRIME_MARGIN), so a margin under prime goes no lower than the
+ * Bank of Israel rate itself.
+ */
+export const OFFER_MAX_RATE: Record<OfferKind, number> = {
+  prime_plus: 20,
+  prime_minus: 1.5,
+  fixed: 30,
+}
+
 export const MORTGAGE_PLAN_FORM = {
   amount: 'סכום המשכנתא',
   primeShare: 'חלק מרבי בפריים',
@@ -529,7 +547,31 @@ export const MORTGAGE_PLAN_FORM = {
     `אפשר להקליד אחוז בין 0 ל-${MAX_PRIME_SHARE}, ` + 'עם שתי ספרות לכל היותר אחרי הנקודה',
   refused: 'אי אפשר לתכנן משכנתא מהנתונים האלה: כל מסלול בה צריך להיות של 1,000 ₪ לפחות',
   submit: 'תכנון',
+  /** The line a finished step folds into, its figures grouped as typed. */
+  folded: {
+    amount: (amount: string, share: string) => `משכנתא ${amount} ₪ · עד ${share}% בפריים`,
+    ceiling: (ceiling: string) => `החזר חודשי עד ${ceiling} ₪`,
+    months: (months: number) => `${months} חודשים`,
+  },
+  /** The panel a bank's offer is typed in, one rate per track of the plan. */
+  offer: {
+    toggle: 'יש לי הצעה מבנק',
+    /** The form's button while the offer is ticked, in place of the plan button's word. */
+    submit: 'שמירה',
+    closedHint: 'בלי הצעה, המסלולים מתומחרים בממוצעי בנק ישראל להיום.',
+    lender: 'שם הבנק',
+    fixed: 'קבועה לא צמודה',
+    primeMargin: 'מרווח מהפריים (מינוס: מתחת לפריים)',
+    linked: 'קבועה צמודה למדד',
+    rateInvalid:
+      `ריבית קבועה: צריך אחוז בין 0 ל-${OFFER_MAX_RATE.fixed}, ` +
+      'עם שתי ספרות לכל היותר אחרי הנקודה',
+    marginInvalid:
+      `מרווח מהפריים: צריך אחוז בין מינוס ${OFFER_MAX_RATE.prime_minus} ` +
+      `ל-${OFFER_MAX_RATE.prime_plus}, עם שתי ספרות לכל היותר אחרי הנקודה`,
+  },
 } as const
+
 export const ANSWER = 'אישור'
 export const CONTINUE = 'המשך'
 
@@ -976,18 +1018,6 @@ export const offerKindBox = (row: number) => `סוג המסלול ${row}`
 export const offerRateBox = (row: number) => `אחוז של מסלול ${row}`
 
 export const OFFER_MAX_TRACKS = 4
-/**
- * The highest percent a row of each kind takes, the engine's own limits: fixed interest up to 30%
- * (MAX_ANNUAL_RATE) and a margin over prime up to 20 (MAX_PRIME_SPREAD). Prime is the Bank of
- * Israel rate plus 1.5 (the engine's PRIME_MARGIN), so a margin under prime goes no lower than the
- * Bank of Israel rate itself.
- */
-export const OFFER_MAX_RATE: Record<OfferKind, number> = {
-  prime_plus: 20,
-  prime_minus: 1.5,
-  fixed: 30,
-}
-
 export const OFFER_LENDER_MISSING = 'חסר שם הגורם המממן'
 export const offerRateInvalid = (kind: OfferKind) => `צריך אחוז בין 0 ל-${OFFER_MAX_RATE[kind]}`
 export const OFFER_FIX_ABOVE = 'צריך לתקן את המסומן למעלה'
@@ -1121,15 +1151,27 @@ export const largeGapHint = (percent: number) =>
   `יקר ביותר מ-${percent}% מסך התשלומים הזול ביותר בתנאי היום`
 
 /** The table of a mortgage folder's tracks priced at the bank average of their kind. */
-export const REFINANCE_TITLE = 'מיחזור לריבית הממוצעת בבנקים'
-export const REFINANCE_BASIS =
-  'אומדן לפי הריבית הממוצעת ולא הצעה של בנק, לפני עמלת פירעון מוקדם ושאר עלויות המיחזור.'
+/** The comparison's title, note and its "today" column, for a mortgage held and for a bank's
+ * offer. */
+export const REFINANCE_WORDING = {
+  held: {
+    title: 'מיחזור לריבית הממוצעת בבנקים',
+    basis:
+      'אומדן לפי הריבית הממוצעת ולא הצעה של בנק, ' +
+      'לפני עמלת פירעון מוקדם ושאר עלויות המיחזור.',
+    today: 'היום',
+  },
+  offer: {
+    title: 'ההצעה מול הריבית הממוצעת בבנקים',
+    basis: 'אומדן לפי הריבית הממוצעת בבנקים, ולא הצעה של בנק אחר.',
+    today: 'בהצעה',
+  },
+} as const
 export const REFINANCE_HEADINGS = {
   track: 'מסלול',
   rate: 'ריבית',
   payment: 'החזר חודשי',
   difference: 'הפרש בסך התשלומים',
-  today: 'היום',
   average: 'ממוצע',
   atAverage: 'בממוצע',
   total: 'כל המשכנתא',

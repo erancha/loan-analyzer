@@ -80,7 +80,7 @@ function trackOf(track: OfferTrack): FormOffer['tracks'][number] {
  * The percentage in a box, "3,5 %" read as "3.5" and a stray separator at either end dropped, as a
  * phone's keyboard leaves one; null when it is no percent the engine prices for the row's kind.
  */
-function typedRate(kind: OfferKind, text: string): string | null {
+export function typedRate(kind: OfferKind, text: string): string | null {
   const rate = text
     .replace(/[\s%]/g, '')
     .replace(',', '.')

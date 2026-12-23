@@ -31,6 +31,7 @@ import {
   scenarioShown,
   scheduleShown,
   MARKET_RATES,
+  PLAN_AVERAGES,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import type { AwaitingFocus } from './Chat.tsx'
@@ -50,6 +51,9 @@ import {
   TO_CARD_PANE,
   FOLDER_NOTE,
   CEILING_CHIP,
+  FOLDER_HELD_CHIP,
+  FOLDER_OWN_CHIP,
+  FOLDER_PASTE_PLACEHOLDER,
   FOLDER_PLAN_CHIP,
   FOLDER_SAMPLE_CHIP,
   TERM_BOX_LABEL,
@@ -174,7 +178,11 @@ function renderPage(
       checkId="c1"
       listed={listed}
       tracks={[]}
-      marketRates={{ market_rates: MARKET_RATES, mortgage_market_rates: MARKET_RATES }}
+      marketRates={{
+        market_rates: MARKET_RATES,
+        mortgage_market_rates: MARKET_RATES,
+        mortgage_plan_rates: PLAN_AVERAGES,
+      }}
       sidebar={<nav>הבדיקות שלי</nav>}
       activePane="chat"
       onChecksChanged={onChecksChanged}
@@ -1174,6 +1182,7 @@ test('a listed folder shows its note, no opening card and an empty card column',
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
   emit(FOLDER_MARKED)
   expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE)
+  expect(screen.getByRole('note').querySelectorAll(':scope > p')).toHaveLength(1)
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
   expect(document.querySelector('.pane-card')).toBeEmptyDOMElement()
   expect(screen.queryByText(EMPTY_CARD)).not.toBeInTheDocument()
@@ -1232,15 +1241,17 @@ test('an empty folder offers, first, a form that plans a new mortgage and sends 
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   emit(FOLDER_MARKED)
   const chips = within(screen.getByRole('note')).getAllByRole('button')
-  expect(chips.map((chip) => chip.textContent)).toEqual([FOLDER_PLAN_CHIP, FOLDER_SAMPLE_CHIP])
+  expect(chips.map((chip) => chip.textContent)).toEqual([FOLDER_PLAN_CHIP, FOLDER_HELD_CHIP])
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
   // The plan form takes the ceiling, so the chat row offers no ceiling chip.
   expect(screen.queryByRole('button', { name: CEILING_CHIP.label })).not.toBeInTheDocument()
 
   await userEvent.click(chips[0])
   await userEvent.type(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount), '900000')
+  await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
   await userEvent.click(screen.getByRole('radio', { name: TERM_BOX_LABEL }))
   await userEvent.type(screen.getByRole('textbox', { name: TERM_BOX_LABEL }), '240')
+  await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
   await userEvent.click(screen.getByRole('button', { name: MORTGAGE_PLAN_FORM.submit }))
 
   expect(requests(fetchStub)).toEqual([
@@ -1256,41 +1267,92 @@ test('an empty folder offers the sample mortgage, which fills the box unsent; it
   const fetchStub = stubApi()
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   emit(FOLDER_MARKED)
+  expect(screen.queryByRole('menuitem', { name: FOLDER_SAMPLE_CHIP })).not.toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('button', { name: FOLDER_SAMPLE_CHIP }))
+  await userEvent.click(screen.getByRole('button', { name: FOLDER_HELD_CHIP }))
+  await userEvent.click(screen.getByRole('menuitem', { name: FOLDER_SAMPLE_CHIP }))
 
   const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
   await waitFor(() => expect(box).toHaveValue(`${SAMPLE_MORTGAGE} `))
   expect(box).toHaveFocus()
   expect(requests(fetchStub)).toEqual([`GET ${MORTGAGE_SAMPLE_PATH}`])
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   const added = tracksAdded(2)
   emit({ ...added, data: { ...added.data, at: added.at } } as unknown as CheckEvent)
-  expect(screen.queryByRole('button', { name: FOLDER_SAMPLE_CHIP })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: FOLDER_HELD_CHIP })).not.toBeInTheDocument()
   expect(screen.queryByText(FOLDER_NOTE)).not.toBeInTheDocument()
 })
 
-test('the folder chips choose one start at a time, and the plan form keeps what was typed', async () => {
+test('the existing mortgage menu hides the plan chip and its form, which keeps what was typed', async () => {
   stubApi()
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   emit(FOLDER_MARKED)
-  const plan = screen.getByRole('button', { name: FOLDER_PLAN_CHIP })
-  const sample = screen.getByRole('button', { name: FOLDER_SAMPLE_CHIP })
+  const held = screen.getByRole('button', { name: FOLDER_HELD_CHIP })
   const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
+  expect(held).toHaveAttribute('aria-expanded', 'false')
 
-  await userEvent.click(plan)
+  await userEvent.click(screen.getByRole('button', { name: FOLDER_PLAN_CHIP }))
   await userEvent.type(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount), '900000')
-  await userEvent.click(sample)
-  await waitFor(() => expect(box).toHaveValue(`${SAMPLE_MORTGAGE} `))
+  await userEvent.click(held)
+  expect(held).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.queryByRole('button', { name: FOLDER_PLAN_CHIP })).not.toBeInTheDocument()
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
-  expect(sample).toHaveAttribute('aria-pressed', 'true')
+  const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+  expect(items.map((item) => item.textContent)).toEqual([FOLDER_OWN_CHIP, FOLDER_SAMPLE_CHIP])
+
+  await userEvent.click(items[1])
+  await waitFor(() => expect(box).toHaveValue(`${SAMPLE_MORTGAGE} `))
+  expect(held).toHaveAttribute('aria-expanded', 'false')
+  const plan = screen.getByRole('button', { name: FOLDER_PLAN_CHIP })
   expect(plan).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
 
   await userEvent.click(plan)
   expect(box).toHaveValue('')
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toBeVisible()
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toHaveValue('900,000')
   expect(plan).toHaveAttribute('aria-pressed', 'true')
-  expect(sample).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('their own mortgage, chosen from the menu, points to the chat box and asks nothing', async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
+
+  await userEvent.click(screen.getByRole('button', { name: FOLDER_HELD_CHIP }))
+  await userEvent.click(screen.getByRole('menuitem', { name: FOLDER_OWN_CHIP }))
+  expect(box).toHaveFocus()
+  expect(box).toHaveValue('')
+  expect(box).toHaveAttribute('placeholder', FOLDER_PASTE_PLACEHOLDER)
+  expect(requests(fetchStub)).toEqual([])
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: FOLDER_PLAN_CHIP })).toBeInTheDocument()
+})
+
+test('the existing mortgage menu closes with no choice and brings back the open plan form', async () => {
+  stubApi()
+  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  emit(FOLDER_MARKED)
+  const held = screen.getByRole('button', { name: FOLDER_HELD_CHIP })
+  await userEvent.click(screen.getByRole('button', { name: FOLDER_PLAN_CHIP }))
+
+  await userEvent.click(held)
+  await userEvent.click(held)
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toBeVisible()
+
+  await userEvent.click(held)
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+  await userEvent.click(held)
+  await userEvent.click(screen.getByText(FOLDER_NOTE))
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: FOLDER_PLAN_CHIP })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
 })
 
 test('a skip waits on no turn: the list is told once and the message status is untouched', async () => {

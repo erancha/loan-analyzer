@@ -27,8 +27,12 @@ import {
   trackKindLine,
   trackNumber,
   TRACK_ENDS,
+  FOLDER_OWED_HINT,
+  FOLDER_REPAID_HINT,
+  perMonth,
+  trackAmount,
   tracksCount,
-  tracksTotals,
+  trackSums,
 } from './copy.ts'
 import { Icon } from './Icon.tsx'
 import { trackCells } from './trackCells.tsx'
@@ -187,7 +191,8 @@ interface Props {
  * checks of the tracks loaded in it are listed under it by their numbers, each on one line of five
  * columns that never wraps: its number, its kind as banks abbreviate it, with the full words in a
  * tooltip, its rate, its amount and the month it ends, with its months in a tooltip; a row of the
- * folder totals what they owe and what they pay a month, and its last row counts them. The track
+ * folder totals what they owe and, after an arrow, what they repay with their interest, each with a
+ * tooltip, and its last row counts them and gives what they pay a month under that total. The track
  * that is open shows in place as a check's usual item, with a row for its kind in full and its
  * rate, and a months row that gives the month it ends with the months after it, so one track at
  * most is unfolded. A folder starts with its tracks hidden; a chevron before that count shows them
@@ -299,7 +304,7 @@ export function ChecksList({
     const tracks = tracksOf(check, group)
     const tracksOpen =
       openFolders.has(check.id) || tracks.some((track) => track.id === selectedId)
-    const totals = tracks.length > 0 ? tracksTotals(tracks) : ''
+    const sums = tracks.length > 0 ? trackSums(tracks) : null
     const loadedInFolder = check.folder_id !== null
     const hasTerm = check.term_months !== null
     const financesLink = check.has_finances && !(financesLocked && check.id === selectedId)
@@ -308,8 +313,10 @@ export function ChecksList({
       'title',
       ...(check.track !== null ? ['kind'] : []),
       ...(hasTerm ? ['term'] : []),
-      ...(totals !== '' ? ['totals'] : []),
-      ...(tracks.length > 0 ? ['tracks'] : []),
+      ...(sums !== null && sums.owed !== null ? ['owed'] : []),
+      ...(sums !== null && sums.repaid !== null ? ['repaid'] : []),
+      ...(sums !== null ? ['tracks'] : []),
+      ...(sums !== null && sums.monthly !== null ? ['monthly'] : []),
       ...(ready ? ['chips'] : []),
       ...(check.archived ? ['archived'] : []),
     ]
@@ -356,24 +363,40 @@ export function ChecksList({
               )}
             </span>
           )}
-          {totals !== '' && (
-            <span id={id('totals')} className="check-term-row">
-              {withValues(totals)}
-            </span>
-          )}
-          {tracks.length > 0 && (
-            <span className="check-term-row">
-              <button
-                type="button"
-                className="check-fold"
-                aria-expanded={tracksOpen}
-                aria-label={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
-                title={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
-                onClick={() => onFolderToggle(check.id, !tracksOpen)}
-              >
-                <Icon name={tracksOpen ? 'chevronDown' : 'chevronLeft'} />
-              </button>
-              <span id={id('tracks')}>{tracksCount(tracks.length)}</span>
+          {sums !== null && (
+            <span className="check-sums">
+              <span>
+                {sums.owed !== null && (
+                  <span id={id('owed')} className="check-sum" title={FOLDER_OWED_HINT}>
+                    {withValues(trackAmount(sums.owed))}
+                  </span>
+                )}
+              </span>
+              <span aria-hidden="true">{sums.owed !== null && sums.repaid !== null && '←'}</span>
+              <span>
+                {sums.repaid !== null && (
+                  <span id={id('repaid')} className="check-sum" title={FOLDER_REPAID_HINT}>
+                    {withValues(trackAmount(sums.repaid))}
+                  </span>
+                )}
+              </span>
+              <span>
+                <button
+                  type="button"
+                  className="check-fold"
+                  aria-expanded={tracksOpen}
+                  aria-label={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
+                  title={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
+                  onClick={() => onFolderToggle(check.id, !tracksOpen)}
+                >
+                  <Icon name={tracksOpen ? 'chevronDown' : 'chevronLeft'} />
+                </button>
+                <span id={id('tracks')}>{tracksCount(tracks.length)}</span>
+              </span>
+              <span />
+              <span id={id('monthly')}>
+                {sums.monthly !== null && withValues(perMonth(sums.monthly))}
+              </span>
             </span>
           )}
           {ready && (

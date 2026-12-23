@@ -136,7 +136,7 @@ export const DEMO_START = {
   skip: 'דילוג ומעבר לעוזר האישי',
   device: 'ההדגמה עובדת היטב גם בנייד, אבל מומלץ לחוות אותה לראשונה במחשב.',
   what: 'מה להדגים?',
-  demos: { loan: 'הלוואה', mortgage: 'משכנתא (בקרוב)' },
+  demos: { loan: 'הלוואה', mortgage: 'משכנתא' },
   how: 'איך?',
   modes: { drive: 'לנסות בעצמי', watch: 'רק לצפות' },
   steps: (count: number) => `${count} צעדים`,
@@ -167,25 +167,56 @@ export const DEMO_NOTICE_CLOSE = 'סגירת ההודעה'
 /** The steps of the replay a claim of the end panel names: one step, or the first and last. */
 export const DEMO_STEPS_NAMED = (steps: readonly [number] | readonly [number, number]) =>
   steps.length === 1 ? `צעד ${steps[0]}` : `צעדים ${steps[0]}–${steps[1]}`
-/** The panel the end of the replay brings: its title; what the car-loan demo showed, one
- * paragraph whose every claim names the steps of the replay that show it (said, then its steps
- * in parentheses, then what follows them); the closing line; the link into the analyzer. */
+/** A claim of the end panel: what the demo showed, the steps of the replay that show it, and
+ * what follows them in the paragraph. */
+interface DemoLesson {
+  said: string
+  steps: readonly [number] | readonly [number, number]
+  then: string
+}
+/** The panel the end of the replay brings: its title; what each demo showed, one paragraph whose
+ * every claim names the steps of the replay that show it (said, then its steps in parentheses,
+ * then what follows them) and its closing line; the link into the analyzer. A test holds the
+ * mortgage's figures to its recording. */
 export const DEMO_ENDED = {
   title: 'ההדגמה הסתיימה. מה למדנו?',
-  lessons: [
-    {
-      said: 'מאחורי ”3,190 ₪ בחודש“ של סוכנות הרכב הסתתרה ריבית של 10.04%',
-      steps: [2, 3],
-      then: '. ',
+  demos: {
+    loan: {
+      lessons: [
+        {
+          said: 'מאחורי ”3,190 ₪ בחודש“ של סוכנות הרכב הסתתרה ריבית של 10.04%',
+          steps: [2, 3],
+          then: '. ',
+        },
+        {
+          said: 'העוזר שמר על ההחזר בתקרה שבחרת, המליץ על ההצעה הזולה בסך הכול',
+          steps: [4, 6],
+          then: ' ',
+        },
+        { said: 'והראה איך לקצר ולחסוך עוד', steps: [7], then: '. ' },
+      ],
+      closing: 'ההחלטה שלך, בעיניים פקוחות.',
     },
-    {
-      said: 'העוזר שמר על ההחזר בתקרה שבחרת, המליץ על ההצעה הזולה בסך הכול',
-      steps: [4, 6],
-      then: ' ',
+    mortgage: {
+      lessons: [
+        {
+          said:
+            'אותה משכנתא, אותה הצעה: החזר חודשי של 7,394 ₪ במקום 4,970 ₪ מקצר את התקופה' +
+            ' מ-30 שנים ל-15.5, וסך התשלומים יורד מ-1,988,324 ₪ ל-1,449,109 ₪',
+          steps: [2],
+          then: '. ',
+        },
+        {
+          said:
+            'ככל שהתקופה ארוכה יותר, יש יותר על מה להתמקח: הפער מהריבית הממוצעת בבנקים הוא' +
+            ' 70,233 ₪ ב-30 שנים, ו-29,873 ₪ ב-15.5',
+          steps: [3],
+          then: '. ',
+        },
+      ],
+      closing: 'עם המספרים האלה מגיעים לבנק מוכנים.',
     },
-    { said: 'והראה איך לקצר ולחסוך עוד', steps: [7], then: '. ' },
-  ],
-  closing: 'ההחלטה שלך, בעיניים פקוחות.',
+  } satisfies Record<string, { lessons: DemoLesson[]; closing: string }>,
   enter: 'חזרה לעוזר האישי',
 } as const
 export const INVITE_LINK = 'הזמנת חברים ב-WhatsApp'

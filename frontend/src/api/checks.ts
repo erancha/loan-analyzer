@@ -11,6 +11,7 @@ import type {
   CheckView,
   Finances,
   FormOffer,
+  MortgageOffer,
   ReadingKind,
 } from './types.ts'
 
@@ -82,7 +83,7 @@ export function sendOffer(id: string, line: string, offer: FormOffer): Promise<v
 
 /** The folder's plan form: an amount, the largest percent of it at a prime rate, and what decides
  * the term. */
-export type MortgagePlan = { amount: string; prime_share: string } & (
+export type MortgagePlan = { amount: string; prime_share: string; offer?: MortgageOffer } & (
   | { term_months: number }
   | { payment_limit: string }
 )

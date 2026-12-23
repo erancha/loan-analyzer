@@ -124,7 +124,13 @@ from loan_agent.application.event_sink import HeldEventSink
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.application.market_answer import PRIME_MONTHS, market_answer
 from loan_agent.application.methods_answer import METHODS_ANSWER
-from loan_agent.application.mortgage_plan import PLAN_LENDER, limit_missed, plan_figures
+from loan_agent.application.mortgage_plan import (
+    PLAN_LENDER,
+    PlanOffer,
+    limit_missed,
+    offer_record,
+    plan_figures,
+)
 from loan_agent.application.mortgage_sample import SAMPLE_TRACKS, is_sample
 from loan_agent.application.mortgage_text import described_tracks, mortgage_text
 from loan_agent.application.prime_average import margin_text
@@ -257,6 +263,14 @@ PLAN_TRACKS_LOADED = (
     "The person asked the screen's form to plan a new mortgage, and the planned tracks loaded as "
     "checks of their own; the screen lists them, so say nothing more of them unless asked. They "
     "are a first plan at the market's averages, not a bank's offer."
+)
+# The same for a mortgage planned from a bank's offer, whose tracks are priced at its rates.
+OFFER_TRACKS_LOADED = (
+    "The person entered on the screen's form the mortgage a bank offered, {lender}, and its "
+    "tracks loaded at the bank's rates as checks of their own; the screen lists them, so say "
+    "nothing more of them unless asked. They are that bank's offer, not yet taken, and not a "
+    "mortgage the person holds. A table comparing each track with the market's average is "
+    "already on the person's screen."
 )
 # A turn this long or longer is logged with its time and model calls.
 SLOW_TURN = timedelta(seconds=15)
@@ -466,10 +480,14 @@ class CheckRunner:
         *,
         term_months: int | None,
         payment_limit: Decimal | None,
+        offer: PlanOffer | None = None,
     ) -> None:
         """The folder's plan form: the engine plans a mortgage of principal with prime_share
         percent of it at prime, over term_months or the shortest term payment_limit allows, and
-        when no term does, over the longest, with a line telling the person so; the plan is
+        when no term does, over the longest, with a line telling the person so; with offer, at
+        the bank's rates and under its name, the text and the record saying it is that bank's
+        offer, and its comparison with the market's averages shown as a table, otherwise at the
+        market's averages under PLAN_LENDER. The plan is
         stored as the person's message, in the text a pasted mortgage has, and its tracks
         load as the sample's do, with no model call. It raises as send does, the cap aside,
         PlanNeedsEmptyFolderError for a check that is no folder or a folder that holds a track,
@@ -482,17 +500,26 @@ class CheckRunner:
 
         await refuse_unless_empty()
         plan = await self._tool_deps.engine.plan_mortgage(
-            principal, prime_share, term_months=term_months, payment_limit=payment_limit
+            principal,
+            prime_share,
+            term_months=term_months,
+            payment_limit=payment_limit,
+            rates=None if offer is None else offer.rates,
         )
         figures = plan_figures(plan)
-        tracks = described_tracks(PLAN_LENDER, figures)
+        lender = PLAN_LENDER if offer is None else offer.lender
+        tracks = described_tracks(lender, figures, offer=offer is not None)
         notice = limit_missed(plan, payment_limit)
-        planned = {
+        planned: dict[str, object] = {
             "amount": str(principal),
             "term_months": plan.term_months,
             "payment_limit": None if payment_limit is None else str(payment_limit),
             "first_payment": str(plan.first_payment),
         }
+        loaded = PLAN_TRACKS_LOADED
+        if offer is not None:
+            planned["offer"] = offer_record(offer)
+            loaded = OFFER_TRACKS_LOADED.format(lender=offer.lender)
 
         async def answer(user_id: str, check_id: str, text: str) -> None:
             await self._answer_loaded_mortgage(
@@ -500,7 +527,7 @@ class CheckRunner:
                 check_id,
                 text,
                 tracks,
-                PLAN_TRACKS_LOADED,
+                loaded,
                 "mortgage plan",
                 notice,
                 planned,
@@ -511,7 +538,7 @@ class CheckRunner:
         await self._start(
             user,
             check_id,
-            mortgage_text(PLAN_LENDER, figures),
+            mortgage_text(lender, figures, offer=offer is not None),
             answer,
             reaches_model=False,
             before=refuse_unless_empty,
@@ -1193,14 +1220,17 @@ class CheckRunner:
     ) -> None:
         """Loads tracks, whose excerpts are lines of text, into the folder with no model call,
         and records note as what the conversation says of the load. A planned mortgage's
-        request is stored after the load, and a notice is shown to the person after it and
-        recorded after note."""
+        request is stored after the load, a bank's offer among it is then compared with the
+        market's averages as a table, and a notice is shown to the person after it and recorded
+        after note."""
 
         async def reply(tools: CheckTools) -> AIMessage:
             await tools.add_mortgage_tracks(tracks, text)
             await self._start_loaded_track_conversations(user_id, check_id)
             if planned is not None:
                 await self._sink.emit(check_id, MORTGAGE_PLANNED, planned)
+                if "offer" in planned:
+                    await tools.show_offer_comparison()
             if notice is None:
                 return AIMessage(note)
             said = await self._say(check_id, notice)

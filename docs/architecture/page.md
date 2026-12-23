@@ -51,8 +51,9 @@ opening card says what a check does; if the creation fails, the page shows the e
 The demo, `/demo.html`, is the same app over a recorded check (`frontend/src/demo/`), one per
 demo, `recording.<demo>.json`, loaded only when that demo is chosen. Before the app renders, it
 replaces `fetch` and `EventSource` with a backend that replays the check's stored events on a demo
-clock (`demo/clock.ts`). The address names the demo (`demo`; only the loan has a recording) and the
-mode (`mode=drive`, the default, or `mode=watch`).
+clock (`demo/clock.ts`). The address names the demo (`demo=loan`, the default, a car loan's check,
+or `demo=mortgage`, a mortgage folder planned from a bank's offer) and the mode (`mode=drive`, the
+default, or `mode=watch`).
 
 The landing page's link opens the demo on the landing page itself (`demo/opening.ts`), which the
 visitor only watches: after a second a tap opens why to sign in with Google, whose explanation stays
@@ -60,8 +61,8 @@ a second so the visitor learns it is there; then a tap sign lands on the Google 
 the demo signs in without leaving for Google. A bar under the header (`demo/DemoControls.tsx`) then
 holds a restart and a full-width progress bar under its buttons, coloured anew at every quarter. A
 first visit waits, paused, under a start panel that hangs from the bar over a shaded page, light
-blue like the end panel so neither reads as one of the app's forms: what to show (the loan; the
-mortgage is marked as coming soon), how ("לנסות בעצמי", driving, or "רק לצפות", watching), a button
+blue like the end panel so neither reads as one of the app's forms: what to show (the loan or the
+mortgage; a choice loads that demo), how ("לנסות בעצמי", driving, or "רק לצפות", watching), a button
 that starts the replay, which pulses at 4 and 5.5 seconds and holds the waiting sign from 7 seconds
 for 5 while the visitor has not started, and under it a text link, "דילוג ומעבר לעוזר האישי", that
 leaves the demo for the analyzer as the end panel's button does. Driving, it gives the number of
@@ -116,7 +117,26 @@ any other message in the chat's composer. It answers the checks list from the ev
 far. A recorded clone names the last event it shares with its source, and the demo rebuilds the
 source from those shared events and its clone note: once the replay passes the clone, the list
 shows both, and the source opens on its whole conversation. `sql-helper.sh --demo-check <id>
-[loan|mortgage]` writes a demo's recording from the stack's database.
+[loan|mortgage [<earlier-id>]]` writes a demo's recording from the stack's database.
+
+The mortgage demo's recording is a folder with the tracks loaded in it, each a check with its own
+events, and an earlier folder: the same mortgage and offer planned under a lower ceiling, finished,
+with its own tracks. The earlier folder is in the checks list from the replay's start, dated a day
+before it, so the list shows both plans' payments and totals one under the other. The replay has
+three steps. The opening card makes the folder: the mortgage goal, the plan's amount, and "המשך",
+which the replay presses for real, because the page itself carries the amount to the folder's plan
+form; the demo's server accepts that send without its notice. The plan form, open on the amount, is
+filled step by step, the bank's offer last, and "שמירה" brings the tracks and their comparison with
+the averages; both sends are read from the turn's `mortgage.planned` event (`demo/fills.ts`). A
+replay that starts at the plan form (a step back, a jump in time) plays only the stored events,
+which hold no amount yet, so it first opens the form and puts the amount in it. The last step opens
+the earlier folder from its row in the list (on a phone, through the list's tab), and the replay
+ends a pause later, once the page shows it: the two rows and that folder's comparison hold the
+figures the end panel names. The tracks join the checks list once the replay has loaded them, each
+with the figures of its line, and a track's stream is its whole history. A recording holds no times,
+so the demo dates the events whose time the page reads, a folder's and a track's opening notes, by
+the replay's start. `turn-timing.sh --scenario demo-mortgage` makes the folder the recording is
+written from and `--scenario demo-mortgage-earlier` the earlier one, with no model call.
 
 A visitor may click anything in the demo, and no server is there to carry an action out. Every
 request but a read counts as the visitor's action: the demo's banner (`demo/DemoBanner.tsx`) then
@@ -125,14 +145,17 @@ action the demo has no answer for never settles, so the page shows no failure of
 closes the demo's tab when the tab it was opened from still shows the analyzer, which returns the
 visitor there; otherwise it loads the analyzer in the demo's tab. Until the replay ends, the
 button that opens a new check is disabled, so a visitor is not led out of the recording midway.
-When it ends, a panel says "ההדגמה הסתיימה. מה למדנו?" and, in one short paragraph, what the demo
-showed: the rate hidden behind the dealer's monthly payment, the cheapest offer in total within the
-ceiling, the shorter term; each claim names the steps that show it, such as "(צעדים 2–3)", which
+When it ends, a panel says "ההדגמה הסתיימה. מה למדנו?" and, in one short paragraph, what that demo
+showed: for the loan, the rate hidden behind the dealer's monthly payment, the cheapest offer in
+total within the ceiling, the shorter term; for the mortgage, what each monthly payment makes of
+the term and the total paid, and how the offer's gap from the averages grows with the term. Each
+claim names the steps that show it, such as "(צעדים 2–3)", which
 after five seconds, once the summary has been read, restarts the replay at its first step. Under it
 is the same link, drawn as a full-width primary button, "חזרה לעוזר האישי"; its ✕ closes the panel,
 leaving the replay's last screen in view. On a computer
 it floats at the bottom of the window; on a phone it is a card in the page, right under the
-recommendation, so it covers neither the recommendation nor the gain's popup.
+recommendation, so it covers neither the recommendation nor the gain's popup, and in the
+mortgage demo right above the chat's comparison with the averages.
 
 From 900px wide the open check is three columns: the side column (the checks list), the
 conversation, and the recommendation card; a mortgage folder has the first two only. A check that
@@ -145,7 +168,8 @@ takes an answer, the link and the summary are both hidden, so the card is the on
 is set. The entry is a container rather than one button, so the link is a button of its own: the
 entry's select button holds the title, takes the entry's text as its name, and stretches its click
 area over the entry beneath the link. The side column is 300px, so an entry's title fits its first
-line and its term its second. The card starts at 470px; dragging the border between it and the
+line and its term its second. The card starts at 470px, and a mortgage folder's at 560px, for
+its table's seven columns; dragging the border between it and the
 conversation, or the arrow keys on that border, narrows it to 380px or widens it up to what leaves
 the conversation 360px (`check/CardResizer.tsx`), and the browser keeps the width. The conversation
 takes the rest. Below 900px a tab bar ("בדיקות", "שיחה", "המלצה") shows one of the three at a time
@@ -253,14 +277,22 @@ asked for again while its table holds the same rows, becomes a link entry
 link "לטבלת הסימולציה", which scrolls to the latest table of that scenario and outlines it for a
 moment. A `refinance.shown` event becomes a refinance entry, which `check/RefinanceTable.tsx` draws
 on the scenario table's layout, titled "מיחזור לריבית הממוצעת בבנקים" over a line of fine print
-saying the figures are an estimate before the cost of refinancing. A row per named track gives its
+saying the figures are an estimate before the cost of refinancing. In a folder planned from a
+bank's offer (the event's `offer`) it is titled "ההצעה מול הריבית הממוצעת בבנקים", its line says
+the figures are an estimate from the averages and not another bank's offer, and its columns of
+today read "בהצעה". A row per named track gives its
 rate today, red with "מעל הריבית הממוצעת" in its title when above the average, and the average,
 whose title names its month and, for a prime track, that it is prime plus the average margin; then
 its monthly payment today and, above the average, at the average with the difference in the total
-paid, both green. A track the average would not lower says "דומה לממוצע" or "מתחת לממוצע" instead,
+paid, both green; a bank's offer marks its own payment and the difference in the rate's red
+instead, and leaves the payment at the average plain. A track the average would not lower says
+"דומה לממוצע" or "מתחת לממוצע" instead,
 and a track with no comparison says why across the row ("לא הושווה: הריבית משתנה"). The closing row,
 "כל המשכנתא", gives the monthly payment of all the folder's open tracks today and at the average,
-with the sum of the differences. A `refinance.recalled` event becomes the same kind of link entry,
+with the sum of the differences, in bold; an offer that costs more than the averages has its
+payment and the sum in red. The heading of the differences breaks into two lines, and a window
+narrower than 600px leaves the track column's heading to screen readers. A `refinance.recalled`
+event becomes the same kind of link entry,
 "לטבלת ההשוואה", to the latest refinance table. A question of kind `scenario` is the form
 `check/ScenarioForm.tsx` draws: one box for the yearly rise of the movement offered, sent as
 "סימולציה: הפריים יעלה X% בשנה". A question of kind `prime_average`, which only an admin's request
@@ -358,7 +390,10 @@ while the form shows its "אין לי עדיין הצעה" button, where the chi
   refinancing the tracks to the market's average would change in the monthly payment and in
   the total paid, which the model answers from `refinance_at_average` in a few sentences, ending
   with a question whether to show the comparison as a table; a yes, or a request for a table,
-  shows the refinance table.
+  shows the refinance table. A folder planned from a bank's offer has no such chip: the agent
+  draws the comparison's table in the conversation, with no model call, once the offer's tracks
+  load. A typed question whether the offer is good is answered from the same tool, and the bubble
+  shown while it runs says "משווה את ההצעה לריבית הממוצעת".
 - "קיצור תקופה" and "הארכת תקופה", once a recommendation names an option whose term can move, an
   example or an offer that leaves its term open (`termComparisons` in `check/events.ts`): the
   first while a term above 6 months remains, the second below the longest term the option's
@@ -776,18 +811,30 @@ once it answers. An archived source still links; a deleted one shows "מתוך �
 link, and a track loaded before its source was kept shows no line.
 
 An empty mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
-`mortgage.folder` event: "תיק משכנתא. הדביקו כאן את פרטי המסלולים מהבנק, וכל מסלול ייפתח כבדיקה
-משלו." The note leaves once the folder holds a loaded track. It adds two other ways to start, each
-a chip, and opens on the first, its amount filled, when the opening card gave one.
-The first, "תכנון משכנתא חדשה", opens and closes a form in the note (`MortgagePlanForm`): the
-mortgage's amount, the largest part of it at a prime rate (a percent up to 66.66, starting at
-33.33), and either the largest monthly payment or the number of months. The form is built from the
-term card's rows and its choice of what to calculate by (`CalculateBy`, which both render), under
-the term form's classes, so it has no styles of its own. It sends `POST
-/api/checks/{check_id}/mortgage-plan`. When no term brings the payment below the largest one,
+`mortgage.folder` event: "תיק משכנתא: לתכנן חדשה, או לבדוק קיימת." The note leaves
+once the folder holds a loaded track. A chip opens each way, and the note opens on the first, its
+amount filled, when the opening card gave one. The second, "משכנתא קיימת", opens a menu under it
+and stands alone while the menu is open, the first chip and its form hidden. The menu's item
+"משכנתא שלי" leaves the chat box empty with the cursor in it and the placeholder "הדביקו כאן את
+פרטי המסלולים מהבנק", and "משכנתא לדוגמא" fills the box with a made-up mortgage to send or edit;
+either closes the menu and the form. Escape, the chip again, or a tap outside closes the menu alone.
+The first, "תכנון משכנתא חדשה", opens and closes a form in the note (`MortgagePlanForm`) of three
+steps: the mortgage's amount and the largest part of it at a prime rate (a percent up to 66.66,
+starting at 33.33); either the largest monthly payment or the number of months; and a bank's offer.
+A step's "המשך", or Enter, checks it and folds it into one line of its figures with a chevron, which
+opens it again; "המשך" then returns to the step the person was at, and the plan button shows only
+with the last step open. The form is built from the term card's rows and its choice of what to
+calculate by (`CalculateBy`, which both render), under the term form's classes. The last step's
+panel, opened by the tick "יש לי הצעה מבנק", takes a bank's offer: the bank's name and a rate per
+track, the prime one as a margin typed with either minus sign. Its boxes open empty, a rate's box
+with its market average of the account data (`mortgage_plan_rates`) as a faint placeholder, and
+while it is open the button reads "שמירה" and waits for every box. A box outside the engine's range or
+with more than two decimals shows one line and sends nothing; closed, a line says the
+tracks are priced at the averages. It sends `POST /api/checks/{check_id}/mortgage-plan`, with
+`offer` when the panel is open. When no term brings the payment below the largest one,
 the plan runs the longest term and the conversation says so, with its first payment. A plan the
 server refuses shows one line in the form,
-that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The second,
+that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The sample,
 "משכנתא לדוגמא", fetches `GET /api/mortgage-sample` and fills the chat box with it, unsent, so the
 person may change any figure before sending. Either way the agent loads the tracks with no model
 call ([agent](agent.md)). The sample holds three made-up tracks given by months left and a prime
@@ -800,8 +847,10 @@ in the decision section a loan's card opens with. A plan for a term states the a
 the amount at that payment, then the term it gave ("התקופה לפי ההחזר: 336 חודשים (עד 12/2054)"),
 with a red line between them when the tracks' first payments together pass it. Under it, a folder
 with tracks tables them as the checks list lines them up under the folder, each with its first
-payment after its end, and a totals row of what they owe and pay together; a click on a row opens
-the track. A folder with neither a plan nor tracks has an empty card column.
+payment after its end and then, under "כולל ריבית", everything it repays with its interest, and a
+totals row of what they owe, pay a month and repay together; a click on a row opens the track.
+A folder planned from a bank's offer heads the tracks' amounts "סכום", not "יתרה", since
+nothing is owed yet. A folder with neither a plan nor tracks has an empty card column.
 
 Two kinds of live check are pinned, so they always show: the newest one the person has used, and a
 check not yet started. The other live checks show on every load, and a chevron under the live checks

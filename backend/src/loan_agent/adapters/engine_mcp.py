@@ -27,6 +27,7 @@ from loan_agent.ports.engine import (
     OfferReadings,
     OfferTerm,
     PlannedTrack,
+    PlanRates,
     PrimeMargin,
     ProposedTerm,
     ScenarioFigures,
@@ -111,12 +112,19 @@ class McpLoanEngine:
         *,
         term_months: int | None,
         payment_limit: Decimal | None,
+        rates: PlanRates | None = None,
     ) -> MortgagePlan:
         arguments: dict[str, Any] = {"principal": str(principal), "prime_share": str(prime_share)}
         if term_months is not None:
             arguments["term_months"] = term_months
         if payment_limit is not None:
             arguments["payment_limit"] = str(payment_limit)
+        if rates is not None:
+            arguments["rates"] = {
+                "fixed_rate": str(rates.fixed_rate),
+                "prime_margin": str(rates.prime_margin),
+                "linked_rate": str(rates.linked_rate),
+            }
         return mortgage_plan_of(await self._call("plan_mortgage", arguments))
 
     async def comfortable_term(

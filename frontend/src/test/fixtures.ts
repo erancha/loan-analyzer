@@ -5,6 +5,7 @@
 import type { CheckStatus } from '../check/events.ts'
 import type {
   MarketRates,
+  MortgagePlanRates,
   AwaitingOffer,
   ChartShown,
   RefinanceShown,
@@ -603,6 +604,13 @@ export const MARKET_RATES: MarketRates = {
   above_from: '12.25',
   fixed_example: '12',
   prime_margin_example: '6',
+}
+
+/** The market's averages a mortgage plan's offer starts at, today's on 2026-12-22. */
+export const PLAN_AVERAGES: MortgagePlanRates = {
+  fixed_rate: '4.62',
+  linked_rate: '3.29',
+  prime_margin: '-0.59',
 }
 
 /** Three tracks of an existing mortgage loaded into checks of their own, and a fourth skipped for

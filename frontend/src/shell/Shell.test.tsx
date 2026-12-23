@@ -1256,6 +1256,7 @@ describe('a mortgage folder with tracks', () => {
         rate_today: '4.10',
         cpi_linked: false,
         first_payment: '1442.25',
+        total_paid: '201500.40',
       },
       ...over,
     })
@@ -1381,27 +1382,29 @@ describe('a mortgage folder with tracks', () => {
       .getAllByRole('row')
       .map((row) => row.textContent)
     expect(rows).toEqual([
-      '#מסלולריביתיתרהעדהחזר חודשי',
-      '1קל"צ4.10%141,780₪03/20361,442₪',
-      '2פריים4.10%56,313₪03/20361,442₪',
-      'סה״כ198,094₪2,885₪',
+      '#מסלולריביתיתרהעדהחזר חודשיכולל ריבית',
+      '1קל"צ4.10%141,780₪03/20361,442₪201,500₪',
+      '2פריים4.10%56,313₪03/20361,442₪201,500₪',
+      'סה״כ198,094₪2,885₪403,001₪',
     ])
 
     await user.click(within(table).getByRole('button', { name: openTrack('2') }))
     expect(location.hash).toBe('#check=t2')
   })
 
-  test('totals its tracks on a row: what they owe and what they pay a month', async () => {
+  test('totals its tracks: what they owe, what they repay with interest, and a month', async () => {
     const list = await renderList([track('t1', '141780.40'), track('t2', '56313.30'), folder()])
 
     const [entry] = within(list).getAllByRole('listitem')
-    expect(entry).toHaveTextContent('198,094₪ · 2,885₪ לחודש2 מסלולים')
+    expect(entry).toHaveTextContent('198,094₪←403,001₪2 מסלולים2,885₪ לחודש')
+    expect(within(entry).getByTitle('סכום המשכנתא')).toHaveTextContent('198,094₪')
+    expect(within(entry).getByTitle('סך התשלומים, כולל ריבית')).toHaveTextContent('403,001₪')
     expect(
-      within(entry).getByRole('button', { name: /198,094₪ · 2,885₪ לחודש 2 מסלולים/ }),
+      within(entry).getByRole('button', { name: /198,094₪ 403,001₪ 2 מסלולים 2,885₪ לחודש/ }),
     ).toBeVisible()
   })
 
-  test('gives no monthly total while a track holds no price', async () => {
+  test('gives the sum alone while a track holds no price', async () => {
     const list = await renderList([
       track('t1', '141780'),
       track('t2', '56313', { track: null }),
@@ -1410,6 +1413,7 @@ describe('a mortgage folder with tracks', () => {
 
     const [entry] = within(list).getAllByRole('listitem')
     expect(entry).toHaveTextContent('198,093₪2 מסלולים')
+    expect(entry).not.toHaveTextContent('←')
     expect(entry).not.toHaveTextContent('לחודש')
   })
 

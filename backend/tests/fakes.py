@@ -61,6 +61,7 @@ from loan_agent.ports.engine import (
     MortgagePlan,
     OfferReadings,
     OfferTerm,
+    PlanRates,
     PrimeMargin,
     ProposedTerm,
     ScenarioFigures,
@@ -594,18 +595,17 @@ class FakeLoanEngine:
         *,
         term_months: int | None,
         payment_limit: Decimal | None,
+        rates: PlanRates | None = None,
     ) -> MortgagePlan:
-        self.calls.append(
-            (
-                "plan_mortgage",
-                {
-                    "principal": principal,
-                    "prime_share": prime_share,
-                    "term_months": term_months,
-                    "payment_limit": payment_limit,
-                },
-            )
-        )
+        asked: dict[str, object] = {
+            "principal": principal,
+            "prime_share": prime_share,
+            "term_months": term_months,
+            "payment_limit": payment_limit,
+        }
+        if rates is not None:
+            asked["rates"] = rates
+        self.calls.append(("plan_mortgage", asked))
         if self.plan_error is not None:
             raise self.plan_error
         return self.plan

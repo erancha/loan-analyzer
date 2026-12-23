@@ -30,7 +30,7 @@ from loan_engine.domain.assumptions import (
 )
 from loan_engine.domain.history import MarketHistory, rate_today, simulate
 from loan_engine.domain.limits import MAX_PRINCIPAL, MIN_MORTGAGE_PRINCIPAL, MIN_PRINCIPAL
-from loan_engine.domain.models import Track, max_term
+from loan_engine.domain.models import PlanRates, Track, max_term
 
 
 def _terms(mortgage: bool) -> range:
@@ -179,23 +179,31 @@ def proposed_offer_term(offer: Track, payment_limit: Decimal, history: MarketHis
 
 
 def planned_tracks(
-    principal: Decimal, prime_share: Decimal, term_months: int, history: MarketHistory
+    principal: Decimal,
+    prime_share: Decimal,
+    term_months: int,
+    history: MarketHistory,
+    rates: PlanRates | None = None,
 ) -> list[Track]:
     """A mortgage of principal over term_months as three tracks, in whole shekels that sum to
     it: a fixed unlinked track, a prime track at prime_share percent of the amount, and a fixed
     track linked to the CPI, the two fixed tracks sharing the rest evenly. A fixed track takes
     the published average of its kind, and the prime track the entered average margin, or prime
-    itself while none is entered. A share of 0 leaves the two fixed tracks. Raises ValueError
-    for a track under MIN_MORTGAGE_PRINCIPAL."""
+    itself while none is entered; rates, a bank's offer, replace all three. A share of 0 leaves
+    the two fixed tracks. Raises ValueError for a track under MIN_MORTGAGE_PRINCIPAL."""
     prime_amount = (principal * prime_share / 100).to_integral_value(ROUND_DOWN)
     fixed_amount = ((principal - prime_amount) / 2).to_integral_value(ROUND_DOWN)
     linked_amount = principal - prime_amount - fixed_amount
-    margin = history.mortgage_prime_margin
+    if rates is None:
+        margin = history.mortgage_prime_margin
+        fixed_rate, linked_rate = history.mortgage_fixed_rate, history.mortgage_linked_rate
+    else:
+        margin, fixed_rate, linked_rate = rates.prime_margin, rates.fixed_rate, rates.linked_rate
     planned: list[tuple[str, Decimal, dict[str, object]]] = [
         (
             "fixed unlinked",
             fixed_amount,
-            {"rate_kind": "fixed", "annual_rate": history.mortgage_fixed_rate},
+            {"rate_kind": "fixed", "annual_rate": fixed_rate},
         ),
         (
             "prime",
@@ -207,7 +215,7 @@ def planned_tracks(
             linked_amount,
             {
                 "rate_kind": "fixed",
-                "annual_rate": history.mortgage_linked_rate,
+                "annual_rate": linked_rate,
                 "cpi_linked": True,
             },
         ),
@@ -235,14 +243,18 @@ def planned_tracks(
 
 
 def planned_term(
-    principal: Decimal, prime_share: Decimal, payment_limit: Decimal, history: MarketHistory
+    principal: Decimal,
+    prime_share: Decimal,
+    payment_limit: Decimal,
+    history: MarketHistory,
+    rates: PlanRates | None = None,
 ) -> int:
     """The shortest term, in TERM_STEP-month steps up to a mortgage's longest, at which the
-    first payments of planned_tracks together are below the limit; that longest term when none
-    is."""
+    first payments of planned_tracks at rates together are below the limit; that longest term
+    when none is."""
     term = _first_term(
         _terms(True),
-        lambda term: planned_tracks(principal, prime_share, term, history),
+        lambda term: planned_tracks(principal, prime_share, term, history, rates),
         lambda tracks: planned_first_payment(tracks, history) < payment_limit,
     )
     return max_term(True) if term is None else term

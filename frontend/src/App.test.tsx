@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { SIGNED_OUT_EVENT } from './api/client.ts'
 import type { User } from './api/types.ts'
 import { App } from './App.tsx'
-import { MARKET_RATES } from './test/fixtures.ts'
+import { MARKET_RATES, PLAN_AVERAGES } from './test/fixtures.ts'
 
 const dana: User = {
   id: '1001',
@@ -37,6 +37,7 @@ const noChecks = {
       archived_count: 0,
       market_rates: MARKET_RATES,
       mortgage_market_rates: MARKET_RATES,
+      mortgage_plan_rates: PLAN_AVERAGES,
     }),
   'POST /api/checks': () => jsonResponse(201, { id: 'new' }),
 }

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from loan_agent.application.mortgage_sample import SAMPLE_TEXT, SAMPLE_TRACKS, is_sample
-from loan_agent.application.mortgage_text import TrackFigures, track_line
+from loan_agent.application.mortgage_text import TrackFigures, mortgage_text, track_line
 
 # The sample's text, which folders that loaded it store and is_sample matches; the recorded
 # engine fixtures price these tracks.
@@ -60,3 +60,16 @@ def test_each_fixed_sample_track_states_the_first_payment_the_engine_prices(
     first = Decimal(str(priced["tracks"][0]["first_payment"])).quantize(Decimal(1), ROUND_HALF_UP)
 
     assert SAMPLE_TRACKS[track]["next_payment"] == f"{first:,} ₪"
+
+
+def test_a_bank_s_offer_reads_as_an_offer() -> None:
+    tracks = [
+        TrackFigures("fixed", Decimal("4.92"), False, Decimal(300015), 240),
+        TrackFigures("prime", Decimal("-0.29"), False, Decimal(299970), 240),
+    ]
+
+    assert mortgage_text("בנק א'", tracks, offer=True).split("\n\n") == [
+        "הצעת המשכנתא של בנק א'.",
+        "מסלול 1: ריבית קבועה, לא צמוד. הריבית 4.92%. סכום 300,015 ₪. ל-240 חודשים.",
+        "מסלול 2: פריים. הריבית פריים מינוס 0.29%. סכום 299,970 ₪. ל-240 חודשים.",
+    ]

@@ -28,3 +28,8 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   simulate_loan: 'מחשב את ההלוואה',
   market_series: 'קורא את נתוני השוק',
 }
+
+/** What a tool is said to do in a folder planned from a bank's offer, where it differs. */
+export const OFFER_TOOL_ACTIVITY: Readonly<Record<string, string>> = {
+  refinance_at_average: 'משווה את ההצעה לריבית הממוצעת',
+}

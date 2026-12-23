@@ -796,6 +796,31 @@ async def test_plan_mortgage_returns_the_term_and_tracks(
     assert Decimal(str(result.structured_content["first_payment"])) > 0
 
 
+async def test_plan_mortgage_prices_its_tracks_at_offered_rates(
+    settings: Settings, history: MarketHistory
+) -> None:
+    rates = {"fixed_rate": "4.92", "prime_margin": "-0.29", "linked_rate": "3.59"}
+    arguments = {"principal": 900000, "prime_share": "33.33", "term_months": 240, "rates": rates}
+    async with client(settings, history) as c:
+        result = await c.call_tool("plan_mortgage", arguments)
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    fixed, prime, linked = result.structured_content["tracks"]
+    assert Decimal(str(fixed["annual_rate"])) == Decimal("4.92")
+    assert Decimal(str(prime["prime_spread"])) == Decimal("-0.29")
+    assert Decimal(str(linked["annual_rate"])) == Decimal("3.59")
+
+
+async def test_plan_mortgage_refuses_an_offered_margin_below_the_lowest(
+    settings: Settings, history: MarketHistory
+) -> None:
+    rates = {"fixed_rate": "4.92", "prime_margin": "-1.6", "linked_rate": "3.59"}
+    arguments = {"principal": 900000, "prime_share": "33.33", "term_months": 240, "rates": rates}
+    async with client(settings, history) as c:
+        result = await c.call_tool("plan_mortgage", arguments)
+    assert result.is_error
+
+
 async def test_plan_mortgage_no_term_meets_gives_the_longest_term_and_its_first_payment(
     settings: Settings, history: MarketHistory
 ) -> None:

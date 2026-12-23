@@ -1002,7 +1002,7 @@ export function liveQuestion(state: CheckState): QuestionEntry | null {
 }
 
 /** The time the server stored the event at. Only the demo's recording holds events without
- * one, and it holds none of the types read through here. */
+ * one, and the demo dates them itself before the page reads them (datedNow in demo/fills.ts). */
 function storedAt(event: { type: string; at?: string }): string {
   if (event.at === undefined) throw new Error(`${event.type} event without its stored time`)
   return event.at

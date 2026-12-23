@@ -5,12 +5,13 @@ import type {
   AwaitingOffer,
   Finances,
   MarketRates,
+  MortgagePlanRates,
   MessageStatus,
   Question,
   Reading,
 } from '../api/types.ts'
 import {
-  FEW_MESSAGES_LEFT, INPUT_LABEL, INPUT_PLACEHOLDER,
+  FEW_MESSAGES_LEFT, FOLDER_PASTE_PLACEHOLDER, INPUT_LABEL, INPUT_PLACEHOLDER,
   questionText,
   CEILING_CHIP,
   LONGER_TERMS_CHIP,
@@ -152,6 +153,10 @@ interface Props {
   /** The check's confirmed term, which an offer's card measures its quoted term against. */
   termMonths: number | null
   marketRates: MarketRates
+  /** The market's averages an empty folder's plan form hints at in a bank's offer. */
+  planAverages: MortgagePlanRates
+  /** The bank whose offer the folder was planned from; null for any other check. */
+  offerLender: string | null
   /** The reply that presented the check's recommendation, which leads into the card; null when
    * there is none. */
   cardReplyId: string | null
@@ -290,6 +295,8 @@ export function Chat({
   loanAmount,
   termMonths,
   marketRates,
+  planAverages,
+  offerLender,
   opening,
   mortgage,
   loadedTrack,
@@ -345,7 +352,7 @@ export function Chat({
   // A folder's plan form takes the ceiling, and its tracks are checks of their own.
   const folder = entries.some((entry) => entry.role === 'folder')
   const stepChips = [
-    ...(holdsTracks ? [REFINANCE_CHIP] : []),
+    ...(holdsTracks && offerLender === null ? [REFINANCE_CHIP] : []),
     ...(stepsOffered && termChips.shorter ? [SHORTER_TERMS_CHIP] : []),
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
     ...((stepsOffered || offerChipDeclines) && offersOpen && !loadedTrack ? [OFFER_SAMPLE] : []),
@@ -450,14 +457,27 @@ export function Chat({
   // The chat box's text as the sample mortgage chip left it, so the plan chip can take it back.
   const mortgageSampleFill = useRef<string | null>(null)
 
+  // True from the folder's own-mortgage chip until another folder chip is chosen: the chat box's
+  // placeholder asks for the tracks.
+  const [askingTracks, setAskingTracks] = useState(false)
+
   async function fillMortgageSample() {
+    setAskingTracks(false)
     const sample = await mortgageSample()
     mortgageSampleFill.current = `${sample} `
     fillInput(sample)
   }
 
   function unfillMortgageSample() {
+    setAskingTracks(false)
     if (draft === mortgageSampleFill.current) setDraft('')
+  }
+
+  function askForTracks() {
+    unfillMortgageSample()
+    setAskingTracks(true)
+    if (input.current === null) throw new Error('the input renders with the folder note')
+    input.current.focus()
   }
   /** Empties the chat box and leaves the cursor in it: a sample filled in by mistake, or a text
    * the person gave up on. */
@@ -632,9 +652,11 @@ export function Chat({
             starts={{
               onPlan: onMortgagePlan,
               onSampleChip: () => void fillMortgageSample(),
+              onOwnChip: askForTracks,
               onPlanChip: unfillMortgageSample,
             }}
             planAmount={folderPlanAmount}
+            planAverages={planAverages}
             live={answerable}
           />
         ) : entry.role === 'readings' ? (
@@ -750,7 +772,11 @@ export function Chat({
           ])}
           {running && !streaming && (
             <li className="chat-turn">
-              <ThinkingBubble steps={steps} startedAt={turnStartedAt} />
+              <ThinkingBubble
+                steps={steps}
+                startedAt={turnStartedAt}
+                offer={offerLender !== null}
+              />
             </li>
           )}
         </ol>
@@ -800,7 +826,13 @@ export function Chat({
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
             aria-label={INPUT_LABEL}
-            placeholder={running ? INPUT_PLACEHOLDER.running : INPUT_PLACEHOLDER.idle}
+            placeholder={
+              running
+                ? INPUT_PLACEHOLDER.running
+                : askingTracks
+                  ? FOLDER_PASTE_PLACEHOLDER
+                  : INPUT_PLACEHOLDER.idle
+            }
             disabled={boxLocked}
             rows={2}
             />

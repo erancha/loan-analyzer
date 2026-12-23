@@ -5,8 +5,9 @@
 # turn_timing.py beside this script.
 #
 #   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers|
-#                                  mortgage-folder|demo-car] [--ask TEXT] [--replies] [--runs N]
-#                                  [--pause S] [--keep-as ACCOUNT_ID]
+#                                  mortgage-folder|demo-car|demo-mortgage|demo-mortgage-earlier]
+#                                  [--ask TEXT] [--replies] [--runs N] [--pause S]
+#                                  [--keep-as ACCOUNT_ID]
 #
 # Options:
 #   --scenario S  one-track (default): a 40,000 ₪ car loan over 48 months and an offer from the
@@ -20,11 +21,11 @@
 #                 car loan with a ceiling of 1,000 ₪ typed on the term card, which settles the
 #                 term at 54 months, then five offers. Two come from the offer form: Bank ABGD at
 #                 prime + 6% for up to 60 months, whose payment passes the ceiling, and Hadar
-#                 with two tracks for up to 84. Three are typed in words: Bank Lamens over 5
+#                 with two tracks for up to 84. Three are typed in words: Bank A over 5
 #                 years, Ofek over 5 years by its payment alone, and Nativ for 20,000 ₪ over 2
 #                 years, first typed as a wish to borrow and then corrected. Each of the three
 #                 waits on its lender, since none covers the check's loan for its term; Nativ and
-#                 Ofek then answer yes on their cards, and Lamens no
+#                 Ofek then answer yes on their cards, and Bank A no
 #                 mortgage-folder: a mortgage folder loaded from the page's sample mortgage of
 #                 three tracks. The person then asks for the balance of the fixed-rate tracks,
 #                 for the balance of the tracks that pay over 1,500 ₪ a month, and for the
@@ -37,6 +38,13 @@
 #                 on the form the offer chip opens, at the term the dealer's offer gave the
 #                 check; then the shorter term of 54 months the recommendation suggests,
 #                 confirmed on its card, which leaves the dealer's offer waiting on its lender
+#                 demo-mortgage: the mortgage demo's check, an empty folder planned on its form:
+#                 1,000,000 ₪ under a ceiling of 7,500 ₪ a month, a third at prime, with the offer
+#                 of "בנק א'" at each of the day's market averages plus 0.3. The agent answers in
+#                 code with the tracks and their comparison with the averages, and the run checks
+#                 that every track stands above its average; --ask does not combine with it
+#                 demo-mortgage-earlier: the same plan under a ceiling of 5,000 ₪ a month, the
+#                 folder the mortgage demo lists from its start
 #   --ask TEXT    after the scenario's last turn, the person types TEXT in the chat, such as a
 #                 question about the recommendation; the run prints the tools the model called in
 #                 that turn and its answer, and flags each shekel amount in the answer that no
@@ -71,10 +79,10 @@
 #
 # A run makes real model calls on LLM_API_KEY: a one-track run 1 call, a two-tracks run about 5, a
 # words-60 or words-36 run 2, a five-offers run about 12, a mortgage-folder run 7, a demo-car run
-# 6, and --ask adds 1 or 2. With gpt-6.1-terra a call costs under half a cent while the
-# provider's cache holds the fixed instructions, and about 3 cents when it has to write them: a
-# turn's first call and a later call of a turn keep an entry each, which lives 30 minutes after its
-# last use.
+# 6, a demo-mortgage run none, and --ask adds 1 or 2. With gpt-6.1-terra a call costs under half a
+# cent while the provider's cache holds the fixed instructions, and about 3 cents when it has to
+# write them: a turn's first call and a later call of a turn keep an entry each, which lives 30
+# minutes after its last use.
 #
 # Examples:
 #   ./scripts/tools/turn-timing.sh
@@ -106,6 +114,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --scenario)
       scenarios='one-track|two-tracks|words-60|words-36|five-offers|mortgage-folder|demo-car'
+      scenarios+='|demo-mortgage|demo-mortgage-earlier'
       [[ "${2:-}" =~ ^($scenarios)$ ]] || { print_help >&2; exit 2; }
       SCENARIO="$2"
       shift 2

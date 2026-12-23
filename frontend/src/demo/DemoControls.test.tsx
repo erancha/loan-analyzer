@@ -356,14 +356,17 @@ test('the start panel chooses the demo and the mode: a loan, driven, unless the 
     'aria-pressed',
     'true',
   )
-  expect(within(what).getByRole('button', { name: 'משכנתא (בקרוב)' })).toBeDisabled()
+  await user.click(within(what).getByRole('button', { name: 'משכנתא' }))
+  expect(choose).toHaveBeenCalledWith({ demo: 'mortgage', mode: 'drive' })
+  await user.click(within(what).getByRole('button', { name: 'הלוואה' }))
+  expect(choose).toHaveBeenCalledTimes(1)
   const how = screen.getByRole('group', { name: 'איך?' })
   expect(within(how).getByRole('button', { name: 'לנסות בעצמי' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
   await user.click(within(how).getByRole('button', { name: 'רק לצפות' }))
-  expect(choose).toHaveBeenCalledWith({ demo: 'loan', mode: 'watch' })
+  expect(choose).toHaveBeenLastCalledWith({ demo: 'loan', mode: 'watch' })
 })
 
 test('the start panel offers a way to the assistant itself, below the start button', async () => {
