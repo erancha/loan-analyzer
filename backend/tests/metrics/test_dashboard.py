@@ -253,11 +253,11 @@ def test_the_data_source_opens_fewer_connections_than_its_role_may() -> None:
     assert datasource["jsonData"]["maxOpenConns"] == 4
 
 
-REFRESH_CHOICES = ["30s", "1m", "5m", "10m"]
+REFRESH_CHOICES = ["1m", "5m", "10m"]
 
 
-def test_the_dashboard_refreshes_every_thirty_seconds_by_default() -> None:
-    assert DASHBOARD["refresh"] == "30s"
+def test_the_dashboard_refreshes_every_minute_by_default() -> None:
+    assert DASHBOARD["refresh"] == "1m"
 
 
 def test_the_refresh_menu_offers_only_the_chosen_intervals() -> None:

@@ -7,14 +7,13 @@
   "version": 1,
   "editable": false,
   "graphTooltip": 0,
-  "refresh": "30s",
+  "refresh": "1m",
   "time": {
     "from": "now-13d/d",
     "to": "now/d"
   },
   "timepicker": {
     "refresh_intervals": [
-      "30s",
       "1m",
       "5m",
       "10m"

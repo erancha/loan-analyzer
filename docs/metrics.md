@@ -27,9 +27,9 @@ the default range is the last 14 days, today included, and the range menu offers
 from today alone to the last 5 years. A chart over time has one bar per hour on a range of one day,
 per day up to a month, per week (from Sunday) up to six months, per month up to two years and per
 quarter beyond, and a bar for each of them, with or without activity; its title names which. An open
-dashboard refreshes every 30 seconds, and its menu offers 30 seconds, 1, 5 or 10 minutes; Grafana
-refuses any refresh shorter than 30 seconds, an address that asks for one included, since every
-refresh runs each panel's query on the loan analyzer's database.
+dashboard refreshes every minute, and its menu offers 1, 5 or 10 minutes; Grafana refuses any
+refresh shorter than a minute, an address that asks for one included, since every refresh runs each
+panel's query on the loan analyzer's database.
 
 A **round trip** is one exchange: everything from a person's action, a typed message or an answer
 on a card, until the app has finished responding and waits for the person again, however many
