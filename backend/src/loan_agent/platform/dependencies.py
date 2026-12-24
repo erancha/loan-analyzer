@@ -27,6 +27,7 @@ from loan_agent.ports.repositories import (
     AwaitingOfferRepository,
     CheckEventStore,
     CheckRepository,
+    MortgagePlanRepository,
     OptionRepository,
     RecommendationRepository,
 )
@@ -46,6 +47,7 @@ class Infrastructure:
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
+    plans: MortgagePlanRepository
     events: CheckEventStore
     engine: LoanEngine
     engine_tools: list[BaseTool]
@@ -70,6 +72,7 @@ class AppDeps:
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
+    plans: MortgagePlanRepository
     events: CheckEventStore
     engine: LoanEngine
     sink: EventSink

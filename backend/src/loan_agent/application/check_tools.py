@@ -78,6 +78,7 @@ from loan_agent.application.tool_arguments import (
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, FinancesError, LoanError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
+    HELD_TERMS,
     AwaitingOffer,
     Check,
     Finances,
@@ -86,6 +87,7 @@ from loan_agent.domain.models import (
     OptionFigures,
     OptionPrice,
     OptionSource,
+    PlanTerms,
     RateAgainstMarket,
     Reading,
     ReadingKind,
@@ -109,7 +111,6 @@ from loan_agent.ports.events import (
     LOAN_SET,
     MESSAGE_COUNTED,
     MESSAGE_USER,
-    MORTGAGE_PLANNED,
     MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_DROPPED,
@@ -132,6 +133,7 @@ from loan_agent.ports.events import (
 from loan_agent.ports.repositories import (
     AwaitingOfferRepository,
     CheckRepository,
+    MortgagePlanRepository,
     OptionRepository,
     RecommendationRepository,
 )
@@ -433,6 +435,7 @@ class ToolDeps:
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
+    plans: MortgagePlanRepository
     engine: LoanEngine
     sink: EventSink
     clock: Callable[[], datetime]
@@ -1858,7 +1861,12 @@ class CheckTools:
         await self._deps.sink.emit(self._check_id, STATUS_SHOWN, {})
         return STATUS_ON_SCREEN
 
-    async def add_mortgage_tracks(self, tracks: Sequence[Mapping[str, object]], pasted: str) -> str:
+    async def add_mortgage_tracks(
+        self,
+        tracks: Sequence[Mapping[str, object]],
+        pasted: str,
+        terms: PlanTerms = HELD_TERMS,
+    ) -> str:
         """Creates a mortgage check of the person's for each track of a mortgage they already
         hold, described by the figures the model extracted of pasted, the person's message: the
         loan, the months left as its confirmed term, the track as the lender's offer marked as the
@@ -1874,7 +1882,9 @@ class CheckTools:
         failed, and the remaining tracks are still loaded; any other error is no refusal and goes
         on. Tracks load only in a mortgage folder; any other check refuses the call, and so do
         tracks of a bank other than the folder's (mortgage_lender). The first bank a loaded track
-        names becomes the folder's lender."""
+        names becomes the folder's lender. The checks created join the folder's plan, or make
+        it with terms, those of a mortgage the person holds unless the plan form gives its
+        own."""
         folder = await self._check()
         if not folder.folder:
             raise ToolError(TRACKS_NEED_FOLDER)
@@ -1932,6 +1942,14 @@ class CheckTools:
             created.append((check_id, track))
         if created and folder.folder_lender is None and lender is not None:
             await self._deps.checks.set_folder_lender(self._check_id, lender)
+        if created:
+            await self._deps.plans.load(
+                self._check_id,
+                self._deps.new_id(),
+                terms,
+                self._deps.clock(),
+                [(check_id, track.name) for check_id, track in created],
+            )
         await self._record_tracks_added(created, skipped)
         return TRACKS_ON_SCREEN
 
@@ -2126,12 +2144,22 @@ class CheckTools:
         )
 
     async def _planned_offer(self) -> Mapping[str, str] | None:
-        """The bank's offer the folder was planned from, as its mortgage.planned holds it; None
-        for a folder planned at the averages, pasted or loaded from the sample."""
-        planned = await self._deps.sink.all_of(self._check_id, MORTGAGE_PLANNED)
-        if not planned:
+        """The bank's offer the folder's plan was made from, under the folder's lender; None for
+        a folder planned at the averages, pasted or loaded from the sample, and for one that
+        holds no plan."""
+        plan = await self._deps.plans.of_folder(self._check_id)
+        if plan is None or plan.terms.offer is None:
             return None
-        return cast(Mapping[str, Mapping[str, str]], planned[-1]).get("offer")
+        lender = (await self._check()).folder_lender
+        # The tracks of an offered plan load under the offer's bank, which names the folder.
+        assert lender is not None, f"folder {self._check_id} holds an offer and names no lender"
+        offer = plan.terms.offer
+        return {
+            "lender": lender,
+            "fixed_rate": str(offer.fixed_rate),
+            "prime_margin": str(offer.prime_margin),
+            "linked_rate": str(offer.linked_rate),
+        }
 
     async def track_statement(self, names: Sequence[str]) -> str:
         """The lines the person pasted about each open track the model names, as the lender's
@@ -2901,7 +2929,7 @@ def _require_open_tracks(names: Sequence[str], known: Sequence[str]) -> None:
 
 
 async def open_tracks(check: Check, deps: ToolDeps) -> list[tuple[str, Option]]:
-    """The open tracks of check, a mortgage folder, in the order they were loaded: each track's
+    """The open tracks of check, a mortgage folder, in their plan's order: each track's
     name as the bank gives it, or "unnamed" when the person's text left it out, with the existing
     loan its own check holds through every correction of it. A track whose check is archived or
     deleted is no part of the mortgage and is left out."""
@@ -2985,8 +3013,8 @@ async def track_statements(
     check: Check, deps: ToolDeps, *, archived: bool
 ) -> list[tuple[str, str]]:
     """Each track of check, a mortgage folder, by name with its own lines of the message the
-    person pasted, which its check stores as its opening message; in loading order, the tracks
-    whose checks are archived only when asked for, those deleted never."""
+    person pasted, which its check stores as its opening message; in the plan's order, the tracks
+    whose checks are archived only when asked for."""
     statements = []
     for name, track_id in await _loaded_tracks(check, deps, archived=archived):
         (opening, *_) = await deps.sink.all_of(track_id, MESSAGE_USER)
@@ -2995,18 +3023,21 @@ async def track_statements(
 
 
 async def _loaded_tracks(check: Check, deps: ToolDeps, *, archived: bool) -> list[tuple[str, str]]:
-    """The name and check id of each track loaded into check, a mortgage folder, whose check
-    still exists, in loading order."""
-    kept = {
+    """The name and check id of each track of the plan check holds, check being a mortgage
+    folder, in the plan's order; a track with no name is "unnamed". The tracks whose checks are
+    archived come only when asked for."""
+    plan = await deps.plans.of_folder(check.id)
+    if plan is None:
+        return []
+    shown = {
         each.id
         for each in await deps.checks.list(check.user_id)
-        if each.folder_id == check.id and (archived or each.archived_at is None)
+        if archived or each.archived_at is None
     }
     return [
-        ("unnamed" if created["name"] is None else cast(str, created["name"]), track_id)
-        for added in await deps.sink.all_of(check.id, MORTGAGE_TRACKS_ADDED)
-        for created in cast(list[Mapping[str, object]], added["created"])
-        if (track_id := cast(str, created["check_id"])) in kept
+        ("unnamed" if track.name is None else track.name, track.check_id)
+        for track in plan.tracks
+        if track.check_id in shown
     ]
 
 

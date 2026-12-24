@@ -15,7 +15,7 @@ import { initialState, reduce } from '../check/events.ts'
 import type { ChatEntry, CheckState } from '../check/events.ts'
 import { hasFinancialDetails } from '../check/FinancesPanel.tsx'
 import { exceeds, subtractAmounts, wholeShekels } from '../money.ts'
-import { TABS } from '../shell/copy.ts'
+import { nameNumber, TABS } from '../shell/copy.ts'
 import { createDemoClock } from './clock.ts'
 import { replayActs } from './fillBox.ts'
 import { FIND_EVERY_MS, FIND_TRIES } from './gate.ts'
@@ -263,9 +263,14 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
   }
 }
 
-/** A recorded track as the checks list shows it under its folder, made at createdAt: its line's
- * figures are those its check opened with and its one option was priced at. */
-function trackSummaryOf(track: RecordedTrack, folderId: string, createdAt: string): CheckSummary {
+/** A recorded track as the checks list shows it under its folder at position, made at createdAt:
+ * its line's figures are those its check opened with and its one option was priced at. */
+function trackSummaryOf(
+  track: RecordedTrack,
+  position: number,
+  folderId: string,
+  createdAt: string,
+): CheckSummary {
   const loaded = latestOf(track.events, 'track.loaded')
   const priced = latestOf(track.events, 'recommendation.presented')?.data.preferred
   if (loaded === undefined || priced === undefined || priced === null) {
@@ -276,7 +281,7 @@ function trackSummaryOf(track: RecordedTrack, folderId: string, createdAt: strin
   return {
     ...summaryOf(track.id, createdAt, track.events),
     folder_id: folderId,
-    track: { name, rate_kind, rate_today, cpi_linked, first_payment, total_paid },
+    track: { name, position, rate_kind, rate_today, cpi_linked, first_payment, total_paid },
   }
 }
 
@@ -293,6 +298,18 @@ function tracksOf(recorded: RecordedTrack[], folderId: string, at: string): Reco
   }))
 }
 
+/** Each recorded track's position in its folder, from 1, as the agent places a load's tracks: by
+ * the number its name ends with, a track with none after them, equal ones in the order given. */
+function positionsOf(tracks: RecordedTrack[]): number[] {
+  const numbers = tracks.map((track) => {
+    const name = latestOf(track.events, 'track.loaded')?.data.name ?? null
+    const number = name === null ? '' : nameNumber(name)
+    return number === '' ? Infinity : Number(number)
+  })
+  const placed = numbers.map((_, index) => index).sort((a, b) => numbers[a] - numbers[b])
+  return numbers.map((_, index) => placed.indexOf(index) + 1)
+}
+
 /** A folder with its tracks loaded as the checks list shows it, titled by their bank, then the
  * tracks. */
 function folderListed(
@@ -302,9 +319,10 @@ function folderListed(
   tracks: RecordedTrack[],
 ): CheckSummary[] {
   const lender = latestOf(tracks[0].events, 'track.loaded')?.data.lender ?? null
+  const positions = positionsOf(tracks)
   return [
     { ...summaryOf(id, createdAt, events), folder_lender: lender },
-    ...tracks.map((track) => trackSummaryOf(track, id, createdAt)),
+    ...tracks.map((track, index) => trackSummaryOf(track, positions[index], id, createdAt)),
   ]
 }
 

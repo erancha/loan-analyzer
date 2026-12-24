@@ -18,6 +18,7 @@ from fakes import (
     Ids,
     InMemoryAwaitingOfferRepository,
     InMemoryCheckRepository,
+    InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     RecordingSink,
@@ -28,6 +29,7 @@ from loan_agent.adapters.engine_mcp import offer_readings_of
 from loan_agent.application.check_tools import ToolDeps, price_text
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
+    HELD_TERMS,
     AwaitingOffer,
     Check,
     Finances,
@@ -37,7 +39,7 @@ from loan_agent.domain.models import (
     OptionPrice,
     Recommendation,
 )
-from loan_agent.ports.events import MORTGAGE_TRACKS_ADDED, OPTION_SAVED, SCENARIO_SHOWN
+from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
 
 PERSON = "1001"
 SCENARIO_DEFAULTS = {
@@ -59,6 +61,7 @@ async def deps() -> ToolDeps:
         options=InMemoryOptionRepository(),
         awaiting=InMemoryAwaitingOfferRepository(),
         recommendations=InMemoryRecommendationRepository(),
+        plans=InMemoryMortgagePlanRepository(checks),
         engine=FakeLoanEngine(),
         sink=RecordingSink(),
         clock=Clock(),
@@ -163,9 +166,7 @@ async def _add_track(
     price = OptionPrice(Decimal("5.1"), None, None, None)
     held = replace(_mortgage_offer(track, price), check_id=check_id, existing=True)
     await deps.options.add(held)
-    await deps.sink.emit(
-        CHECK, MORTGAGE_TRACKS_ADDED, {"created": [{"check_id": check_id, "name": name}]}
-    )
+    await deps.plans.load(CHECK, "plan-1", HELD_TERMS, NOW, [(check_id, name)])
     return held
 
 

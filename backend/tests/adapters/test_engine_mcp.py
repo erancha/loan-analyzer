@@ -28,8 +28,8 @@ from loan_agent.domain.models import OptionPrice, UntilChange
 from loan_agent.ports.engine import (
     Bounds,
     EngineError,
+    EnginePlan,
     MarketPoint,
-    MortgagePlan,
     OfferTerm,
     PlannedTrack,
     PlanRates,
@@ -558,7 +558,7 @@ async def test_plan_mortgage_parses_the_term_and_each_track_s_rate(
         Decimal(900000), Decimal("33.33"), term_months=None, payment_limit=Decimal(6000)
     )
 
-    assert plan == MortgagePlan(
+    assert plan == EnginePlan(
         240,
         (
             PlannedTrack("fixed", Decimal("4.62"), False, Decimal(300015)),

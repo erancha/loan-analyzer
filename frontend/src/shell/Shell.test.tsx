@@ -1252,6 +1252,7 @@ describe('a mortgage folder with tracks', () => {
       folder_id: 'folder',
       track: {
         name: `מסלול ${id.slice(1)}`,
+        position: Number(id.slice(1)),
         rate_kind: 'fixed',
         rate_today: '4.10',
         cpi_linked: false,
@@ -1274,6 +1275,15 @@ describe('a mortgage folder with tracks', () => {
   /** Shows the folder's tracks with its chevron, since a folder starts folded. */
   const unfold = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(within(shownList()).getByRole('button', { name: `הצגת המסלולים: ${FOLDER_NAME}` }))
+
+  test('shows its tracks on a click on the count of tracks beside the chevron', async () => {
+    const user = userEvent.setup()
+    const list = await renderList([track('t1', '141780'), folder()])
+
+    await user.click(within(list).getByText('מסלול אחד'))
+
+    expect(within(shownList()).getByRole('button', { name: /141,780₪ ?עד/ })).toBeVisible()
+  })
 
   test('starts folded, and shows its tracks with the chevron', async () => {
     const user = userEvent.setup()
@@ -1318,8 +1328,8 @@ describe('a mortgage folder with tracks', () => {
     const fixed = track('t1', '141780').track!
     await renderList([
       track('t1', '141780', { track: { ...fixed, name: 'משתנה כל 5' } }),
-      track('t2', '56313', { track: { ...fixed, name: 'פריים' } }),
-      track('t3', '8211', { track: { ...fixed, name: null } }),
+      track('t2', '56313', { track: { ...fixed, name: 'פריים', position: 2 } }),
+      track('t3', '8211', { track: { ...fixed, name: null, position: 3 } }),
       folder(),
     ])
     await unfold(user)
@@ -1330,12 +1340,12 @@ describe('a mortgage folder with tracks', () => {
     expect(entry).toHaveTextContent('קל"צ4.10%8,211₪')
   })
 
-  test('lists its tracks by their number, and a track with none after them', async () => {
+  test('lists its tracks by their position', async () => {
     const user = userEvent.setup()
     const fixed = track('t1', '141780').track!
     await renderList([
       track('t2', '2000'),
-      track('tx', '9000', { track: { ...fixed, name: null } }),
+      track('tx', '9000', { track: { ...fixed, name: null, position: 11 } }),
       track('t10', '10000'),
       track('t1', '1000'),
       folder(),
@@ -1369,7 +1379,7 @@ describe('a mortgage folder with tracks', () => {
     const user = userEvent.setup()
     await renderList([
       track('t2', '56313.30', {
-        track: { ...track('t1', '0').track!, name: 'מסלול 2', rate_kind: 'prime' },
+        track: { ...track('t2', '0').track!, rate_kind: 'prime' },
       }),
       track('t1', '141780.40'),
       folder(),

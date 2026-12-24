@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from loan_agent.application.mortgage_text import TrackFigures, shekels_text
-from loan_agent.ports.engine import MortgagePlan, PlanRates
+from loan_agent.ports.engine import EnginePlan, PlanRates
 
 PLAN_LENDER = "תכנון"
 
@@ -32,7 +32,7 @@ def offer_record(offer: PlanOffer) -> dict[str, str]:
     }
 
 
-def plan_figures(plan: MortgagePlan) -> list[TrackFigures]:
+def plan_figures(plan: EnginePlan) -> list[TrackFigures]:
     return [
         TrackFigures(
             track.rate_kind, track.rate, track.cpi_linked, track.principal, plan.term_months
@@ -41,7 +41,7 @@ def plan_figures(plan: MortgagePlan) -> list[TrackFigures]:
     ]
 
 
-def limit_missed(plan: MortgagePlan, payment_limit: Decimal | None) -> str | None:
+def limit_missed(plan: EnginePlan, payment_limit: Decimal | None) -> str | None:
     """The line telling the person, after the plan's tracks are loaded, that its first payment is
     above payment_limit, which happens only at the longest term; None when no limit was given or
     the plan is within it."""

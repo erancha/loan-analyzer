@@ -26,7 +26,6 @@ Core building blocks:
 import math
 from collections.abc import Sequence
 from decimal import ROUND_FLOOR, Decimal
-from typing import cast
 
 from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -72,7 +71,6 @@ from loan_agent.platform.api.schemas import (
 )
 from loan_agent.platform.dependencies import AppDeps, Deps, Runner, get_deps
 from loan_agent.ports.engine import EngineError, PrimeMargin
-from loan_agent.ports.events import TRACK_LOADED
 from loan_agent.ports.repositories import MessageSpan
 
 router = APIRouter(prefix="/api/checks")
@@ -97,9 +95,11 @@ async def _summary(deps: AppDeps, check: Check, messages: MessageSpan | None) ->
     existing = next((option for option in options if option.existing), None)
     track = None
     if check.folder_id is not None and existing is not None:
-        # A track's check is created with exactly one track.loaded event, which names it.
-        (loaded,) = await deps.sink.all_of(check.id, TRACK_LOADED)
-        track = TrackSummary.of(existing, cast(str | None, loaded["name"]))
+        # A load saves a track's loan before it records the track in the folder's plan, so a
+        # check in a folder may hold the loan and no place yet; the list shows it as being built.
+        placed = await deps.plans.track(check.id)
+        if placed is not None:
+            track = TrackSummary.of(existing, placed)
     return CheckSummary.of(
         check,
         recommendation,

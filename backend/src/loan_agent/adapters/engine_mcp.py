@@ -21,9 +21,9 @@ from loan_agent.domain.models import OptionFigures, OptionPrice, Reading, UntilC
 from loan_agent.ports.engine import (
     Bounds,
     EngineError,
+    EnginePlan,
     MarketPoint,
     MarketSeries,
-    MortgagePlan,
     OfferReadings,
     OfferTerm,
     PlannedTrack,
@@ -113,7 +113,7 @@ class McpLoanEngine:
         term_months: int | None,
         payment_limit: Decimal | None,
         rates: PlanRates | None = None,
-    ) -> MortgagePlan:
+    ) -> EnginePlan:
         arguments: dict[str, Any] = {"principal": str(principal), "prime_share": str(prime_share)}
         if term_months is not None:
             arguments["term_months"] = term_months
@@ -216,9 +216,9 @@ class McpLoanEngine:
         return result.structuredContent
 
 
-def mortgage_plan_of(result: Mapping[str, Any]) -> MortgagePlan:
-    """The engine's plan_mortgage result as the port's MortgagePlan."""
-    return MortgagePlan(
+def mortgage_plan_of(result: Mapping[str, Any]) -> EnginePlan:
+    """The engine's plan_mortgage result as the port's EnginePlan."""
+    return EnginePlan(
         term_months=result["term_months"],
         tracks=tuple(
             PlannedTrack(

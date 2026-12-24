@@ -1,10 +1,10 @@
 """Tables of the loan agent: checks with their options, awaiting offers, recommendation and event
-log, the times of deleted checks' events, the model's calls with what each cost, and the days
-the admins' reminders went out.
+log, a mortgage folder's plan with its tracks, the times of deleted checks' events, the model's
+calls with what each cost, and the days the admins' reminders went out.
 
-Every row belongs to a Google account id; options, awaiting offers and recommendations reach it
-through their check, while events also carry it themselves. Money inside JSONB columns is a
-decimal string and dates are ISO strings."""
+Every row belongs to a Google account id; options, awaiting offers, recommendations, plans and
+tracks reach it through their check, while events also carry it themselves. Money inside JSONB
+columns is a decimal string and dates are ISO strings."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     Text,
+    UniqueConstraint,
     false,
     func,
     text,
@@ -53,8 +54,8 @@ class CheckRow(Base):
     folder_lender: Mapped[str | None] = mapped_column(Text)
     """The one bank a folder's tracks name; null until a loaded track names one."""
     folder_id: Mapped[str | None] = mapped_column(Text, index=True)
-    """The folder a loaded track's check belongs to; no foreign key, as a folder that holds
-    tracks is never deleted alone."""
+    """The folder a loaded track's check belongs to; no foreign key, so a folder deleted through
+    the API leaves its tracks' checks, which the page never does."""
 
 
 class OptionRow(Base):
@@ -95,6 +96,40 @@ class AwaitingOfferRow(Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     """Every other field of the offer, its readings included."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MortgagePlanRow(Base):
+    """The one plan a mortgage folder holds while it holds a track: what the plan form planned
+    with, null for a mortgage loaded any other way."""
+
+    __tablename__ = "mortgage_plans"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    folder_id: Mapped[str] = mapped_column(ForeignKey("checks.id"), unique=True)
+    state: Mapped[str] = mapped_column(Text)
+    """planned, offered or held."""
+    amount: Mapped[Decimal | None] = mapped_column(Numeric)
+    payment_limit: Mapped[Decimal | None] = mapped_column(Numeric)
+    term_months: Mapped[int | None] = mapped_column(Integer)
+    offer_fixed_rate: Mapped[Decimal | None] = mapped_column(Numeric)
+    offer_prime_margin: Mapped[Decimal | None] = mapped_column(Numeric)
+    offer_linked_rate: Mapped[Decimal | None] = mapped_column(Numeric)
+    """The three rates of a bank's offer, set together on an offered plan alone."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MortgageTrackRow(Base):
+    """A track of a plan, keyed by the check that holds its loan and its chat. Positions order a
+    plan's tracks and may skip, where a track was deleted."""
+
+    __tablename__ = "mortgage_tracks"
+    __table_args__ = (UniqueConstraint("plan_id", "position"),)
+
+    check_id: Mapped[str] = mapped_column(ForeignKey("checks.id"), primary_key=True)
+    plan_id: Mapped[str] = mapped_column(ForeignKey("mortgage_plans.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str | None] = mapped_column(Text)
+    """The track's name as the lender gives it; null when the person's text left it out."""
 
 
 class CheckEventRow(Base):

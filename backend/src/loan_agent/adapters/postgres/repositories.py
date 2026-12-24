@@ -6,6 +6,8 @@ Core building blocks:
   it produced in one transaction
 - PostgresOptionRepository, PostgresAwaitingOfferRepository, PostgresRecommendationRepository:
   what a check produced; a check keeps one recommendation
+- PostgresMortgagePlanRepository: a mortgage folder's plan with its tracks, written a load at a
+  time
 - PostgresCheckEventStore: per-check event log; each append locks the check's row, so sequence
   numbers never collide
 - PostgresModelCallStore: the model's answered calls, with what each cost
@@ -15,7 +17,7 @@ Core building blocks:
 Each call runs in its own session; a write commits before the call returns.
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, cast
@@ -30,6 +32,8 @@ from loan_agent.adapters.postgres.orm import (
     CheckRow,
     DeletedEventTimeRow,
     ModelCallRow,
+    MortgagePlanRow,
+    MortgageTrackRow,
     OptionRow,
     RecommendationRow,
     ReminderSentRow,
@@ -41,13 +45,19 @@ from loan_agent.domain.models import (
     Check,
     Finances,
     LoanRequest,
+    MortgagePlan,
+    MortgageTrack,
+    OfferRates,
     Option,
     OptionFigures,
     OptionSource,
+    PlanState,
+    PlanTerms,
     Reading,
     ReadingKind,
     Recommendation,
     TypeWord,
+    track_positions,
 )
 from loan_agent.ports.events import MESSAGE_ASSISTANT, MESSAGE_USER
 from loan_agent.ports.model_calls import ModelCall
@@ -147,6 +157,16 @@ class PostgresCheckRepository:
             )
             for row in (CheckEventRow, RecommendationRow, AwaitingOfferRow, OptionRow):
                 await session.execute(delete(row).where(row.check_id == check_id))
+            # The check's own track, and for a folder its plan with the tracks left in it.
+            plans = select(MortgagePlanRow.id).where(MortgagePlanRow.folder_id == check_id)
+            await session.execute(
+                delete(MortgageTrackRow).where(
+                    (MortgageTrackRow.check_id == check_id) | MortgageTrackRow.plan_id.in_(plans)
+                )
+            )
+            await session.execute(
+                delete(MortgagePlanRow).where(MortgagePlanRow.folder_id == check_id)
+            )
             await session.execute(delete(CheckRow).where(CheckRow.id == check_id))
 
     async def set_loan(self, check_id: str, loan: LoanRequest) -> None:
@@ -301,6 +321,109 @@ def _check(row: CheckRow) -> Check:
         folder=row.folder,
         folder_lender=row.folder_lender,
         folder_id=row.folder_id,
+    )
+
+
+class PostgresMortgagePlanRepository:
+    """The MortgagePlanRepository port over the mortgage_plans and mortgage_tracks tables."""
+
+    def __init__(self, sessions: Sessions) -> None:
+        self._sessions = sessions
+
+    async def of_folder(self, folder_id: str) -> MortgagePlan | None:
+        async with self._sessions() as session:
+            plan = await session.scalar(
+                select(MortgagePlanRow).where(MortgagePlanRow.folder_id == folder_id)
+            )
+            if plan is None:
+                return None
+            return _plan(plan, await _track_rows(session, plan.id))
+
+    async def track(self, check_id: str) -> MortgageTrack | None:
+        async with self._sessions() as session:
+            row = await session.get(MortgageTrackRow, check_id)
+        return None if row is None else _track(row)
+
+    async def load(
+        self,
+        folder_id: str,
+        plan_id: str,
+        terms: PlanTerms,
+        at: datetime,
+        tracks: Sequence[tuple[str, str | None]],
+    ) -> None:
+        assert tracks, "a load records at least one track"
+        async with self._sessions.begin() as session:
+            # Locked, so two loads into a folder that holds a plan place their tracks one after
+            # the other; of two first loads, the second fails on the unique folder_id.
+            plan = await session.scalar(
+                select(MortgagePlanRow)
+                .where(MortgagePlanRow.folder_id == folder_id)
+                .with_for_update()
+            )
+            held = [] if plan is None else await _track_rows(session, plan.id)
+            if plan is None or not held:
+                if plan is not None:
+                    await session.delete(plan)
+                    await session.flush()
+                plan = _plan_row(plan_id, folder_id, terms, at)
+                session.add(plan)
+                await session.flush()
+            positions = track_positions(
+                held[-1].position if held else 0, [name for _, name in tracks]
+            )
+            for (check_id, name), position in zip(tracks, positions, strict=True):
+                session.add(
+                    MortgageTrackRow(
+                        check_id=check_id, plan_id=plan.id, position=position, name=name
+                    )
+                )
+
+
+async def _track_rows(session: AsyncSession, plan_id: str) -> list[MortgageTrackRow]:
+    """The plan's tracks in position order."""
+    rows = await session.scalars(
+        select(MortgageTrackRow)
+        .where(MortgageTrackRow.plan_id == plan_id)
+        .order_by(MortgageTrackRow.position)
+    )
+    return list(rows)
+
+
+def _track(row: MortgageTrackRow) -> MortgageTrack:
+    return MortgageTrack(row.check_id, row.position, row.name)
+
+
+def _plan_row(plan_id: str, folder_id: str, terms: PlanTerms, at: datetime) -> MortgagePlanRow:
+    offer = terms.offer
+    return MortgagePlanRow(
+        id=plan_id,
+        folder_id=folder_id,
+        state=terms.state,
+        amount=terms.amount,
+        payment_limit=terms.payment_limit,
+        term_months=terms.term_months,
+        offer_fixed_rate=None if offer is None else offer.fixed_rate,
+        offer_prime_margin=None if offer is None else offer.prime_margin,
+        offer_linked_rate=None if offer is None else offer.linked_rate,
+        created_at=at,
+    )
+
+
+def _plan(row: MortgagePlanRow, tracks: Sequence[MortgageTrackRow]) -> MortgagePlan:
+    offer = None
+    if row.state == "offered":
+        # An offered plan's three rates are written together (_plan_row).
+        offer = OfferRates(
+            cast(Decimal, row.offer_fixed_rate),
+            cast(Decimal, row.offer_prime_margin),
+            cast(Decimal, row.offer_linked_rate),
+        )
+    terms = PlanTerms(
+        cast(PlanState, row.state), row.amount, row.payment_limit, row.term_months, offer
+    )
+    return MortgagePlan(
+        row.id, row.folder_id, terms, _utc(row.created_at), tuple(_track(each) for each in tracks)
     )
 
 

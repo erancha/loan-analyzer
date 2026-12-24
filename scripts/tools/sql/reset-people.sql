@@ -1,6 +1,7 @@
 -- Deletes every record of one person, or of everyone, so their next sign-in is a first visit:
--- their checks with the options, awaiting offers, recommendations, event logs and LangGraph
--- checkpoints under them, and the kept times of deleted checks, which the message limit counts.
+-- their checks with the options, awaiting offers, recommendations, mortgage plans and tracks,
+-- event logs and LangGraph checkpoints under them, and the kept times of deleted checks, which
+-- the message limit counts.
 -- Their model calls stay in model_calls, since the money was spent.
 -- -v person=<account id> names the person; -v person='*' means everyone. One transaction, so a
 -- failure deletes nothing. sql-helper.sh --reset and --reset-all run this file.
@@ -10,6 +11,8 @@ CREATE TEMP TABLE gone ON COMMIT DROP AS
 DELETE FROM recommendations WHERE check_id IN (SELECT id FROM gone);
 DELETE FROM awaiting_offers WHERE check_id IN (SELECT id FROM gone);
 DELETE FROM candidate_loans WHERE check_id IN (SELECT id FROM gone);
+DELETE FROM mortgage_tracks WHERE check_id IN (SELECT id FROM gone);
+DELETE FROM mortgage_plans WHERE folder_id IN (SELECT id FROM gone);
 DELETE FROM check_events WHERE check_id IN (SELECT id FROM gone);
 DELETE FROM checkpoint_writes WHERE thread_id IN (SELECT id FROM gone);
 DELETE FROM checkpoint_blobs WHERE thread_id IN (SELECT id FROM gone);

@@ -201,8 +201,9 @@ the term card saved with the term it decides and the offer form after it and no 
 model turn on a check with options, the ceiling question the runner asks once after a recommendation
 without a ceiling, and not over a question of the model's or an offer's readings card or
 unrecognized offer, restart recovery, settings validation, and that the migration builds the tables,
-`awaiting_offers` among them, matches the ORM, downgrades, and refuses to run its loan-first step on
-a database that still holds checks. The runner's three replies without the model are proved with
+`awaiting_offers` among them, matches the ORM, downgrades, refuses to run its loan-first step on
+a database that still holds checks, and builds each folder's plan and tracks from its stored
+events. The runner's three replies without the model are proved with
 their routes: the opening card saves the loan and shows the term card, while a refused loan records
 nothing and answers 422 and a check that holds a loan is refused; a confirmed term opens the offer
 form for a check with no option, after the card of a term the person typed, and runs the model for

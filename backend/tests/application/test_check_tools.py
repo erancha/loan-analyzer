@@ -31,6 +31,7 @@ from fakes import (
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
+    InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     RecordedEvent,
@@ -71,11 +72,14 @@ from loan_agent.application.mortgage_sample import SAMPLE_TRACKS
 from loan_agent.domain.errors import AwaitingOfferNotFoundError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
+    HELD_TERMS,
     Check,
     Finances,
     LoanRequest,
+    OfferRates,
     Option,
     OptionPrice,
+    PlanTerms,
     RateAgainstMarket,
     UntilChange,
 )
@@ -150,6 +154,7 @@ class World:
     sink: RecordingSink
     new_id: Ids
     tools: CheckTools
+    plans: InMemoryMortgagePlanRepository
 
     async def check(self) -> Check:
         return await self.checks.get(PERSON, CHECK)
@@ -165,6 +170,7 @@ async def world() -> World:
     options = InMemoryOptionRepository()
     awaiting = InMemoryAwaitingOfferRepository()
     recommendations = InMemoryRecommendationRepository()
+    plans = InMemoryMortgagePlanRepository(checks)
     engine = FakeLoanEngine()
     sink = RecordingSink()
     await checks.add(Check(CHECK, PERSON, NOW, None, None, None, None, Finances()))
@@ -174,6 +180,7 @@ async def world() -> World:
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
+        plans=plans,
         engine=engine,
         sink=sink,
         clock=clock,
@@ -189,6 +196,7 @@ async def world() -> World:
         sink,
         new_id,
         CheckTools(PERSON, CHECK, deps),
+        plans,
     )
 
 
@@ -3782,23 +3790,19 @@ async def test_refinance_at_average_prices_nothing_when_no_named_track_is_above_
     ]
 
 
-async def _planned_from_an_offer(world: World) -> None:
-    await world.sink.emit(
-        CHECK,
-        "mortgage.planned",
-        {
-            "amount": "900000",
-            "term_months": 168,
-            "payment_limit": None,
-            "first_payment": "4393",
-            "offer": {
-                "lender": "בנק א'",
-                "fixed_rate": "4.2",
-                "prime_margin": "-0.29",
-                "linked_rate": "3.1",
-            },
-        },
-    )
+OFFERED_TERMS = PlanTerms(
+    "offered",
+    Decimal(900000),
+    None,
+    168,
+    OfferRates(Decimal("4.2"), Decimal("-0.29"), Decimal("3.1")),
+)
+
+
+async def _load_the_offer_of_a_bank(world: World) -> None:
+    """Loads the sample's tracks as the plan form loads those of a bank's offer."""
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE, OFFERED_TERMS)
+    await world.checks.set_folder_lender(CHECK, "בנק א'")
 
 
 async def test_refinance_at_average_in_an_offer_folder_weighs_the_offer_and_ends_with_a_request(
@@ -3812,8 +3816,7 @@ async def test_refinance_at_average_in_an_offer_folder_weighs_the_offer_and_ends
         _against_market(linked, "3.1", "similar", "3.2"),
         fixed,
     ]
-    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
-    await _planned_from_an_offer(world)
+    await _load_the_offer_of_a_bank(world)
 
     result = await world.tools.refinance_at_average(["מסלול 1", "מסלול 2"], table=False)
 
@@ -3835,8 +3838,7 @@ async def test_refinance_at_average_in_an_offer_folder_marks_its_table_as_an_off
         _against_market(linked, "3.1", "similar", "3.2"),
         fixed,
     ]
-    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
-    await _planned_from_an_offer(world)
+    await _load_the_offer_of_a_bank(world)
 
     result = await world.tools.refinance_at_average(["מסלול 1"], table=True)
 
@@ -4094,6 +4096,7 @@ async def loaded_check(
         options=world.options,
         awaiting=world.awaiting,
         recommendations=world.recommendations,
+        plans=world.plans,
         engine=world.engine,
         sink=world.sink,
         clock=world.clock,
@@ -4342,3 +4345,54 @@ async def test_a_prime_track_loaded_before_a_margin_was_entered_is_priced_agains
     (held,) = await world.options.list(prime_check.id)
     assert held.summary.price is not None and held.summary.price.against_market == "below"
     assert [event.type for event in events_on(world, prime_check.id)].count("option.saved") == 2
+
+
+async def test_pasted_tracks_are_recorded_as_a_held_plan(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(THREE_SIMULATIONS)
+
+    await world.tools.add_mortgage_tracks(THREE_TRACKS, PASTED)
+
+    plan = await world.plans.of_folder(CHECK)
+    assert plan is not None
+    assert (plan.terms, plan.created_at) == (HELD_TERMS, world.clock())
+    assert {(track.check_id, track.name) for track in plan.tracks} == {
+        (each["check_id"], each["name"]) for each in added(world)["created"]
+    }
+    assert [track.position for track in plan.tracks] == [1, 2, 3]
+
+
+async def test_a_load_that_creates_no_track_records_no_plan(track_world: World) -> None:
+    world = track_world
+    ended = {**DESCRIBED_FIXED, "months_left": 0}
+
+    await world.tools.add_mortgage_tracks([ended], PASTED)
+
+    assert added(world)["created"] == []
+    assert await world.plans.of_folder(CHECK) is None
+
+
+async def test_the_folders_tools_name_its_tracks_in_position_order(track_world: World) -> None:
+    world = track_world
+    world.engine.simulations = list(THREE_SIMULATIONS)
+    second = {**DESCRIBED_FIXED, "name": "מסלול 2"}
+    first = {**DESCRIBED_PRIME, "name": "מסלול 1"}
+    await world.tools.add_mortgage_tracks([second, first], PASTED)
+
+    with pytest.raises(ToolError, match="open tracks are מסלול 1, מסלול 2"):
+        await world.tools.track_statement(["מסלול 7"])
+
+
+async def test_a_folder_whose_plan_events_were_copied_but_holds_no_plan_has_no_offer(
+    track_world: World,
+) -> None:
+    """A cloned folder holds its source's events and none of its tracks, so no plan."""
+    world = track_world
+    offer = {"lender": "בנק א'", "fixed_rate": "4.2", "prime_margin": "-0.29", "linked_rate": "3.1"}
+    await world.sink.emit(CHECK, "mortgage.planned", {"amount": "900000", "offer": offer})
+
+    assert await world.tools._planned_offer() is None
+
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    assert await world.tools._planned_offer() is None

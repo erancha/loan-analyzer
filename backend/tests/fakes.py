@@ -47,18 +47,22 @@ from loan_agent.domain.models import (
     Check,
     Finances,
     LoanRequest,
+    MortgagePlan,
+    MortgageTrack,
     Option,
     OptionFigures,
     OptionPrice,
+    PlanTerms,
     Reading,
     ReadingKind,
     Recommendation,
+    track_positions,
 )
 from loan_agent.ports.engine import (
     Bounds,
     EngineError,
+    EnginePlan,
     MarketSeries,
-    MortgagePlan,
     OfferReadings,
     OfferTerm,
     PlanRates,
@@ -246,6 +250,7 @@ class InMemoryCheckRepository:
         self.option_store: InMemoryOptionRepository | None = None
         self.awaiting_store: InMemoryAwaitingOfferRepository | None = None
         self.recommendation_store: InMemoryRecommendationRepository | None = None
+        self.plan_store: InMemoryMortgagePlanRepository | None = None
 
     async def add(self, check: Check) -> None:
         self.rows[check.id] = check
@@ -266,6 +271,8 @@ class InMemoryCheckRepository:
         check = self.rows.pop(check_id)
         assert self.event_store is not None
         self.event_store.forget(check, kept_type, kept_since)
+        if self.plan_store is not None:
+            self.plan_store.forget(check_id)
 
     async def set_loan(self, check_id: str, loan: LoanRequest) -> None:
         self.rows[check_id] = replace(self.rows[check_id], loan=loan)
@@ -325,6 +332,55 @@ class InMemoryCheckRepository:
                 )
         assert self.event_store is not None
         self.event_store.copy(source_id, clone.id, left_out)
+
+
+class InMemoryMortgagePlanRepository:
+    """Keeps each folder's plan in place of the mortgage_plans and mortgage_tracks tables, and
+    drops what a deleted check held, as checks tells it."""
+
+    def __init__(self, checks: InMemoryCheckRepository) -> None:
+        # Key: the folder's check id.
+        self.rows: dict[str, MortgagePlan] = {}
+        checks.plan_store = self
+
+    async def of_folder(self, folder_id: str) -> MortgagePlan | None:
+        return self.rows.get(folder_id)
+
+    async def track(self, check_id: str) -> MortgageTrack | None:
+        for plan in self.rows.values():
+            for track in plan.tracks:
+                if track.check_id == check_id:
+                    return track
+        return None
+
+    async def load(
+        self,
+        folder_id: str,
+        plan_id: str,
+        terms: PlanTerms,
+        at: datetime,
+        tracks: Sequence[tuple[str, str | None]],
+    ) -> None:
+        assert tracks, "a load records at least one track"
+        plan = self.rows.get(folder_id)
+        if plan is None or not plan.tracks:
+            plan = MortgagePlan(plan_id, folder_id, terms, at, ())
+        positions = track_positions(
+            plan.tracks[-1].position if plan.tracks else 0, [name for _, name in tracks]
+        )
+        added = [
+            MortgageTrack(check_id, position, name)
+            for (check_id, name), position in zip(tracks, positions, strict=True)
+        ]
+        placed = sorted([*plan.tracks, *added], key=lambda track: track.position)
+        self.rows[folder_id] = replace(plan, tracks=tuple(placed))
+
+    def forget(self, check_id: str) -> None:
+        """Drops the deleted check's track, or the plan of a deleted folder."""
+        self.rows.pop(check_id, None)
+        for folder_id, plan in self.rows.items():
+            kept = tuple(track for track in plan.tracks if track.check_id != check_id)
+            self.rows[folder_id] = replace(plan, tracks=kept)
 
 
 class InMemoryOptionRepository:
@@ -532,7 +588,7 @@ class FakeLoanEngine:
     offer_terms: OfferTerm = COMFORTABLE_OFFER_TERM
     offer_term_error: EngineError | None = None
     proposed: ProposedTerm = PROPOSED_TERM
-    plan: MortgagePlan = field(
+    plan: EnginePlan = field(
         default_factory=lambda: mortgage_plan_of(engine_fixture("plan_mortgage"))
     )
     plan_error: EngineError | None = None
@@ -596,7 +652,7 @@ class FakeLoanEngine:
         term_months: int | None,
         payment_limit: Decimal | None,
         rates: PlanRates | None = None,
-    ) -> MortgagePlan:
+    ) -> EnginePlan:
         asked: dict[str, object] = {
             "principal": principal,
             "prime_share": prime_share,

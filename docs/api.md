@@ -39,7 +39,8 @@ time of the next allowed message in the body and in `Retry-After`
   archived, whether it holds a ceiling or a finances figure, `folder`, whether it is a mortgage
   folder, `folder_lender`, the bank its tracks come from (null until one is named), `folder_id`, the
   folder a loaded track's check belongs to, `track`, that track's `name` as the bank gives it (null
-  when the person's text left it out), its rate kind (`fixed`, `prime`, or `changing`), rate today,
+  when the person's text left it out), its `position` among its folder's tracks, its rate kind
+  (`fixed`, `prime`, or `changing`), rate today,
   CPI linkage, first month's payment and `total_paid`, everything it repays with its interest (null
   for any other check), and `messages`, the times of the
   person's first message and of the latest message (null before the first); `archived_count`, how

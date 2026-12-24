@@ -217,18 +217,24 @@ export interface CheckSummary {
   /** The mortgage folder this check's track was loaded in, which the list nests it under; null
    * for a folder and for a check the person opened. */
   folder_id: string | null
-  /** The loaded track of a check that sits in a folder: its name as the bank gives it, null when
-   * the person's text left it out, its rate today, its kind, changing for a rate fixed until a
-   * change month within its term, and its first month's payment; null for any other check. */
-  track: {
-    name: string | null
-    rate_kind: 'fixed' | 'prime' | 'changing'
-    rate_today: string
-    cpi_linked: boolean
-    first_payment: string
-    /** Everything the track repays over its months, interest included. */
-    total_paid: string
-  } | null
+  /** The loaded track of a check that sits in a folder; null for any other check. */
+  track: ListedTrack | null
+}
+
+/** A loaded mortgage track as its line under its folder shows it. */
+export interface ListedTrack {
+  /** The track's name as the bank gives it; null when the person's text left it out. */
+  name: string | null
+  /** Where the track stands among its folder's; a folder's positions may skip. */
+  position: number
+  /** changing for a rate fixed until a change month within the track's term. */
+  rate_kind: 'fixed' | 'prime' | 'changing'
+  rate_today: string
+  cpi_linked: boolean
+  /** The first month's payment. */
+  first_payment: string
+  /** Everything the track repays over its months, interest included. */
+  total_paid: string
 }
 
 export interface CheckView {

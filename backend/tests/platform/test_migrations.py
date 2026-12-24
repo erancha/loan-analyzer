@@ -3,7 +3,9 @@ schema it builds matches the ORM, and its downgrade removes the agent's tables. 
 that touch stored rows convert them, or refuse rows they cannot convert."""
 
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -27,6 +29,8 @@ AGENT_TABLES = (
     "deleted_event_times",
     "awaiting_offers",
     "reminders_sent",
+    "mortgage_plans",
+    "mortgage_tracks",
 )
 
 
@@ -129,7 +133,7 @@ async def test_migration_0016_files_each_loaded_tracks_check_under_its_folder(
                     "INSERT INTO check_events (check_id, seq, type, data, user_id) "
                     "VALUES ('track', 1, 'track.loaded', CAST(:data AS jsonb), 'p')"
                 ),
-                {"data": json.dumps({"source_check_id": "holder"})},
+                {"data": json.dumps({"source_check_id": "holder", "name": None, "lender": None})},
             )
         command.upgrade(config, "head")
         with engine.begin() as connection:
@@ -143,6 +147,8 @@ async def test_migration_0016_files_each_loaded_tracks_check_under_its_folder(
         ]
     finally:
         with engine.begin() as connection:
+            connection.execute(text("DELETE FROM mortgage_tracks"))
+            connection.execute(text("DELETE FROM mortgage_plans"))
             connection.execute(text("DELETE FROM check_events"))
             connection.execute(text("DELETE FROM checks"))
         engine.dispose()
@@ -291,3 +297,199 @@ async def test_migration_0008_records_no_person_choice_on_each_stored_recommenda
             connection.execute(text("DELETE FROM recommendations"))
             connection.execute(text("DELETE FROM checks"))
         engine.dispose()
+
+
+OFFER = {"lender": "בנק א'", "fixed_rate": "4.92", "prime_margin": "-0.29", "linked_rate": "3.59"}
+PLANNED = {"amount": "1000000", "term_months": 186, "payment_limit": "7500", "first_payment": "1"}
+
+
+class _Folders:
+    """A database at revision 0017, filled with folders, their tracks' checks and their events,
+    then migrated to head; emptied again when the test ends."""
+
+    def __init__(self, pg_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DATABASE_URL", pg_url)
+        self._config = Config(str(BACKEND_DIR / "alembic.ini"))
+        self._config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+        command.downgrade(self._config, "0017")
+        self._engine = create_engine(pg_url)
+        self._minute = 0
+        self._seqs: dict[str, int] = {}
+
+    def _at(self) -> datetime:
+        self._minute += 1
+        return datetime(2026, 12, 20, 0, self._minute, tzinfo=UTC)
+
+    def check(self, check_id: str, *, folder: bool = False, folder_id: str | None = None) -> None:
+        with self._engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO checks (id, user_id, created_at, folder, folder_id) "
+                    "VALUES (:id, 'p', :at, :folder, :folder_id)"
+                ),
+                {"id": check_id, "at": self._at(), "folder": folder, "folder_id": folder_id},
+            )
+
+    def event(self, check_id: str, type: str, data: object) -> None:
+        self._seqs[check_id] = self._seqs.get(check_id, 0) + 1
+        with self._engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO check_events (check_id, seq, type, data, user_id, created_at) "
+                    "VALUES (:id, :seq, :type, CAST(:data AS jsonb), 'p', :at)"
+                ),
+                {
+                    "id": check_id,
+                    "seq": self._seqs[check_id],
+                    "type": type,
+                    "data": json.dumps(data),
+                    "at": self._at(),
+                },
+            )
+
+    def tracks(
+        self, folder_id: str, names: dict[str, str | None], lender: str | None = None
+    ) -> None:
+        """Loads the tracks into the folder in one message: each a check named by its
+        track.loaded event, under the lender, all listed by one mortgage_tracks.added of the
+        folder."""
+        for check_id, name in names.items():
+            self.check(check_id, folder_id=folder_id)
+            self.event(check_id, "track.loaded", {"name": name, "lender": lender})
+        created = [{"check_id": check_id} for check_id in names]
+        self.event(folder_id, "mortgage_tracks.added", {"created": created, "skipped": []})
+
+    def remove(self, check_id: str) -> None:
+        with self._engine.begin() as connection:
+            for table, column in (("check_events", "check_id"), ("checks", "id")):
+                connection.execute(
+                    text(f"DELETE FROM {table} WHERE {column} = :id"), {"id": check_id}
+                )
+
+    def upgrade(self) -> None:
+        command.upgrade(self._config, "head")
+
+    def rows(self, sql: str) -> list[tuple[object, ...]]:
+        with self._engine.begin() as connection:
+            return [tuple(row) for row in connection.execute(text(sql)).fetchall()]
+
+    def close(self) -> None:
+        with self._engine.begin() as connection:
+            for table in ("mortgage_tracks", "mortgage_plans", "check_events", "checks"):
+                if connection.execute(text(f"SELECT to_regclass('{table}')")).scalar():
+                    connection.execute(text(f"DELETE FROM {table}"))
+        self._engine.dispose()
+        command.upgrade(self._config, "head")
+
+
+@pytest.fixture
+def folders(pg_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[_Folders]:
+    made = _Folders(pg_url, monkeypatch)
+    try:
+        yield made
+    finally:
+        made.close()
+
+
+PLANS = (
+    "SELECT folder_id, state, amount, payment_limit, term_months, offer_fixed_rate, "
+    "offer_prime_margin, offer_linked_rate FROM mortgage_plans ORDER BY folder_id"
+)
+TRACKS = "SELECT check_id, position, name FROM mortgage_tracks ORDER BY position"
+
+
+def test_migration_0018_makes_a_form_plan_an_offered_plan_with_its_tracks_in_name_order(
+    folders: _Folders,
+) -> None:
+    folders.check("f", folder=True)
+    folders.tracks("f", {"t3": "מסלול 3", "t1": "מסלול 1", "t2": "מסלול 2"})
+    folders.event("f", "mortgage.planned", {**PLANNED, "offer": OFFER})
+    folders.upgrade()
+    assert folders.rows(PLANS) == [
+        (
+            "f",
+            "offered",
+            Decimal(1_000_000),
+            Decimal(7_500),
+            186,
+            Decimal("4.92"),
+            Decimal("-0.29"),
+            Decimal("3.59"),
+        )
+    ]
+    assert folders.rows(TRACKS) == [
+        ("t1", 1, "מסלול 1"),
+        ("t2", 2, "מסלול 2"),
+        ("t3", 3, "מסלול 3"),
+    ]
+    assert folders.rows(
+        "SELECT count(*) FROM mortgage_tracks JOIN mortgage_plans ON id = plan_id"
+    ) == [(3,)]
+
+
+def test_migration_0018_makes_a_plan_at_the_averages_a_planned_plan(folders: _Folders) -> None:
+    folders.check("f", folder=True)
+    folders.tracks("f", {"t1": "מסלול 1"})
+    folders.event("f", "mortgage.planned", {**PLANNED, "payment_limit": None})
+    folders.upgrade()
+    assert folders.rows(PLANS) == [
+        ("f", "planned", Decimal(1_000_000), None, 186, None, None, None)
+    ]
+
+
+def test_migration_0018_makes_a_form_plan_from_before_plans_were_recorded_a_planned_plan(
+    folders: _Folders,
+) -> None:
+    """The plan form names its tracks' lender "תכנון"; its first folders hold no mortgage.planned
+    event, so what they were planned with is unknown."""
+    folders.check("f", folder=True)
+    folders.tracks("f", {"t1": "מסלול 1"}, lender="תכנון")
+    folders.upgrade()
+    assert folders.rows(PLANS) == [("f", "planned", None, None, None, None, None, None)]
+
+
+def test_migration_0018_makes_a_pasted_mortgage_a_held_plan(folders: _Folders) -> None:
+    folders.check("f", folder=True)
+    folders.tracks("f", {"t1": None, "t2": "פריים 2"})
+    folders.upgrade()
+    assert folders.rows(PLANS) == [("f", "held", None, None, None, None, None, None)]
+    assert folders.rows(TRACKS) == [("t2", 1, "פריים 2"), ("t1", 2, None)]
+
+
+def test_migration_0018_makes_tracks_pasted_after_a_form_plan_was_emptied_a_held_plan(
+    folders: _Folders,
+) -> None:
+    folders.check("f", folder=True)
+    folders.tracks("f", {"gone": "מסלול 1"})
+    folders.event("f", "mortgage.planned", {**PLANNED, "offer": OFFER})
+    folders.remove("gone")
+    folders.tracks("f", {"kept": "מסלול 1"})
+    folders.upgrade()
+    assert folders.rows(PLANS) == [("f", "held", None, None, None, None, None, None)]
+    assert folders.rows(TRACKS) == [("kept", 1, "מסלול 1")]
+
+
+def test_migration_0018_gives_a_folder_with_no_track_no_plan(folders: _Folders) -> None:
+    folders.check("f", folder=True)
+    folders.event("f", "mortgage.planned", PLANNED)
+    folders.check("loan")
+    folders.upgrade()
+    assert folders.rows(PLANS) == []
+    assert folders.rows(TRACKS) == []
+
+
+def test_migration_0018_stops_on_a_track_with_no_loading_event(folders: _Folders) -> None:
+    folders.check("f", folder=True)
+    folders.check("lost", folder_id="f")
+    with pytest.raises(RuntimeError, match="lost"):
+        folders.upgrade()
+    folders.remove("lost")
+
+
+def test_migration_0018_stops_on_a_track_whose_folder_is_no_folder(folders: _Folders) -> None:
+    folders.check("loan")
+    folders.check("stray", folder_id="loan")
+    folders.event("stray", "track.loaded", {"name": None, "lender": None})
+    with pytest.raises(RuntimeError, match="stray"):
+        folders.upgrade()
+    folders.remove("stray")

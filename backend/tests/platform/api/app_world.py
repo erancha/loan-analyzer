@@ -24,6 +24,7 @@ from fakes import (
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
+    InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     InMemoryReminderLog,
@@ -84,6 +85,7 @@ class World:
         self.checks.option_store = self.options
         self.checks.awaiting_store = self.awaiting
         self.checks.recommendation_store = self.recommendations
+        self.plans = InMemoryMortgagePlanRepository(self.checks)
 
     def replies(self, *messages: AIMessage) -> None:
         self.model.replies.extend(messages)
@@ -95,6 +97,7 @@ class World:
             options=self.options,
             awaiting=self.awaiting,
             recommendations=self.recommendations,
+            plans=self.plans,
             events=self.events,
             engine=self.engine,
             engine_tools=self.engine_tools,

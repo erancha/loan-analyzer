@@ -6,34 +6,49 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from loan_agent.adapters.postgres.orm import CheckRow, ModelCallRow
+from fakes import (
+    InMemoryCheckEventStore,
+    InMemoryCheckRepository,
+    InMemoryMortgagePlanRepository,
+)
+from loan_agent.adapters.postgres.orm import (
+    CheckRow,
+    ModelCallRow,
+    MortgagePlanRow,
+    MortgageTrackRow,
+)
 from loan_agent.adapters.postgres.repositories import (
     PostgresAwaitingOfferRepository,
     PostgresCheckEventStore,
     PostgresCheckRepository,
     PostgresModelCallStore,
+    PostgresMortgagePlanRepository,
     PostgresOptionRepository,
     PostgresRecommendationRepository,
     PostgresReminderLog,
 )
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
+    HELD_TERMS,
     AwaitingOffer,
     Check,
     Finances,
     LoanRequest,
+    MortgageTrack,
+    OfferRates,
     Option,
     OptionFigures,
     OptionPrice,
+    PlanTerms,
     Reading,
     Recommendation,
 )
 from loan_agent.platform.db import build_engine, session_factory
 from loan_agent.ports.model_calls import ModelCall, Usage
-from loan_agent.ports.repositories import MessageSpan
+from loan_agent.ports.repositories import CheckRepository, MessageSpan, MortgagePlanRepository
 
 T0 = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
 PERSON = "1001"
@@ -633,3 +648,117 @@ async def test_a_model_call_is_kept_with_its_tokens_and_exact_dollars(
     ) == (200, 50, 800, 0, 30)
     assert (row.seconds, row.cost) == (1.23, cost)
     assert row.created_at is not None
+
+
+@dataclass
+class PlanWorld:
+    """A folder "f" of PERSON's, with the repositories a mortgage plan lives in."""
+
+    checks: CheckRepository
+    plans: MortgagePlanRepository
+
+    async def load(self, plan_id: str, terms: PlanTerms, names: dict[str, str | None]) -> None:
+        """Adds a track's check per name and loads them into the folder as one message."""
+        for check_id in names:
+            await self.checks.add(replace(make_check(check_id), folder_id="f"))
+        await self.plans.load("f", plan_id, terms, T0, list(names.items()))
+
+    async def remove(self, check_id: str) -> None:
+        await self.checks.delete(check_id, "message.user", T0)
+
+
+@pytest.fixture(params=["postgres", "memory"])
+async def world(
+    request: pytest.FixtureRequest, sessions: async_sessionmaker[AsyncSession]
+) -> AsyncIterator[PlanWorld]:
+    if request.param == "postgres":
+        made = PlanWorld(
+            PostgresCheckRepository(sessions), PostgresMortgagePlanRepository(sessions)
+        )
+    else:
+        checks = InMemoryCheckRepository()
+        InMemoryCheckEventStore(checks, lambda: T0)
+        made = PlanWorld(checks, InMemoryMortgagePlanRepository(checks))
+    await made.checks.add(replace(make_check("f"), folder=True))
+    yield made
+    # The world's ids are the same in every test, so the database is left without them.
+    async with sessions.begin() as session:
+        await session.execute(delete(MortgageTrackRow))
+        await session.execute(delete(MortgagePlanRow))
+        await session.execute(
+            delete(CheckRow).where(CheckRow.user_id == PERSON, CheckRow.id.in_(WORLD_IDS))
+        )
+
+
+WORLD_IDS = ("f", "t0", "t1", "t2", "t3", "t8", "t9")
+
+
+OFFERED = PlanTerms(
+    "offered",
+    Decimal(1_000_000),
+    Decimal(7_500),
+    186,
+    OfferRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59")),
+)
+
+
+async def test_a_first_load_makes_the_plan_with_its_tracks_in_position_order(
+    world: PlanWorld,
+) -> None:
+    assert await world.plans.of_folder("f") is None
+    await world.load("p1", OFFERED, {"t2": "מסלול 2", "t0": None, "t1": "מסלול 1"})
+    plan = await world.plans.of_folder("f")
+    assert plan is not None
+    assert (plan.id, plan.folder_id, plan.terms, plan.created_at) == ("p1", "f", OFFERED, T0)
+    assert plan.tracks == (
+        MortgageTrack("t1", 1, "מסלול 1"),
+        MortgageTrack("t2", 2, "מסלול 2"),
+        MortgageTrack("t0", 3, None),
+    )
+    assert await world.plans.track("t2") == MortgageTrack("t2", 2, "מסלול 2")
+
+
+async def test_a_later_load_joins_the_plan_and_keeps_its_terms(world: PlanWorld) -> None:
+    await world.load("p1", OFFERED, {"t1": "מסלול 1", "t2": "מסלול 2"})
+    await world.load("p2", HELD_TERMS, {"t9": "מסלול 1", "t8": None})
+    plan = await world.plans.of_folder("f")
+    assert plan is not None
+    assert (plan.id, plan.terms) == ("p1", OFFERED)
+    assert [(track.check_id, track.position) for track in plan.tracks] == [
+        ("t1", 1),
+        ("t2", 2),
+        ("t9", 3),
+        ("t8", 4),
+    ]
+
+
+async def test_a_load_into_a_plan_left_with_no_track_replaces_it(world: PlanWorld) -> None:
+    await world.load("p1", OFFERED, {"t1": "מסלול 1"})
+    await world.remove("t1")
+    left = await world.plans.of_folder("f")
+    assert left is not None and left.tracks == ()
+    await world.load("p2", HELD_TERMS, {"t2": "מסלול 1"})
+    plan = await world.plans.of_folder("f")
+    assert plan is not None
+    assert (plan.id, plan.terms) == ("p2", HELD_TERMS)
+    assert plan.tracks == (MortgageTrack("t2", 1, "מסלול 1"),)
+
+
+async def test_deleting_a_track_check_removes_its_row_and_leaves_a_gap(world: PlanWorld) -> None:
+    await world.load("p1", HELD_TERMS, {"t1": "מסלול 1", "t2": "מסלול 2", "t3": "מסלול 3"})
+    await world.remove("t2")
+    plan = await world.plans.of_folder("f")
+    assert plan is not None
+    assert [(track.check_id, track.position) for track in plan.tracks] == [("t1", 1), ("t3", 3)]
+    assert await world.plans.track("t2") is None
+
+
+async def test_deleting_a_folder_removes_its_plan(world: PlanWorld) -> None:
+    await world.load("p1", HELD_TERMS, {"t1": "מסלול 1"})
+    await world.remove("t1")
+    await world.remove("f")
+    assert await world.plans.of_folder("f") is None
+
+
+async def test_a_check_that_is_no_track_has_no_track_row(world: PlanWorld) -> None:
+    assert await world.plans.track("f") is None

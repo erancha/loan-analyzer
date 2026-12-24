@@ -2,9 +2,9 @@ from decimal import Decimal
 
 from loan_agent.application.mortgage_plan import PLAN_LENDER, limit_missed, plan_figures
 from loan_agent.application.mortgage_text import TrackFigures, mortgage_text
-from loan_agent.ports.engine import MortgagePlan, PlannedTrack
+from loan_agent.ports.engine import EnginePlan, PlannedTrack
 
-PLAN = MortgagePlan(
+PLAN = EnginePlan(
     240,
     (
         PlannedTrack("fixed", Decimal("4.62"), False, Decimal(300015)),

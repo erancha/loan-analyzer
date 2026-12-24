@@ -779,8 +779,9 @@ open. The clone offer's choice sends the copy its first line with the request th
 from the copied conversation.
 
 A mortgage folder lists the checks of the tracks loaded in it under it (`folder_id` of each), set in
-from it and joined by a line, in the order of the numbers their names end with, a track with no
-number after them. Each track is one line of five columns that never wraps, a value too
+from it and joined by a line, in the order of their `position`, which the agent assigns
+([Data model](../data-model.md#postgres)), a track still being built after them. Each track is one
+line of five columns that never wraps, a value too
 long for its column cut with an ellipsis: the number its name ends with (5 for "מסלול 5"), which the
 assistant calls it by, with the whole name in a tooltip, and nothing for a name that ends with no
 number; its kind as banks abbreviate it (קל"צ for a fixed rate not linked to the CPI, ק"צ linked,
@@ -792,9 +793,9 @@ pay a month ("1,500,000₪ · 7,552₪ חודשי"), and its last row counts the
 that is open shows in place as a check's usual entry, with its chip, its dates and its archive icon;
 a row of its own gives the kind in full with the rate ("קל"צ (קבועה לא צמודה) · 4.27%"), and its
 months row gives the end month with the months ("עד 12/2039 (156 חודשים)"), so one track at most is
-unfolded. A folder starts with its tracks hidden, unless one of them is open; a chevron before
-that count shows them and hides them again, and hiding them while one is open opens the folder
-in its place. Archiving a folder archives its tracks and
+unfolded. A folder starts with its tracks hidden, unless one of them is open; a click on that
+count or on the chevron before it shows them and hides them again, and hiding them while one is
+open opens the folder in its place. Archiving a folder archives its tracks and
 restoring it restores them, so a track under an archived folder has no restore icon; a track
 archived on its own stands among the archived checks as an entry of its own. The fold of the live
 checks past the pinned ones counts a folder with its tracks as one.

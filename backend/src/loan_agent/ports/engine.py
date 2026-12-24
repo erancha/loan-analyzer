@@ -96,7 +96,7 @@ class PlanRates:
 
 
 @dataclass(frozen=True)
-class MortgagePlan:
+class EnginePlan:
     """A new mortgage planned for an amount: its tracks, whose principals sum to it, all over
     term_months."""
 
@@ -199,7 +199,7 @@ class LoanEngine(Protocol):
         term_months: int | None,
         payment_limit: Decimal | None,
         rates: PlanRates | None = None,
-    ) -> MortgagePlan:
+    ) -> EnginePlan:
         """A mortgage of principal with prime_share percent of it at a prime rate, over
         term_months or, given payment_limit instead, over the shortest term whose first payments
         together are below it. Exactly one of the two is given. Its tracks take the market's

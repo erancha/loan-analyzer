@@ -25,7 +25,6 @@ import {
   showTracks,
   trackEndsLine,
   trackKindLine,
-  trackNumber,
   TRACK_ENDS,
   FOLDER_OWED_HINT,
   FOLDER_REPAID_HINT,
@@ -89,16 +88,13 @@ export function isUnused(check: CheckSummary): boolean {
 }
 
 /** The checks of group that are the tracks of folder, which the list nests under it by their
- * number, as the bank's statement lists them; a track with no number follows them. */
+ * position in the folder; a track still being built, which has none yet, follows them. */
 export function tracksOf(folder: CheckSummary, group: CheckSummary[]): CheckSummary[] {
   if (!folder.folder) return []
-  const numberOf = (check: CheckSummary) => {
-    const number = check.track === null ? '' : trackNumber(check.track)
-    return number === '' ? Infinity : Number(number)
-  }
+  const positionOf = (check: CheckSummary) => check.track?.position ?? Infinity
   return group
     .filter((check) => check.folder_id === folder.id)
-    .sort((a, b) => numberOf(a) - numberOf(b))
+    .sort((a, b) => positionOf(a) - positionOf(b))
 }
 
 /** The checks of group that stand in the list on their own: every check but a track whose folder
@@ -195,12 +191,12 @@ interface Props {
  * tooltip, and its last row counts them and gives what they pay a month under that total. The track
  * that is open shows in place as a check's usual item, with a row for its kind in full and its
  * rate, and a months row that gives the month it ends with the months after it, so one track at
- * most is unfolded. A folder starts with its tracks hidden; a chevron before that count shows them
- * and hides them again, and the open track's folder always shows them. Archiving a folder archives
- * its tracks with it and restoring it restores them, so a track under an archived folder has no
- * restore icon of its own, while a track under a live folder has the archive icon. Neither a folder
- * nor a track loaded in one has the duplicate icon: a copy of a folder would hold none of its
- * tracks, and a track's terms come from the bank.
+ * most is unfolded. A folder starts with its tracks hidden; a click on that count or on the chevron
+ * before it shows them and hides them again, and the open track's folder always shows them.
+ * Archiving a folder archives its tracks with it and restoring it restores them, so a track under
+ * an archived folder has no restore icon of its own, while a track under a live folder has the
+ * archive icon. Neither a folder nor a track loaded in one has the duplicate icon: a copy of a
+ * folder would hold none of its tracks, and a track's terms come from the bank.
  */
 export function ChecksList({
   checks,
@@ -390,8 +386,8 @@ export function ChecksList({
                   onClick={() => onFolderToggle(check.id, !tracksOpen)}
                 >
                   <Icon name={tracksOpen ? 'chevronDown' : 'chevronLeft'} />
+                  <span id={id('tracks')}>{tracksCount(tracks.length)}</span>
                 </button>
-                <span id={id('tracks')}>{tracksCount(tracks.length)}</span>
               </span>
               <span />
               <span id={id('monthly')}>

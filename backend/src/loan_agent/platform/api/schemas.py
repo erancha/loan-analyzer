@@ -25,6 +25,7 @@ from loan_agent.domain.models import (
     Check,
     Finances,
     LoanRequest,
+    MortgageTrack,
     Option,
     OptionFigures,
     OptionSource,
@@ -78,6 +79,8 @@ class TrackSummary(BaseModel):
 
     name: str | None
     """The track's name as the bank gives it; None when the person's text left it out."""
+    position: int
+    """Where the track stands among its folder's; a folder's positions may skip."""
     rate_kind: Literal["fixed", "prime", "changing"]
     """changing for a rate fixed until a change month within the track's term."""
     rate_today: Decimal
@@ -90,16 +93,17 @@ class TrackSummary(BaseModel):
     as assumed today; the folder totals it over its tracks."""
 
     @classmethod
-    def of(cls, existing: Option, name: str | None) -> Self | None:
-        """existing is the option a loaded track's check holds of the person's own loan, and name
-        the track's; None when its stored figures hold no price."""
+    def of(cls, existing: Option, placed: MortgageTrack) -> Self | None:
+        """existing is the option a loaded track's check holds of the person's own loan, and
+        placed its track in the folder's plan; None when its stored figures hold no price."""
         price = existing.summary.price
         if price is None:
             return None
         (track,) = cast(list[Mapping[str, object]], existing.loan["tracks"])
         kind = "changing" if "rate_changes_after_months" in track else track["rate_kind"]
         return cls(
-            name=name,
+            name=placed.name,
+            position=placed.position,
             rate_kind=cast(Any, kind),
             rate_today=price.rate_today,
             cpi_linked=cast(bool, track["cpi_linked"]),

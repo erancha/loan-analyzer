@@ -1,4 +1,4 @@
-import type { CheckSummary } from '../api/types.ts'
+import type { CheckSummary, ListedTrack } from '../api/types.ts'
 /** Every Hebrew label and sentence of the signed-in shell (header, checks list and tabs), and of
  * a mortgage folder's tracks table, which lines its tracks up as the checks list does. */
 import { monthlyPayment as monthlyPaymentText, termText } from '../check/copy.ts'
@@ -71,7 +71,6 @@ export function trackSums(
   const sum = (values: string[]) => (values.length === tracks.length ? sumAmounts(values) : null)
   return { owed: sum(amounts), monthly: sum(payments), repaid: sum(totals) }
 }
-type ListedTrack = NonNullable<CheckSummary['track']>
 /** A loaded track's kind on its line under its folder, in the abbreviation banks use for it, and
  * in full for the line's tooltip. Key: the rate kind, then whether the track is linked to the
  * CPI. */

@@ -38,6 +38,7 @@ from fakes import (
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
+    InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     ScriptedChatModel,
@@ -68,11 +69,14 @@ from loan_agent.domain.errors import (
     TurnLimitError,
 )
 from loan_agent.domain.models import (
+    HELD_TERMS,
     Check,
     Finances,
     LoanRequest,
     MessageStatus,
+    OfferRates,
     Option,
+    PlanTerms,
     Recommendation,
     User,
 )
@@ -96,7 +100,7 @@ from loan_agent.platform.check_runner import (
 from loan_agent.platform.checkpointer import checkpoint_serde
 from loan_agent.ports.engine import (
     EngineError,
-    MortgagePlan,
+    EnginePlan,
     OfferTerm,
     PlanRates,
     PrimeMargin,
@@ -122,6 +126,7 @@ class World:
     engine: FakeLoanEngine
     options: InMemoryOptionRepository
     deps: ToolDeps
+    plans: InMemoryMortgagePlanRepository
 
 
 @pytest.fixture
@@ -136,17 +141,19 @@ def world() -> World:
     recommendations = InMemoryRecommendationRepository()
     checks.option_store, checks.awaiting_store = options, awaiting
     checks.recommendation_store = recommendations
+    plans = InMemoryMortgagePlanRepository(checks)
     deps = ToolDeps(
         checks=checks,
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
+        plans=plans,
         engine=engine,
         sink=CheckEventSink(store, bus),
         clock=clock,
         new_id=Ids("option"),
     )
-    return World(clock, checks, store, bus, engine, options, deps)
+    return World(clock, checks, store, bus, engine, options, deps, plans)
 
 
 def runner(
@@ -2719,7 +2726,7 @@ async def test_two_simultaneous_plans_load_the_tracks_once(world: World) -> None
     plan = world.engine.plan_mortgage
     asked = 0
 
-    async def held(*args: Any, **kwargs: Any) -> MortgagePlan:
+    async def held(*args: Any, **kwargs: Any) -> EnginePlan:
         nonlocal asked
         answer = answers[asked]
         asked += 1
@@ -2752,3 +2759,62 @@ async def test_two_simultaneous_plans_load_the_tracks_once(world: World) -> None
 
     tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
     assert len(tracks) == 3
+
+
+async def test_a_plan_from_a_banks_offer_is_recorded_as_offered(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    rates = PlanRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59"))
+
+    await checks.send_mortgage_plan(
+        PERSON,
+        folder.id,
+        Decimal(1_000_000),
+        Decimal("33.33"),
+        term_months=None,
+        payment_limit=Decimal(7_500),
+        offer=PlanOffer("בנק א'", rates),
+    )
+    await checks.drain()
+
+    plan = await world.plans.of_folder(folder.id)
+    assert plan is not None
+    assert plan.terms == PlanTerms(
+        "offered",
+        Decimal(1_000_000),
+        Decimal(7_500),
+        world.engine.plan.term_months,
+        OfferRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59")),
+    )
+    assert [(track.position, track.name) for track in plan.tracks] == [
+        (1, "מסלול 1"),
+        (2, "מסלול 2"),
+        (3, "מסלול 3"),
+    ]
+
+
+async def test_a_plan_at_the_averages_is_recorded_as_planned(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await plan_a_mortgage(checks, folder)
+
+    plan = await world.plans.of_folder(folder.id)
+    assert plan is not None
+    assert plan.terms == PlanTerms("planned", Decimal(900000), None, 240, None)
+
+
+async def test_the_sample_mortgage_is_recorded_as_held(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await checks.send(PERSON, folder.id, f"{MORTGAGE_SAMPLE.strip()} ")
+    await checks.drain()
+
+    plan = await world.plans.of_folder(folder.id)
+    assert plan is not None
+    assert plan.terms == HELD_TERMS
+    assert len(plan.tracks) == 3

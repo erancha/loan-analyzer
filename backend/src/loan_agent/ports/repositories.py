@@ -2,13 +2,14 @@
 
 - CheckRepository, OptionRepository, AwaitingOfferRepository, RecommendationRepository: a check
   and what it produced
+- MortgagePlanRepository: the plan a mortgage folder holds, with its tracks
 - CheckEventStore: the per-check event log, also the source of the per-person message count
 - StoredEvent: one logged event as read back
 
 Every method that takes a user id answers only for that person's rows.
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -20,7 +21,10 @@ from loan_agent.domain.models import (
     Check,
     Finances,
     LoanRequest,
+    MortgagePlan,
+    MortgageTrack,
     Option,
+    PlanTerms,
     Recommendation,
 )
 
@@ -63,7 +67,8 @@ class CheckRepository(Protocol):
 
     async def delete(self, check_id: str, kept_type: str, kept_since: datetime) -> None:
         """Deletes the check, its options, its awaiting offers, its recommendation and its events
-        together. Only the person and the time of its kept_type events after kept_since stay, for
+        together, and with them its row among a mortgage plan's tracks, or for a folder its plan.
+        Only the person and the time of its kept_type events after kept_since stay, for
         count_since; they go at a later delete that finds them older than its own kept_since."""
         ...
 
@@ -176,4 +181,36 @@ class CheckEventStore(Protocol):
 
     async def checks_whose_latest(self, type: str, data: Mapping[str, object]) -> CheckIds:
         """Ids of the checks, of every person, whose latest event of this type has this data."""
+        ...
+
+
+@runtime_checkable
+class MortgagePlanRepository(Protocol):
+    """A mortgage folder holds one plan, made by the first load of tracks into it. Deleting a
+    track's check removes its track, and deleting the folder removes the plan (CheckRepository's
+    delete)."""
+
+    async def of_folder(self, folder_id: str) -> MortgagePlan | None:
+        """None for a folder no track was loaded into."""
+        ...
+
+    async def track(self, check_id: str) -> MortgageTrack | None:
+        """None for a check that is no plan's track, which a track's check is until its load
+        records it, and stays when the load was cut short."""
+        ...
+
+    async def load(
+        self,
+        folder_id: str,
+        plan_id: str,
+        terms: PlanTerms,
+        at: datetime,
+        tracks: Sequence[tuple[str, str | None]],
+    ) -> None:
+        """Records the tracks loaded into the folder by one message, each as its check's id and
+        its name, in loading order, all in one transaction. While the folder's plan holds a
+        track they join it, placed after its tracks (track_positions), and plan_id, terms and at
+        go unused, so a plan keeps the terms it was made with. Otherwise they make the folder's
+        plan anew under plan_id, with terms, made at at, in place of a plan left with no
+        track."""
         ...

@@ -110,6 +110,17 @@ test('the folder is listed without tracks until the replay loads them, then with
   ])
 })
 
+test('each recorded track carries its position', async () => {
+  const backend = createDemoBackend(recording, PACE, noEntry)
+  await backend.finished
+  const tracks = (await listed(backend)).filter((check) => check.folder_id === 'demo')
+  expect(tracks.map((check) => [check.track?.name, check.track?.position])).toEqual([
+    ['מסלול 1', 1],
+    ['מסלול 2', 2],
+    ['מסלול 3', 3],
+  ])
+})
+
 test('the earlier folder is listed from the start with its tracks, older than the demo', async () => {
   const backend = createDemoBackend(recording, PACE, noEntry, 0, {
     mode: 'drive',

@@ -11,11 +11,15 @@ await their lender's answer, and recommendations.
 - Reading, one loan an offer of open type may mean; AwaitingOffer, an offer that awaits its
   lender's answer, with its readings; quote_covers, whether what a lender quoted covers the
   check's loan amount and term
+- MortgagePlan, the one plan a mortgage folder holds, with its PlanTerms (a PlanState and what
+  the plan form planned with, OfferRates among it) and its MortgageTracks in position order;
+  track_positions, where the tracks of a load are placed in a plan
 
 Money is Decimal. Datetimes are timezone-aware UTC.
 """
 
-from collections.abc import Collection, Iterable, Mapping
+import re
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -502,3 +506,86 @@ class AwaitingOffer:
         return quote_covers(
             self.amount, self.term_months, self.max_term_months, loan_amount, check_term_months
         )
+
+
+# planned: computed on the folder's form at the market's averages. offered: computed there at a
+# bank's rates. held: the person's own mortgage, pasted from their statement, or the sample.
+PlanState = Literal["planned", "offered", "held"]
+
+
+@dataclass(frozen=True)
+class OfferRates:
+    """The rates a bank offered a mortgage at, annual percent: its unlinked fixed rate, its
+    margin over prime (negative under it) and its CPI-linked fixed rate."""
+
+    fixed_rate: Decimal
+    prime_margin: Decimal
+    linked_rate: Decimal
+
+
+@dataclass(frozen=True)
+class PlanTerms:
+    """What a mortgage plan was made with. The amount, the payment limit and the term are the
+    plan form's, None for a mortgage loaded any other way and where the form gave none; only an
+    offered plan holds an offer."""
+
+    state: PlanState
+    amount: Decimal | None
+    payment_limit: Decimal | None
+    term_months: int | None
+    offer: OfferRates | None
+
+    def __post_init__(self) -> None:
+        assert (self.state == "offered") == (self.offer is not None), (
+            "an offered plan, and only one, holds the offer's rates"
+        )
+
+
+HELD_TERMS = PlanTerms("held", None, None, None, None)
+
+
+@dataclass(frozen=True)
+class MortgageTrack:
+    """A track of a mortgage plan: the check that holds its loan and its chat, its place in the
+    plan, and its name as the lender gives it, None when the person's text left it out."""
+
+    check_id: str
+    position: int
+    name: str | None
+
+
+@dataclass(frozen=True)
+class MortgagePlan:
+    """The plan a mortgage folder holds, with its tracks in position order. Positions are
+    unique and may skip: a deleted track leaves a gap."""
+
+    id: str
+    folder_id: str
+    terms: PlanTerms
+    created_at: datetime
+    tracks: tuple[MortgageTrack, ...]
+
+    def __post_init__(self) -> None:
+        _require_utc("created_at", self.created_at)
+        positions = [track.position for track in self.tracks]
+        assert positions == sorted(set(positions)), "tracks are in position order, each its own"
+
+
+_NAME_NUMBER = re.compile(r"\d+$")
+
+
+def track_positions(last: int, names: Sequence[str | None]) -> list[int]:
+    """The position of each track of a load, by its name in the order given, in a plan whose
+    last position is last (0 for a plan with no track): the tracks are placed after it by the
+    number each name ends with, as a bank's statement lists them, and those whose name ends
+    with none, or that have no name, follow; equal numbers keep the order given."""
+
+    def number(name: str | None) -> float:
+        found = None if name is None else _NAME_NUMBER.search(name)
+        return float("inf") if found is None else int(found.group())
+
+    placed = sorted(range(len(names)), key=lambda index: number(names[index]))
+    positions = [0] * len(names)
+    for place, index in enumerate(placed, last + 1):
+        positions[index] = place
+    return positions

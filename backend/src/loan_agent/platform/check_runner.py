@@ -144,7 +144,16 @@ from loan_agent.domain.errors import (
     TurnConflictError,
     TurnLimitError,
 )
-from loan_agent.domain.models import Check, Finances, MessageStatus, ReadingKind, User
+from loan_agent.domain.models import (
+    HELD_TERMS,
+    Check,
+    Finances,
+    MessageStatus,
+    OfferRates,
+    PlanTerms,
+    ReadingKind,
+    User,
+)
 from loan_agent.ports.engine import PrimeMargin
 from loan_agent.ports.events import (
     CEILING_SET,
@@ -517,9 +526,20 @@ class CheckRunner:
             "first_payment": str(plan.first_payment),
         }
         loaded = PLAN_TRACKS_LOADED
+        rates = None
         if offer is not None:
             planned["offer"] = offer_record(offer)
             loaded = OFFER_TRACKS_LOADED.format(lender=offer.lender)
+            rates = OfferRates(
+                offer.rates.fixed_rate, offer.rates.prime_margin, offer.rates.linked_rate
+            )
+        terms = PlanTerms(
+            "planned" if rates is None else "offered",
+            principal,
+            payment_limit,
+            plan.term_months,
+            rates,
+        )
 
         async def answer(user_id: str, check_id: str, text: str) -> None:
             await self._answer_loaded_mortgage(
@@ -531,6 +551,7 @@ class CheckRunner:
                 "mortgage plan",
                 notice,
                 planned,
+                terms,
             )
 
         # The folder is asked again once no other send can start a turn in it: one that ended
@@ -1217,15 +1238,17 @@ class CheckRunner:
         what: str,
         notice: str | None = None,
         planned: Mapping[str, object] | None = None,
+        terms: PlanTerms = HELD_TERMS,
     ) -> None:
         """Loads tracks, whose excerpts are lines of text, into the folder with no model call,
-        and records note as what the conversation says of the load. A planned mortgage's
+        and records note as what the conversation says of the load, and terms as what the
+        folder's plan was made with. A planned mortgage's
         request is stored after the load, a bank's offer among it is then compared with the
         market's averages as a table, and a notice is shown to the person after it and recorded
         after note."""
 
         async def reply(tools: CheckTools) -> AIMessage:
-            await tools.add_mortgage_tracks(tracks, text)
+            await tools.add_mortgage_tracks(tracks, text, terms)
             await self._start_loaded_track_conversations(user_id, check_id)
             if planned is not None:
                 await self._sink.emit(check_id, MORTGAGE_PLANNED, planned)

@@ -2502,20 +2502,24 @@ button.checks-new {
 
 /* The chevron before the count of a mortgage folder's tracks, raised above the select button's
    click area. */
+/* The chevron and the count of tracks are one button, so a click on either shows the tracks. */
 .check-fold {
   display: inline-flex;
   position: relative;
   z-index: 1;
+  align-items: center;
+  gap: 4px;
   vertical-align: middle;
-  margin-inline-end: 4px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 
 .check-fold .icon {
+  color: var(--accent);
   width: 1.1rem;
   height: 1.1rem;
 }

@@ -7,18 +7,20 @@ data file and what the page keeps in the browser.
 ## Postgres
 
 One Postgres holds the agent's tables (checks, candidate loans, awaiting offers, recommendations,
-the event log and the times kept from deleted checks) and the LangGraph checkpoint tables
+mortgage plans with their tracks, the event log and the times kept from deleted checks) and the
+LangGraph checkpoint tables
 ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)). The `migrate` service applies
 both before the agent starts ([Workers' responsibilities and flows](workers.md#migrate)). A check
 row holds the loan, the confirmed term, the ceiling with its source, the two finances figures,
 and whether it is a mortgage folder, with the bank its tracks come from; there is no per-person
 record.
 
-Checks and events carry the Google account's `sub` as their `user_id`; options, awaiting offers
-and recommendations belong to a check. An `awaiting_offers` row, keyed by its check and its own
-id, holds the lender and, as JSON, what the lender quoted (amount, term, stated number, payment),
-the type words, the readings with the likely one, and the prime they were priced at; a later save
-of the same offer replaces the row and keeps its first time, so the list keeps its order. A clone
+Checks and events carry the Google account's `sub` as their `user_id`; options, awaiting offers,
+recommendations, plans and tracks belong to a check. An `awaiting_offers` row, keyed by its check
+and its own id, holds the lender and, as JSON, what the lender quoted (amount, term, stated
+number, payment), the type words, the readings with the likely one, and the prime they were
+priced at; a later save of the same offer replaces the row and keeps its first time, so the list
+keeps its order. A clone
 copies its source's awaiting offers with its options and recommendation, and
 `scripts/tools/sql/reset-people.sql` deletes them with the person's checks.
 `./scripts/tools/sql-helper.sh --counts` lists the tables with their row counts.
@@ -40,6 +42,22 @@ Each table, with its primary key and its index:
   longest term its lender allows (null for a fixed term), which the offer saved from the answer
   keeps.
 - `recommendations` (`check_id`) — the check's recommendation, one per check.
+- `mortgage_plans` (`id`; unique `folder_id`) — the one plan a mortgage folder holds, made by the
+  first load of tracks into it and replaced by a load into a folder left with no track: its
+  `state` (`planned` from the plan form at the market's averages, `offered` from the form with a
+  bank's offer, `held` for a mortgage pasted or loaded from the sample), what the form planned
+  with (`amount`, `payment_limit`, `term_months`; null when held) and the offer's three rates
+  (`offer_fixed_rate`, `offer_prime_margin`, `offer_linked_rate`; set together when offered). A
+  later load into the folder joins the plan and leaves these as they are. Deleting the folder
+  deletes its plan.
+- `mortgage_tracks` (`check_id`; `plan_id`, unique `plan_id` with `position`) — a track of a
+  plan, keyed by the check that holds its loan, its figures (in that check's `candidate_loans`
+  row) and its chat: its `name` as the bank gives it, null when the person's text left it out,
+  and its `position`, which orders the folder's tracks in the checks list and for the agent. A
+  load places its tracks after those the plan holds, by the number each name ends with, a name
+  with none last. Deleting a track's check deletes its row and leaves the other positions, so
+  positions may skip. `sql-helper.sh --clone` copies both tables under new ids, and a reset
+  deletes them; a check cloned on the page is no folder's track and copies neither.
 - `check_events` (`check_id`, `seq`; `user_id`, `type`, `created_at`) — the check's append-only
   event log ([Events](architecture/agent.md#events)); `copied` marks an event a clone copied from
   its source, which the turn cap does not count again.

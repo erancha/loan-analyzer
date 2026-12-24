@@ -1,8 +1,9 @@
 -- Copies every check of one person to another, so the second account sees the first one's checks
--- as its own: the checks with their options, awaiting offers, recommendations, event logs and
--- LangGraph checkpoints. -v from=<account id> -v to=<account id>. The copies get new check,
--- option and awaiting-offer ids, written in place of the old ones wherever a record names them,
--- checkpoint blobs included (an id is a 36-character uuid, so its bytes are swapped one for one).
+-- as its own: the checks with their options, awaiting offers, recommendations, mortgage plans
+-- and their tracks, event logs and LangGraph checkpoints. -v from=<account id> -v to=<account
+-- id>. The copies get new check, option, awaiting-offer and plan ids, written in place of the
+-- old ones wherever a record names them, checkpoint blobs included (an id is a 36-character
+-- uuid, so its bytes are swapped one for one).
 -- The kept times of deleted checks stay with their owner. It stops, copying nothing, when the
 -- source has no checks or the target has any record, so a reset of the target is a deliberate
 -- separate step. One transaction, so a failure copies nothing. sql-helper.sh --clone runs this.
@@ -37,7 +38,10 @@ CREATE TEMP TABLE id_map ON COMMIT DROP AS
     WHERE check_id IN (SELECT id FROM source_checks)
   UNION ALL
   SELECT id, gen_random_uuid()::text FROM awaiting_offers
-    WHERE check_id IN (SELECT id FROM source_checks);
+    WHERE check_id IN (SELECT id FROM source_checks)
+  UNION ALL
+  SELECT id, gen_random_uuid()::text FROM mortgage_plans
+    WHERE folder_id IN (SELECT id FROM source_checks);
 
 DO $$
 BEGIN
@@ -93,6 +97,16 @@ FROM awaiting_offers WHERE check_id IN (SELECT id FROM source_checks);
 INSERT INTO recommendations (check_id, data, created_at)
 SELECT pg_temp.new_id(check_id), pg_temp.remap(data::text)::jsonb, created_at
 FROM recommendations WHERE check_id IN (SELECT id FROM source_checks);
+
+INSERT INTO mortgage_plans (id, folder_id, state, amount, payment_limit, term_months,
+                            offer_fixed_rate, offer_prime_margin, offer_linked_rate, created_at)
+SELECT pg_temp.new_id(id), pg_temp.new_id(folder_id), state, amount, payment_limit, term_months,
+       offer_fixed_rate, offer_prime_margin, offer_linked_rate, created_at
+FROM mortgage_plans WHERE folder_id IN (SELECT id FROM source_checks);
+
+INSERT INTO mortgage_tracks (check_id, plan_id, position, name)
+SELECT pg_temp.new_id(check_id), pg_temp.new_id(plan_id), position, name
+FROM mortgage_tracks WHERE check_id IN (SELECT id FROM source_checks);
 
 INSERT INTO check_events (check_id, seq, type, data, user_id, created_at, copied)
 SELECT pg_temp.new_id(check_id), seq, type, pg_temp.remap(data::text)::jsonb,

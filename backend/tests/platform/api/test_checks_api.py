@@ -32,7 +32,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from fakes import NOW, PRIME_SIMULATION, PRIME_TRACK, SAMPLE_SIMULATIONS, awaiting_offer
 from loan_agent.application.mortgage_sample import SAMPLE_TEXT
-from loan_agent.domain.models import Check, Finances, LoanRequest, OptionSource
+from loan_agent.domain.models import HELD_TERMS, Check, Finances, LoanRequest, OptionSource
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
 from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin
 
@@ -247,17 +247,46 @@ def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
     assert listed["track"] is None
 
     world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
-    asyncio.run(world.events.append("c-rec", "track.loaded", {"name": "מסלול 5"}))
+    asyncio.run(world.plans.load("c-folder", "plan-1", HELD_TERMS, NOW, [("c-rec", "מסלול 5")]))
     [listed] = client.get("/api/account-data").json()["checks"]
 
     assert listed["track"] == {
         "name": "מסלול 5",
+        "position": 1,
         "rate_kind": "changing",
         "rate_today": str(seeded.summary.price.rate_today),
         "cpi_linked": track["cpi_linked"],
         "first_payment": str(seeded.summary.first_payment),
         "total_paid": str(seeded.summary.total_paid),
     }
+
+
+def test_a_track_whose_load_has_not_recorded_it_is_listed_as_still_being_built(
+    world: World, client: TestClient
+) -> None:
+    """A load saves each track's loan before it records the tracks in the folder's plan, and a
+    load cut short never records them."""
+    seed_recommended_check(world)
+    seeded = world.options.rows["c-rec"][0]
+    world.options.rows["c-rec"] = [replace(seeded, existing=True)]
+    world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
+
+    [listed] = client.get("/api/account-data").json()["checks"]
+
+    assert (listed["folder_id"], listed["track"]) == ("c-folder", None)
+
+
+def test_a_tracks_summary_carries_its_position(world: World, client: TestClient) -> None:
+    seed_recommended_check(world)
+    seeded = world.options.rows["c-rec"][0]
+    world.options.rows["c-rec"] = [replace(seeded, existing=True)]
+    world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
+    loaded = [("c-gone", "מסלול 1"), ("c-rec", None)]
+    asyncio.run(world.plans.load("c-folder", "plan-1", HELD_TERMS, NOW, loaded))
+
+    [listed] = client.get("/api/account-data").json()["checks"]
+
+    assert (listed["track"]["name"], listed["track"]["position"]) == (None, 2)
 
 
 @pytest.mark.parametrize(
