@@ -2978,7 +2978,9 @@ async def test_the_sample_statement_is_shown_with_no_model_call_and_no_message_c
     model = ScriptedChatModel(replies=[])
     checks = runner(world, model)
     folder = await a_folder(checks)
-    world.engine.simulations = list(SAMPLE_SIMULATIONS) * 2
+    # One pricing per track, and two more for each of the three prime tracks, whose printed
+    # payments these simulations do not give.
+    world.engine.simulations = list(SAMPLE_SIMULATIONS) * 4
 
     await checks.send_statement(PERSON, folder.id, SAMPLE_STATEMENT_FILE.read_bytes())
     await checks.drain()

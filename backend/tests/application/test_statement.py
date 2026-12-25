@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from fakes import SAMPLE_SIMULATIONS, FakeLoanEngine
+from fakes import SAMPLE_PRIME_SIMULATION, SAMPLE_SIMULATIONS, FakeLoanEngine
 from loan_agent.application.mortgage_text import TrackFigures
 from loan_agent.application.statement import (
     CorrectedTrack,
@@ -21,6 +21,7 @@ from loan_agent.application.statement import (
     statement_record,
     totals_missed,
 )
+from loan_agent.ports.engine import Simulation
 
 TODAY = date(2026, 12, 24)
 PRIME = Decimal("4.75")
@@ -250,7 +251,7 @@ def sample_fixed(**changed: Any) -> TrackFigures:
 async def checked(*tracks: TrackFigures, simulations: int = 1) -> list[dict[str, Any]]:
     engine = FakeLoanEngine()
     engine.simulations = list(SAMPLE_SIMULATIONS[:simulations])
-    return await payment_checks(tracks, "בנק א'", engine, TODAY, PRIME)
+    return await payment_checks(tracks, "בנק א'", engine, TODAY, PRIME, TODAY)
 
 
 async def test_a_track_whose_computed_payment_is_the_statements_is_not_marked() -> None:
@@ -263,6 +264,66 @@ async def test_a_track_whose_computed_payment_is_far_from_the_statements_is_mark
     (check,) = await checked(sample_fixed(next_payment=Decimal(2500)))
 
     assert (check["computed_payment"], check["differs"]) == ("1970.75", True)
+
+
+async def test_an_unlinked_track_is_marked_when_its_payment_is_more_than_a_shekel_off() -> None:
+    (check,) = await checked(sample_fixed(next_payment=Decimal("1972.00")))
+
+    assert check["differs"] is True
+
+
+async def test_a_linked_track_is_not_marked_within_one_percent_of_the_statements() -> None:
+    (check,) = await checked(sample_fixed(cpi_linked=True, next_payment=Decimal(1985)))
+
+    assert check["differs"] is False
+
+
+def priced_at(payment: str) -> Simulation:
+    figures = replace(SAMPLE_PRIME_SIMULATION.figures, first_payment=Decimal(payment))
+    return replace(SAMPLE_PRIME_SIMULATION, figures=figures)
+
+
+def sample_prime(printed: str) -> TrackFigures:
+    return TrackFigures(
+        "prime", Decimal("-0.65"), False, Decimal("336466.78"), 216, None, Decimal(printed)
+    )
+
+
+async def test_a_prime_tracks_payment_is_checked_by_the_days_of_the_month_charged_last() -> None:
+    engine = FakeLoanEngine()
+    engine.simulations = [priced_at("2205.12"), priced_at("2195.33")]
+
+    (check,) = await payment_checks(
+        [sample_prime("2195.33")], "בנק א'", engine, TODAY, PRIME, date(2026, 12, 24)
+    )
+
+    assert check == {"computed_payment": "2205.12", "differs": False, "problem": None}
+    # November's 30 days of the prime less 0.65: 4.10 x 12 x 30 / 365.
+    by_days = engine.calls[1][1]["tracks"][0]
+    assert (by_days["rate_kind"], by_days["annual_rate"]) == ("fixed", "4.043836")
+    assert "prime_spread" not in by_days
+
+
+async def test_a_prime_track_is_marked_when_no_month_charged_gives_its_payment() -> None:
+    engine = FakeLoanEngine()
+    engine.simulations = [priced_at("2205.12"), priced_at("2195.33"), priced_at("2218.88")]
+
+    (check,) = await payment_checks(
+        [sample_prime("2300.00")], "בנק א'", engine, TODAY, PRIME, date(2026, 12, 24)
+    )
+
+    assert (check["computed_payment"], check["differs"]) == ("2205.12", True)
+    # October's 31 days after November's 30.
+    assert engine.calls[2][1]["tracks"][0]["annual_rate"] == "4.178630"
+
+
+async def test_a_prime_track_of_an_undated_statement_is_checked_by_the_monthly_rate_alone() -> None:
+    engine = FakeLoanEngine()
+    engine.simulations = [priced_at("2205.12")]
+
+    (check,) = await payment_checks([sample_prime("2195.33")], "בנק א'", engine, TODAY, PRIME, None)
+
+    assert check["differs"] is True
 
 
 async def test_a_track_with_no_payment_printed_has_nothing_to_differ_from() -> None:

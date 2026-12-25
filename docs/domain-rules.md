@@ -370,6 +370,15 @@ accrued interest or early-repayment fees, and not only those the track was price
 gives the bank's next payment and code's first payment differs from it by more than 1% of it, the
 new check's opening line shows both, so the person checks what was read.
 
+A payoff statement prints each track's last charge, and its card marks a track whose printed payment
+is not the one code computes. On a track not linked to the CPI the two agree within 1 ₪. On a linked
+track they agree within 1% of the printed payment, since the index has moved since that charge. The
+engine charges a twelfth of the annual rate every month, while a bank charges a prime track by the
+days of the month charged, at the annual rate over 365. So a prime track's printed payment is also
+compared, within the same 1 ₪, with the payment at the rate of each of the two months before the
+statement's own: the annual rate times 12 times the month's days over 365, to six decimal places. A
+statement with no date gets the first comparison alone.
+
 A misread figure is corrected in the track's own check with the chat's usual tools. No lender is
 asked about an existing loan, so a new amount or term prices it again in place, under the same
 option, where a lender's offer would wait for its lender's answer; a term down to 1 month (the

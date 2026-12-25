@@ -92,7 +92,7 @@ import asyncio
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from typing import cast
 
@@ -673,7 +673,7 @@ class CheckRunner:
                 log.warning("statement reading refused", check_id=check_id, reason=str(error))
                 return await self._say(check_id, STATEMENT_UNREADABLE)
             checks = await payment_checks(
-                figures, statement.bank, self._tool_deps.engine, today, prime
+                figures, statement.bank, self._tool_deps.engine, today, prime, statement.issued
             )
             record = statement_record(statement, figures, checks, today)
             await self._sink.emit(check_id, STATEMENT_READ, record)
@@ -706,6 +706,7 @@ class CheckRunner:
             self._tool_deps.engine,
             today,
             await self._prime(),
+            None if read["issued"] is None else date.fromisoformat(cast(str, read["issued"])),
         )
         await self._sink.emit(check_id, STATEMENT_READ, revised_record(read, tracks, checks, today))
 

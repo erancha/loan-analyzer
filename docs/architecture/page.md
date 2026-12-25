@@ -853,10 +853,10 @@ scan), too many pages, or too large. The tracks read arrive as `statement.read` 
 in the conversation (`StatementCard`): the bank and the statement's date, a row per track, under the
 bank's number for it and its kind ("5 · קבועה לא צמודה"), with what it owes, its rate, its last
 month and its payment, and the totals. A prime track's rate is its margin with the sign before the
-digits ("פריים −0.65%"). The server prices each track, so a track whose computed first payment is
-more than 1% from the statement's is shaded, with both payments said under the table, as is a track
-that cannot load, with the reason; when every track's payment matches, one line says so. A total the
-statement prints that the tracks do not add up to is said above the button.
+digits ("פריים −0.65%"). The server prices each track, so a track whose statement payment is not the
+one code computes ([domain rules](../domain-rules.md)) is shaded, with both payments said under the
+table, as is a track that cannot load, with the reason; when every track's payment matches, one line
+says so. A total the statement prints that the tracks do not add up to is said above the button.
 
 While the statement waits, "עריכה" on a row opens the track's figures as boxes under it: the
 rate's kind, whether it is linked, the principal, the rate or the margin over prime, the last

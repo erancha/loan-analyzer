@@ -8,27 +8,29 @@ as printed and computes the rest; the model computes none.
   StatementReadingError for a reading code cannot take the figures from
 - totals_missed(): the totals the statement prints that its tracks do not add up to
 - statement_figures(): the statement's tracks as the figures mortgage_text writes and loads
-- payment_checks(): each track's payment as the engine prices it, beside whether it is far from
-  the statement's, or why the track cannot load
+- payment_checks(): each track's payment as the engine prices it, beside whether the statement's
+  payment is a different one, or why the track cannot load
 - statement_record(), recorded_figures(): a read statement as the event that puts it on the
   person's screen for their confirmation, and that event's tracks as figures again
 - CorrectedTrack, revised_record(): the tracks as the person corrected them on that screen, and
   the record that takes their place
 """
 
+import calendar
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from importlib.resources import files
 from typing import Any, Literal, cast, get_args
 
 from loan_agent.application.loaded_tracks import (
+    PAYMENT_MISMATCH,
+    LoadedTrack,
     Skipped,
     loaded_track,
     months_between,
-    payment_differs,
 )
 from loan_agent.application.mortgage_text import TrackFigures, described_tracks
 from loan_agent.ports.engine import EngineError, LoanEngine
@@ -37,6 +39,17 @@ StatementKind = Literal["fixed", "prime", "changing"]
 _KINDS: tuple[StatementKind, ...] = get_args(StatementKind)
 # A bank rounds each printed figure, so sums agree within a shekel.
 _TOTAL_TOLERANCE = Decimal(1)
+# The payment a statement prints is the bank's last charge. On an unlinked track it is the
+# payment code computes, to the shekel. On a linked one the index has moved since that charge,
+# so PAYMENT_MISMATCH of the payment is allowed.
+_PAYMENT_TOLERANCE = Decimal(1)
+# A bank charges a prime track's month by its days out of this many, at the annual rate.
+_DAYS_IN_YEAR = 365
+# The months before a statement's own whose days its last charge may have covered: the month
+# before, or the one before that when the statement's month has not been charged yet.
+_MONTHS_CHARGED = 2
+# The precision of a by-days rate handed to the engine; finer changes no payment by an agora.
+_RATE_PLACES = Decimal("0.000001")
 _NUMBER_DECORATION = re.compile(r"[₪%,\s]")
 
 READING_INSTRUCTION = (files(__package__) / "prompts" / "mortgage_reading.md").read_text(
@@ -434,33 +447,87 @@ async def payment_checks(
     engine: LoanEngine,
     today: date,
     prime: Decimal,
+    issued: date | None,
 ) -> list[dict[str, Any]]:
     """One entry per track, in order, for the person to find a figure read wrong before the
     tracks load: computed_payment, the first payment the engine prices the track at; differs,
-    whether it is far from the payment the statement prints; and problem, why the track cannot
-    load (a loaded track's skip reason, or refused when the engine refuses it), None when it
-    can. A track with a problem is not priced. prime is today's, in annual percent."""
+    whether the payment the statement prints is a different one; and problem, why the track
+    cannot load (a loaded track's skip reason, or refused when the engine refuses it), None when
+    it can. A track with a problem is not priced. prime is today's, in annual percent, and
+    issued the statement's date.
+
+    The engine charges a twelfth of the annual rate every month. A bank charges a prime track
+    by the days of the month charged, so that track's printed payment is also compared with the
+    payment at each such month's rate, when the statement is dated."""
     checks: list[dict[str, Any]] = []
     for position, described in enumerate(described_tracks(lender, figures), 1):
         excerpt = cast(str, described["excerpt"])
         track = loaded_track(position, described, excerpt, lender, today, prime)
         problem: str | None = None
         computed: Decimal | None = None
+        differs = False
         if isinstance(track, Skipped):
             problem = track.reason
         else:
             try:
-                computed = (await engine.simulate({"tracks": [track.track]})).figures.first_payment
+                computed = await _first_payment(engine, track.track)
+                printed = figures[position - 1].next_payment
+                if printed is not None:
+                    differs = not await _is_the_payment(
+                        printed, computed, track, figures[position - 1], engine, prime, issued
+                    )
             except EngineError:
-                problem = "refused"
-        printed = figures[position - 1].next_payment
+                computed, differs, problem = None, False, "refused"
         checks.append(
             {
                 "computed_payment": None if computed is None else str(computed),
-                "differs": computed is not None
-                and printed is not None
-                and payment_differs(computed, printed),
+                "differs": differs,
                 "problem": problem,
             }
         )
     return checks
+
+
+async def _first_payment(engine: LoanEngine, track: Mapping[str, object]) -> Decimal:
+    return (await engine.simulate({"tracks": [track]})).figures.first_payment
+
+
+async def _is_the_payment(
+    printed: Decimal,
+    computed: Decimal,
+    track: LoadedTrack,
+    figures: TrackFigures,
+    engine: LoanEngine,
+    prime: Decimal,
+    issued: date | None,
+) -> bool:
+    """Whether printed, the payment a statement gives a track, is the one code computes for it:
+    computed, the engine's, or for a dated statement's prime track the payment by the days of a
+    month its last charge may have covered."""
+    allowed = PAYMENT_MISMATCH * printed if figures.cpi_linked else _PAYMENT_TOLERANCE
+    if abs(computed - printed) <= allowed:
+        return True
+    if figures.rate_kind != "prime" or issued is None:
+        return False
+    priced = {key: value for key, value in track.track.items() if key != "prime_spread"}
+    for rate in _rates_by_days(prime + Decimal(cast(str, track.track["prime_spread"])), issued):
+        by_days = await _first_payment(
+            engine, priced | {"rate_kind": "fixed", "annual_rate": str(rate)}
+        )
+        if abs(by_days - printed) <= allowed:
+            return True
+    return False
+
+
+def _rates_by_days(annual_rate: Decimal, issued: date) -> list[Decimal]:
+    """The annual rates at which a twelfth is what annual_rate charges for the days of each of
+    the months before issued's, the latest first."""
+    rates = []
+    year, month = issued.year, issued.month
+    for _ in range(_MONTHS_CHARGED):
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+        days = calendar.monthrange(year, month)[1]
+        rates.append(
+            (annual_rate * 12 * days / _DAYS_IN_YEAR).quantize(_RATE_PLACES, ROUND_HALF_UP)
+        )
+    return rates
