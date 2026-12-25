@@ -65,14 +65,11 @@ const GLYPHS = {
       <path d="M5 15h14" />
     </>
   ),
-  attach: (
-    <path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4L15 7" />
-  ),
-  // A paper plane flying left, the direction a Hebrew message is sent.
+  // An arrow pointing up, the way a sent message rises into the conversation.
   send: (
     <>
-      <path d="M3 12 21 4l-4 8 4 8Z" />
-      <path d="M17 12h-7" />
+      <path d="M12 20V5" />
+      <path d="m5 12 7-7 7 7" />
     </>
   ),
   restore: (

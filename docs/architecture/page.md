@@ -374,8 +374,9 @@ with a 409, which is logged and leaves the button enabled. Once the check has ev
 conversation and its chat box take the card's place; a check the list marks as a folder never shows
 the card.
 
-The chat box is two rows tall when empty and grows with its text up to five, so a chip's
-sentence shows whole on a phone; a longer text scrolls inside it. It is disabled while a turn
+The chat box is one rounded box: the text on top and, under it, a row that ends in the round
+send button. The text is two rows tall when empty and grows up to five, so a chip's sentence
+shows whole on a phone; a longer text scrolls inside it. It is disabled while a turn
 runs, and once the reply to a message sent from it has come, it takes the cursor back, so the
 person types on with no click.
 
@@ -818,9 +819,9 @@ link, and a track loaded before its source was kept shows no line.
 
 An empty mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
 `mortgage.folder` event, one sentence with a link in each of its two ways to start: "תיק משכנתא:
-לתכנן חדשה, או לבדוק קיימת: העלו דוח יתרות לסילוק בתיבה למטה, או הורידו דוח לדוגמא." The note
+לתכנן חדשה, או לבדוק קיימת: העלו בתיבה למטה דוח יתרות לסילוק, שלכם או דוח לדוגמא." The note
 leaves once the folder holds a loaded track, and it opens on the first way's form, its amount
-filled, when the opening card gave one. The last words, "הורידו דוח לדוגמא", download the sample
+filled, when the opening card gave one. The last words, "דוח לדוגמא", download the sample
 payoff statement among the page's own files (`public/sample-payoff-statement.pdf`), for a person
 with no statement of their own; uploaded as any statement is, the agent shows it with no model
 call ([agent](agent.md)). The first link, "לתכנן חדשה", opens and closes a form in the note
@@ -843,20 +844,19 @@ server refuses shows one line in the form,
 that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The agent
 loads the plan's tracks with no model call ([agent](agent.md)).
 
-An empty folder's chat box also takes the bank's payoff statement as a PDF. A paperclip beside the
-box opens the file picker; the chosen file shows above the box with its name, a button that
-removes it, and a line saying the file goes to the model provider for reading and is not kept.
-Send then posts the file as the body of `POST /api/checks/{check_id}/statement`. A file the
-server will not read leaves its reason under the box: not a PDF, protected by a password, no
-text (a scan), too many pages, or too large. The tracks read arrive as `statement.read` and show
-as a card in the conversation (`StatementCard`): the bank and the statement's date, a row per
-track, under the bank's number for it and its kind ("5 · קבועה לא צמודה"), with what it owes,
-its rate, its last month and its payment, and the totals. A prime
-track's rate is its margin with the sign before the digits ("פריים −0.65%"). The server prices
-each track, so a track whose computed first payment is more than 1% from the statement's is
-shaded, with both payments said under the table, as is a track that cannot load, with the
-reason; when every track's payment matches, one line says so. A total the statement prints that
-the tracks do not add up to is said above the button.
+An empty folder's chat box also takes the bank's payoff statement as a PDF. A plus at the start of
+the box's row of buttons opens the file picker; the chosen file shows above the box with its name, a
+button that removes it, and a line saying the file goes to the model provider for reading and is not
+kept. Send then posts the file as the body of `POST /api/checks/{check_id}/statement`. A file the
+server will not read leaves its reason under the box: not a PDF, protected by a password, no text (a
+scan), too many pages, or too large. The tracks read arrive as `statement.read` and show as a card
+in the conversation (`StatementCard`): the bank and the statement's date, a row per track, under the
+bank's number for it and its kind ("5 · קבועה לא צמודה"), with what it owes, its rate, its last
+month and its payment, and the totals. A prime track's rate is its margin with the sign before the
+digits ("פריים −0.65%"). The server prices each track, so a track whose computed first payment is
+more than 1% from the statement's is shaded, with both payments said under the table, as is a track
+that cannot load, with the reason; when every track's payment matches, one line says so. A total the
+statement prints that the tracks do not add up to is said above the button.
 
 While the statement waits, "עריכה" on a row opens the track's figures as boxes under it: the
 rate's kind, whether it is linked, the principal, the rate or the margin over prime, the last

@@ -841,31 +841,6 @@ export function Chat({
               <span className="chat-input-file-note">{STATEMENT_UPLOAD.privacy}</span>
             </div>
           )}
-          {onUpload !== undefined && (
-            <>
-              <input
-                ref={filePicker}
-                type="file"
-                accept="application/pdf,.pdf"
-                hidden
-                onChange={(event) => {
-                  setStatementFile(event.target.files?.[0] ?? null)
-                  // The same file chosen again after a removal must fire a change.
-                  event.target.value = ''
-                }}
-              />
-              <button
-                type="button"
-                className="chat-input-attach"
-                title={STATEMENT_UPLOAD.attach}
-                aria-label={STATEMENT_UPLOAD.attach}
-                disabled={boxLocked}
-                onClick={() => filePicker.current?.click()}
-              >
-                <Icon name="attach" />
-              </button>
-            </>
-          )}
           <div className="chat-input-box">
             <textarea
             ref={input}
@@ -893,16 +868,43 @@ export function Chat({
                 ✕
               </button>
             )}
+            <div className="chat-input-actions">
+              {onUpload !== undefined && (
+                <>
+                  <input
+                    ref={filePicker}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    hidden
+                    onChange={(event) => {
+                      setStatementFile(event.target.files?.[0] ?? null)
+                      // The same file chosen again after a removal must fire a change.
+                      event.target.value = ''
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="chat-input-attach"
+                    title={STATEMENT_UPLOAD.attach}
+                    aria-label={STATEMENT_UPLOAD.attach}
+                    disabled={boxLocked}
+                    onClick={() => filePicker.current?.click()}
+                  >
+                    <Icon name="plus" />
+                  </button>
+                </>
+              )}
+              <button
+                type="submit"
+                className="chat-input-send"
+                aria-label={SEND_BUTTON}
+                title={SEND_BUTTON}
+                disabled={boxLocked || (draft.trim() === '' && statementFile === null)}
+              >
+                <Icon name="send" />
+              </button>
+            </div>
           </div>
-          <button
-            type="submit"
-            className="chat-input-send"
-            aria-label={SEND_BUTTON}
-            title={SEND_BUTTON}
-            disabled={boxLocked || (draft.trim() === '' && statementFile === null)}
-          >
-            <Icon name="send" />
-          </button>
         </form>
       )}
       {notice !== null && <p className="chat-notice" role="status">{notice}</p>}

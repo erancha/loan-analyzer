@@ -514,8 +514,8 @@ export const FOLDER_PLAN_LINK = 'לתכנן חדשה'
  * end. */
 export const FOLDER_NOTE = {
   lead: 'תיק משכנתא: ',
-  held: ', או לבדוק קיימת: העלו דוח יתרות לסילוק בתיבה למטה, או ',
-  sample: 'הורידו דוח לדוגמא',
+  held: ', או לבדוק קיימת: העלו בתיבה למטה דוח יתרות לסילוק, שלכם או ',
+  sample: 'דוח לדוגמא',
   end: '.',
 }
 /** The folder note's sentence as the person reads it. */

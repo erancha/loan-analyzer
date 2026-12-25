@@ -1137,26 +1137,41 @@ textarea::placeholder {
   font-size: 0.85rem;
 }
 
+/* The chat box is one rounded box: the text on top and, under it, a row with the upload button
+   at its start, where an upload is possible, and the send button at its end. */
 .chat-input {
   display: flex;
+  flex-direction: column;
   gap: 8px;
-  align-items: flex-end;
 }
 
 .chat-input-box {
   position: relative;
   display: flex;
-  flex: 1;
-  min-width: 0;
-  border-radius: 8px;
+  flex-direction: column;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--mute);
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+/* The text has no ring of its own; the box shows the focus for it. */
+.chat-input-box:has(textarea:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.chat-input-actions {
+  display: flex;
+  align-items: center;
 }
 
 /* The clear button sits inside the box, at the end of its first row; the box keeps that corner
    free of text. */
 .chat-input .chat-input-clear {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 4px;
+  inset-block-start: 8px;
+  inset-inline-end: 10px;
   padding: 2px 8px;
   border: 0;
   background: none;
@@ -1168,21 +1183,19 @@ textarea::placeholder {
    the conversation's and its rows 2px closer than the font's own spacing (1.47em in Heebo). */
 .chat-input textarea {
   --pad: 8px;
-  --edge: 1px;
   box-sizing: border-box;
-  flex: 1;
   min-width: 0;
-  max-height: calc(5lh + 2 * var(--pad) + 2 * var(--edge));
+  max-height: calc(5lh + 2 * var(--pad));
   padding: var(--pad);
   padding-inline-end: 32px;
-  border: var(--edge) solid var(--mute);
-  border-radius: 8px;
-  background: var(--panel);
+  border: 0;
+  outline: 0;
+  background: none;
   color: var(--ink);
   font: inherit;
   font-size: calc(1em - 3px);
   line-height: calc(1.47em - 2px);
-  resize: vertical;
+  resize: none;
 }
 
 /* A card's buttons share one shape. The send button and a card's primary one are filled; every
@@ -1206,10 +1219,12 @@ a.primary {
   color: #ffffff;
 }
 
-/* A circle around its icon, like the new-check button. */
+/* A circle around its icon, like the new-check button, at the end of the box's row whether or
+   not the upload button shares it. */
 .chat-input .chat-input-send {
   display: flex;
-  padding: 10px;
+  margin-inline-start: auto;
+  padding: 8px;
   border-radius: 50%;
 }
 
@@ -3249,29 +3264,24 @@ body:has(.demo-starting) .demo-tap {
   font-size: 0.9rem;
 }
 
-/* The upload button of an empty mortgage folder's chat box: a paperclip with no fill, beside the
-   box, so it reads as a quieter action than send. */
+/* The upload button of an empty mortgage folder's chat box: a plus with no fill, so it reads as
+   a quieter action than send. */
 .chat-input .chat-input-attach {
   display: flex;
-  padding: 10px 6px;
+  padding: 8px;
   background: none;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .chat-input .chat-input-attach:disabled {
   color: var(--mute);
 }
 
-/* The statement chosen for upload, above the box across the form's width: its name with a
-   button that removes it, and under it what happens to the file. */
-.chat-input:has(.chat-input-file) {
-  flex-wrap: wrap;
-}
-
+/* The statement chosen for upload, above the box: its name with a button that removes it, and
+   under it what happens to the file. */
 .chat-input-file {
   display: flex;
   flex-direction: column;
-  flex-basis: 100%;
   gap: 2px;
 }
 
