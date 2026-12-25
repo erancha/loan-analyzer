@@ -1,13 +1,19 @@
 """One renderer writes a mortgage's tracks as the text a folder loads, the sample included."""
 
 import json
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pytest
 
 from loan_agent.application.mortgage_sample import SAMPLE_TEXT, SAMPLE_TRACKS, is_sample
-from loan_agent.application.mortgage_text import TrackFigures, mortgage_text, track_line
+from loan_agent.application.mortgage_text import (
+    TrackFigures,
+    described_tracks,
+    mortgage_text,
+    track_line,
+)
 
 # The sample's text, which folders that loaded it store and is_sample matches; the recorded
 # engine fixtures price these tracks.
@@ -73,3 +79,28 @@ def test_a_bank_s_offer_reads_as_an_offer() -> None:
         "מסלול 1: ריבית קבועה, לא צמוד. הריבית 4.92%. סכום 300,015 ₪. ל-240 חודשים.",
         "מסלול 2: פריים. הריבית פריים מינוס 0.29%. סכום 299,970 ₪. ל-240 חודשים.",
     ]
+
+
+def test_a_changing_track_states_the_month_its_rate_changes_in() -> None:
+    figures = TrackFigures(
+        "changing",
+        Decimal("4.27"),
+        True,
+        Decimal("118511.28"),
+        156,
+        Decimal("22999.32"),
+        Decimal("1185.88"),
+        next_change=date(2030, 1, 1),
+        name="מסלול 4",
+    )
+
+    assert track_line(1, figures) == (
+        "מסלול 4: ריבית משתנה, צמוד למדד. הריבית 4.27%. יתרת הקרן 118,511.28 ₪, ועוד הפרשי "
+        "הצמדה על הקרן 22,999.32 ₪. נותרו 156 חודשים. הריבית תתעדכן ב-01/2030. "
+        "ההחזר החודשי הקרוב 1,185.88 ₪."
+    )
+    (described,) = described_tracks("בנק א'", [figures])
+    assert described["name"] == "מסלול 4"
+    assert described["rate_kind"] == "changing"
+    assert described["rate_today"] == "4.27%"
+    assert described["next_change_month"] == "2030-01"

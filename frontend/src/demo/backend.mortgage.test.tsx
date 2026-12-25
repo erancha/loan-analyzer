@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { CONTINUE, FOLDER_PLAN_CHIP, MORTGAGE_PLAN_FORM } from '../check/copy.ts'
+import { CONTINUE, FOLDER_PLAN_LINK, MORTGAGE_PLAN_FORM } from '../check/copy.ts'
 import type { CheckSummary } from '../api/types.ts'
 import { DEMO_ENDED } from '../copy.ts'
 import { formatShekels } from '../money.ts'
@@ -25,7 +25,7 @@ const PACE = {
 const noEntry = () => () => {}
 // What a replay that starts at the plan form does first: the card's amount never reached the page.
 const PLAN_FORM_OPEN = [
-  { press: FOLDER_PLAN_CHIP, within: '.folder-note' },
+  { press: FOLDER_PLAN_LINK, within: '.folder-note' },
   { box: MORTGAGE_PLAN_FORM.amount, value: '1000000' },
 ]
 

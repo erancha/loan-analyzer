@@ -33,8 +33,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 from fakes import NOW, PRIME_SIMULATION, PRIME_TRACK, SAMPLE_SIMULATIONS, awaiting_offer
 from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.domain.models import HELD_TERMS, Check, Finances, LoanRequest, OptionSource
+from loan_agent.platform.api.checks import MAX_STATEMENT_BYTES
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
 from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin
+from pdf_files import page_stream, pdf
 
 TIMEOUT_SECONDS = 5.0
 
@@ -1427,3 +1429,164 @@ def test_a_plan_the_engine_refuses_answers_422_with_the_reason(
 
     assert response.status_code == 422
     assert "500 ₪" in response.json()["detail"]
+
+
+READING = {
+    "is_mortgage": True,
+    "bank": "בנק א'",
+    "statement_date": None,
+    "total_payoff": None,
+    "total_monthly_payment": None,
+    "other_fees": None,
+    "tracks": [
+        {
+            "bank_number": "5",
+            "kind": "fixed",
+            "cpi_linked": False,
+            "principal_balance": "250000",
+            "linkage_on_principal": None,
+            "payoff_amount": None,
+            "rate": "4.20",
+            "prime_margin": None,
+            "end_date": "2040-10-01",
+            "monthly_payment": "1971",
+            "next_rate_change_date": None,
+        }
+    ],
+}
+STATEMENT_PDF = pdf(page_stream((72, 700, "Principal 250,000")))
+PDF_HEADERS = {"Content-Type": "application/pdf"}
+
+
+def test_an_uploaded_statement_is_read_then_loads_on_confirmation(
+    world: World, public_key: Path
+) -> None:
+    world.reader.readings.append(READING)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS[:1])
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        sent = client.post(
+            f"/api/checks/{folder}/statement", content=STATEMENT_PDF, headers=PDF_HEADERS
+        )
+        world.drain(client)
+        read = [event for event in world.events.rows[folder] if event.type == "statement.read"]
+        world.engine.simulations = list(SAMPLE_SIMULATIONS[:1])
+        confirmed = client.post(f"/api/checks/{folder}/statement-confirmation")
+        world.drain(client)
+
+    assert sent.status_code == 202
+    assert world.reader.read_texts[0][0] == "Principal 250,000"
+    assert len(read) == 1
+    assert confirmed.status_code == 202
+    assert len([c for c in world.checks.rows.values() if c.folder_id == folder]) == 1
+
+
+CORRECTED_TRACK = {
+    "name": "מסלול 5",
+    "rate_kind": "fixed",
+    "rate": "4.10",
+    "cpi_linked": False,
+    "amount": "250000",
+    "end": "2038-10",
+    "linkage": None,
+    "next_payment": "1971",
+    "next_change": None,
+    "payoff": None,
+    "edited": True,
+}
+
+
+def test_a_corrected_statement_is_recorded_as_a_revision_of_the_one_read(
+    world: World, public_key: Path
+) -> None:
+    world.reader.readings.append(READING)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS[:1])
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+        client.post(f"/api/checks/{folder}/statement", content=STATEMENT_PDF, headers=PDF_HEADERS)
+        world.drain(client)
+        world.engine.simulations = list(SAMPLE_SIMULATIONS[:1])
+
+        corrected = client.put(
+            f"/api/checks/{folder}/statement", json={"tracks": [CORRECTED_TRACK]}
+        )
+
+    assert corrected.status_code == 204
+    read = [event.data for event in world.events.rows[folder] if event.type == "statement.read"]
+    assert [record["revised"] for record in read] == [False, True]
+    assert [(t["rate"], t["end"], t["edited"]) for t in read[1]["tracks"]] == [
+        ("4.10", "2038-10", True)
+    ]
+
+
+@pytest.mark.parametrize(
+    "tracks",
+    [[], [CORRECTED_TRACK | {"end": "2038-13"}], [CORRECTED_TRACK | {"rate": "NaN"}]],
+)
+def test_a_correction_the_card_could_not_have_sent_answers_422(
+    world: World, public_key: Path, tracks: list[dict[str, Any]]
+) -> None:
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        response = client.put(f"/api/checks/{folder}/statement", json={"tracks": tracks})
+
+    assert response.status_code == 422
+
+
+def test_a_correction_with_no_statement_read_answers_409(world: World, public_key: Path) -> None:
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        response = client.put(f"/api/checks/{folder}/statement", json={"tracks": [CORRECTED_TRACK]})
+
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [(b"PK a spreadsheet", "not_pdf"), (pdf(b""), "no_text")],
+)
+def test_a_file_with_nothing_to_read_answers_422_with_the_reason(
+    world: World, public_key: Path, body: bytes, reason: str
+) -> None:
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        response = client.post(f"/api/checks/{folder}/statement", content=body, headers=PDF_HEADERS)
+
+    assert response.status_code == 422
+    assert response.json()["reason"] == reason
+    assert world.reader.read_texts == []
+
+
+def test_a_file_over_the_size_limit_answers_413(world: World, public_key: Path) -> None:
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+
+        response = client.post(
+            f"/api/checks/{folder}/statement",
+            content=b"%PDF-" + b"0" * MAX_STATEMENT_BYTES,
+            headers=PDF_HEADERS,
+        )
+
+    assert response.status_code == 413
+    assert world.reader.read_texts == []
+
+
+def test_a_statement_where_no_mortgage_can_start_answers_409(
+    world: World, public_key: Path
+) -> None:
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    with world.client(public_key) as client:
+        folder = a_folder_of(client)
+        client.post(f"/api/checks/{folder}/mortgage-plan", json=PLAN)
+        world.drain(client)
+
+        upload = client.post(
+            f"/api/checks/{folder}/statement", content=STATEMENT_PDF, headers=PDF_HEADERS
+        )
+        confirmation = client.post(f"/api/checks/{folder}/statement-confirmation")
+
+    assert (upload.status_code, confirmation.status_code) == (409, 409)

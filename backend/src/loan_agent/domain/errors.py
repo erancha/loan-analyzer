@@ -90,3 +90,29 @@ class TurnLimitError(Exception):
 
 class InvalidTokenError(Exception):
     """An ID token failed verification; the message says why, for the person."""
+
+
+class UnreadablePdfError(Exception):
+    """An uploaded file holds no text to read. reason is not_pdf, protected (it opens only with
+    a password), no_text (its pages are pictures, as a scan's are) or too_long."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class StatementNeedsEmptyCheckError(Exception):
+    """A mortgage's statement was sent to a check a mortgage cannot start in: one that holds a
+    loan, a message or a track."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"check {check_id} cannot start a mortgage")
+        self.check_id = check_id
+
+
+class StatementNotReadError(Exception):
+    """A confirmation came for a check that holds no read statement."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"check {check_id} holds no read statement")
+        self.check_id = check_id

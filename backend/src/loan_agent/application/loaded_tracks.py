@@ -10,6 +10,7 @@ and the model computes none.
   breaks the tool's contract raises ToolError
 - track_excerpt: the person's own lines of their message that the model named as one track's,
   matched line by line, so a track's check opens with the statement's lines about it alone
+- months_between: the payments from next month through a given month
 - payment_differs: whether code's first payment and the bank's next payment are far enough
   apart that the person should check what was read
 - DEFAULT_LENDER, MAX_TRACKS, PAYMENT_MISMATCH: the lender of tracks when neither their text nor
@@ -164,7 +165,7 @@ def loaded_track(
         term = months_left
     else:
         assert end is not None
-        term = _months_between(today, end)
+        term = months_between(today, end)
     if term < 1:
         return skip("ended")
     if term > MAX_MORTGAGE_TERM:
@@ -191,7 +192,7 @@ def loaded_track(
     changes_in = None
     if change is not None:
         # Payments start next month, so the months at today's rate run up to the change month.
-        months_to_change = _months_between(today, change) - 1
+        months_to_change = months_between(today, change) - 1
         if months_to_change < 1:
             return skip("change")
         if months_to_change < term:
@@ -269,6 +270,6 @@ def _optional_month(described: Mapping[str, object], field: str) -> date | None:
     return date(int(match[1]), int(match[2]), 1)
 
 
-def _months_between(today: date, month: date) -> int:
+def months_between(today: date, month: date) -> int:
     """The months from the month after today through month, inclusive."""
     return (month.year - today.year) * 12 + month.month - today.month

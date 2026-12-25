@@ -112,7 +112,7 @@ Docker runs the stack; `deploy.sh` and `docker-helper.sh` stop when it is not re
   `--logs [-e]`, `--ps` or `--costs [--since <age>]` for the stack; `--volumes` also removes the
   stored market data and the database, and `--images`, with `--ec2` only, the images this repo
   built for the instance. `--costs` sums the `model_calls` table by UTC day and by kind of call
-  (a turn, a follow-up, a retry turn), in dollars at the prices of
+  (a turn, a follow-up, a retry turn, a statement), in dollars at the prices of
   `backend/src/loan_agent/adapters/model_costs.py` when each call was made, through
   `tools/sql-helper.sh` on the same target, so it covers any period, deploys included. With
   `--ec2` as its first argument it acts on the instance, and `--ec2 --delete-stack` deletes the

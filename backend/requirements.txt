@@ -226,6 +226,8 @@ pyjwt==2.15.1
     #   loan-agent (pyproject.toml)
     #   mcp
     #   pyjwt
+pypdfium2==5.16.0
+    # via loan-agent (pyproject.toml)
 python-dotenv==1.2.4
     # via
     #   pydantic-settings

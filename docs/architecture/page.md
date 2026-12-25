@@ -817,14 +817,14 @@ once it answers. An archived source still links; a deleted one shows "מתוך �
 link, and a track loaded before its source was kept shows no line.
 
 An empty mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
-`mortgage.folder` event: "תיק משכנתא: לתכנן חדשה, או לבדוק קיימת." The note leaves
-once the folder holds a loaded track. A chip opens each way, and the note opens on the first, its
-amount filled, when the opening card gave one. The second, "משכנתא קיימת", opens a menu under it
-and stands alone while the menu is open, the first chip and its form hidden. The menu's item
-"משכנתא שלי" leaves the chat box empty with the cursor in it and the placeholder "הדביקו כאן את
-פרטי המסלולים מהבנק", and "משכנתא לדוגמא" fills the box with a made-up mortgage to send or edit;
-either closes the menu and the form. Escape, the chip again, or a tap outside closes the menu alone.
-The first, "תכנון משכנתא חדשה", opens and closes a form in the note (`MortgagePlanForm`) of three
+`mortgage.folder` event, one sentence with a link in each of its two ways to start: "תיק משכנתא:
+לתכנן חדשה, או לבדוק קיימת: העלו דוח יתרות לסילוק בתיבה למטה, או הורידו דוח לדוגמא." The note
+leaves once the folder holds a loaded track, and it opens on the first way's form, its amount
+filled, when the opening card gave one. The last words, "הורידו דוח לדוגמא", download the sample
+payoff statement among the page's own files (`public/sample-payoff-statement.pdf`), for a person
+with no statement of their own; uploaded as any statement is, the agent shows it with no model
+call ([agent](agent.md)). The first link, "לתכנן חדשה", opens and closes a form in the note
+(`MortgagePlanForm`) of three
 steps: the mortgage's amount and the largest part of it at a prime rate (a percent up to 66.66,
 starting at 33.33); either the largest monthly payment or the number of months; and a bank's offer.
 A step's "המשך", or Enter, checks it and folds it into one line of its figures with a chevron, which
@@ -840,12 +840,35 @@ tracks are priced at the averages. It sends `POST /api/checks/{check_id}/mortgag
 `offer` when the panel is open. When no term brings the payment below the largest one,
 the plan runs the longest term and the conversation says so, with its first payment. A plan the
 server refuses shows one line in the form,
-that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The sample,
-"משכנתא לדוגמא", fetches `GET /api/mortgage-sample` and fills the chat box with it, unsent, so the
-person may change any figure before sending. Either way the agent loads the tracks with no model
-call ([agent](agent.md)). The sample holds three made-up tracks given by months left and a prime
-margin, so their figures do not drift with the calendar or the prime; it states the next payment of
-its two fixed tracks only, and an agent test holds each to the engine's first payment. A folder's
+that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The agent
+loads the plan's tracks with no model call ([agent](agent.md)).
+
+An empty folder's chat box also takes the bank's payoff statement as a PDF. A paperclip beside the
+box opens the file picker; the chosen file shows above the box with its name, a button that
+removes it, and a line saying the file goes to the model provider for reading and is not kept.
+Send then posts the file as the body of `POST /api/checks/{check_id}/statement`. A file the
+server will not read leaves its reason under the box: not a PDF, protected by a password, no
+text (a scan), too many pages, or too large. The tracks read arrive as `statement.read` and show
+as a card in the conversation (`StatementCard`): the bank and the statement's date, a row per
+track, under the bank's number for it and its kind ("5 · קבועה לא צמודה"), with what it owes,
+its rate, its last month and its payment, and the totals. A prime
+track's rate is its margin with the sign before the digits ("פריים −0.65%"). The server prices
+each track, so a track whose computed first payment is more than 1% from the statement's is
+shaded, with both payments said under the table, as is a track that cannot load, with the
+reason; when every track's payment matches, one line says so. A total the statement prints that
+the tracks do not add up to is said above the button.
+
+While the statement waits, "עריכה" on a row opens the track's figures as boxes under it: the
+rate's kind, whether it is linked, the principal, the rate or the margin over prime, the last
+month, a changing track's month of change, and the statement's payment. "סיום" sends every
+track with `PUT /api/checks/{check_id}/statement`, the changed one marked `edited`, and
+"הסרת המסלול" sends the tracks without it; the only track left cannot be removed. The server
+answers with a `statement.read` marked `revised`, which takes the card's place where it sits
+(the reducer of `check/events.ts`), and a corrected track says "(תוקן)" beside its name. A box
+typed wrong, or a correction the server refuses, is said in the form and nothing changes. The
+button, "טעינת המסלולים", posts `POST /api/checks/{check_id}/statement-confirmation`, and shows
+only on the statement read last, until tracks load; it is disabled while a track is open for
+editing. On a phone the card drops the last month. A folder's
 card column holds no recommendation, since each of its tracks is a check with a card of its own.
 A planned folder's card states what the plan form asked for, from its `mortgage.planned` event,
 in the decision section a loan's card opens with. A plan for a term states the amount over it

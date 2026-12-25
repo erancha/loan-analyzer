@@ -23,7 +23,7 @@ from app_world import DANA_TOKEN, World
 from fastapi import FastAPI
 from langchain_core.messages import AIMessage
 
-from fakes import NOW, Clock, InMemoryCheckEventStore, InMemoryCheckRepository
+from fakes import NOW, Clock, InMemoryCheckEventStore, InMemoryCheckRepository, SnapshotTransaction
 from loan_agent.adapters.memory_bus import InMemoryEventBus
 from loan_agent.application.event_sink import CheckEventSink
 from loan_agent.domain.models import Check, Finances
@@ -178,7 +178,7 @@ class RacingStore(InMemoryCheckEventStore):
         checks.rows["c1"] = Check("c1", "1001", NOW, None, None, None, None, Finances())
         super().__init__(checks, Clock())
         self.bus = InMemoryEventBus()
-        self.sink = CheckEventSink(self, self.bus)
+        self.sink = CheckEventSink(self, self.bus, SnapshotTransaction())
 
     async def list(self, check_id: str, after_seq: int) -> list[StoredEvent]:
         await self.sink.emit(check_id, "before.snapshot", {})
@@ -220,7 +220,7 @@ class CompletingStore(InMemoryCheckEventStore):
         checks.rows["c1"] = Check("c1", "1001", NOW, None, None, None, None, Finances())
         super().__init__(checks, Clock())
         self.bus = InMemoryEventBus()
-        self.sink = CheckEventSink(self, self.bus)
+        self.sink = CheckEventSink(self, self.bus, SnapshotTransaction())
 
     async def list(self, check_id: str, after_seq: int) -> list[StoredEvent]:
         await self.sink.publish_live(check_id, "message.delta", {"message_id": "m1", "text": "ש"})

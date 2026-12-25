@@ -4,7 +4,7 @@
  * the sends of the person's messages and of a request for an option's repayment schedule, and the
  * saves of a term, finances and an awaiting offer's answer.
  */
-import { apiDelete, apiGet, apiPost, apiPut } from './client.ts'
+import { apiDelete, apiGet, apiPost, apiPostFile, apiPut } from './client.ts'
 import type {
   AccountData,
   CheckSummary,
@@ -13,6 +13,7 @@ import type {
   FormOffer,
   MortgageOffer,
   ReadingKind,
+  StatementCorrection,
 } from './types.ts'
 
 /** The person's live checks, the count of their archived ones, and the market rates every
@@ -49,14 +50,9 @@ export function deleteCheck(id: string): Promise<void> {
   return apiDelete(`/api/checks/${id}`)
 }
 
-export const MORTGAGE_SAMPLE_PATH = '/api/mortgage-sample'
-
-/** The sample mortgage a mortgage folder offers to fill the chat box with; the agent loads it,
- * sent unchanged in a folder, with no model call. */
-export async function mortgageSample(): Promise<string> {
-  const sample: { text: string } = await apiGet(MORTGAGE_SAMPLE_PATH)
-  return sample.text
-}
+/** The sample payoff statement among the page's own files, which an empty mortgage folder
+ * offers to download; uploaded unchanged, the agent shows it with no model call. */
+export const SAMPLE_STATEMENT_PATH = '/sample-payoff-statement.pdf'
 
 /** Makes a new check a mortgage folder, which never holds a loan; a 409 when the check holds a
  * loan or a message, or is a folder already. */
@@ -87,6 +83,24 @@ export type MortgagePlan = { amount: string; prime_share: string; offer?: Mortga
   | { term_months: number }
   | { payment_limit: string }
 )
+
+/** Sends the person's payoff statement, a PDF, to an empty folder: the server reads it as the
+ * folder's turn and shows the tracks read for confirmation. Refused with 422 and a reason for a
+ * file with no text to read, and with 413 for a file over the size limit. */
+export function sendStatement(id: string, file: Blob): Promise<void> {
+  return apiPostFile(`/api/checks/${id}/statement`, file)
+}
+
+/** Saves the tracks of the statement last read as the person corrected them on its card; the
+ * server checks each track's payment again and sends them back on the event stream. */
+export function correctStatement(id: string, tracks: StatementCorrection[]): Promise<void> {
+  return apiPut(`/api/checks/${id}/statement`, { tracks })
+}
+
+/** Confirms the tracks last read from the person's statement: the server loads them. */
+export function confirmStatement(id: string): Promise<void> {
+  return apiPost(`/api/checks/${id}/statement-confirmation`, {})
+}
 
 /** Plans a new mortgage in an empty folder: the server loads the planned tracks as checks of
  * their own; refused (422) when the engine cannot plan it. */

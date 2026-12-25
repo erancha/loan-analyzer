@@ -600,6 +600,14 @@ fieldset.field.changed {
   max-width: min(80%, var(--form-card-width));
 }
 
+/* The two links of the note's sentence read as links at a glance, underlined in the accent
+   colour, since nothing else in the note is a control. */
+.folder-note > p .link-button,
+.folder-note > p a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 /* A folder's plan form takes the new-loan card's panels and full-width button. Its choice of how
    the term is decided is titled as the new-loan card's choices are. */
 .plan-form {
@@ -766,8 +774,7 @@ fieldset.field.changed {
   text-overflow: ellipsis;
 }
 
-.choice-box > button::after,
-.chip-menu > .sample-chip::after {
+.choice-box > button::after {
   flex: none;
   width: 0.4em;
   height: 0.4em;
@@ -777,8 +784,7 @@ fieldset.field.changed {
   content: "";
 }
 
-.choice-box > ul,
-.chip-menu > ul {
+.choice-box > ul {
   position: absolute;
   z-index: 2;
   inset-inline-start: 0;
@@ -805,38 +811,6 @@ fieldset.field.changed {
 
 .choice-box li[aria-selected="true"] {
   color: var(--accent);
-}
-
-/* A chip that opens a menu: a chevron at the chip's end, and the menu floating under it in the
-   drop-down's frame, at the conversation's small-print size, each item on one line. */
-.chip-menu {
-  position: relative;
-}
-
-.chip-menu > .sample-chip::after {
-  display: inline-block;
-  margin-inline-start: 0.4em;
-}
-
-.chip-menu > ul {
-  font-size: 0.8rem;
-}
-
-.chip-menu [role="menuitem"] {
-  display: block;
-  width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  text-align: start;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.chip-menu [role="menuitem"]:hover {
-  background: var(--side);
 }
 
 /* An example or a hint in any empty box of the page is fainter than the labels and the typed
@@ -3273,4 +3247,159 @@ body:has(.demo-starting) .demo-tap {
   margin-top: 10px;
   text-align: center;
   font-size: 0.9rem;
+}
+
+/* The upload button of an empty mortgage folder's chat box: a paperclip with no fill, beside the
+   box, so it reads as a quieter action than send. */
+.chat-input .chat-input-attach {
+  display: flex;
+  padding: 10px 6px;
+  background: none;
+  color: var(--accent);
+}
+
+.chat-input .chat-input-attach:disabled {
+  color: var(--mute);
+}
+
+/* The statement chosen for upload, above the box across the form's width: its name with a
+   button that removes it, and under it what happens to the file. */
+.chat-input:has(.chat-input-file) {
+  flex-wrap: wrap;
+}
+
+.chat-input-file {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: 2px;
+}
+
+.chat-input-file-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.chat-input-file-kind {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: var(--fine-print);
+}
+
+.chat-input .chat-input-file-remove {
+  padding: 0 6px;
+  background: none;
+  color: var(--mute);
+}
+
+.chat-input-file-note,
+.statement-missed {
+  font-size: var(--fine-print);
+}
+
+.chat-input-file-note {
+  color: var(--mute);
+}
+
+/* A read statement's card: a track's name and kind may wrap, its figures never do. */
+.statement-table th[scope='row'] {
+  font-weight: 400;
+}
+
+.statement-table tfoot th,
+.statement-table tfoot td {
+  font-weight: 600;
+}
+
+.statement-missed {
+  margin: 6px 0 0;
+  color: var(--rate-high);
+}
+
+.statement-confirm {
+  margin-top: 8px;
+}
+
+.statement-table .link-button {
+  text-decoration: underline;
+}
+
+/* On a phone the last month gives way, so the amounts keep their width. */
+@media (max-width: 600px) {
+  .statement-table th:nth-child(4),
+  .statement-table td:nth-child(4) {
+    display: none;
+  }
+}
+
+/* A track of a read statement that needs the person's eye: its computed payment is far from the
+   statement's, or it cannot load. */
+.statement-table tr.statement-flagged > * {
+  background: var(--amber-bg);
+}
+
+.statement-match {
+  margin: 6px 0 0;
+  color: var(--green);
+  font-size: var(--fine-print);
+}
+
+/* A track's edit form, under its row across the table's width: two boxes a line, each under its
+   label, then the buttons, with the removal at the far end. */
+.statement-table .statement-edit-row > td {
+  padding: 0;
+  white-space: normal;
+}
+
+.statement-edit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  text-align: start;
+}
+
+.statement-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--mute);
+  font-size: var(--fine-print);
+}
+
+.statement-edit input,
+.statement-edit select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.statement-edit-error,
+.statement-edit-actions {
+  grid-column: 1 / -1;
+}
+
+.statement-edit-error {
+  margin: 0;
+  color: var(--rate-high);
+  font-size: var(--fine-print);
+}
+
+.statement-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.statement-edit-actions .statement-edit-remove {
+  margin-inline-start: auto;
+  color: var(--rate-high);
 }

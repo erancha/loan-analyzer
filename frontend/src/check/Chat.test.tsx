@@ -14,6 +14,9 @@ import {
   TO_CARD,
   TO_CARD_PANE,
   TO_OFFER,
+  SEND_BUTTON,
+  STATEMENT_CARD,
+  STATEMENT_UPLOAD,
 } from './copy.ts'
 import {
   awaitingAvis,
@@ -1310,4 +1313,116 @@ test('a schedule entry shows its table in the conversation', () => {
   renderChat({ messages: [{ id: 'l-2', role: 'schedule', schedule: scheduleOf() }] })
 
   expect(screen.getByRole('region', { name: /^לוח סילוקין בתנאי היום/ })).toBeInTheDocument()
+})
+
+const statementEntry: ChatEntry = {
+  id: 'st-5',
+  role: 'statement',
+  statement: {
+    bank: "בנק א'",
+    issued: null,
+    total_payoff: null,
+    total_payment: null,
+    fees: null,
+    missed: [],
+    tracks: [
+      {
+        name: 'מסלול 5',
+        rate_kind: 'fixed',
+        rate: '3.99',
+        cpi_linked: false,
+        amount: '117283.19',
+        months: 144,
+        end: '2038-12',
+        linkage: null,
+        next_payment: '1026.27',
+        next_change: null,
+      },
+    ],
+  },
+}
+
+function renderUploadChat(messages: ChatEntry[] = exchange) {
+  const onUpload = vi.fn((_file: File) => Promise.resolve(true))
+  const onConfirmStatement = vi.fn(() => Promise.resolve())
+  render(
+    <Chat
+      {...noQuestion}
+      messages={messages}
+      turn="idle"
+      failure={null}
+      notice={null}
+      onSend={vi.fn()}
+      onUpload={onUpload}
+      statementActions={{ onConfirm: onConfirmStatement, onCorrect: vi.fn() }}
+    />,
+  )
+  return { onUpload, onConfirmStatement }
+}
+
+/** The file input the upload button opens. */
+function filePicker(): HTMLInputElement {
+  const picker = document.querySelector<HTMLInputElement>('input[type="file"]')
+  if (picker === null) throw new Error('the chat holds no file input')
+  return picker
+}
+
+const statementFile = () => new File(['%PDF-1.4'], 'נתונים לסילוק.pdf', { type: 'application/pdf' })
+
+test('a chat with no upload offers no file button', () => {
+  renderChat()
+
+  expect(screen.queryByRole('button', { name: STATEMENT_UPLOAD.attach })).not.toBeInTheDocument()
+})
+
+test('a chosen statement shows in the box with what happens to it, and send uploads it', async () => {
+  const { onUpload } = renderUploadChat()
+  expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', STATEMENT_UPLOAD.placeholder)
+  expect(screen.getByRole('button', { name: STATEMENT_UPLOAD.attach })).toBeEnabled()
+  const file = statementFile()
+
+  await userEvent.upload(filePicker(), file)
+
+  expect(screen.getByText('נתונים לסילוק.pdf')).toBeInTheDocument()
+  expect(screen.getByText(STATEMENT_UPLOAD.privacy)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: SEND_BUTTON }))
+  expect(onUpload).toHaveBeenCalledWith(file)
+  expect(screen.queryByText('נתונים לסילוק.pdf')).not.toBeInTheDocument()
+})
+
+test('a chosen statement can be taken out of the box before it is sent', async () => {
+  const { onUpload } = renderUploadChat()
+  await userEvent.upload(filePicker(), statementFile())
+
+  await userEvent.click(screen.getByRole('button', { name: STATEMENT_UPLOAD.remove }))
+
+  expect(screen.queryByText('נתונים לסילוק.pdf')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: SEND_BUTTON })).toBeDisabled()
+  expect(onUpload).not.toHaveBeenCalled()
+})
+
+test('a read statement waits on its card, and its button confirms it', async () => {
+  const { onConfirmStatement } = renderUploadChat([...exchange, statementEntry])
+
+  await userEvent.click(screen.getByRole('button', { name: STATEMENT_CARD.confirm }))
+
+  expect(onConfirmStatement).toHaveBeenCalledOnce()
+})
+
+test('a statement whose tracks loaded keeps its card without the button', () => {
+  const added = { created: [], skipped: [] }
+  renderUploadChat([
+    ...exchange,
+    statementEntry,
+    { id: 'ta-9', role: 'tracksAdded', added, at: AT },
+  ])
+
+  expect(screen.getByText(STATEMENT_CARD.title)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: STATEMENT_CARD.confirm })).not.toBeInTheDocument()
+})
+
+test('only the statement read last waits for a confirmation', () => {
+  renderUploadChat([...exchange, statementEntry, { ...statementEntry, id: 'st-8' }])
+
+  expect(screen.getAllByRole('button', { name: STATEMENT_CARD.confirm })).toHaveLength(1)
 })

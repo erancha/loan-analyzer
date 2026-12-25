@@ -118,6 +118,28 @@ that holds an option or an awaiting offer, reach the model, and only those count
   folder or a folder that holds a track; 422 for a body outside those ranges and, with the reason,
   for a plan the engine refuses, such as one with a track under 1,000 ₪; otherwise the errors of a
   message.
+- `POST /api/checks/{check_id}/statement` — the person's payoff statement from their bank, a PDF as
+  the request's body, 5 MB at most and 40 pages at most, in an empty mortgage folder or in a check
+  with no loan and no message, which becomes a folder. The file's text is read by a model call of
+  its own ([agent](architecture/agent.md#turns-and-the-turn-cap)), counted as a message; the tracks
+  read follow on the event stream as `statement.read` and wait for the person's confirmation, and
+  the file is not kept. The page's sample statement is read from a stored reading, with no model
+  call, and is not counted. Answers 202; 413 for a larger body; 422 with `reason` for a file with no
+  text to read (`not_pdf`, `protected`, `no_text`, `too_long`); 409 for a check that holds a loan, a
+  message or a track; otherwise the errors of a message.
+- `PUT /api/checks/{check_id}/statement` — the tracks of the statement last read, as the person
+  corrected them on its card: `{tracks}`, every track the card still holds, each with `name`,
+  `rate_kind` (`fixed`, `prime` or `changing`), `rate` (for a prime track, the margin),
+  `cpi_linked`, `amount`, `end` and `next_change` (months as `YYYY-MM`), `linkage`,
+  `next_payment`, `payoff` and `edited`; from 1 to 12 tracks. The corrected tracks follow on the
+  event stream as a `statement.read` with `revised` true, each track's payment checked again; no
+  turn runs and no message is counted. Answers 204; 409 for a check with no read statement or a
+  folder that holds a track; 422 for a body the card could not have sent.
+- `POST /api/checks/{check_id}/statement-confirmation` — the person's confirmation of the tracks
+  last read from their statement, with no body: the tracks load as checks of their own with no
+  model call, uncounted, under the bank the statement names, their text stored as the person's
+  message. Answers 202; 409 for a check with no read statement or a folder that holds a track;
+  otherwise the errors of a message.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
   on a check that holds an option or an awaiting offer, a model turn.

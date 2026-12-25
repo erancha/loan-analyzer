@@ -46,6 +46,7 @@ import type {
   RecommendationPresented,
   OptionData,
   RefinanceShown,
+  StatementRead,
   ScenarioShown,
   ScheduleShown,
   TrackLoaded,
@@ -123,6 +124,13 @@ export interface RefinanceEntry {
   id: string
   role: 'refinance'
   refinance: RefinanceShown
+}
+
+/** A payoff statement the person uploaded, as read; it sits where the upload's turn ended. */
+export interface StatementEntry {
+  id: string
+  role: 'statement'
+  statement: StatementRead
 }
 
 export interface ScheduleEntry {
@@ -276,6 +284,7 @@ export type ChatEntry =
   | ScenarioEntry
   | ScenarioLinkEntry
   | RefinanceEntry
+  | StatementEntry
   | RefinanceLinkEntry
   | ScheduleEntry
   | ArchiveEntry
@@ -596,6 +605,28 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
           ...state.messages,
           { id: `sl-${event.seq}`, role: 'scenario-link', tableId: table.id },
         ],
+      }
+    }
+    case 'statement.read': {
+      if (event.data.revised !== true) {
+        return {
+          ...state,
+          messages: [
+            ...state.messages,
+            { id: `st-${event.seq}`, role: 'statement', statement: event.data },
+          ],
+        }
+      }
+      // The person's corrections take the place of the statement they corrected, where it sits.
+      const shown = state.messages.findLastIndex((entry) => entry.role === 'statement')
+      if (shown === -1) throw new Error(`statement.read ${event.seq} revises no statement`)
+      return {
+        ...state,
+        messages: state.messages.map((entry, index) =>
+          index === shown && entry.role === 'statement'
+            ? { ...entry, statement: event.data }
+            : entry,
+        ),
       }
     }
     case 'refinance.shown':

@@ -18,8 +18,11 @@ Core building blocks:
   one's text in fragments followed by its tool calls, and records what it was given
 """
 
+import copy
 import json
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -774,6 +777,49 @@ class RecordingMailer:
         if self.error is not None:
             raise self.error
         self.sent.append(SentMail(tuple(to), subject, body))
+
+
+class FakeTextReader:
+    """The TextReader port: answers the readings given, in order, and keeps the texts it read."""
+
+    def __init__(self, *readings: Mapping[str, object] | Exception) -> None:
+        self.readings = list(readings)
+        self.read_texts: list[tuple[str, str, str]] = []
+
+    async def read(self, text: str, *, check_id: str, user_id: str) -> Mapping[str, object]:
+        self.read_texts.append((text, check_id, user_id))
+        reading = self.readings.pop(0)
+        if isinstance(reading, Exception):
+            raise reading
+        return reading
+
+
+class SnapshotTransaction:
+    """The Transaction port over in-memory fakes: a block that raises puts every given fake back
+    as it was when the block opened, and a block inside another joins it."""
+
+    def __init__(self, *fakes: object) -> None:
+        self._fakes = fakes
+        self._open: ContextVar[bool] = ContextVar("snapshot_open", default=False)
+
+    @asynccontextmanager
+    async def __call__(self) -> AsyncIterator[None]:
+        if self._open.get():
+            yield
+            return
+        # The fakes hold one another, so each stays itself in the copies of the others.
+        kept = {id(fake): fake for fake in self._fakes}
+        before = [copy.deepcopy(vars(fake), kept) for fake in self._fakes]
+        opened = self._open.set(True)
+        try:
+            yield
+        except BaseException:
+            for fake, state in zip(self._fakes, before, strict=True):
+                vars(fake).clear()
+                vars(fake).update(state)
+            raise
+        finally:
+            self._open.reset(opened)
 
 
 @dataclass(frozen=True)

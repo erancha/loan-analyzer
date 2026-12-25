@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   CEILING_LABEL,
   CONTINUE,
-  FOLDER_PLAN_CHIP,
+  FOLDER_PLAN_LINK,
   MORTGAGE_PLAN_FORM,
   MORTGAGE_PURPOSE,
   OPENING_MODE,
@@ -47,7 +47,7 @@ test("the plan form, open on the amount, is filled step by step, the bank's offe
     emptied: false,
     sent: { sends: '.plan-form' },
     restores: [
-      { press: FOLDER_PLAN_CHIP, within: '.folder-note' },
+      { press: FOLDER_PLAN_LINK, within: '.folder-note' },
       { box: MORTGAGE_PLAN_FORM.amount, value: '1000000' },
     ],
   })

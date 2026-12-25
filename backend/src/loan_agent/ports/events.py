@@ -70,6 +70,9 @@ MORTGAGE_FOLDER = "mortgage.folder"
 # the plan ran at, the largest first payment the person asked for or null when they gave a term,
 # and the tracks' first payments together.
 MORTGAGE_PLANNED = "mortgage.planned"
+# Stored on a mortgage folder once a statement the person uploaded is read: its totals, the
+# totals its tracks miss and each track's figures, which wait for the person's confirmation.
+STATEMENT_READ = "statement.read"
 SCENARIO_SHOWN = "scenario.shown"
 SCENARIO_RECALLED = "scenario.recalled"
 # Stored on a mortgage folder: the comparison of its named tracks with the market's average, a

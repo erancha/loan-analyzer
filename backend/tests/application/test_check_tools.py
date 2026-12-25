@@ -36,6 +36,7 @@ from fakes import (
     InMemoryRecommendationRepository,
     RecordedEvent,
     RecordingSink,
+    SnapshotTransaction,
     engine_fixture,
     reading,
     readings_of,
@@ -183,6 +184,7 @@ async def world() -> World:
         plans=plans,
         engine=engine,
         sink=sink,
+        transaction=SnapshotTransaction(checks, options, awaiting, recommendations, plans, sink),
         clock=clock,
         new_id=new_id,
     )
@@ -3461,6 +3463,27 @@ async def test_the_sample_files_tracks_create_three_checks(track_world: World) -
     assert added(world)["skipped"] == []
 
 
+async def test_a_load_cut_short_leaves_no_track_and_no_event(
+    track_world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = track_world
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    events_before = list(world.sink.events)
+
+    async def fail(*args: object) -> None:
+        raise RuntimeError("the plan was not saved")
+
+    monkeypatch.setattr(world.plans, "load", fail)
+
+    with pytest.raises(RuntimeError, match="the plan was not saved"):
+        await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+
+    assert created_checks(world) == []
+    assert world.sink.events == events_before
+    assert world.checks.rows[CHECK].folder_lender is None
+    assert await world.options.list(CHECK) == []
+
+
 async def test_the_first_loaded_tracks_name_the_folders_lender(track_world: World) -> None:
     world = track_world
     world.engine.simulations = list(SAMPLE_SIMULATIONS)
@@ -4099,6 +4122,7 @@ async def loaded_check(
         plans=world.plans,
         engine=world.engine,
         sink=world.sink,
+        transaction=world.tools._deps.transaction,
         clock=world.clock,
         new_id=world.new_id,
     )

@@ -134,6 +134,18 @@ from loan_agent.application.mortgage_plan import (
 from loan_agent.application.mortgage_sample import SAMPLE_TRACKS, is_sample
 from loan_agent.application.mortgage_text import described_tracks, mortgage_text
 from loan_agent.application.prime_average import margin_text
+from loan_agent.application.statement import (
+    CorrectedTrack,
+    StatementReadingError,
+    payment_checks,
+    recorded_figures,
+    revised_record,
+    shown_track,
+    statement_figures,
+    statement_from,
+    statement_record,
+)
+from loan_agent.application.statement_sample import is_sample_statement, sample_reading
 from loan_agent.domain.errors import (
     CheckArchivedError,
     CheckNotFreshError,
@@ -141,6 +153,8 @@ from loan_agent.domain.errors import (
     FolderHoldsNoLoanError,
     NotAdminError,
     PlanNeedsEmptyFolderError,
+    StatementNeedsEmptyCheckError,
+    StatementNotReadError,
     TurnConflictError,
     TurnLimitError,
 )
@@ -177,11 +191,13 @@ from loan_agent.ports.events import (
     RECOMMENDATION_PRESENTED,
     SCENARIO_SHOWN,
     SCHEDULE_SHOWN,
+    STATEMENT_READ,
     TERM_SET,
     TURN_FAILED,
     TURN_STATUS,
     EventSink,
 )
+from loan_agent.ports.reading import TextReader
 from loan_agent.ports.repositories import CheckEventStore, CheckRepository, StoredEvent
 
 log = structlog.get_logger(__name__)
@@ -280,6 +296,25 @@ OFFER_TRACKS_LOADED = (
     "nothing more of them unless asked. They are that bank's offer, not yet taken, and not a "
     "mortgage the person holds. A table comparing each track with the market's average is "
     "already on the person's screen."
+)
+# The person's message that an uploaded statement is stored as.
+STATEMENT_SENT = "העליתי דוח יתרות לסילוק."
+NOT_A_STATEMENT = (
+    "לא מצאתי בקובץ פרטים של משכנתא. אפשר להעלות דוח יתרות לסילוק מהבנק, או לתאר את המסלולים בצ'אט."
+)
+STATEMENT_UNREADABLE = (
+    "לא הצלחתי לקרוא את כל נתוני הדוח. אפשר לנסות שוב, או לתאר את המסלולים בצ'אט."
+)
+# What a mortgage folder's conversation records of a statement read and shown for confirmation.
+STATEMENT_SHOWN = (
+    "The person uploaded their bank's payoff statement, and the tracks read from it are on "
+    "their screen with a button that confirms them; nothing is loaded until they confirm."
+)
+# The same once the person confirmed and the tracks loaded.
+STATEMENT_TRACKS_LOADED = (
+    "The person confirmed the tracks read from their bank's payoff statement, and they loaded "
+    "as checks of their own; the screen lists them, so say nothing more of them unless asked. "
+    "They are the mortgage the person holds."
 )
 # A turn this long or longer is logged with its time and model calls.
 SLOW_TURN = timedelta(seconds=15)
@@ -397,7 +432,12 @@ class CheckRunner:
         clock: Callable[[], datetime],
         retry: RetryRoute | None,
         admins: AdminRoute | None,
+        statement_reader: TextReader,
+        pdf_text: Callable[[bytes], str],
     ) -> None:
+        """pdf_text gives an uploaded PDF's text, or raises UnreadablePdfError."""
+        self._statement_reader = statement_reader
+        self._pdf_text = pdf_text
         self._graph = graph
         self._retry_route = retry
         self._admin_route = admins
@@ -560,6 +600,142 @@ class CheckRunner:
             user,
             check_id,
             mortgage_text(lender, figures, offer=offer is not None),
+            answer,
+            reaches_model=False,
+            before=refuse_unless_empty,
+        )
+
+    async def send_statement(self, user: User, check_id: str, data: bytes) -> None:
+        """A PDF of the person's payoff statement, uploaded where a mortgage can start: an empty
+        mortgage folder, or a check with no loan and no message, which becomes a folder. The
+        file's text is read by the statement reader as the check's turn, counted as a message,
+        and the tracks read are shown for the person's confirmation; nothing loads before it,
+        and the file is not kept. The page's sample statement is shown from its stored reading,
+        with no model call, and is not counted. It raises as send does, UnreadablePdfError for a
+        file with no text to read and StatementNeedsEmptyCheckError for any other check; nothing
+        is recorded then."""
+        sample = is_sample_statement(data)
+        if sample:
+
+            async def read() -> Mapping[str, object]:
+                return sample_reading(self._clock().date())
+
+        else:
+            text = await asyncio.to_thread(self._pdf_text, data)
+
+            async def read() -> Mapping[str, object]:
+                return await self._statement_reader.read(text, check_id=check_id, user_id=user.id)
+
+        async def start_mortgage() -> None:
+            check = await self._checks.get(user.id, check_id)
+            await self._refuse_unless_mortgage_can_start(user, check)
+            if not check.folder:
+                await self._checks.set_folder(check_id)
+                await self._sink.emit(check_id, MORTGAGE_FOLDER, {})
+
+        async def answer(user_id: str, check_id: str, sent: str) -> None:
+            await self._answer_statement(user_id, check_id, sent, read)
+
+        await self._start(
+            user, check_id, STATEMENT_SENT, answer, reaches_model=not sample, before=start_mortgage
+        )
+
+    async def _refuse_unless_mortgage_can_start(self, user: User, check: Check) -> None:
+        """Raises StatementNeedsEmptyCheckError unless check is a folder with no track, or holds
+        no loan and no message of the person's."""
+        if check.folder:
+            empty = not await self._tracks_of(user, check)
+        else:
+            events = await self._events.list(check.id, 0)
+            empty = check.loan is None and all(event.type != MESSAGE_USER for event in events)
+        if not empty:
+            raise StatementNeedsEmptyCheckError(check.id)
+
+    async def _answer_statement(
+        self,
+        user_id: str,
+        check_id: str,
+        sent: str,
+        read: Callable[[], Awaitable[Mapping[str, object]]],
+    ) -> None:
+
+        async def reply(tools: CheckTools) -> AIMessage:
+            reading = await read()
+            try:
+                statement = statement_from(reading)
+                if statement is None:
+                    return await self._say(check_id, NOT_A_STATEMENT)
+                today = self._clock().date()
+                prime = await self._prime()
+                figures = statement_figures(statement, today, prime)
+            except StatementReadingError as error:
+                # A warning, so the shipped log level shows a reading code could not use.
+                log.warning("statement reading refused", check_id=check_id, reason=str(error))
+                return await self._say(check_id, STATEMENT_UNREADABLE)
+            checks = await payment_checks(
+                figures, statement.bank, self._tool_deps.engine, today, prime
+            )
+            record = statement_record(statement, figures, checks, today)
+            await self._sink.emit(check_id, STATEMENT_READ, record)
+            return AIMessage(STATEMENT_SHOWN)
+
+        await self._answer_without_model(user_id, check_id, sent, "statement reading", reply)
+
+    async def _prime(self) -> Decimal:
+        """Today's prime, in annual percent."""
+        return (await self._tool_deps.engine.market_series(1)).prime[-1].value
+
+    async def correct_statement(
+        self, user: User, check_id: str, tracks: Sequence[CorrectedTrack]
+    ) -> None:
+        """The tracks of the statement last read, as the person corrected them on its card:
+        recorded as a statement.read that takes that card's place, each track's payment checked
+        again. No turn runs and no message is counted. It raises StatementNotReadError for a
+        check with no read statement, and StatementNeedsEmptyCheckError for a folder that holds
+        a track; nothing is recorded then."""
+        check = await self._checks.get(user.id, check_id)
+        read = await self._sink.latest(check_id, STATEMENT_READ)
+        if read is None:
+            raise StatementNotReadError(check_id)
+        await self._refuse_unless_mortgage_can_start(user, check)
+        today = self._clock().date()
+        figures = [shown_track(track, today).figures for track in tracks]
+        checks = await payment_checks(
+            figures,
+            cast(str | None, read["bank"]),
+            self._tool_deps.engine,
+            today,
+            await self._prime(),
+        )
+        await self._sink.emit(check_id, STATEMENT_READ, revised_record(read, tracks, checks, today))
+
+    async def confirm_statement(self, user: User, check_id: str) -> None:
+        """The person's confirmation of the tracks last read from their statement: they load
+        into the folder with no model call, as a planned mortgage's do, under the bank the
+        statement names. It raises as send does, the cap aside, StatementNotReadError for a
+        check with no read statement, and StatementNeedsEmptyCheckError for a folder that holds
+        a track; nothing is recorded then."""
+        await self._checks.get(user.id, check_id)
+        read = await self._sink.latest(check_id, STATEMENT_READ)
+        if read is None:
+            raise StatementNotReadError(check_id)
+        figures = recorded_figures(read)
+        lender = cast(str | None, read["bank"])
+        tracks = described_tracks(lender, figures)
+
+        async def refuse_unless_empty() -> None:
+            check = await self._checks.get(user.id, check_id)
+            await self._refuse_unless_mortgage_can_start(user, check)
+
+        async def answer(user_id: str, check_id: str, text: str) -> None:
+            await self._answer_loaded_mortgage(
+                user_id, check_id, text, tracks, STATEMENT_TRACKS_LOADED, "statement load"
+            )
+
+        await self._start(
+            user,
+            check_id,
+            mortgage_text(lender, figures),
             answer,
             reaches_model=False,
             before=refuse_unless_empty,
@@ -1245,18 +1421,23 @@ class CheckRunner:
         folder's plan was made with. A planned mortgage's
         request is stored after the load, a bank's offer among it is then compared with the
         market's averages as a table, and a notice is shown to the person after it and recorded
-        after note."""
+        after note. The tracks, the request, the comparison and the notice are one save, so a
+        failure among them leaves the folder as it was; the conversation each track's check
+        opens with is recorded after that save, in LangGraph's own storage."""
 
         async def reply(tools: CheckTools) -> AIMessage:
-            await tools.add_mortgage_tracks(tracks, text, terms)
+            said = None
+            async with self._tool_deps.transaction():
+                await tools.add_mortgage_tracks(tracks, text, terms)
+                if planned is not None:
+                    await self._sink.emit(check_id, MORTGAGE_PLANNED, planned)
+                    if "offer" in planned:
+                        await tools.show_offer_comparison()
+                if notice is not None:
+                    said = await self._say(check_id, notice)
             await self._start_loaded_track_conversations(user_id, check_id)
-            if planned is not None:
-                await self._sink.emit(check_id, MORTGAGE_PLANNED, planned)
-                if "offer" in planned:
-                    await tools.show_offer_comparison()
-            if notice is None:
+            if said is None:
                 return AIMessage(note)
-            said = await self._say(check_id, notice)
             return AIMessage(f"{note}\n\n{notice}", id=said.id)
 
         await self._answer_without_model(user_id, check_id, text, what, reply)

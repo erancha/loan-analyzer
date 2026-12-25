@@ -65,10 +65,11 @@ Each table, with its primary key and its index:
   counted messages (`message.counted`), kept only while the turn cap's window still counts them
   ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
 - `model_calls` (`id`; `created_at`) — one answered call of the AI model: its check and person,
-  its kind (a turn, a follow-up, a retry turn), the model, the tokens billed at each rate with the
-  reasoning tokens among them, its seconds and its dollars. It names the check and the person
-  without a foreign key, so deleting the check or resetting the person keeps the spend. It is the
-  one record of the model's cost: `docker-helper.sh --costs` and the dashboard read it.
+  its kind (a turn, a follow-up, a retry turn, a statement), the model, the tokens billed at each
+  rate with the reasoning tokens among them, its seconds and its dollars. It names the check and
+  the person without a foreign key, so deleting the check or resetting the person keeps the
+  spend. It is the one record of the model's cost: `docker-helper.sh --costs` and the dashboard
+  read it.
 
 - `reminders_sent` (`kind`) — the day the admins were last emailed each kind of reminder; the one
   kind is `prime_average` ([Workers](workers.md#remind_admins)).

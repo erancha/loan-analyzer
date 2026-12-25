@@ -22,6 +22,7 @@ from fakes import (
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     RecordingSink,
+    SnapshotTransaction,
     awaiting_offer,
     engine_fixture,
 )
@@ -56,14 +57,21 @@ EARLIER_CHECK = "check-0"
 async def deps() -> ToolDeps:
     checks = InMemoryCheckRepository()
     await checks.add(Check(CHECK, PERSON, NOW, None, None, None, None, Finances()))
+    options, awaiting = InMemoryOptionRepository(), InMemoryAwaitingOfferRepository()
+    recommendations, plans = (
+        InMemoryRecommendationRepository(),
+        InMemoryMortgagePlanRepository(checks),
+    )
+    sink = RecordingSink()
     return ToolDeps(
         checks=checks,
-        options=InMemoryOptionRepository(),
-        awaiting=InMemoryAwaitingOfferRepository(),
-        recommendations=InMemoryRecommendationRepository(),
-        plans=InMemoryMortgagePlanRepository(checks),
+        options=options,
+        awaiting=awaiting,
+        recommendations=recommendations,
+        plans=plans,
         engine=FakeLoanEngine(),
-        sink=RecordingSink(),
+        sink=sink,
+        transaction=SnapshotTransaction(checks, options, awaiting, recommendations, plans, sink),
         clock=Clock(),
         new_id=Ids("option"),
     )

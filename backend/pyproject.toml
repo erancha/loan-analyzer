@@ -26,6 +26,7 @@ dependencies = [
     "opentelemetry-exporter-prometheus>=0.67b1",
     "opentelemetry-instrumentation-fastapi>=0.67b1",
     "prometheus-client>=0.26",
+    "pypdfium2>=5.16",
 ]
 
 [project.optional-dependencies]
@@ -68,7 +69,7 @@ files = ["src"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*"]
+module = ["testcontainers.*", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [tool.importlinter]

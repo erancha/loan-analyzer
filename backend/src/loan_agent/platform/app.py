@@ -45,6 +45,7 @@ from loan_agent.adapters.chat_model import build_chat_model, instructions_messag
 from loan_agent.adapters.engine_mcp import McpLoanEngine
 from loan_agent.adapters.google_tokens import GoogleTokenVerifier, JwksKeys, StaticKey
 from loan_agent.adapters.memory_bus import InMemoryEventBus
+from loan_agent.adapters.pdf_text import pdf_text
 from loan_agent.adapters.postgres.repositories import (
     PostgresAwaitingOfferRepository,
     PostgresCheckEventStore,
@@ -56,10 +57,12 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresReminderLog,
 )
 from loan_agent.adapters.smtp_mailer import SmtpMailer
+from loan_agent.adapters.structured_reader import StructuredReader
 from loan_agent.application.agent_graph import SYSTEM_PROMPT, build_agent_graph
 from loan_agent.application.check_tools import ToolDeps
 from loan_agent.application.event_sink import CheckEventSink
 from loan_agent.application.prime_average import remind_if_due
+from loan_agent.application.statement import READING_INSTRUCTION, READING_SCHEMA
 from loan_agent.platform.api import auth, checks, events
 from loan_agent.platform.check_runner import AdminRoute, CheckRunner, RetryRoute
 from loan_agent.platform.checkpointer import libpq_dsn, open_checkpointer
@@ -116,6 +119,12 @@ async def production_infrastructure(settings: Settings) -> AsyncIterator[Infrast
         follow_up_model = build_chat_model(
             settings.llm_model, api_key, "follow-up", calls, settings.llm_follow_up_effort
         )
+        statement_reader = StructuredReader(
+            build_chat_model(settings.llm_model, api_key, "statement", calls),
+            READING_INSTRUCTION,
+            "mortgage_reading",
+            READING_SCHEMA,
+        )
         retry_model = (
             None
             if settings.llm_retry_model is None
@@ -136,11 +145,13 @@ async def production_infrastructure(settings: Settings) -> AsyncIterator[Infrast
             recommendations=PostgresRecommendationRepository(sessions),
             plans=PostgresMortgagePlanRepository(sessions),
             events=PostgresCheckEventStore(sessions),
+            transaction=sessions.transaction,
             engine=engine,
             engine_tools=engine_tools,
             model=model,
             follow_up_model=follow_up_model,
             retry_model=retry_model,
+            statement_reader=statement_reader,
             checkpointer=checkpointer,
             ready=ready,
             clock=utc_now,
@@ -242,7 +253,7 @@ def create_app(
                 stack.enter_context(serve_metrics(settings.agent_metrics_port))
             opened = await stack.enter_async_context(infrastructure(settings))
             bus = InMemoryEventBus()
-            sink = CheckEventSink(opened.events, bus)
+            sink = CheckEventSink(opened.events, bus, opened.transaction)
             tool_deps = ToolDeps(
                 checks=opened.checks,
                 options=opened.options,
@@ -251,6 +262,7 @@ def create_app(
                 plans=opened.plans,
                 engine=opened.engine,
                 sink=sink,
+                transaction=sink.saved_together,
                 clock=opened.clock,
                 new_id=lambda: str(uuid.uuid4()),
             )
@@ -308,6 +320,8 @@ def create_app(
                 clock=opened.clock,
                 retry=retry,
                 admins=admins,
+                statement_reader=opened.statement_reader,
+                pdf_text=pdf_text,
             )
             stack.push_async_callback(runner.aclose)
             await runner.fail_interrupted()

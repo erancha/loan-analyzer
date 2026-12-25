@@ -91,6 +91,7 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> ScriptedChatModel:
     assert built == [
         ("anthropic:claude-test", "sk-test", "turn", None),
         ("anthropic:claude-test", "sk-test", "follow-up", None),
+        ("anthropic:claude-test", "sk-test", "statement", None),
     ]
 
 

@@ -11,6 +11,9 @@ import {
   sendMethodsQuestion,
   sendMessage,
   sendMortgagePlan,
+  sendStatement,
+  confirmStatement,
+  correctStatement,
   sendOffer,
   sendPrimeAverage,
   sendUnanswered,
@@ -20,12 +23,13 @@ import {
   sendTermCeiling,
   sendTermConfirmation,
 } from '../api/checks.ts'
-import { ApiException } from '../api/client.ts'
+import { ApiException, isRecord } from '../api/client.ts'
 import { buildCard, type OptionCard } from './card.ts'
 import { CardBoundary } from './CardBoundary.tsx'
 import { CardResizer, useCardWidth } from './CardResizer.tsx'
 import { Chat, revealMessage } from './Chat.tsx'
 import type { AwaitingFocus } from './Chat.tsx'
+import type { StatementActions } from './StatementCard.tsx'
 import { FolderCard, folderCardShows } from './FolderCard.tsx'
 import {
   ASK_METHODS,
@@ -43,6 +47,7 @@ import {
   scheduleRequest,
   sendFailed,
   skipLine,
+  STATEMENT_UPLOAD,
 } from './copy.ts'
 import { FinancesPanel, hasFinancialDetails } from './FinancesPanel.tsx'
 import { OpeningCard } from './OpeningCard.tsx'
@@ -86,6 +91,18 @@ function sendFailureText(error: unknown): string {
 
 function isStatus(error: unknown, status: number): boolean {
   return error instanceof ApiException && error.status === status
+}
+
+/** The line for a statement the server will not read: a file with no text, by the reason the
+ * server gives, or one over the size limit. Null for any other failure. */
+function statementRefusal(error: unknown): string | null {
+  if (isStatus(error, 413)) return STATEMENT_UPLOAD.refused.too_large
+  if (!(error instanceof ApiException) || error.status !== 422) return null
+  if (!isRecord(error.detail)) return null
+  const reason = error.detail.reason
+  return typeof reason === 'string' && reason in STATEMENT_UPLOAD.refused
+    ? STATEMENT_UPLOAD.refused[reason as keyof typeof STATEMENT_UPLOAD.refused]
+    : null
 }
 
 /** Builds the card while rendering, inside the boundary, so a throw from buildCard is contained. */
@@ -445,6 +462,29 @@ export function CheckPage({
     return deliver(() => sendMortgagePlan(checkId, plan), isRefusal)
   }
 
+  /** The chat box's statement, a PDF: resolves true once the server accepted it for reading. A
+   * file the server will not read leaves its reason under the box. */
+  async function uploadStatement(file: File): Promise<boolean> {
+    try {
+      return await deliver(
+        () => sendStatement(checkId, file),
+        (error) => statementRefusal(error) !== null,
+      )
+    } catch (error) {
+      setNotice(statementRefusal(error))
+      return false
+    }
+  }
+
+  // The statement card's button loads the tracks read as the folder's turn. A correction is
+  // saved with no turn, and a refusal of it is the card's to say.
+  const statementActions: StatementActions = {
+    onConfirm: async () => {
+      await deliver(() => confirmStatement(checkId))
+    },
+    onCorrect: (corrected) => correctStatement(checkId, corrected),
+  }
+
   /** The opening card's mortgage: the check becomes a mortgage folder, which the checks list then
    * titles and counts as one, and whose plan form opens with planAmount when one is given. No turn
    * starts, so nothing waits on one. A 409 rejects to the card; any other failure shows the send's
@@ -510,6 +550,8 @@ export function CheckPage({
             onClone={onClone}
             onOpenCheck={onOpenCheck}
             onMortgagePlan={planMortgage}
+            onUpload={listed.folder && tracks.length === 0 ? uploadStatement : undefined}
+            statementActions={statementActions}
             folderPlanAmount={folderPlanAmount}
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}

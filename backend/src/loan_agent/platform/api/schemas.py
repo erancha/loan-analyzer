@@ -8,7 +8,9 @@ from typing import Any, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from loan_agent.application.loaded_tracks import MAX_TRACKS
 from loan_agent.application.mortgage_plan import PlanOffer
+from loan_agent.application.statement import CorrectedTrack
 from loan_agent.application.tool_arguments import (
     MAX_ANNUAL_RATE,
     MAX_MORTGAGE_TERM,
@@ -399,6 +401,55 @@ class MortgagePlanRequest(BaseModel):
         if (self.term_months is None) == (self.payment_limit is None):
             raise ValueError("give exactly one of term_months and payment_limit")
         return self
+
+
+_MONTH = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+
+def _first_of(month: str) -> date:
+    return date.fromisoformat(f"{month}-01")
+
+
+class StatementTrackCorrection(BaseModel):
+    """A track of a read statement as the person left it on its card: the track's own fields in
+    statement.read, without the months left, which end gives. Whether its figures can load is
+    for the payment check that follows, so the card can say what is wrong with them."""
+
+    name: str | None = Field(max_length=80)
+    rate_kind: Literal["fixed", "prime", "changing"]
+    rate: Decimal = Field(allow_inf_nan=False)
+    """Annual percent; for a prime track, the margin over prime."""
+    cpi_linked: bool
+    amount: Decimal = Field(allow_inf_nan=False)
+    end: str = Field(pattern=_MONTH)
+    """The month of the last payment, YYYY-MM."""
+    linkage: Decimal | None = Field(allow_inf_nan=False)
+    next_payment: Decimal | None = Field(allow_inf_nan=False)
+    next_change: str | None = Field(pattern=_MONTH)
+    payoff: Decimal | None = Field(allow_inf_nan=False)
+    edited: bool
+
+    def corrected(self) -> CorrectedTrack:
+        return CorrectedTrack(
+            name=self.name,
+            rate_kind=self.rate_kind,
+            rate=self.rate,
+            cpi_linked=self.cpi_linked,
+            amount=self.amount,
+            end=_first_of(self.end),
+            linkage=self.linkage,
+            next_payment=self.next_payment,
+            next_change=None if self.next_change is None else _first_of(self.next_change),
+            payoff=self.payoff,
+            edited=self.edited,
+        )
+
+
+class StatementCorrection(BaseModel):
+    """The tracks of the statement last read, all of them, as its card holds them after the
+    person's corrections; a track they removed is left out."""
+
+    tracks: list[StatementTrackCorrection] = Field(min_length=1, max_length=MAX_TRACKS)
 
 
 class Schedule(Message):

@@ -24,7 +24,7 @@ from typing import Any, cast
 
 from sqlalchemy import delete, false, func, literal, select, union_all, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from loan_agent.adapters.postgres.orm import (
     AwaitingOfferRow,
@@ -38,6 +38,7 @@ from loan_agent.adapters.postgres.orm import (
     RecommendationRow,
     ReminderSentRow,
 )
+from loan_agent.adapters.postgres.sessions import Sessions
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
     AwaitingOffer,
@@ -62,8 +63,6 @@ from loan_agent.domain.models import (
 from loan_agent.ports.events import MESSAGE_ASSISTANT, MESSAGE_USER
 from loan_agent.ports.model_calls import ModelCall
 from loan_agent.ports.repositories import CheckIds, EventTimes, MessageSpan, StoredEvent
-
-Sessions = async_sessionmaker[AsyncSession]
 
 
 def _utc(value: datetime) -> datetime:

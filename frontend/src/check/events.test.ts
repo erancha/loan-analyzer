@@ -748,3 +748,60 @@ test('a schedule table whose fields come in another order is still current', () 
   }
   expect(currentSchedule(play([withSeq(optionPrime36, 1), reordered]), 'prime-36')).toBe('l-2')
 })
+
+/** A statement.read event holding one track at the given rate. */
+function statementRead(seq: number, rate: string, revised: boolean): CheckEvent {
+  return {
+    type: 'statement.read',
+    seq,
+    data: {
+      bank: null,
+      issued: null,
+      total_payoff: null,
+      total_payment: null,
+      fees: null,
+      missed: [],
+      revised,
+      tracks: [
+        {
+          name: 'מסלול 5',
+          rate_kind: 'fixed',
+          rate,
+          cpi_linked: false,
+          amount: '117283.19',
+          months: 144,
+          end: '2038-12',
+          linkage: null,
+          next_payment: null,
+          next_change: null,
+        },
+      ],
+    },
+  } as unknown as CheckEvent
+}
+
+const statementRates = (state: ReturnType<typeof play>) =>
+  state.messages.flatMap((entry) =>
+    entry.role === 'statement' ? [entry.statement.tracks[0].rate] : [],
+  )
+
+test('each statement read is a card of its own in the conversation', () => {
+  const state = play([statementRead(1, '3.99', false), statementRead(2, '4.10', false)])
+
+  expect(statementRates(state)).toEqual(['3.99', '4.10'])
+})
+
+test("the person's corrections take the place of the statement they corrected", () => {
+  const state = play([
+    statementRead(1, '3.99', false),
+    userMessage(2, 'שאלה'),
+    statementRead(3, '4.10', true),
+  ])
+
+  expect(statementRates(state)).toEqual(['4.10'])
+  expect(state.messages.map((entry) => entry.role)).toEqual(['statement', 'user'])
+})
+
+test('corrections of no statement are refused', () => {
+  expect(() => play([statementRead(1, '4.10', true)])).toThrow('revises no statement')
+})

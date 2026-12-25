@@ -445,6 +445,41 @@ for the tracks at the offer's rates; the text names that bank, states each track
 ("סכום", "ל-240 חודשים") rather than what is owed, and the conversation records the offer, not yet
 taken.
 
+A mortgage the person holds also loads from their bank's payoff statement, a PDF sent to
+`POST /api/checks/{check_id}/statement`. `adapters/pdf_text.py` rebuilds the file's text from
+where each character sits on its page, since a PDF stores Hebrew in the order it was drawn:
+characters at one height make a line, a line's words read right to left, and a Hebrew word's
+letters are put back in order. It knows no bank's labels or layout. The text is then read by a
+model call apart from any turn (`adapters/structured_reader.py`): the short instruction of
+`application/prompts/mortgage_reading.md`, the text as the only message, no tools and no history,
+answered in the JSON of `READING_SCHEMA`, and recorded in `model_calls` under the kind
+`statement`. `application/statement.py` takes each figure as printed, names the totals the
+statement prints that its tracks do not add up to, and turns the tracks into the figures
+`mortgage_text.py` writes, and prices each through the engine, so a track whose computed first
+payment is far from the statement's points the person at a figure read wrong. The runner stores
+them as `statement.read`, which the page shows for the person's confirmation. A figure the
+person corrects there goes to `PUT /api/checks/{check_id}/statement`, which prices the tracks
+again and stores them as a `statement.read` that takes the card's place, with no model call.
+`POST /api/checks/{check_id}/statement-confirmation` then loads the tracks last stored as a
+planned mortgage's tracks load, with no model call. The file itself is never stored.
+
+The page offers a sample statement to download, `frontend/public/sample-payoff-statement.pdf`: a
+made-up bank's statement of six tracks. Uploaded byte for byte, it makes no model call and is not
+counted: `application/statement_sample.py` recognises the file by its SHA-256 and holds its
+reading, with each track's dates counted in months from today, so the sample is the same mortgage
+on any day. The reading then takes the path of any other, through the card and the confirmation.
+
+A load is one save. `add_mortgage_tracks` writes the tracks' checks with their events, the
+folder's lender, the plan's rows and the folder's `mortgage_tracks.added` inside the tool
+dependencies' `transaction`, and the runner widens it over a plan's `mortgage.planned`, its
+comparison table and its notice. The transaction is the event sink's `saved_together`
+(`application/event_sink.py`): it opens the storage's transaction, in which every repository
+call of the task shares one database session (`adapters/postgres/sessions.py`), and publishes
+the events emitted inside it only once the database has kept them. A failure rolls all of it
+back and publishes nothing, so a folder never holds part of a mortgage. The conversation each
+track's check opens with is written after the save, since LangGraph's checkpointer has a
+connection of its own.
+
 Every load records its tracks in the folder's plan (`mortgage_plans` and `mortgage_tracks`,
 [Data model](../data-model.md#postgres)) before it stores `mortgage_tracks.added`: the plan form
 passes what it planned with, and a pasted mortgage or the sample makes a held one. The tools read
@@ -522,6 +557,7 @@ person may send another message.
 | `mortgage_tracks.added` | Stored on the check whose chat described an existing mortgage's tracks: the checks created, in order (`check_id`, `position`, `name`, `amount`, `term_months`), and the tracks skipped (`position`, `name`, `reason`: `missing`, `ended`, `amount`, `rate`, `term`, `change`, or `failed` for a check refused while it was built and deleted before this event, and the `missing` figures). |
 | `mortgage.folder` | The person made a new check, with no loan and no message of theirs, a mortgage folder: it holds no loan, and the tracks pasted into its chat open as checks of their own. No data. |
 | `mortgage.planned` | A mortgage folder's plan form loaded its tracks: the amount, the term the plan ran at, `payment_limit`, the largest first payment asked for or null when a term was given, `first_payment`, the tracks' first payments together, and `offer` (`lender`, `fixed_rate`, `prime_margin`, `linked_rate`) when the plan was a bank's offer, absent otherwise. |
+| `statement.read` | A statement the person uploaded was read: the bank, the statement's date and totals, the totals its tracks miss (`missed`), and each track's figures, waiting for the person's confirmation. Each track carries the first payment the engine prices it at (`computed_payment`), whether that is more than 1% from the statement's (`differs`), and why it cannot load, if so (`problem`). `revised` is true on the record of the person's corrections, which takes the earlier card's place; a track they changed has `edited`. |
 | `track.loaded` | The first event of a check created for a track of an existing mortgage: its name, amount, months left, rate kind (`fixed`, `prime` or `changing`), rate today, CPI linkage, change month, lender, `payment`, the bank's next payment beside code's first payment when the two differ by more than 1%, or null, and `source_check_id`, the check whose chat the track was described in. |
 | `option.saved` | An option was saved; carries its loan, source, lender, offer date, longest term, figures and `existing`, whether it is the person's existing loan, with the engine's full result. |
 | `examples.removed` | A real offer saved or awaiting removed the check's examples; carries their ids and whether the recommendation, which named one, was removed with them. |

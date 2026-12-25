@@ -431,6 +431,67 @@ export interface MortgageTracksAdded {
   skipped: TrackSkipped[]
 }
 
+/** One track read from an uploaded payoff statement. Amounts and rates are decimal strings; a
+ * prime track's rate is its margin over prime, negative under it. */
+export interface StatementTrack {
+  /** The track's name by the bank's own number, null when the statement prints none. */
+  name: string | null
+  rate_kind: 'fixed' | 'prime' | 'changing'
+  rate: string
+  cpi_linked: boolean
+  /** The principal still owed, without linkage. */
+  amount: string
+  months: number
+  /** The month of the last payment, YYYY-MM. */
+  end: string
+  linkage: string | null
+  next_payment: string | null
+  /** For a changing track, the first month of a payment at a new rate, YYYY-MM. */
+  next_change: string | null
+  /** What paying the track off costs, as the statement prints it. This field and the four after
+   * it are absent in events stored before the card checked each track's payment. */
+  payoff?: string | null
+  /** Whether the person changed a figure of the track on the card. */
+  edited?: boolean
+  /** The first payment the engine prices the track at; null for a track with a problem. */
+  computed_payment?: string | null
+  /** Whether computed_payment is far from next_payment, a sign a figure was read wrong. */
+  differs?: boolean
+  /** Why the track cannot load as it stands; null when it can. */
+  problem?: TrackSkipped['reason'] | 'refused' | null
+}
+
+/** A statement's track as its card sends it back once the person corrected the tracks: the
+ * track's own fields without the months left, which end gives. */
+export type StatementCorrection = Pick<
+  StatementTrack,
+  | 'name'
+  | 'rate_kind'
+  | 'rate'
+  | 'cpi_linked'
+  | 'amount'
+  | 'end'
+  | 'linkage'
+  | 'next_payment'
+  | 'next_change'
+> & { payoff: string | null; edited: boolean }
+
+/** A payoff statement the person uploaded, as read: it waits for their confirmation before its
+ * tracks load. missed names the totals the statement prints that its tracks do not add up to. */
+export interface StatementRead {
+  /** True for the tracks as the person corrected them, which take the place of the statement
+   * shown before; absent in events stored before the card took corrections. */
+  revised?: boolean
+  bank: string | null
+  /** The statement's date, YYYY-MM-DD. */
+  issued: string | null
+  total_payoff: string | null
+  total_payment: string | null
+  fees: string | null
+  missed: ('payoff' | 'payment')[]
+  tracks: StatementTrack[]
+}
+
 /** The plan a mortgage folder's form asked for, stored once its tracks load: the amount, the term
  * the plan ran at, the largest first payment asked for (null when a term was given) and the
  * tracks' first payments together. Amounts are decimal strings. */
@@ -648,6 +709,7 @@ export const CHECK_EVENT_TYPES = [
   'mortgage_tracks.added',
   'track.loaded',
   'mortgage.folder',
+  'statement.read',
   'mortgage.planned',
   'offer.awaiting',
   'offer.identified',
@@ -787,6 +849,7 @@ export type CheckEvent =
   | Sequenced<'track.loaded', TrackLoaded>
   | Sequenced<'mortgage.folder', Record<string, never>>
   | Sequenced<'mortgage.planned', MortgagePlanned>
+  | Sequenced<'statement.read', StatementRead>
   | Sequenced<'check.restored', Record<string, never>>
   | Sequenced<'status.shown', Record<string, never>>
   | Sequenced<'offer.awaiting', AwaitingOffer>

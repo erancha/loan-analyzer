@@ -22,6 +22,7 @@ from loan_agent.platform.check_runner import CheckRunner
 from loan_agent.ports.auth import TokenVerifier
 from loan_agent.ports.engine import LoanEngine
 from loan_agent.ports.events import EventBus, EventSink
+from loan_agent.ports.reading import TextReader
 from loan_agent.ports.reminders import Mailer, ReminderLog
 from loan_agent.ports.repositories import (
     AwaitingOfferRepository,
@@ -30,6 +31,7 @@ from loan_agent.ports.repositories import (
     MortgagePlanRepository,
     OptionRepository,
     RecommendationRepository,
+    Transaction,
 )
 
 
@@ -49,6 +51,8 @@ class Infrastructure:
     recommendations: RecommendationRepository
     plans: MortgagePlanRepository
     events: CheckEventStore
+    transaction: Transaction
+    """One save of everything the repositories and the event store write inside it."""
     engine: LoanEngine
     engine_tools: list[BaseTool]
     """The engine's tools as the model calls them."""
@@ -56,6 +60,8 @@ class Infrastructure:
     follow_up_model: BaseChatModel
     """Answers every call after a turn's first."""
     retry_model: RetryModel | None
+    statement_reader: TextReader
+    """Reads a held mortgage's figures from a text, in a model call apart from any turn."""
     """None without LLM_RETRY_MODEL."""
     checkpointer: BaseCheckpointSaver[Any]
     ready: Callable[[], Awaitable[None]]

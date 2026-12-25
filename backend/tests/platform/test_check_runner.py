@@ -11,10 +11,11 @@ restores and deletes a check."""
 
 import asyncio
 from collections.abc import AsyncIterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from itertools import pairwise
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -34,6 +35,7 @@ from fakes import (
     SAMPLE_SIMULATIONS,
     Clock,
     FakeLoanEngine,
+    FakeTextReader,
     Ids,
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
@@ -42,6 +44,7 @@ from fakes import (
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     ScriptedChatModel,
+    SnapshotTransaction,
     awaiting_offer,
     readings_of,
 )
@@ -57,6 +60,7 @@ from loan_agent.application.check_tools import CheckTools, ToolDeps, ToolError
 from loan_agent.application.event_sink import CheckEventSink, check_channel
 from loan_agent.application.methods_answer import METHODS_ANSWER
 from loan_agent.application.mortgage_plan import PlanOffer
+from loan_agent.application.statement import CorrectedTrack
 from loan_agent.domain.errors import (
     CheckArchivedError,
     CheckNotFoundError,
@@ -65,8 +69,11 @@ from loan_agent.domain.errors import (
     FolderHoldsNoLoanError,
     NotAdminError,
     PlanNeedsEmptyFolderError,
+    StatementNeedsEmptyCheckError,
+    StatementNotReadError,
     TurnConflictError,
     TurnLimitError,
+    UnreadablePdfError,
 )
 from loan_agent.domain.models import (
     HELD_TERMS,
@@ -84,11 +91,14 @@ from loan_agent.platform.check_runner import (
     FAILURE_MESSAGE,
     LOADED_TRACK_SAVED,
     LONGER_TERMS_OFFERED,
+    NOT_A_STATEMENT,
     OFFER_FORM_SHOWN,
     OPENING_CARD_ANSWERED,
     SAMPLE_TRACKS_LOADED,
     SCHEDULE_SHOWN_NOTE,
     SHORTER_TERM_OFFERED,
+    STATEMENT_SENT,
+    STATEMENT_UNREADABLE,
     TERM_CONFIRMED_FOR_CEILING,
     TOOL_CALL_OUTCOME_UNKNOWN,
     TYPED_TERM_NO_CEILING,
@@ -127,6 +137,7 @@ class World:
     options: InMemoryOptionRepository
     deps: ToolDeps
     plans: InMemoryMortgagePlanRepository
+    reader: FakeTextReader
 
 
 @pytest.fixture
@@ -142,6 +153,11 @@ def world() -> World:
     checks.option_store, checks.awaiting_store = options, awaiting
     checks.recommendation_store = recommendations
     plans = InMemoryMortgagePlanRepository(checks)
+    sink = CheckEventSink(
+        store,
+        bus,
+        SnapshotTransaction(checks, store, options, awaiting, recommendations, plans),
+    )
     deps = ToolDeps(
         checks=checks,
         options=options,
@@ -149,11 +165,12 @@ def world() -> World:
         recommendations=recommendations,
         plans=plans,
         engine=engine,
-        sink=CheckEventSink(store, bus),
+        sink=sink,
+        transaction=sink.saved_together,
         clock=clock,
         new_id=Ids("option"),
     )
-    return World(clock, checks, store, bus, engine, options, deps, plans)
+    return World(clock, checks, store, bus, engine, options, deps, plans, FakeTextReader())
 
 
 def runner(
@@ -218,7 +235,21 @@ def runner(
         clock=world.clock,
         retry=retry,
         admins=admins,
+        statement_reader=world.reader,
+        pdf_text=fake_pdf_text,
     )
+
+
+SAMPLE_STATEMENT_FILE = (
+    Path(__file__).parents[3] / "frontend" / "public" / "sample-payoff-statement.pdf"
+)
+
+
+def fake_pdf_text(data: bytes) -> str:
+    """Stands for the PDF adapter: the file's bytes are its text, and b"scan" is a PDF with none."""
+    if data == b"scan":
+        raise UnreadablePdfError("no_text")
+    return data.decode()
 
 
 def engine_tool(run: Any) -> BaseTool:
@@ -2638,6 +2669,44 @@ async def test_a_plan_with_an_offer_loads_its_tracks_under_the_bank_at_its_rates
     assert types.index("mortgage.planned") < types.index("refinance.shown")
 
 
+async def test_a_plan_cut_short_after_its_tracks_load_keeps_none_of_it(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    async def fail(self: CheckTools) -> None:
+        raise RuntimeError("the comparison was not drawn")
+
+    monkeypatch.setattr(CheckTools, "show_offer_comparison", fail)
+
+    async with world.bus.subscribe(check_channel(folder.id)) as published:
+        await checks.send_mortgage_plan(
+            PERSON,
+            folder.id,
+            Decimal(900000),
+            Decimal("33.33"),
+            term_months=240,
+            payment_limit=None,
+            offer=PlanOffer(
+                "בנק א'", PlanRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59"))
+            ),
+        )
+        await checks.drain()
+        shown = []
+        while not published.empty():
+            shown.append(published.get_nowait()["type"])
+
+    assert [check.id for check in await world.checks.list(PERSON.id)] == [folder.id]
+    assert await world.plans.of_folder(folder.id) is None
+    assert (await world.checks.get(PERSON.id, folder.id)).folder_lender is None
+    types = [type for type, _ in await stored(world, folder.id)]
+    assert "mortgage_tracks.added" not in types and "mortgage.planned" not in types
+    assert types[-2:] == ["turn.failed", "turn.status"]
+    assert "mortgage_tracks.added" not in shown and "mortgage.planned" not in shown
+
+
 async def test_a_plan_without_an_offer_names_no_offer(world: World) -> None:
     checks = runner(world, ScriptedChatModel(replies=[]))
     folder = await a_folder(checks)
@@ -2818,3 +2887,305 @@ async def test_the_sample_mortgage_is_recorded_as_held(world: World) -> None:
     assert plan is not None
     assert plan.terms == HELD_TERMS
     assert len(plan.tracks) == 3
+
+
+def read_track(**changed: Any) -> dict[str, Any]:
+    return {
+        "bank_number": "5",
+        "kind": "fixed",
+        "cpi_linked": False,
+        "principal_balance": "250000",
+        "linkage_on_principal": None,
+        "payoff_amount": "250100.00",
+        "rate": "4.20",
+        "prime_margin": None,
+        "end_date": "2040-10-01",
+        "monthly_payment": "1971",
+        "next_rate_change_date": None,
+    } | changed
+
+
+def read_statement(**changed: Any) -> dict[str, Any]:
+    """A reading of three tracks, the figures of the sample mortgage's, so the engine's captured
+    simulations of the sample price them."""
+    return {
+        "is_mortgage": True,
+        "bank": "בנק א'",
+        "statement_date": "2026-12-18",
+        "total_payoff": None,
+        "total_monthly_payment": None,
+        "other_fees": None,
+        "tracks": [
+            read_track(),
+            read_track(
+                bank_number="8",
+                kind="prime",
+                principal_balance="180000",
+                rate="5.5",
+                prime_margin="-0.50",
+                end_date="2046-10-01",
+                monthly_payment=None,
+            ),
+            read_track(
+                bank_number="9",
+                cpi_linked=True,
+                principal_balance="120000",
+                linkage_on_principal="14500",
+                rate="3.10",
+                end_date="2036-10-01",
+                monthly_payment="1307",
+            ),
+        ],
+    } | changed
+
+
+def expect_sample_statement(world: World) -> None:
+    """The next upload reads read_statement, and the engine prices its three tracks for the
+    card's payment checks."""
+    world.reader.readings.append(read_statement())
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+
+async def test_an_uploaded_statement_is_read_and_waits_for_the_persons_confirmation(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    expect_sample_statement(world)
+
+    await checks.send_statement(PERSON, folder.id, "יתרת הקרן 250,000".encode())
+    await checks.drain()
+
+    assert world.reader.read_texts == [("יתרת הקרן 250,000", folder.id, PERSON.id)]
+    events = await stored(world, folder.id)
+    types = [type for type, _ in events]
+    assert ("message.user", {"text": STATEMENT_SENT}) in events
+    assert "message.counted" in types
+    (read,) = [data for type, data in events if type == "statement.read"]
+    assert read["bank"] == "בנק א'"
+    assert [track["name"] for track in read["tracks"]] == ["מסלול 5", "מסלול 8", "מסלול 9"]
+    assert [track["months"] for track in read["tracks"]] == [168, 240, 120]
+    assert events[-1] == ("turn.status", {"status": "idle"})
+    # Nothing loads before the person confirms what was read, and the agent's model is not asked.
+    assert [check.id for check in await world.checks.list(PERSON.id)] == [folder.id]
+    assert model.received == []
+
+
+async def test_the_sample_statement_is_shown_with_no_model_call_and_no_message_counted(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    world.engine.simulations = list(SAMPLE_SIMULATIONS) * 2
+
+    await checks.send_statement(PERSON, folder.id, SAMPLE_STATEMENT_FILE.read_bytes())
+    await checks.drain()
+
+    assert world.reader.read_texts == []
+    events = await stored(world, folder.id)
+    assert "message.counted" not in [type for type, _ in events]
+    (read,) = [data for type, data in events if type == "statement.read"]
+    assert read["bank"] == "בנק דוגמא-ישראל בע״מ"
+    assert [track["months"] for track in read["tracks"]] == [156, 144, 216, 144, 120, 120]
+    assert read["missed"] == []
+    assert model.received == []
+
+
+async def test_an_upload_in_a_new_check_makes_it_a_mortgage_folder(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    check = await checks.create(PERSON)
+    expect_sample_statement(world)
+
+    await checks.send_statement(PERSON, check.id, b"text")
+    await checks.drain()
+
+    assert (await world.checks.get(PERSON.id, check.id)).folder
+    types = [type for type, _ in await stored(world, check.id)]
+    assert types.index("mortgage.folder") < types.index("message.user")
+
+
+async def test_an_upload_where_no_mortgage_can_start_is_refused_and_records_nothing(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage("שלום")]))
+    talked = await checks.create(PERSON)
+    await checks.send(PERSON, talked.id, "שלום")
+    await checks.drain()
+    before = await stored(world, talked.id)
+
+    with pytest.raises(StatementNeedsEmptyCheckError):
+        await checks.send_statement(PERSON, talked.id, b"text")
+
+    assert await stored(world, talked.id) == before
+    assert world.reader.read_texts == []
+
+
+async def test_a_file_with_no_text_is_refused_before_anything_is_recorded(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    before = await stored(world, folder.id)
+
+    with pytest.raises(UnreadablePdfError):
+        await checks.send_statement(PERSON, folder.id, b"scan")
+
+    assert await stored(world, folder.id) == before
+
+
+@pytest.mark.parametrize(
+    ("reading", "line"),
+    [
+        (read_statement(is_mortgage=False, tracks=[]), NOT_A_STATEMENT),
+        (read_statement(tracks=[read_track(rate="about four")]), STATEMENT_UNREADABLE),
+    ],
+)
+async def test_a_file_that_yields_no_mortgage_gets_a_line_and_no_card(
+    world: World, reading: dict[str, Any], line: str
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    world.reader.readings.append(reading)
+
+    await checks.send_statement(PERSON, folder.id, b"text")
+    await checks.drain()
+
+    events = await stored(world, folder.id)
+    assert [data["text"] for type, data in events if type == "message.assistant"] == [line]
+    assert "statement.read" not in [type for type, _ in events]
+    assert events[-1] == ("turn.status", {"status": "idle"})
+
+
+async def test_a_confirmed_statement_loads_its_tracks_with_no_model_call(world: World) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    expect_sample_statement(world)
+    await checks.send_statement(PERSON, folder.id, b"text")
+    await checks.drain()
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+
+    await checks.confirm_statement(PERSON, folder.id)
+    await checks.drain()
+
+    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    assert [check.term_months for check in tracks] == [168, 240, 120]
+    assert (await world.checks.get(PERSON.id, folder.id)).folder_lender == "בנק א'"
+    plan = await world.plans.of_folder(folder.id)
+    assert plan is not None and plan.terms == HELD_TERMS
+    events = await stored(world, folder.id)
+    sent = [data["text"] for type, data in events if type == "message.user"]
+    assert sent[-1].split("\n\n")[0] == "מסלולי המשכנתא שלי בבנק א'."
+    assert "מסלול 8: פריים. הריבית פריים מינוס 0.5%." in sent[-1]
+    assert [type for type, _ in events].count("message.counted") == 1
+    assert model.received == []
+    assert events[-1] == ("turn.status", {"status": "idle"})
+
+
+async def test_a_confirmation_with_no_statement_read_is_refused(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+
+    with pytest.raises(StatementNotReadError):
+        await checks.confirm_statement(PERSON, folder.id)
+
+
+async def test_a_second_confirmation_is_refused_once_the_tracks_loaded(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    expect_sample_statement(world)
+    await checks.send_statement(PERSON, folder.id, b"text")
+    await checks.drain()
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await checks.confirm_statement(PERSON, folder.id)
+    await checks.drain()
+
+    with pytest.raises(StatementNeedsEmptyCheckError):
+        await checks.confirm_statement(PERSON, folder.id)
+
+
+async def test_an_upload_over_the_monthly_limit_is_refused(world: World) -> None:
+    model = ScriptedChatModel(replies=[AIMessage("שלום")])
+    checks = runner(world, model, turn_limit_overrides={PERSON.email: 1})
+    other = await checks.create(PERSON)
+    await checks.send(PERSON, other.id, "שלום")
+    await checks.drain()
+    folder = await a_folder(checks)
+
+    with pytest.raises(TurnLimitError):
+        await checks.send_statement(PERSON, folder.id, b"text")
+
+    assert world.reader.read_texts == []
+
+
+async def test_a_read_statement_states_each_tracks_computed_payment(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+    expect_sample_statement(world)
+
+    await checks.send_statement(PERSON, folder.id, b"text")
+    await checks.drain()
+
+    (read,) = [data for type, data in await stored(world, folder.id) if type == "statement.read"]
+    assert read["revised"] is False
+    assert [track["computed_payment"] for track in read["tracks"]] == [
+        str(simulation.figures.first_payment) for simulation in SAMPLE_SIMULATIONS
+    ]
+    assert [track["problem"] for track in read["tracks"]] == [None, None, None]
+
+
+def corrected(**changed: Any) -> CorrectedTrack:
+    """The read statement's first track as its card sends it back."""
+    track = CorrectedTrack(
+        name="מסלול 5",
+        rate_kind="fixed",
+        rate=Decimal("4.20"),
+        cpi_linked=False,
+        amount=Decimal(250000),
+        end=date(2040, 10, 1),
+        linkage=None,
+        next_payment=Decimal(1971),
+        next_change=None,
+        payoff=None,
+        edited=False,
+    )
+    return replace(track, **changed)
+
+
+async def test_a_corrected_statement_takes_the_cards_place_and_is_what_loads(world: World) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    expect_sample_statement(world)
+    await checks.send_statement(PERSON, folder.id, b"text")
+    await checks.drain()
+    before = [type for type, _ in await stored(world, folder.id)]
+    world.engine.simulations = [SAMPLE_SIMULATIONS[0]]
+
+    await checks.correct_statement(
+        PERSON, folder.id, [corrected(end=date(2038, 10, 1), edited=True)]
+    )
+
+    events = await stored(world, folder.id)
+    assert [type for type, _ in events] == [*before, "statement.read"]
+    revised = events[-1][1]
+    assert (revised["revised"], revised["bank"]) == (True, "בנק א'")
+    assert [(t["name"], t["months"], t["edited"]) for t in revised["tracks"]] == [
+        ("מסלול 5", 144, True)
+    ]
+    assert model.received == []
+
+    world.engine.simulations = [SAMPLE_SIMULATIONS[0]]
+    await checks.confirm_statement(PERSON, folder.id)
+    await checks.drain()
+
+    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    assert [check.term_months for check in tracks] == [144]
+
+
+async def test_a_correction_with_no_statement_read_is_refused(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    folder = await a_folder(checks)
+
+    with pytest.raises(StatementNotReadError):
+        await checks.correct_statement(PERSON, folder.id, [corrected()])

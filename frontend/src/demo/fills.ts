@@ -18,7 +18,7 @@ import {
   CEILING_LABEL,
   cloneLine,
   CONTINUE,
-  FOLDER_PLAN_CHIP,
+  FOLDER_PLAN_LINK,
   INPUT_LABEL,
   MORTGAGE_PLAN_FORM,
   MORTGAGE_PURPOSE,
@@ -234,7 +234,7 @@ export function fillOf(
       emptied: false,
       sent: { sends: '.plan-form' },
       restores: [
-        { press: FOLDER_PLAN_CHIP, within: '.folder-note' },
+        { press: FOLDER_PLAN_LINK, within: '.folder-note' },
         { box: MORTGAGE_PLAN_FORM.amount, value: planned.data.amount },
       ],
     }

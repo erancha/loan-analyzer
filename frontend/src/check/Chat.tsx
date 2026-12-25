@@ -1,4 +1,4 @@
-import { type MortgagePlan, mortgageSample } from '../api/checks.ts'
+import type { MortgagePlan } from '../api/checks.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import type {
@@ -11,7 +11,7 @@ import type {
   Reading,
 } from '../api/types.ts'
 import {
-  FEW_MESSAGES_LEFT, FOLDER_PASTE_PLACEHOLDER, INPUT_LABEL, INPUT_PLACEHOLDER,
+  FEW_MESSAGES_LEFT, INPUT_LABEL, INPUT_PLACEHOLDER,
   questionText,
   CEILING_CHIP,
   LONGER_TERMS_CHIP,
@@ -35,6 +35,7 @@ import {
   REFINANCE_RECALLED,
   SCENARIO_RECALLED,
   TO_REFINANCE,
+  STATEMENT_UPLOAD,
   TO_SCENARIO,
 } from './copy.ts'
 import type { CardPhrase } from './copy.ts'
@@ -64,6 +65,7 @@ import { foldDeclinedForms, roundsIn } from './declinedForms.ts'
 import type { ChatRow, PlacedEntry } from './declinedForms.ts'
 import { drawAttention, highlight } from './highlight.ts'
 import { RefinanceTable, refinanceTableId } from './RefinanceTable.tsx'
+import { StatementCard, type StatementActions } from './StatementCard.tsx'
 import { ScenarioTable, scenarioTableId } from './ScenarioTable.tsx'
 import { TableLink } from './TableLink.tsx'
 import { ScheduleTable } from './ScheduleTable.tsx'
@@ -135,6 +137,13 @@ interface Props {
   /** Sends the folder's plan form; resolves true once sent, and rejects with a 422 for a plan the
    * server refuses. */
   onMortgagePlan: (plan: MortgagePlan) => Promise<boolean>
+  /** Sends the person's payoff statement, a PDF, and resolves true once it is accepted. Given
+   * only where a mortgage can start from a statement, an empty mortgage folder; the chat box
+   * then holds the upload button. */
+  onUpload?: (file: File) => Promise<boolean>
+  /** What the person may do with the statement read last; absent where the conversation only
+   * shows what was read. */
+  statementActions?: StatementActions
   /** The amount the opening card gave the folder's mortgage: the folder's note then opens on its
    * plan form, filled with it. Null when the card gave none. */
   folderPlanAmount: string | null
@@ -289,6 +298,8 @@ export function Chat({
   onClone,
   onOpenCheck,
   onMortgagePlan,
+  onUpload,
+  statementActions,
   folderPlanAmount,
   onConfirmReading,
   onAnswerAmount,
@@ -454,31 +465,6 @@ export function Chat({
 
   const fillMarketSample = () => fillInput(MARKET_SAMPLE.text)
 
-  // The chat box's text as the sample mortgage chip left it, so the plan chip can take it back.
-  const mortgageSampleFill = useRef<string | null>(null)
-
-  // True from the folder's own-mortgage chip until another folder chip is chosen: the chat box's
-  // placeholder asks for the tracks.
-  const [askingTracks, setAskingTracks] = useState(false)
-
-  async function fillMortgageSample() {
-    setAskingTracks(false)
-    const sample = await mortgageSample()
-    mortgageSampleFill.current = `${sample} `
-    fillInput(sample)
-  }
-
-  function unfillMortgageSample() {
-    setAskingTracks(false)
-    if (draft === mortgageSampleFill.current) setDraft('')
-  }
-
-  function askForTracks() {
-    unfillMortgageSample()
-    setAskingTracks(true)
-    if (input.current === null) throw new Error('the input renders with the folder note')
-    input.current.focus()
-  }
   /** Empties the chat box and leaves the cursor in it: a sample filled in by mistake, or a text
    * the person gave up on. */
   function clearInput() {
@@ -544,7 +530,19 @@ export function Chat({
     if (await deliver(text)) setDraft('')
   }
 
+  // The statement chosen with the upload button, shown in the box until it is sent or removed.
+  const [statementFile, setStatementFile] = useState<File | null>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+  // A statement waits for confirmation while it is the one read last and no tracks loaded since.
+  const lastLoad = entries.findLastIndex((entry) => entry.role === 'tracksAdded')
+  const waitingStatement = entries.findLastIndex((entry) => entry.role === 'statement')
+
   async function submit() {
+    if (statementFile !== null && onUpload !== undefined) {
+      if (boxLocked) return
+      if (await onUpload(statementFile)) setStatementFile(null)
+      return
+    }
     const text = draft.trim()
     if (text === '' || boxLocked) return
     if (await deliver(text)) {
@@ -649,14 +647,21 @@ export function Chat({
           <TrackLoadedNote track={entry.track} onOpenCheck={onOpenCheck} />
         ) : entry.role === 'folder' ? (
           <FolderNote
-            starts={{
-              onPlan: onMortgagePlan,
-              onSampleChip: () => void fillMortgageSample(),
-              onOwnChip: askForTracks,
-              onPlanChip: unfillMortgageSample,
-            }}
+            onPlan={onMortgagePlan}
             planAmount={folderPlanAmount}
             planAverages={planAverages}
+            live={answerable}
+          />
+        ) : entry.role === 'statement' ? (
+          <StatementCard
+            statement={entry.statement}
+            actions={
+              statementActions !== undefined &&
+              entries[waitingStatement].id === entry.id &&
+              lastLoad < waitingStatement
+                ? statementActions
+                : null
+            }
             live={answerable}
           />
         ) : entry.role === 'readings' ? (
@@ -819,6 +824,48 @@ export function Chat({
       )}
       {!archived && opening === null && (
         <form className="chat-input" onSubmit={onSubmit}>
+          {statementFile !== null && (
+            <div className="chat-input-file">
+              <span className="chat-input-file-name">
+                <span className="chat-input-file-kind">PDF</span>
+                {statementFile.name}
+                <button
+                  type="button"
+                  className="chat-input-file-remove"
+                  aria-label={STATEMENT_UPLOAD.remove}
+                  onClick={() => setStatementFile(null)}
+                >
+                  ✕
+                </button>
+              </span>
+              <span className="chat-input-file-note">{STATEMENT_UPLOAD.privacy}</span>
+            </div>
+          )}
+          {onUpload !== undefined && (
+            <>
+              <input
+                ref={filePicker}
+                type="file"
+                accept="application/pdf,.pdf"
+                hidden
+                onChange={(event) => {
+                  setStatementFile(event.target.files?.[0] ?? null)
+                  // The same file chosen again after a removal must fire a change.
+                  event.target.value = ''
+                }}
+              />
+              <button
+                type="button"
+                className="chat-input-attach"
+                title={STATEMENT_UPLOAD.attach}
+                aria-label={STATEMENT_UPLOAD.attach}
+                disabled={boxLocked}
+                onClick={() => filePicker.current?.click()}
+              >
+                <Icon name="attach" />
+              </button>
+            </>
+          )}
           <div className="chat-input-box">
             <textarea
             ref={input}
@@ -829,8 +876,8 @@ export function Chat({
             placeholder={
               running
                 ? INPUT_PLACEHOLDER.running
-                : askingTracks
-                  ? FOLDER_PASTE_PLACEHOLDER
+                : onUpload !== undefined
+                  ? STATEMENT_UPLOAD.placeholder
                   : INPUT_PLACEHOLDER.idle
             }
             disabled={boxLocked}
@@ -852,7 +899,7 @@ export function Chat({
             className="chat-input-send"
             aria-label={SEND_BUTTON}
             title={SEND_BUTTON}
-            disabled={boxLocked || draft.trim() === ''}
+            disabled={boxLocked || (draft.trim() === '' && statementFile === null)}
           >
             <Icon name="send" />
           </button>

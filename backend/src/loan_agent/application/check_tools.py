@@ -136,6 +136,7 @@ from loan_agent.ports.repositories import (
     MortgagePlanRepository,
     OptionRepository,
     RecommendationRepository,
+    Transaction,
 )
 
 ChartSeries = Literal["prime", "cpi"]
@@ -438,6 +439,8 @@ class ToolDeps:
     plans: MortgagePlanRepository
     engine: LoanEngine
     sink: EventSink
+    transaction: Transaction
+    """Keeps what a save writes through the repositories and the sink together."""
     clock: Callable[[], datetime]
     new_id: Callable[[], str]
 
@@ -1884,7 +1887,8 @@ class CheckTools:
         tracks of a bank other than the folder's (mortgage_lender). The first bank a loaded track
         names becomes the folder's lender. The checks created join the folder's plan, or make
         it with terms, those of a mortgage the person holds unless the plan form gives its
-        own."""
+        own. The checks, their events, the lender, the plan and this check's record are one
+        save: an error other than a track's refusal keeps none of them."""
         folder = await self._check()
         if not folder.folder:
             raise ToolError(TRACKS_NEED_FOLDER)
@@ -1917,40 +1921,41 @@ class CheckTools:
                 continue
             priced.append((track, simulation))
         created: list[tuple[str, LoadedTrack]] = []
-        for track, simulation in priced:
-            check_id = self._deps.new_id()
-            await self._deps.checks.add(
-                Check(
-                    check_id,
-                    self._user_id,
-                    self._deps.clock(),
-                    None,
-                    None,
-                    None,
-                    None,
-                    Finances(),
-                    folder_id=self._check_id,
+        async with self._deps.transaction():
+            for track, simulation in priced:
+                check_id = self._deps.new_id()
+                await self._deps.checks.add(
+                    Check(
+                        check_id,
+                        self._user_id,
+                        self._deps.clock(),
+                        None,
+                        None,
+                        None,
+                        None,
+                        Finances(),
+                        folder_id=self._check_id,
+                    )
                 )
-            )
-            try:
-                await self._load_track(check_id, track, simulation)
-            except (ToolError, EngineError):
-                skipped.append(Skipped(track.position, track.name, "failed", ()))
-                # The check was made in this call, so it holds no counted message to keep.
-                await self._deps.checks.delete(check_id, MESSAGE_COUNTED, self._deps.clock())
-                continue
-            created.append((check_id, track))
-        if created and folder.folder_lender is None and lender is not None:
-            await self._deps.checks.set_folder_lender(self._check_id, lender)
-        if created:
-            await self._deps.plans.load(
-                self._check_id,
-                self._deps.new_id(),
-                terms,
-                self._deps.clock(),
-                [(check_id, track.name) for check_id, track in created],
-            )
-        await self._record_tracks_added(created, skipped)
+                try:
+                    await self._load_track(check_id, track, simulation)
+                except (ToolError, EngineError):
+                    skipped.append(Skipped(track.position, track.name, "failed", ()))
+                    # The check was made in this call, so it holds no counted message to keep.
+                    await self._deps.checks.delete(check_id, MESSAGE_COUNTED, self._deps.clock())
+                    continue
+                created.append((check_id, track))
+            if created and folder.folder_lender is None and lender is not None:
+                await self._deps.checks.set_folder_lender(self._check_id, lender)
+            if created:
+                await self._deps.plans.load(
+                    self._check_id,
+                    self._deps.new_id(),
+                    terms,
+                    self._deps.clock(),
+                    [(check_id, track.name) for check_id, track in created],
+                )
+            await self._record_tracks_added(created, skipped)
         return TRACKS_ON_SCREEN
 
     async def sum_tracks(self, names: Sequence[str], where: Sequence[TrackCondition] = ()) -> str:

@@ -31,6 +31,7 @@ from fakes import (
     InMemoryRecommendationRepository,
     RecordingSink,
     ScriptedChatModel,
+    SnapshotTransaction,
     awaiting_offer,
     engine_fixture,
 )
@@ -138,14 +139,16 @@ async def world() -> World:
     sink = RecordingSink()
     await checks.add(Check(CHECK, PERSON, NOW, None, None, None, None, Finances()))
     await checks.add(Check(OTHER_CHECK, OTHER_PERSON, NOW, None, None, None, None, Finances()))
+    awaiting, plans = InMemoryAwaitingOfferRepository(), InMemoryMortgagePlanRepository(checks)
     deps = ToolDeps(
         checks=checks,
         options=options,
-        awaiting=InMemoryAwaitingOfferRepository(),
+        awaiting=awaiting,
         recommendations=recommendations,
-        plans=InMemoryMortgagePlanRepository(checks),
+        plans=plans,
         engine=engine,
         sink=sink,
+        transaction=SnapshotTransaction(checks, options, awaiting, recommendations, plans, sink),
         clock=clock,
         new_id=Ids("option"),
     )

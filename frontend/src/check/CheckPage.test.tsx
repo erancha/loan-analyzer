@@ -1,4 +1,4 @@
-import { MORTGAGE_SAMPLE_PATH } from '../api/checks.ts'
+import { SAMPLE_STATEMENT_PATH } from '../api/checks.ts'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -50,23 +50,22 @@ import {
   RETURN_STATUS_TITLE,
   TO_CARD_PANE,
   FOLDER_NOTE,
+  FOLDER_NOTE_SENTENCE,
   CEILING_CHIP,
-  FOLDER_HELD_CHIP,
-  FOLDER_OWN_CHIP,
-  FOLDER_PASTE_PLACEHOLDER,
-  FOLDER_PLAN_CHIP,
-  FOLDER_SAMPLE_CHIP,
+  FOLDER_PLAN_LINK,
   TERM_BOX_LABEL,
   MORTGAGE_PLAN_FORM,
   SKIP_TO_FOLDER,
   DECISION_TITLE,
   EMPTY_CARD,
+  SEND_BUTTON,
+  STATEMENT_CARD,
+  STATEMENT_UPLOAD,
 } from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
 const MESSAGES = '/api/checks/c1/messages'
 const PLAN = '/api/checks/c1/mortgage-plan'
-const SAMPLE_MORTGAGE = 'מסלולי המשכנתא שלי בבנק לדוגמא.\n\nמסלול 1: ריבית קבועה, לא צמוד.'
 const FINANCES = '/api/checks/c1/finances'
 const MARKET = '/api/checks/c1/market-sample'
 const OFFER = '/api/checks/c1/offer-sample'
@@ -80,6 +79,8 @@ const UNANSWERED = '/api/checks/c1/unanswered'
 const SCHEDULE = '/api/checks/c1/schedule'
 const METHODS = '/api/checks/c1/methods-question'
 const FOLDER = '/api/checks/c1/folder'
+const STATEMENT = '/api/checks/c1/statement'
+const STATEMENT_CONFIRMATION = '/api/checks/c1/statement-confirmation'
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
@@ -105,12 +106,14 @@ function stubApi(
     if (path === METHODS && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === FOLDER && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === PLAN && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === STATEMENT && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === STATEMENT && init?.method === 'PUT') return Promise.resolve(onReading())
+    if (path === STATEMENT_CONFIRMATION && init?.method === 'POST') {
+      return Promise.resolve(onMessage())
+    }
     if (path === TERM && init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
     if (path === AWAITING && init?.method === 'PUT') return Promise.resolve(onReading())
     if (path === MAX_AMOUNT && init?.method === 'PUT') return Promise.resolve(onReading())
-    if (path === MORTGAGE_SAMPLE_PATH) {
-      return Promise.resolve(jsonResponse(200, { text: SAMPLE_MORTGAGE }))
-    }
     return Promise.reject(new Error(`unexpected request ${init?.method ?? 'GET'} ${path}`))
   })
   vi.stubGlobal('fetch', fetchStub)
@@ -1160,7 +1163,7 @@ test('the skip makes a folder: the card gives way to its note and the list is to
   await waitFor(() => expect(onChecksChanged).toHaveBeenCalled())
   emit(FOLDER_MARKED)
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
-  expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE)
+  expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE_SENTENCE)
   expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).toBeInTheDocument()
 })
 
@@ -1181,7 +1184,7 @@ test('a listed folder shows its note, no opening card and an empty card column',
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
   emit(FOLDER_MARKED)
-  expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE)
+  expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE_SENTENCE)
   expect(screen.getByRole('note').querySelectorAll(':scope > p')).toHaveLength(1)
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
   expect(document.querySelector('.pane-card')).toBeEmptyDOMElement()
@@ -1240,13 +1243,12 @@ test('an empty folder offers, first, a form that plans a new mortgage and sends 
   const fetchStub = stubApi()
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   emit(FOLDER_MARKED)
-  const chips = within(screen.getByRole('note')).getAllByRole('button')
-  expect(chips.map((chip) => chip.textContent)).toEqual([FOLDER_PLAN_CHIP, FOLDER_HELD_CHIP])
+  const plan = screen.getByRole('button', { name: FOLDER_PLAN_LINK })
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
   // The plan form takes the ceiling, so the chat row offers no ceiling chip.
   expect(screen.queryByRole('button', { name: CEILING_CHIP.label })).not.toBeInTheDocument()
 
-  await userEvent.click(chips[0])
+  await userEvent.click(plan)
   await userEvent.type(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount), '900000')
   await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
   await userEvent.click(screen.getByRole('radio', { name: TERM_BOX_LABEL }))
@@ -1259,100 +1261,44 @@ test('an empty folder offers, first, a form that plans a new mortgage and sends 
   ])
   const added = tracksAdded(3)
   emit({ ...added, data: { ...added.data, at: added.at } } as unknown as CheckEvent)
-  expect(screen.queryByRole('button', { name: FOLDER_PLAN_CHIP })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: FOLDER_PLAN_LINK })).not.toBeInTheDocument()
   expect(screen.queryByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeInTheDocument()
 })
 
-test('an empty folder offers the sample mortgage, which fills the box unsent; its note leaves with a track', async () => {
+test('an empty folder\'s note is one sentence that links to the sample statement; it leaves with a track', () => {
   const fetchStub = stubApi()
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   emit(FOLDER_MARKED)
-  expect(screen.queryByRole('menuitem', { name: FOLDER_SAMPLE_CHIP })).not.toBeInTheDocument()
+  const sentence = screen.getByRole('note').querySelector(':scope > p')!
+  expect(sentence).toHaveTextContent(FOLDER_NOTE_SENTENCE, { normalizeWhitespace: false })
+  expect(within(screen.getByRole('note')).getAllByRole('button')).toHaveLength(1)
+  const sample = screen.getByRole('link', { name: FOLDER_NOTE.sample })
+  expect(sample).toHaveAttribute('href', SAMPLE_STATEMENT_PATH)
+  expect(sample).toHaveAttribute('download')
+  expect(requests(fetchStub)).toEqual([])
 
-  await userEvent.click(screen.getByRole('button', { name: FOLDER_HELD_CHIP }))
-  await userEvent.click(screen.getByRole('menuitem', { name: FOLDER_SAMPLE_CHIP }))
-
-  const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
-  await waitFor(() => expect(box).toHaveValue(`${SAMPLE_MORTGAGE} `))
-  expect(box).toHaveFocus()
-  expect(requests(fetchStub)).toEqual([`GET ${MORTGAGE_SAMPLE_PATH}`])
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   const added = tracksAdded(2)
   emit({ ...added, data: { ...added.data, at: added.at } } as unknown as CheckEvent)
-  expect(screen.queryByRole('button', { name: FOLDER_HELD_CHIP })).not.toBeInTheDocument()
-  expect(screen.queryByText(FOLDER_NOTE)).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: FOLDER_NOTE.sample })).not.toBeInTheDocument()
+  expect(document.querySelector('.folder-note')).not.toBeInTheDocument()
 })
 
-test('the existing mortgage menu hides the plan chip and its form, which keeps what was typed', async () => {
+test('the words that plan a new mortgage open and close its form, which keeps what was typed', async () => {
   stubApi()
   renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
   emit(FOLDER_MARKED)
-  const held = screen.getByRole('button', { name: FOLDER_HELD_CHIP })
-  const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
-  expect(held).toHaveAttribute('aria-expanded', 'false')
+  const plan = screen.getByRole('button', { name: FOLDER_PLAN_LINK })
+  expect(plan).toHaveAttribute('aria-expanded', 'false')
 
-  await userEvent.click(screen.getByRole('button', { name: FOLDER_PLAN_CHIP }))
+  await userEvent.click(plan)
+  expect(plan).toHaveAttribute('aria-expanded', 'true')
   await userEvent.type(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount), '900000')
-  await userEvent.click(held)
-  expect(held).toHaveAttribute('aria-expanded', 'true')
-  expect(screen.queryByRole('button', { name: FOLDER_PLAN_CHIP })).not.toBeInTheDocument()
-  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
-  const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
-  expect(items.map((item) => item.textContent)).toEqual([FOLDER_OWN_CHIP, FOLDER_SAMPLE_CHIP])
-
-  await userEvent.click(items[1])
-  await waitFor(() => expect(box).toHaveValue(`${SAMPLE_MORTGAGE} `))
-  expect(held).toHaveAttribute('aria-expanded', 'false')
-  const plan = screen.getByRole('button', { name: FOLDER_PLAN_CHIP })
-  expect(plan).toHaveAttribute('aria-pressed', 'false')
+  await userEvent.click(plan)
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
 
   await userEvent.click(plan)
-  expect(box).toHaveValue('')
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toBeVisible()
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toHaveValue('900,000')
-  expect(plan).toHaveAttribute('aria-pressed', 'true')
-})
-
-test('their own mortgage, chosen from the menu, points to the chat box and asks nothing', async () => {
-  const fetchStub = stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
-  emit(FOLDER_MARKED)
-  const box = screen.getByRole('textbox', { name: 'הודעה לעוזר' })
-
-  await userEvent.click(screen.getByRole('button', { name: FOLDER_HELD_CHIP }))
-  await userEvent.click(screen.getByRole('menuitem', { name: FOLDER_OWN_CHIP }))
-  expect(box).toHaveFocus()
-  expect(box).toHaveValue('')
-  expect(box).toHaveAttribute('placeholder', FOLDER_PASTE_PLACEHOLDER)
-  expect(requests(fetchStub)).toEqual([])
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: FOLDER_PLAN_CHIP })).toBeInTheDocument()
-})
-
-test('the existing mortgage menu closes with no choice and brings back the open plan form', async () => {
-  stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
-  emit(FOLDER_MARKED)
-  const held = screen.getByRole('button', { name: FOLDER_HELD_CHIP })
-  await userEvent.click(screen.getByRole('button', { name: FOLDER_PLAN_CHIP }))
-
-  await userEvent.click(held)
-  await userEvent.click(held)
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toBeVisible()
-
-  await userEvent.click(held)
-  await userEvent.keyboard('{Escape}')
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-
-  await userEvent.click(held)
-  await userEvent.click(screen.getByText(FOLDER_NOTE))
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: FOLDER_PLAN_CHIP })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
 })
 
 test('a skip waits on no turn: the list is told once and the message status is untouched', async () => {
@@ -1571,4 +1517,123 @@ test(AWAITING_REFRESH, async () => {
   expect(onChecksChanged).not.toHaveBeenCalled()
   emit(offerSettled(5, 'a-1', avisReading('fixed_unlinked')), turnStatus(6, 'idle'))
   await waitFor(() => expect(onChecksChanged).toHaveBeenCalledTimes(1))
+})
+
+
+const EMPTY_FOLDER: CheckSummary = { ...NOT_STARTED, folder: true }
+
+function chooseStatement(): Promise<void> {
+  const picker = document.querySelector<HTMLInputElement>('input[type="file"]')
+  if (picker === null) throw new Error('the page holds no file input')
+  const file = new File(['%PDF-1.4'], 'דוח.pdf', { type: 'application/pdf' })
+  return userEvent.upload(picker, file)
+}
+
+test('an empty folder uploads the chosen statement as the request body', async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, EMPTY_FOLDER)
+  emit(FOLDER_MARKED)
+
+  await chooseStatement()
+  await userEvent.click(screen.getByRole('button', { name: SEND_BUTTON }))
+
+  await waitFor(() => expect(fetchStub).toHaveBeenCalled())
+  const [path, init] = fetchStub.mock.calls[0]
+  expect([path, init?.method]).toEqual([STATEMENT, 'POST'])
+  expect(init?.body).toBeInstanceOf(File)
+  expect(new Headers(init?.headers).get('Content-Type')).toBe('application/pdf')
+})
+
+test.each([
+  [jsonResponse(422, { detail: 'the file holds no text to read', reason: 'no_text' }), 'no_text'],
+  [jsonResponse(422, { detail: 'the file holds no text to read', reason: 'protected' }), 'protected'],
+  [new Response(null, { status: 413 }), 'too_large'],
+] as const)('a refused statement says why under the box', async (response, reason) => {
+  stubApi(() => response)
+  renderPage(undefined, undefined, EMPTY_FOLDER)
+  emit(FOLDER_MARKED)
+
+  await chooseStatement()
+  await userEvent.click(screen.getByRole('button', { name: SEND_BUTTON }))
+
+  expect(await screen.findByRole('status')).toHaveTextContent(STATEMENT_UPLOAD.refused[reason])
+})
+
+test('a check that is no folder offers no upload', () => {
+  stubApi()
+  renderPage()
+
+  expect(screen.queryByRole('button', { name: STATEMENT_UPLOAD.attach })).not.toBeInTheDocument()
+})
+
+test("a read statement's button asks the server to load its tracks", async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, EMPTY_FOLDER)
+  emit(FOLDER_MARKED, {
+    type: 'statement.read',
+    seq: 7,
+    data: {
+      bank: null,
+      issued: null,
+      total_payoff: null,
+      total_payment: null,
+      fees: null,
+      missed: [],
+      tracks: [
+        {
+          name: 'מסלול 5',
+          rate_kind: 'fixed',
+          rate: '3.99',
+          cpi_linked: false,
+          amount: '117283.19',
+          months: 144,
+          end: '2038-12',
+          linkage: null,
+          next_payment: null,
+          next_change: null,
+        },
+      ],
+    },
+  } as unknown as CheckEvent)
+
+  await userEvent.click(screen.getByRole('button', { name: STATEMENT_CARD.confirm }))
+
+  await waitFor(() => expect(requests(fetchStub)).toEqual([`POST ${STATEMENT_CONFIRMATION} {}`]))
+})
+
+test("a figure corrected on a read statement's card is saved with every track", async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, EMPTY_FOLDER)
+  const track = {
+    name: 'מסלול 5',
+    rate_kind: 'fixed',
+    rate: '3.99',
+    cpi_linked: false,
+    amount: '117283.19',
+    end: '2038-12',
+    linkage: null,
+    next_payment: null,
+    next_change: null,
+    payoff: null,
+    edited: false,
+  }
+  const read = {
+    bank: null,
+    issued: null,
+    total_payoff: null,
+    total_payment: null,
+    fees: null,
+    missed: [],
+    revised: false,
+    tracks: [{ ...track, months: 144, computed_payment: '1026.27', differs: false, problem: null }],
+  }
+  emit(FOLDER_MARKED, { type: 'statement.read', seq: 7, data: read } as unknown as CheckEvent)
+
+  await userEvent.click(screen.getByRole('button', { name: STATEMENT_CARD.editOf('מסלול 5') }))
+  await userEvent.clear(screen.getByLabelText(STATEMENT_CARD.form.rate))
+  await userEvent.type(screen.getByLabelText(STATEMENT_CARD.form.rate), '4.1')
+  await userEvent.click(screen.getByRole('button', { name: STATEMENT_CARD.form.done }))
+
+  const sent = JSON.stringify({ tracks: [{ ...track, rate: '4.1', edited: true }] })
+  await waitFor(() => expect(requests(fetchStub)).toEqual([`PUT ${STATEMENT} ${sent}`]))
 })

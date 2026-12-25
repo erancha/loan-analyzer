@@ -7,7 +7,6 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import delete, select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fakes import (
     InMemoryCheckEventStore,
@@ -30,6 +29,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresRecommendationRepository,
     PostgresReminderLog,
 )
+from loan_agent.adapters.postgres.sessions import Sessions
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
     HELD_TERMS,
@@ -74,14 +74,14 @@ class Repos:
 
 
 @pytest.fixture
-async def sessions(pg_url: str) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+async def sessions(pg_url: str) -> AsyncIterator[Sessions]:
     engine = build_engine(pg_url)
     yield session_factory(engine)
     await engine.dispose()
 
 
 @pytest.fixture
-def repos(sessions: async_sessionmaker[AsyncSession]) -> Repos:
+def repos(sessions: Sessions) -> Repos:
     clock = Clock()
     return Repos(
         clock,
@@ -259,7 +259,7 @@ async def test_latest_finances_skips_the_current_check_and_incomplete_ones(repos
 
 
 async def test_a_stored_finances_object_with_a_missing_figure_is_refused(
-    repos: Repos, sessions: async_sessionmaker[AsyncSession]
+    repos: Repos, sessions: Sessions
 ) -> None:
     await repos.checks.add(make_check("c-partial"))
     async with sessions.begin() as session:
@@ -610,7 +610,7 @@ async def test_clone_copies_the_loan_term_ceiling_and_finances_options_recommend
 
 
 async def test_the_reminder_log_keeps_the_latest_day_recorded(
-    sessions: async_sessionmaker[AsyncSession],
+    sessions: Sessions,
 ) -> None:
     log = PostgresReminderLog(sessions)
     assert await log.last_sent() is None
@@ -622,7 +622,7 @@ async def test_the_reminder_log_keeps_the_latest_day_recorded(
 
 
 async def test_a_model_call_is_kept_with_its_tokens_and_exact_dollars(
-    sessions: async_sessionmaker[AsyncSession],
+    sessions: Sessions,
 ) -> None:
     cost = Decimal("0.0001675")
     await PostgresModelCallStore(sessions).add(
@@ -668,9 +668,7 @@ class PlanWorld:
 
 
 @pytest.fixture(params=["postgres", "memory"])
-async def world(
-    request: pytest.FixtureRequest, sessions: async_sessionmaker[AsyncSession]
-) -> AsyncIterator[PlanWorld]:
+async def world(request: pytest.FixtureRequest, sessions: Sessions) -> AsyncIterator[PlanWorld]:
     if request.param == "postgres":
         made = PlanWorld(
             PostgresCheckRepository(sessions), PostgresMortgagePlanRepository(sessions)

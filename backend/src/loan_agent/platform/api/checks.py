@@ -8,7 +8,8 @@ Core building blocks:
   shows them; GET /api/mortgage-sample, the sample mortgage a folder offers
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone, /archive,
   /restore and /folder, POST /api/checks/{id}/messages, /market-sample, /methods-question,
-  /mortgage-plan, /offer-sample, /prime-average, /schedule, /term-ceiling, /opening,
+  /mortgage-plan, /offer-sample, /prime-average, /schedule, /statement,
+  /statement-confirmation, /term-ceiling, /opening,
   /term-confirmation and /unanswered, PUT /api/checks/{id}/finances and /term, PUT
   /api/checks/{id}/awaiting-offers/{awaiting_id} and its /amount
 - register_error_handlers: another person's check answers 404 like an unknown one, as does an
@@ -27,7 +28,7 @@ import math
 from collections.abc import Sequence
 from decimal import ROUND_FLOOR, Decimal
 
-from fastapi import APIRouter, FastAPI, Request, status
+from fastapi import APIRouter, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
 from loan_agent.application.check_tools import ToolError
@@ -42,8 +43,11 @@ from loan_agent.domain.errors import (
     FolderHoldsNoLoanError,
     NotAdminError,
     PlanNeedsEmptyFolderError,
+    StatementNeedsEmptyCheckError,
+    StatementNotReadError,
     TurnConflictError,
     TurnLimitError,
+    UnreadablePdfError,
 )
 from loan_agent.domain.models import Check, compares_options
 from loan_agent.domain.models import Recommendation as DomainRecommendation
@@ -65,6 +69,7 @@ from loan_agent.platform.api.schemas import (
     PrimeAverage,
     ReadingConfirmation,
     Schedule,
+    StatementCorrection,
     TermCeiling,
     TermConfirmation,
     TrackSummary,
@@ -72,6 +77,9 @@ from loan_agent.platform.api.schemas import (
 from loan_agent.platform.dependencies import AppDeps, Deps, Runner, get_deps
 from loan_agent.ports.engine import EngineError, PrimeMargin
 from loan_agent.ports.repositories import MessageSpan
+
+# The largest statement a person may upload; a bank's payoff statement is well under 1 MB.
+MAX_STATEMENT_BYTES = 5 * 1024 * 1024
 
 router = APIRouter(prefix="/api/checks")
 account_router = APIRouter(prefix="/api")
@@ -248,6 +256,44 @@ async def send_mortgage_plan(
     )
 
 
+@router.post("/{check_id}/statement", status_code=status.HTTP_202_ACCEPTED)
+async def send_statement(
+    check_id: str, request: Request, user: CurrentUser, runner: Runner
+) -> None:
+    """The person's payoff statement, a PDF as the request's body. Its text is read by a model
+    call of its own, counted as a message, and the tracks read arrive on the event stream as
+    statement.read for the person's confirmation; the file is not kept. 413 for a body over
+    MAX_STATEMENT_BYTES, 422 with reason for a file with no text to read, 409 for a check a
+    mortgage cannot start in, and otherwise the errors of a message."""
+    declared = request.headers.get("content-length")
+    if declared is not None and int(declared) > MAX_STATEMENT_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE)
+    data = await request.body()
+    if len(data) > MAX_STATEMENT_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE)
+    await runner.send_statement(user, check_id, data)
+
+
+@router.put("/{check_id}/statement", status_code=status.HTTP_204_NO_CONTENT)
+async def correct_statement(
+    check_id: str, body: StatementCorrection, user: CurrentUser, runner: Runner
+) -> None:
+    """The tracks of the statement last read as the person corrected them on its card. They
+    arrive on the event stream as a statement.read with revised true, each track's payment
+    checked again; no turn runs and no message is counted. 409 for a check with no read
+    statement or a folder that holds a track."""
+    await runner.correct_statement(user, check_id, [track.corrected() for track in body.tracks])
+
+
+@router.post("/{check_id}/statement-confirmation", status_code=status.HTTP_202_ACCEPTED)
+async def confirm_statement(check_id: str, user: CurrentUser, runner: Runner) -> None:
+    """The person's confirmation of the tracks read from their statement: they load into the
+    folder with no model call, uncounted, and arrive on the event stream as a planned
+    mortgage's do. 409 for a check with no read statement or a folder that holds a track, and
+    otherwise the errors of a message."""
+    await runner.confirm_statement(user, check_id)
+
+
 @router.post("/{check_id}/term-ceiling", status_code=status.HTTP_202_ACCEPTED)
 async def send_term_ceiling(
     check_id: str, body: TermCeiling, user: CurrentUser, runner: Runner
@@ -402,6 +448,8 @@ def register_error_handlers(app: FastAPI) -> None:
             | CheckNotRestorableError
             | CheckNotFreshError
             | PlanNeedsEmptyFolderError
+            | StatementNeedsEmptyCheckError
+            | StatementNotReadError
             | FolderHoldsNoLoanError,
         )
         return JSONResponse(
@@ -414,6 +462,14 @@ def register_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, FinancesError | EngineError | ToolError)
         return JSONResponse(
             {"detail": str(error)}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+
+    async def unreadable(request: Request, error: Exception) -> JSONResponse:
+        """reason tells the page which line to show the person."""
+        assert isinstance(error, UnreadablePdfError)
+        return JSONResponse(
+            {"detail": "the file holds no text to read", "reason": error.reason},
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
     async def over_limit(request: Request, error: Exception) -> JSONResponse:
@@ -438,6 +494,9 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(CheckNotFreshError, conflict)
     app.add_exception_handler(FolderHoldsNoLoanError, conflict)
     app.add_exception_handler(PlanNeedsEmptyFolderError, conflict)
+    app.add_exception_handler(StatementNeedsEmptyCheckError, conflict)
+    app.add_exception_handler(StatementNotReadError, conflict)
+    app.add_exception_handler(UnreadablePdfError, unreadable)
     app.add_exception_handler(FinancesError, unsavable)
     app.add_exception_handler(EngineError, unsavable)
     app.add_exception_handler(ToolError, unsavable)

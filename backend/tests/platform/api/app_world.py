@@ -21,6 +21,7 @@ from fakes import (
     PRIME_TRACK,
     Clock,
     FakeLoanEngine,
+    FakeTextReader,
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
@@ -30,6 +31,7 @@ from fakes import (
     InMemoryReminderLog,
     RecordingMailer,
     ScriptedChatModel,
+    SnapshotTransaction,
 )
 from loan_agent.domain.models import Check, Finances, LoanRequest, Option, Recommendation, User
 from loan_agent.platform.api.auth import COOKIE
@@ -65,6 +67,7 @@ class World:
     clock: Clock = field(default_factory=Clock)
     model: ScriptedChatModel = field(default_factory=lambda: ScriptedChatModel(replies=[]))
     engine: FakeLoanEngine = field(default_factory=FakeLoanEngine)
+    reader: FakeTextReader = field(default_factory=FakeTextReader)
     engine_tools: list[BaseTool] = field(default_factory=list)
     saver: InMemorySaver = field(default_factory=lambda: InMemorySaver(serde=checkpoint_serde()))
     checks: InMemoryCheckRepository = field(default_factory=InMemoryCheckRepository)
@@ -99,11 +102,20 @@ class World:
             recommendations=self.recommendations,
             plans=self.plans,
             events=self.events,
+            transaction=SnapshotTransaction(
+                self.checks,
+                self.options,
+                self.awaiting,
+                self.recommendations,
+                self.plans,
+                self.events,
+            ),
             engine=self.engine,
             engine_tools=self.engine_tools,
             model=self.model,
             follow_up_model=self.model,
             retry_model=None,
+            statement_reader=self.reader,
             checkpointer=self.saver,
             ready=self._ready,
             clock=self.clock,

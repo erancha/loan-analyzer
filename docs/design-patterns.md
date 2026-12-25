@@ -27,8 +27,8 @@ implementing the ports and never importing `application` or `platform`.
 
 - `domain` holds the check (with its loan, term, ceiling and finances), option, awaiting offer,
   reading and recommendation types and the errors; it imports no framework.
-- `ports` are the protocols the inner layers call: the engine, the repositories, the event sink
-  and bus, token verification.
+- `ports` are the protocols the inner layers call: the engine, the repositories with the
+  transaction that joins their writes into one save, the event sink and bus, token verification.
 - `application` holds the agent graph (the only inner-layer module that imports `langgraph`
   and `langchain_core`), the check tools with the recommendation's rule, the choice between the
   readings of an offer described in words (`application/offer_reading.py`), and the event sink.

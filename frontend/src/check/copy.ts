@@ -507,22 +507,20 @@ export const SKIP = 'דילוג'
  * with no loan. */
 export const SKIP_TO_FOLDER = SKIP
 export const FOLDER_TITLE = MORTGAGE_PURPOSE
-/** The note that opens an empty mortgage folder's conversation: its two ways to start, planning a
- * new mortgage before an existing one, each a chip. */
-export const FOLDER_NOTE = 'תיק משכנתא: לתכנן חדשה, או לבדוק קיימת.'
-/** Opens and closes the folder note's menu of existing mortgages: the person's own, or the
- * sample. */
-export const FOLDER_HELD_CHIP = 'משכנתא קיימת'
-/** The menu's item that points the person to the chat box, where they paste their own mortgage's
- * tracks. */
-export const FOLDER_OWN_CHIP = 'משכנתא שלי'
-/** The chat box's placeholder once the person chose their own mortgage. */
-export const FOLDER_PASTE_PLACEHOLDER = 'הדביקו כאן את פרטי המסלולים מהבנק'
-/** The menu's item that fills the chat box with a made-up mortgage, which the person may edit
- * before sending. */
-export const FOLDER_SAMPLE_CHIP = 'משכנתא לדוגמא'
-/** Opens and closes the folder note's form that plans a new mortgage. */
-export const FOLDER_PLAN_CHIP = 'תכנון משכנתא חדשה'
+/** The words of the folder note that open and close its form, which plans a new mortgage. */
+export const FOLDER_PLAN_LINK = 'לתכנן חדשה'
+/** The note that opens an empty mortgage folder's conversation, one sentence around its two
+ * links: lead, FOLDER_PLAN_LINK, held, sample (the link that downloads the sample statement) and
+ * end. */
+export const FOLDER_NOTE = {
+  lead: 'תיק משכנתא: ',
+  held: ', או לבדוק קיימת: העלו דוח יתרות לסילוק בתיבה למטה, או ',
+  sample: 'הורידו דוח לדוגמא',
+  end: '.',
+}
+/** The folder note's sentence as the person reads it. */
+export const FOLDER_NOTE_SENTENCE =
+  FOLDER_NOTE.lead + FOLDER_PLAN_LINK + FOLDER_NOTE.held + FOLDER_NOTE.sample + FOLDER_NOTE.end
 // The engine's MAX_PRIME_SHARE, in mcp-server/src/loan_engine/domain/limits.py: the Bank of
 // Israel has at least a third of a mortgage at a fixed rate.
 export const MAX_PRIME_SHARE = '66.66'
@@ -1868,3 +1866,83 @@ export const SPOKEN = {
   stay: 'נעדכן את הבדיקה הזאת.',
   scenario: (subject: string, rise: string) => `מה יקרה אם ${subject} יעלה ${rise}% בשנה?`,
 }
+
+/** The card of a payoff statement the person uploaded, as read, waiting for their confirmation. */
+export const STATEMENT_CARD = {
+  title: 'המסלולים שנקראו מהדוח',
+  issued: (date: string) => `דוח מיום ${date}`,
+  tracks: (count: number) => `${count} מסלולים`,
+  headings: ['מסלול', 'יתרה', 'ריבית', 'עד', 'החזר חודשי'],
+  total: 'סה"כ',
+  confirm: 'טעינת המסלולים',
+  /** A track the statement gives no number, named by its place as trackLabel marks it. */
+  unnamed: (position: number) => `מסלול ${romanNumeral(position)}`,
+  /** A track's computed first payment beside the statement's, when the two are far apart. */
+  differs: (name: string, computed: string, printed: string) =>
+    `${name}: לפי הריבית והתקופה שנקראו, ההחזר החודשי יוצא ${computed}, ובדוח ${printed}. כדאי לבדוק את הריבית ואת מועד הסיום מול הדוח.`,
+  /** A track that cannot load as it stands, with the reason. */
+  problem: (name: string, why: string) => `${name}: ${why}. המסלול לא ייטען כך.`,
+  problems: {
+    ...SKIP_REASONS,
+    missing: 'חסר פרט של המסלול',
+    refused: 'המערכת לא הצליחה לחשב את המסלול',
+  },
+  allMatch: 'החישוב של כל המסלולים תואם לדוח.',
+  edited: '(תוקן)',
+  edit: 'עריכה',
+  /** The edit link's accessible name, which tells the rows' links apart. */
+  editOf: (name: string) => `עריכת ${name}`,
+  form: {
+    kind: 'סוג הריבית',
+    kinds: { fixed: 'קבועה', prime: 'פריים', changing: 'משתנה' },
+    linked: 'צמוד למדד',
+    yes: 'כן',
+    no: 'לא',
+    amount: 'יתרת הקרן (₪)',
+    rate: 'ריבית (%)',
+    margin: 'מרווח מהפריים (%)',
+    end: 'חודש אחרון',
+    nextChange: 'מועד שינוי הריבית',
+    month: '12/2044',
+    payment: 'החזר חודשי בדוח (₪)',
+    done: 'סיום',
+    cancel: 'ביטול',
+    remove: 'הסרת המסלול',
+    failed: 'התיקון לא נשמר. אפשר לנסות שוב.',
+  },
+  invalid: {
+    amount: 'יתרת הקרן היא סכום בשקלים, למשל 336,466.78.',
+    rate: 'הריבית היא מספר באחוזים, למשל 3.99.',
+    margin: 'המרווח מהפריים הוא מספר באחוזים, למשל -0.65.',
+    month: 'חודש נכתב כך: 12/2044.',
+    payment: 'ההחזר החודשי הוא סכום בשקלים, או ריק.',
+  },
+  missed: {
+    payment: (printed: string) =>
+      `סכום ההחזרים של המסלולים שנקראו שונה מסך ההחזר החודשי שבדוח (${printed}). כדאי להשוות את המסלולים לדוח לפני הטעינה.`,
+    payoff: (printed: string) =>
+      `סכומי הסילוק של המסלולים שנקראו אינם מסתכמים לסך הסילוק שבדוח (${printed}). כדאי להשוות את המסלולים לדוח לפני הטעינה.`,
+  },
+} as const
+
+/** A statement track's kind beside its name: the rate's kind, and whether it is linked. */
+export function statementKind(kind: 'fixed' | 'prime' | 'changing', linked: boolean): string {
+  if (kind === 'prime') return linked ? 'פריים צמוד' : 'פריים'
+  return `${kind === 'fixed' ? 'קבועה' : 'משתנה'} ${linked ? 'צמודה' : 'לא צמודה'}`
+}
+
+/** The chat box of an empty mortgage folder: its upload button, the chosen file's line and the
+ * lines for a file the server refuses. */
+export const STATEMENT_UPLOAD = {
+  attach: 'העלאת דוח יתרות לסילוק (PDF)',
+  placeholder: 'העלו דוח יתרות לסילוק, או תארו את המשכנתא',
+  remove: 'הסרת הקובץ',
+  privacy: 'הקובץ נשלח לקריאה אצל ספק הבינה המלאכותית, ואינו נשמר אצלנו.',
+  refused: {
+    not_pdf: 'הקובץ אינו PDF. אפשר להעלות את דוח היתרות לסילוק כפי שהורד מאתר הבנק.',
+    protected: 'הקובץ מוגן בסיסמה. אפשר לשמור אותו בלי סיסמה ולהעלות שוב.',
+    no_text: 'בקובץ אין טקסט לקריאה (נראה סרוק). אפשר להוריד את הדוח מאתר הבנק כ-PDF.',
+    too_long: 'בקובץ יותר מדי עמודים. דוח יתרות לסילוק הוא עד כמה עשרות עמודים.',
+    too_large: 'הקובץ גדול מדי. אפשר להעלות קובץ של עד 5MB.',
+  },
+} as const

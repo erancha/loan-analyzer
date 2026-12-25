@@ -85,6 +85,11 @@ export function apiPost<T>(path: string, body: unknown): Promise<T> {
   return sendJson<T>('POST', path, body)
 }
 
+/** Sends a file as the request's whole body, under its own content type. */
+export function apiPostFile(path: string, file: Blob): Promise<void> {
+  return send<void>(path, { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
+}
+
 export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return sendJson<T>('PUT', path, body)
 }

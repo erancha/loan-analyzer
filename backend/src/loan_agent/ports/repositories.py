@@ -10,6 +10,7 @@ Every method that takes a user id answers only for that person's rows.
 """
 
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -214,3 +215,10 @@ class MortgagePlanRepository(Protocol):
         plan anew under plan_id, with terms, made at at, in place of a plan left with no
         track."""
         ...
+
+
+class Transaction(Protocol):
+    """Opens one save of everything written inside its block: all of it is kept when the block
+    ends, and none of it when the block raises. A save opened inside another joins it."""
+
+    def __call__(self) -> AbstractAsyncContextManager[None]: ...
