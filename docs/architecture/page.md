@@ -285,12 +285,18 @@ from the averages and not another bank's offer, and its columns of today read "�
 named track gives its rate today, red with "מעל הריבית הממוצעת" in its title when above the average,
 and the average, whose title names its month and, for a prime track, that it is prime plus the
 average margin; then its monthly payment today and, above the average, at the average with the
-difference in the total paid, both green; a bank's offer marks its own payment and the difference in
-the rate's red instead, and leaves the payment at the average plain. A track the average would not
-lower says "דומה לממוצע" or "מתחת לממוצע" instead, and a track with no comparison says why across
-the row ("לא הושווה: הריבית משתנה"). The closing row, "כל המשכנתא", gives the monthly payment of all
-the folder's open tracks today and at the average, with the sum of the differences, in bold; an
-offer that costs more than the averages has its payment and the sum in red. The heading of the
+difference in the total paid. Such a track's payment today is red like its rate, and a
+refinancing shows its average and those two in green, the difference under the heading
+"חיסכון בסך התשלומים"; a bank's offer heads it "הפרש בסך התשלומים", shows it in the rate's red
+and leaves the average's figures plain. A track the average would not lower says
+"דומה לממוצע", or "מתחת לממוצע" in green, in place of a payment at the average, with a dash for its
+difference, and a track with no comparison says why across the row
+("לא הושווה: הריבית משתנה"). The closing row, "כל המשכנתא", gives the monthly payment of all the
+folder's open tracks today and at the average, with the sum of the differences, in bold and, in a
+refinancing, green; an offer that costs more than the averages has its payment and the sum in red.
+A track compared only up to its rate change (the row's `rate_changes_month`) has a star after its
+difference and after the sum, and a line under the table names the track and the month, and says
+the difference covers what is paid until then and what is left to pay. The heading of the
 differences breaks into two lines, and a window narrower than 600px leaves the track column's
 heading to screen readers. A `refinance.recalled` event becomes the same kind of link entry, "לטבלת
 ההשוואה", to the latest refinance table. A question of kind `scenario` is the form

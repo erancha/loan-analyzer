@@ -4150,17 +4150,80 @@ async def test_refinance_at_average_draws_a_table_of_the_named_tracks_with_their
     assert "6087" not in result and "on the person's screen" in result
 
 
-async def test_refinance_at_average_names_a_track_whose_rate_changes_as_not_compared(
+async def test_refinance_at_average_compares_a_changing_rate_track_up_to_its_rate_change(
+    track_world: World,
+) -> None:
+    """The track is priced again, since its stored price may predate the average of its kind.
+    Its difference is what is paid up to the change plus what is left to pay then, at its rate
+    and at the average, each sum to the shekel."""
+    world = track_world
+    changing = MORTGAGE_CHANGING_SIMULATION
+    at_average = replace(
+        changing,
+        figures=replace(
+            changing.figures,
+            first_payment=Decimal("640.10"),
+            until_change=UntilChange(36, Decimal("23700.20"), Decimal("80010.40")),
+        ),
+    )
+    world.engine.simulations = [changing, _against_market(changing, "3.9", "above", "3.19")]
+    world.engine.simulations.append(at_average)
+    await world.tools.add_mortgage_tracks([DESCRIBED_CHANGING], PASTED)
+
+    result = await world.tools.refinance_at_average(["unnamed"], table=True)
+
+    event = events_on(world, CHECK)[-1]
+    (row,) = cast(list[dict[str, Any]], event.data["rows"])
+    assert row == {
+        "name": "unnamed",
+        "rate_kind": "fixed",
+        "rate_today": "3.9",
+        "average": "3.19",
+        "average_month": LOADED_ON.date().replace(day=1).isoformat(),
+        "against": "above",
+        "first_payment": "662",
+        "first_payment_at_average": "640",
+        # 24,545.37 + 80,590.93 = 105,136 against 23,700.20 + 80,010.40 = 103,711.
+        "difference": "1425",
+        "not_compared": None,
+        "rate_changes_month": "2029-12-01",
+    }
+    assert event.data["totals"] == {
+        "first_payment": "662",
+        "first_payment_at_average": "640",
+        "difference": "1425",
+    }
+    (priced,) = cast(list[dict[str, Any]], world.engine.calls[-1][1]["tracks"])
+    assert (priced["annual_rate"], priced["rate_changes_after_months"]) == ("3.19", 36)
+    assert "1425" not in result
+
+
+async def test_refinance_at_average_tells_the_model_a_changing_track_is_compared_to_its_change(
     track_world: World,
 ) -> None:
     world = track_world
-    world.engine.simulations = [MORTGAGE_CHANGING_SIMULATION]
+    changing = MORTGAGE_CHANGING_SIMULATION
+    world.engine.simulations = [changing, _against_market(changing, "3.9", "above", "3.19")]
+    world.engine.simulations.append(changing)
+    await world.tools.add_mortgage_tracks([DESCRIBED_CHANGING], PASTED)
+
+    result = await world.tools.refinance_at_average(["unnamed"], table=False)
+
+    assert "difference 0 up to its rate change in 2029-12, the rate after it unknown" in result
+
+
+async def test_refinance_at_average_names_an_unlinked_changing_rate_track_as_not_compared(
+    track_world: World,
+) -> None:
+    world = track_world
+    world.engine.simulations = [MORTGAGE_CHANGING_SIMULATION, MORTGAGE_CHANGING_SIMULATION]
     await world.tools.add_mortgage_tracks([DESCRIBED_CHANGING], PASTED)
 
     await world.tools.refinance_at_average(["unnamed"], table=True)
 
     (row,) = cast(list[dict[str, Any]], events_on(world, CHECK)[-1].data["rows"])
     assert row["not_compared"] == "rate_changes"
+    assert "rate_changes_month" not in row
 
 
 async def test_refinance_at_average_leads_to_the_same_table_rather_than_draw_it_again(

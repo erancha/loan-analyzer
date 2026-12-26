@@ -93,13 +93,17 @@ def market_average(track: Track, history: MarketHistory) -> MarketAverage | None
     """The average on consumer loans for a consumer loan's track, and for a mortgage's fixed
     track the average of mortgage tracks linked as it is. A mortgage's unlinked prime track is
     set against today's prime plus the entered average margin on such tracks, with the margin's
-    month. None for that track while no margin is entered, for a mortgage's linked prime track,
-    which the entered margin does not describe, and for a track whose rate changes, which no
-    published average describes."""
+    month. A mortgage's linked track whose rate changes is set against the average of such
+    tracks. None for a prime track while no margin is entered, for a mortgage's linked prime
+    track, which the entered margin does not describe, for an unlinked track whose rate changes,
+    which no published average describes, and for a linked one while the history holds no
+    average of its kind."""
     if not track.mortgage:
         return MarketAverage(history.consumer_rate, history.consumer_rate_month)
     if track.rate_changes_after_months is not None:
-        return None
+        if not track.cpi_linked or history.mortgage_linked_changing_rate is None:
+            return None
+        return MarketAverage(history.mortgage_linked_changing_rate, history.mortgage_rate_month)
     if track.rate_kind == "prime":
         if track.cpi_linked or history.mortgage_prime_margin is None:
             return None

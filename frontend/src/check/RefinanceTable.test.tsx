@@ -18,11 +18,11 @@ test('a row per track, each against its average, then the whole mortgage', () =>
   renderTable()
 
   expect(rows()).toEqual([
-    ['מסלול', 'ריבית', 'החזר חודשי', 'הפרש בסך התשלומים'],
+    ['מסלול', 'ריבית', 'החזר חודשי', 'חיסכון בסך התשלומים'],
     ['היום', 'ממוצע', 'היום', 'בממוצע'],
     ['1', '4.2%', '3.9%', '1,971 ₪', '1,935 ₪', '6,087 ₪'],
     ['2', '4.5%', 'לא הושווה: לא הוזן מרווח ממוצע מהפריים'],
-    ['3', '3.1%', '3.2%', '1,222 ₪', 'דומה לממוצע'],
+    ['3', '3.1%', '3.2%', '1,222 ₪', 'דומה לממוצע', '—'],
     ['כל המשכנתא', '4,393 ₪', '4,357 ₪', '6,087 ₪'],
   ])
   expect(screen.getByRole('table', { name: /מיחזור לריבית הממוצעת/ })).toBeInTheDocument()
@@ -32,6 +32,7 @@ test('a row per track, each against its average, then the whole mortgage', () =>
 test("a bank's offer is set against the averages, with no cost of refinancing", () => {
   renderTable({ ...refinanceThree, offer: true })
 
+  expect(rows()[0]).toEqual(['מסלול', 'ריבית', 'החזר חודשי', 'הפרש בסך התשלומים'])
   expect(rows()[1]).toEqual(['בהצעה', 'ממוצע', 'בהצעה', 'בממוצע'])
   expect(screen.getByRole('table', { name: 'ההצעה מול הריבית הממוצעת בבנקים' })).toBeInTheDocument()
   expect(screen.getByText('אומדן לפי הריבית הממוצעת בבנקים, ולא הצעה של בנק אחר.')).toBeVisible()
@@ -48,16 +49,58 @@ test("a bank's offer above the average marks its own figures, and leaves the ave
   const [, , above, , similar, total] = within(screen.getByRole('table')).getAllByRole('row')
 
   expect(classesOf(above)).toEqual(['rate-high', '', 'rate-high', '', 'rate-high'])
-  expect(classesOf(similar)).toEqual(['', '', '', ''])
+  expect(classesOf(similar)).toEqual(['', '', '', '', ''])
   expect(classesOf(total)).toEqual(['rate-high', '', 'rate-high'])
 })
 
-test('a refinancing marks what the average would lower, and its totals stay plain', () => {
+test('a refinancing marks what a track above its average pays, and the average\'s side', () => {
   renderTable()
   const [, , above, , , total] = within(screen.getByRole('table')).getAllByRole('row')
 
-  expect(classesOf(above)).toEqual(['rate-high', '', '', 'scenario-lower', 'scenario-lower'])
-  expect(classesOf(total)).toEqual(['', '', ''])
+  const good = 'scenario-lower'
+  expect(classesOf(above)).toEqual(['rate-high', good, 'rate-high', good, good])
+  expect(classesOf(total)).toEqual(['', '', 'scenario-lower'])
+})
+
+test('a rate below its average reads as good news, and one similar to it stays plain', () => {
+  const [fixed] = refinanceThree.rows
+  renderTable({
+    ...refinanceThree,
+    rows: [
+      { ...fixed, against: 'below', difference: null },
+      { ...fixed, name: 'מסלול 2', against: 'similar', difference: null },
+    ],
+  })
+
+  expect(screen.getByText('מתחת לממוצע')).toHaveClass('scenario-lower')
+  expect(screen.getByText('דומה לממוצע')).not.toHaveClass('scenario-lower')
+})
+
+test('a track compared up to its rate change stars its saving and the total, with a note', () => {
+  const [fixed] = refinanceThree.rows
+  renderTable({
+    ...refinanceThree,
+    rows: [{ ...fixed, name: 'מסלול 4', rate_changes_month: '2029-12-01' }, refinanceThree.rows[2]],
+  })
+
+  expect(rows().slice(2)).toEqual([
+    ['4', '4.2%', '3.9%', '1,971 ₪', '1,935 ₪', '6,087 ₪ *'],
+    ['3', '3.1%', '3.2%', '1,222 ₪', 'דומה לממוצע', '—'],
+    ['כל המשכנתא', '4,393 ₪', '4,357 ₪', '6,087 ₪ *'],
+  ])
+  expect(
+    screen.getByText(
+      '* במסלול 4 הריבית משתנה ב-12/2029, והריבית אחריה אינה ידועה. ' +
+        'ההפרש שלו הוא עד אז: מה שישולם ומה שיישאר לשלם.',
+    ),
+  ).toBeInTheDocument()
+})
+
+test('a table with no track compared up to a rate change has no star and no note', () => {
+  renderTable()
+
+  expect(screen.getByRole('table')).not.toHaveTextContent('*')
+  expect(screen.queryByText(/הריבית משתנה ב-/)).not.toBeInTheDocument()
 })
 
 test('a rate above its average is flagged, and the average names its month and kind', () => {
@@ -87,8 +130,8 @@ test('a track whose rate changes, or with no average, says why it is not compare
   expect(rows().slice(2)).toEqual([
     ['1', '4.2%', 'לא הושווה: הריבית משתנה'],
     ['4', '4.2%', 'לא הושווה: אין ממוצע'],
-    ['5', '4.2%', '3.9%', '1,971 ₪', 'מתחת לממוצע'],
-    ['כל המשכנתא', '4,393 ₪', '4,357 ₪', ''],
+    ['5', '4.2%', '3.9%', '1,971 ₪', 'מתחת לממוצע', '—'],
+    ['כל המשכנתא', '4,393 ₪', '4,357 ₪', '—'],
   ])
 })
 

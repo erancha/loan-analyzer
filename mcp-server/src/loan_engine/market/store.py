@@ -37,6 +37,7 @@ class SeriesStore:
             "mortgage_fixed_rate": str(history.mortgage_fixed_rate),
             "mortgage_linked_rate": str(history.mortgage_linked_rate),
             "mortgage_rate_month": history.mortgage_rate_month.isoformat(),
+            **_changing_rate(history),
         }
         if history.mortgage_prime_margin is not None:
             assert history.mortgage_prime_margin_month is not None, "a margin has its month"
@@ -68,6 +69,8 @@ class SeriesStore:
         document = json.loads(self._path.read_text(encoding="utf-8"))
         # Absent until a person enters the margin.
         margin = document.get("mortgage_prime_margin")
+        # Absent from a history stored before the engine fetched it.
+        changing = document.get("mortgage_linked_changing_rate")
         return MarketHistory(
             months=tuple(date.fromisoformat(d) for d in document["months"]),
             boi_rate=tuple(Decimal(v) for v in document["boi_rate"]),
@@ -87,7 +90,14 @@ class SeriesStore:
                 if margin is None
                 else date.fromisoformat(document["mortgage_prime_margin_month"])
             ),
+            mortgage_linked_changing_rate=None if changing is None else Decimal(changing),
         )
+
+
+def _changing_rate(history: MarketHistory) -> dict[str, str]:
+    if history.mortgage_linked_changing_rate is None:
+        return {}
+    return {"mortgage_linked_changing_rate": str(history.mortgage_linked_changing_rate)}
 
 
 def _prime_margin(margin: Decimal, month: date) -> dict[str, str]:

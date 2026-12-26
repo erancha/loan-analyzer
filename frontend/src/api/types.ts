@@ -857,8 +857,9 @@ export type ScheduleShown = OptionData & {
 
 /** One named track of a mortgage folder against the bank average of its kind: average is null,
  * with its month and verdict, when not_compared says why the track has none. A track above the
- * average has its first payment at that average and the difference in its total paid; any other
- * has neither. Every amount is in whole shekels. */
+ * average has its first payment at that average and the difference in its total paid, which for
+ * a track whose rate changes covers the months up to the change; any other has neither. Every
+ * amount is in whole shekels. */
 export interface RefinanceRow {
   name: string
   rate_kind: 'fixed' | 'prime'
@@ -871,6 +872,9 @@ export interface RefinanceRow {
   first_payment_at_average: string | null
   difference: string | null
   not_compared: 'rate_changes' | 'no_average' | null
+  /** The first day of the month a track's rate changes, when its difference covers only the
+   * months up to that change; absent for any other track. */
+  rate_changes_month?: string
 }
 
 /** A mortgage folder's named tracks priced at the market's average, as a table: a row per track

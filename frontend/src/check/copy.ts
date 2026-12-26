@@ -1187,22 +1187,37 @@ export const REFINANCE_WORDING = {
       'אומדן לפי הריבית הממוצעת ולא הצעה של בנק, ' +
       'לפני עמלת פירעון מוקדם ושאר עלויות המיחזור.',
     today: 'היום',
+    difference: 'חיסכון בסך התשלומים',
   },
   offer: {
     title: 'ההצעה מול הריבית הממוצעת בבנקים',
     basis: 'אומדן לפי הריבית הממוצעת בבנקים, ולא הצעה של בנק אחר.',
     today: 'בהצעה',
+    difference: 'הפרש בסך התשלומים',
   },
 } as const
 export const REFINANCE_HEADINGS = {
   track: 'מסלול',
   rate: 'ריבית',
   payment: 'החזר חודשי',
-  difference: 'הפרש בסך התשלומים',
   average: 'ממוצע',
   atAverage: 'בממוצע',
   total: 'כל המשכנתא',
 } as const
+
+/** The mark on a difference that covers only the months up to a track's rate change, and the note
+ * under the table that explains it, by the track's name and the month of the change. */
+export const REFINANCE_UNTIL_CHANGE_MARK = ' *'
+export function refinanceUntilChangeNote(name: string, month: string): string {
+  return (
+    `* ב${name} הריבית משתנה ב-${month}, והריבית אחריה אינה ידועה. ` +
+    'ההפרש שלו הוא עד אז: מה שישולם ומה שיישאר לשלם.'
+  )
+}
+
+/** What the difference's column shows where there is none: a track the average would not lower,
+ * or a mortgage with no track above its average. */
+export const REFINANCE_NO_DIFFERENCE = '—'
 
 /** Where a track's rate stands when refinancing to the average would not lower it. */
 export const REFINANCE_NOT_LOWER = { similar: 'דומה לממוצע', below: 'מתחת לממוצע' } as const

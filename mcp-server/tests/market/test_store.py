@@ -1,6 +1,7 @@
 """SeriesStore restores the history it saved, with the average margin on mortgage prime tracks
 entered into it, and keeps the stored file when a save fails."""
 
+import json
 import os
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -29,6 +30,7 @@ def _history(rate: str = "3.25") -> MarketHistory:
         mortgage_fixed_rate=Decimal("4.62"),
         mortgage_linked_rate=Decimal("3.29"),
         mortgage_rate_month=date(2026, 8, 1),
+        mortgage_linked_changing_rate=Decimal("3.19"),
     )
 
 
@@ -42,6 +44,17 @@ def test_store_round_trip(tmp_path: Path):
     store.save(_history(), FETCHED_AT)
 
     assert store.load() == _history()
+
+
+def test_a_history_stored_before_the_changing_rate_average_loads_without_it(tmp_path: Path):
+    path = tmp_path / "series.json"
+    store = SeriesStore(path)
+    store.save(_history(), FETCHED_AT)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    del document["mortgage_linked_changing_rate"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    assert store.load() == replace(_history(), mortgage_linked_changing_rate=None)
 
 
 def test_a_recorded_prime_margin_is_stored_beside_the_history(tmp_path: Path):

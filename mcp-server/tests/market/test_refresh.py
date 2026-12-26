@@ -18,6 +18,9 @@ from loan_engine.market.store import SeriesStore
 CONSUMER_CSV = "TIME_PERIOD,OBS_VALUE\n2023-05,6.5\n2023-06,6.6\n"
 MORTGAGE_FIXED_CSV = "TIME_PERIOD,OBS_VALUE\n2023-04,4.9\n2023-05,5.0\n"
 MORTGAGE_LINKED_CSV = "TIME_PERIOD,OBS_VALUE\n2023-04,3.4\n2023-05,3.5\n"
+# The average base rate and margin of new linked housing loans at a changing rate.
+CHANGING_BASE_CSV = "TIME_PERIOD,OBS_VALUE\n2023-04,1.7\n2023-05,1.64\n"
+CHANGING_MARGIN_CSV = "TIME_PERIOD,OBS_VALUE\n2023-04,1.5\n2023-05,1.55\n"
 # A mortgage average series for the builds that fail on another series.
 MORTGAGE = [(date(1994, 3, 1), Decimal(5))]
 
@@ -33,6 +36,10 @@ def _serve(fixture_text, failing: set[str] = frozenset()):
             name, body = "mortgage_fixed_rate", MORTGAGE_FIXED_CSV
         elif "BIR_MRTG_1492" in path:
             name, body = "mortgage_linked_rate", MORTGAGE_LINKED_CSV
+        elif "BIR_MRTG_1489" in path:
+            name, body = "mortgage_linked_changing_base", CHANGING_BASE_CSV
+        elif "BIR_MRTG_1488" in path:
+            name, body = "mortgage_linked_changing_margin", CHANGING_MARGIN_CSV
         else:
             name, body = "cpi", fixture_text("cpi_overlap.json")
         if name in failing:
@@ -57,8 +64,9 @@ def test_build_history_aligns_months_present_in_both_series():
     consumer = [(date(1994, 2, 1), d("7.0")), (date(1994, 3, 1), d("7.5"))]
     fixed = [(date(1994, 1, 1), d("5.0")), (date(1994, 2, 1), d("5.5"))]
     linked = [(date(1994, 2, 1), d("3.5"))]
+    changing = ([(date(1994, 2, 1), d("1.64"))], [(date(1994, 2, 1), d("1.55"))])
 
-    history = build_history(daily, cpi, consumer, fixed, linked)
+    history = build_history(daily, cpi, consumer, fixed, linked, changing)
 
     assert history.months == (date(1994, 2, 1), date(1994, 3, 1))
     assert history.boi_rate == (d("10.5"), d("10.5"))
@@ -68,7 +76,19 @@ def test_build_history_aligns_months_present_in_both_series():
     assert (history.consumer_rate, history.consumer_rate_month) == (d("7.5"), date(1994, 3, 1))
     assert history.consumer_month_prime == d("12.0")
     assert (history.mortgage_fixed_rate, history.mortgage_linked_rate) == (d("5.5"), d("3.5"))
+    assert history.mortgage_linked_changing_rate == d("3.19")
     assert history.mortgage_rate_month == date(1994, 2, 1)
+
+
+def test_build_history_refuses_a_changing_rate_average_of_another_month():
+    d = Decimal
+    daily = [(date(1994, 1, 27), d("10.5")), (date(1994, 3, 10), d("9.0"))]
+    cpi = [(date(1994, 2, 1), d("0.01"))]
+    month = [(date(1994, 2, 1), d("5.5"))]
+    earlier = [(date(1994, 1, 1), d("1.5"))]
+
+    with pytest.raises(ValueError, match="linked changing base 1994-02, margin 1994-01"):
+        build_history(daily, cpi, month, month, month, (month, earlier))
 
 
 def test_build_history_refuses_mortgage_averages_of_different_months():
@@ -79,7 +99,12 @@ def test_build_history_refuses_mortgage_averages_of_different_months():
 
     with pytest.raises(ValueError, match="fixed unlinked 1994-02, fixed linked 1994-01"):
         build_history(
-            daily, cpi, consumer, [(date(1994, 2, 1), d("5.5"))], [(date(1994, 1, 1), d("3.5"))]
+            daily,
+            cpi,
+            consumer,
+            [(date(1994, 2, 1), d("5.5"))],
+            [(date(1994, 1, 1), d("3.5"))],
+            (MORTGAGE, MORTGAGE),
         )
 
 
@@ -99,6 +124,7 @@ async def test_refresh_saves_fresh_history(make_client, fixture_text, tmp_path: 
         Decimal("5.0"),
         Decimal("3.5"),
     )
+    assert history.mortgage_linked_changing_rate == Decimal("3.19")
     assert store.load() == history
 
 
@@ -169,6 +195,7 @@ def test_build_history_names_spans_when_series_share_no_month():
             [(date(1994, 3, 1), d("7"))],
             MORTGAGE,
             MORTGAGE,
+            (MORTGAGE, MORTGAGE),
         )
 
 
@@ -181,6 +208,7 @@ def test_build_history_rejects_consumer_month_outside_rate_range():
             [(date(2000, 1, 1), d("7"))],
             MORTGAGE,
             MORTGAGE,
+            (MORTGAGE, MORTGAGE),
         )
 
 
@@ -189,7 +217,9 @@ def test_build_history_rejects_a_month_missing_mid_series():
     daily = [(date(1994, 1, 27), d("1")), (date(1994, 5, 10), d("1"))]
     cpi = [(date(1994, m, 1), d("0.01")) for m in (2, 3, 5)]
     with pytest.raises(ValueError, match=r"1994-03 is followed by 1994-05"):
-        build_history(daily, cpi, [(date(1994, 3, 1), d("7"))], MORTGAGE, MORTGAGE)
+        build_history(
+            daily, cpi, [(date(1994, 3, 1), d("7"))], MORTGAGE, MORTGAGE, (MORTGAGE, MORTGAGE)
+        )
 
 
 async def test_refresh_falls_back_when_a_month_is_missing_mid_series(

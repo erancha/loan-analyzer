@@ -1005,8 +1005,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "screen as a table. Call it "
             "for every question about what refinancing to the market's average would change, and "
             "in a folder planned from a bank's offer for every question whether that offer is "
-            "good. State each difference as the result's basis says, never as a saving, and "
-            "never compute a total at another rate yourself.",
+            "good. State each difference as the result's basis says: in a refinancing it may be "
+            "called a saving only together with the words that it is before the early repayment "
+            "fee, and in a bank's offer never. Never compute a total at another rate yourself.",
             args_schema=RefinanceAtAverageArgs,
         ),
         StructuredTool.from_function(

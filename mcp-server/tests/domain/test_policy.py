@@ -327,18 +327,36 @@ def test_a_linked_rate_is_not_set_against_the_unlinked_average() -> None:
     assert _priced_against(history, **linked) is None
 
 
-def test_a_track_whose_rate_changes_has_no_market_average() -> None:
-    changing = Track(
+def _changing(**fields: object) -> Track:
+    return Track(
         **_track_fields(
             mortgage=True,
+            principal=Decimal(900000),
             term_months=240,
             rate_kind="fixed",
-            annual_rate=Decimal("4.88"),
+            annual_rate=Decimal("4.27"),
             rate_changes_after_months=60,
+            **fields,
         )
     )
-    assert market_average(changing, FLAT) is None
-    assert rate_against_market(changing, FLAT) is None
+
+
+def test_a_linked_track_whose_rate_changes_is_set_against_the_average_of_its_kind() -> None:
+    history = dataclasses.replace(FLAT, mortgage_linked_changing_rate=Decimal("3.19"))
+    changing = _changing(cpi_linked=True)
+
+    assert market_average(changing, history) == MarketAverage(
+        Decimal("3.19"), history.mortgage_rate_month
+    )
+    assert rate_against_market(changing, history) == "above"
+
+
+def test_a_track_whose_rate_changes_has_no_average_unlinked_or_before_one_is_fetched() -> None:
+    history = dataclasses.replace(FLAT, mortgage_linked_changing_rate=Decimal("3.19"))
+
+    assert market_average(_changing(), history) is None
+    assert rate_against_market(_changing(), history) is None
+    assert market_average(_changing(cpi_linked=True), FLAT) is None
 
 
 def test_a_planned_mortgage_splits_the_amount_into_three_tracks_that_sum_to_it() -> None:

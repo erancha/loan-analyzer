@@ -19,6 +19,8 @@ from loan_engine.domain.history import MarketHistory
 from loan_engine.market.boi import (
     CONSUMER_RATE_URL,
     MORTGAGE_FIXED_RATE_URL,
+    MORTGAGE_LINKED_CHANGING_BASE_URL,
+    MORTGAGE_LINKED_CHANGING_MARGIN_URL,
     MORTGAGE_LINKED_RATE_URL,
     boi_monthly,
     fetch_average_rate,
@@ -45,9 +47,12 @@ def build_history(
     consumer: _Series,
     mortgage_fixed: _Series,
     mortgage_linked: _Series,
+    mortgage_linked_changing: tuple[_Series, _Series],
 ) -> MarketHistory:
     """Monthly points are the months in both the Bank of Israel monthly series and the CPI. The
-    two mortgage averages come from one publication, so their latest months must be the same."""
+    mortgage averages come from one publication, so their latest months must be the same.
+    mortgage_linked_changing is the average base rate and the average margin of linked loans at
+    a changing rate, whose sum is their average rate."""
     monthly_boi = dict(boi_monthly(daily_boi))
     inflation = dict(cpi)
     months = tuple(sorted(monthly_boi.keys() & inflation.keys()))
@@ -70,6 +75,15 @@ def build_history(
             "the mortgage averages end in different months: fixed unlinked "
             f"{mortgage_month:%Y-%m}, fixed linked {linked_month:%Y-%m}"
         )
+    changing_base, changing_margin = mortgage_linked_changing
+    base_month, base_rate = changing_base[-1]
+    margin_month, margin = changing_margin[-1]
+    if not base_month == margin_month == mortgage_month:
+        raise ValueError(
+            "the mortgage averages end in different months: fixed unlinked "
+            f"{mortgage_month:%Y-%m}, linked changing base {base_month:%Y-%m}, margin "
+            f"{margin_month:%Y-%m}"
+        )
     rate_as_of, current_boi_rate = daily_boi[-1]
     return MarketHistory(
         months=months,
@@ -84,6 +98,7 @@ def build_history(
         mortgage_fixed_rate=mortgage_fixed_rate,
         mortgage_linked_rate=mortgage_linked_rate,
         mortgage_rate_month=mortgage_month,
+        mortgage_linked_changing_rate=base_rate + margin,
     )
 
 
@@ -107,6 +122,12 @@ async def refresh(store: SeriesStore, client: httpx2.AsyncClient) -> MarketHisto
         "mortgage_linked_rate": lambda: fetch_average_rate(
             client, MORTGAGE_LINKED_RATE_URL, averages_start
         ),
+        "mortgage_linked_changing_base": lambda: fetch_average_rate(
+            client, MORTGAGE_LINKED_CHANGING_BASE_URL, averages_start
+        ),
+        "mortgage_linked_changing_margin": lambda: fetch_average_rate(
+            client, MORTGAGE_LINKED_CHANGING_MARGIN_URL, averages_start
+        ),
     }
     for name, fetch in fetches.items():
         try:
@@ -123,6 +144,10 @@ async def refresh(store: SeriesStore, client: httpx2.AsyncClient) -> MarketHisto
                 fetched["consumer_rate"],
                 fetched["mortgage_fixed_rate"],
                 fetched["mortgage_linked_rate"],
+                (
+                    fetched["mortgage_linked_changing_base"],
+                    fetched["mortgage_linked_changing_margin"],
+                ),
             )
         except ValueError as error:
             failed["series_alignment"] = error

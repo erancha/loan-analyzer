@@ -289,8 +289,10 @@ unlinked, may name the month of that change (`rate_changes_after_months` on `Tra
   summary of such a track gives the amount paid up to the change and the balance then, names no
   total, and ends with "rate changes after N months; the cost after that is unknown"; the loan's
   total is stated as what is repaid if every rate held to the end.
-- No published average describes a rate that will change, so such a track gets no market
-  average and no comparison (`market_average` in `domain/policy.py`).
+- A CPI-linked track whose rate changes is set against the average of new linked housing loans
+  whose rate changes: the published average base rate plus the published average margin
+  (`market_average` in `domain/policy.py`). No such average is published for an unlinked track
+  whose rate changes, so it gets no market average and no comparison.
 
 ### A mortgage folder
 
@@ -317,17 +319,27 @@ today and with those tracks at the average, adds the tracks' exact payments and 
 (`plan_totals` of `domain/models.py`), the one way a folder's totals are added: the checks list
 and the model's `tracks_total` and `sum_tracks` add the same way, so a total may be 1 ₪ above
 the sum of its rounded rows. A prime
-track has no average while no margin is entered, and a track whose rate changes has no known total
-past the change, so neither is compared. In a folder planned from a bank's offer the same figures
-weigh the offer against the averages, with the same rule for which track is compared. A prime track
+track has no average while no margin is entered, and an unlinked track whose rate changes has no
+average of its kind, so neither is compared. A linked track whose rate changes has no known total
+past the change, so it is compared up to the change (`_changing_rate_row` in
+`application/check_tools.py`): its difference is what is paid over those months plus the balance
+left at the change, at its rate, less the same sum at the average, each sum rounded to the shekel
+first. Its payment at the average and its difference count in the mortgage's totals beside the
+other tracks', and the row names the month of the change, counted from today. The track is priced
+again for the comparison, since its stored price may predate the average of its kind. In a folder
+planned from a bank's offer the same figures weigh the offer against the averages, with the same
+rule for which track is compared. A prime track
 loaded before a margin was entered is priced again the first time its folder is read after one is
 (`open_tracks` in `application/check_tools.py`), and its check keeps that price. Every difference is
 an estimate at the average rate, before the early repayment fee and any other cost of refinancing,
-and the model is told to say so and never to call it a saving. The model answers in a few sentences
-and offers the comparison as a table; on a yes, or when the person asks for a table, the same
-comparison reaches the page as a table whose every figure is code's, and the model, which then
-receives none of them, writes a sentence or two beside it. A comparison asked for again with the
-same figures leads to the latest table rather than draw it twice.
+and the model is told to say so, and to call it a saving only in the same sentence as the words
+that it is before the early repayment fee; the table heads the column "חיסכון בסך התשלומים",
+under a line of fine print that says the figures are such an estimate. In a folder planned from a
+bank's offer it is a difference only, in the model's words and in the table's heading. The
+model answers in a few sentences and offers the comparison as a table; on a yes, or when the person
+asks for a table, the same comparison reaches the page as a table whose every figure is code's, and
+the model, which then receives none of them, writes a sentence or two beside it. A comparison asked
+for again with the same figures leads to the latest table rather than draw it twice.
 
 ### Loading an existing mortgage track
 

@@ -36,7 +36,10 @@ class MarketHistory:
     on new household consumer loans, for consumer_rate_month, and consumer_month_prime the prime
     in effect on the first of that month. mortgage_fixed_rate and mortgage_linked_rate are the
     latest published average rates on new housing loans at a fixed rate, unlinked and linked to
-    the CPI, both for mortgage_rate_month. mortgage_prime_margin is the average margin over
+    the CPI, both for mortgage_rate_month. mortgage_linked_changing_rate is the average rate, for
+    the same month, on new housing loans linked to the CPI whose rate changes on set dates: the
+    published average base rate plus the published average margin; None in a history stored
+    before the engine fetched it. mortgage_prime_margin is the average margin over
     prime on new housing loans at a prime rate, in percentage points (negative under prime), for
     mortgage_prime_margin_month; no fetched series holds it, so a person enters it and both are
     None until then.
@@ -56,6 +59,7 @@ class MarketHistory:
     mortgage_rate_month: date
     mortgage_prime_margin: Decimal | None = None
     mortgage_prime_margin_month: date | None = None
+    mortgage_linked_changing_rate: Decimal | None = None
 
     def __post_init__(self) -> None:
         if not len(self.months) == len(self.boi_rate) == len(self.monthly_inflation):

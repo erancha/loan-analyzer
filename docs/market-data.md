@@ -18,11 +18,14 @@ the last good copy on disk.
 | Average rate on new household consumer loans, `BNK_99010_LR_BIR_1893` | Bank of Israel | `.../BOI.STATISTICS/BIR/1.0/BNK_99010_LR_BIR_1893?startperiod=YYYY-MM-DD&format=csv` | monthly, from 2016-01 |
 | Average rate on new housing loans at a fixed unlinked rate, `BNK_99034_LR_BIR_MRTG_467` | Bank of Israel | `.../BOI.STATISTICS/BIR_MRTG_99/1.0/BNK_99034_LR_BIR_MRTG_467?startperiod=YYYY-MM-DD&format=csv` | monthly |
 | Average rate on new housing loans at a fixed rate linked to the CPI, `BNK_99034_LR_BIR_MRTG_1492` | Bank of Israel | the same request with `BNK_99034_LR_BIR_MRTG_1492` | monthly |
+| Average base rate and average margin on new housing loans linked to the CPI whose rate changes, `BNK_99034_LR_BIR_MRTG_1489` and `BNK_99034_LR_BIR_MRTG_1488` | Bank of Israel | the same request with each series | monthly |
 
 The Bank of Israel base URL is `https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow`.
 The consumer-loan series excludes overdrafts and housing-secured credit and mixes fixed and
-variable rates. The housing-loan dataflow serves no average for a variable unlinked rate, the
-prime track of a mortgage, so the engine fetches none and compares such a track with
+variable rates. For a linked housing loan whose rate changes on set dates, the dataflow serves no
+average rate, only the average base rate such loans start from and the average margin above it,
+so the engine fetches both and takes their sum as the average. The engine fetches no average for
+a variable unlinked rate, the prime track of a mortgage, and compares such a track with
 [the entered prime margin](#the-entered-prime-margin).
 
 ## Request quirks
@@ -59,9 +62,12 @@ prime track of a mortgage, so the engine fetches none and compares such a track 
   (fetched from 24 months before today, as only the latest value is used).
   `consumer_month_prime` is the prime rate of that month: the Bank of Israel rate in effect on its
   first day plus 1.5.
-- `mortgage_fixed_rate` and `mortgage_linked_rate` are the latest points of the two housing-loan
-  series, fetched over the same 24 months, and `mortgage_rate_month` their month. The two come
-  from one publication, so latest points of different months fail the build.
+- `mortgage_fixed_rate` and `mortgage_linked_rate` are the latest points of the two fixed-rate
+  housing-loan series, fetched over the same 24 months, and `mortgage_rate_month` their month.
+  `mortgage_linked_changing_rate` is the sum of the latest points of the base-rate and margin
+  series of linked loans whose rate changes. The four come from one publication, so latest points
+  of different months fail the build. A history stored before the engine fetched the last two
+  holds no `mortgage_linked_changing_rate` until its next refresh.
 
 ## The entered prime margin
 

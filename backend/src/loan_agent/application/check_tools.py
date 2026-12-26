@@ -353,12 +353,12 @@ _EXAMPLES_REFUSED = (
 
 
 # What every answer from refinance_at_average rests on, so the model never states a difference
-# as a saving the person would keep.
+# as a saving the person would keep whole: the fee of repaying early comes off it.
 _REFINANCE_BASIS = (
     "each difference is the total paid over the track's months left at its rate today minus "
-    "the same at the average rate, an estimate and not a bank's offer, before the early "
-    "repayment fee and any other cost of refinancing; a linked track's totals include the "
-    "CPI's rise as assumed today"
+    "the same at the average rate, or up to the rate change where a track's row says so, an "
+    "estimate and not a bank's offer, before the early repayment fee and any other cost of "
+    "refinancing; a linked track's totals include the CPI's rise as assumed today"
 )
 # The same for a folder planned from a bank's offer, which nobody has taken yet.
 _OFFER_BASIS = (
@@ -1994,8 +1994,10 @@ class CheckTools:
         first payment of all the folder's open tracks with those tracks at the average. A prime
         track is priced at prime plus the entered average margin. A track whose rate is not
         above the average is named without a price, and so is a track with no figure to
-        compare: a prime track while no average margin is entered, and a track whose rate
-        changes, whose total past the change is not known.
+        compare: a prime track while no average margin is entered, and an unlinked track whose
+        rate changes, which has no average of its kind. A linked track whose rate changes is
+        compared up to the change (_changing_rate_row), and its difference counts in the sum
+        beside the others'.
 
         In a folder planned from a bank's offer, the same figures weigh that offer against the
         averages: the basis says so, and the answer ends with what to ask that bank for.
@@ -2082,7 +2084,7 @@ class CheckTools:
             "not_compared": None,
         }
         if "rate_changes_after_months" in track:
-            return {**row, "not_compared": "rate_changes"}
+            return await self._changing_rate_row(row, track, held)
         if price.against_market is None:
             return {**row, "not_compared": "no_average"}
         assert price.market_rate_month is not None, "a compared rate has its average"
@@ -2103,6 +2105,47 @@ class CheckTools:
             "difference": str(shekels(held.summary.total_paid) - shekels(at_average.total_paid)),
             # To the agora, for the totals, which add exact payments before rounding.
             "payment_change": at_average.first_payment - held.summary.first_payment,
+        }
+
+    async def _changing_rate_row(
+        self, row: dict[str, object], track: Mapping[str, object], held: Option
+    ) -> dict[str, object]:
+        """The row of a track whose rate changes on a set date, compared up to that change,
+        since no total past it is known. The track is priced again: its stored price may
+        predate the average of its kind. Above the average, the difference is of what is paid
+        up to the change plus the balance left then, at the track's rate and at the average.
+        A track with no average of its kind is named as not compared."""
+        today = (await self._deps.engine.simulate({"tracks": [track]})).figures
+        price = today.price
+        assert price is not None, "the engine prices every track it simulates"
+        if price.against_market is None:
+            return {**row, "not_compared": "rate_changes"}
+        assert price.market_rate_month is not None, "a compared rate has its average"
+        assert price.market_rate is not None, "a compared rate has its average"
+        row |= {
+            "average": str(price.market_rate),
+            "average_month": price.market_rate_month.isoformat(),
+            "against": price.against_market,
+        }
+        if price.against_market != "above":
+            return row
+        replaced = {**track, **_at_average(track, price)}
+        at_average = (await self._deps.engine.simulate({"tracks": [replaced]})).figures
+        kept, refinanced = today.until_change, at_average.until_change
+        assert kept is not None, "a track whose rate changes has figures up to the change"
+        assert refinanced is not None, "a track whose rate changes has figures up to the change"
+        change_month = _month_after(self._deps.clock().date(), kept.months)
+        return row | {
+            "first_payment_at_average": str(shekels(at_average.first_payment)),
+            "difference": str(
+                shekels(kept.paid + kept.balance) - shekels(refinanced.paid + refinanced.balance)
+            ),
+            "payment_change": at_average.first_payment - held.summary.first_payment,
+            "rate_changes_month": change_month.isoformat(),
+            "paid_until_change": str(shekels(kept.paid)),
+            "paid_until_change_at_average": str(shekels(refinanced.paid)),
+            "balance_at_change": str(shekels(kept.balance)),
+            "balance_at_change_at_average": str(shekels(refinanced.balance)),
         }
 
     async def _show_refinance(
@@ -3098,24 +3141,52 @@ async def _set_against_entered_margin(
 
 
 def _refinance_clause(row: Mapping[str, object]) -> str:
-    """A repriced track's row as the model reads it."""
-    return (
+    """A repriced track's row as the model reads it. A track whose rate changes gives its
+    figures up to the change, and says its difference stops there."""
+    rates = (
         f"{row['name']}: rate_today {row['rate_today']}%, average {row['average']}% as of "
         f"{cast(str, row['average_month'])[:7]}, first_payment {row['first_payment']}, "
         f"first_payment_at_average {row['first_payment_at_average']}, "
+    )
+    if "rate_changes_month" in row:
+        return rates + (
+            f"paid_until_change {row['paid_until_change']}, at average "
+            f"{row['paid_until_change_at_average']}, balance_at_change "
+            f"{row['balance_at_change']}, at average {row['balance_at_change_at_average']}, "
+            f"difference {row['difference']} up to its rate change in "
+            f"{cast(str, row['rate_changes_month'])[:7]}, the rate after it unknown"
+        )
+    return rates + (
         f"total_paid {row['total_paid']}, total_paid_at_average {row['total_paid_at_average']}, "
         f"difference {row['difference']}"
     )
 
 
-def _table_row(row: Mapping[str, object]) -> dict[str, object]:
-    """A row as the table shows it: the totals paid stay with the model's clause, since the
-    table gives their difference, and the exact change in the payment with the table's totals."""
-    return {
-        key: value
-        for key, value in row.items()
-        if key not in ("total_paid", "total_paid_at_average", "payment_change")
+# What a row holds for the model's clause and the table's totals, and the table does not show.
+_OFF_THE_TABLE = frozenset(
+    {
+        "total_paid",
+        "total_paid_at_average",
+        "payment_change",
+        "paid_until_change",
+        "paid_until_change_at_average",
+        "balance_at_change",
+        "balance_at_change_at_average",
     }
+)
+
+
+def _table_row(row: Mapping[str, object]) -> dict[str, object]:
+    """A row as the table shows it: the sums behind a difference stay with the model's clause,
+    since the table gives the difference, and the exact change in the payment with the table's
+    totals."""
+    return {key: value for key, value in row.items() if key not in _OFF_THE_TABLE}
+
+
+def _month_after(day: date, months: int) -> date:
+    """The first day of the month that falls months after day's month."""
+    index = day.year * 12 + day.month - 1 + months
+    return date(index // 12, index % 12 + 1, 1)
 
 
 def _at_average(track: Mapping[str, object], price: OptionPrice) -> dict[str, str]:
