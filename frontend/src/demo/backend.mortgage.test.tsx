@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { CONTINUE, FOLDER_PLAN_LINK, MORTGAGE_PLAN_FORM } from '../check/copy.ts'
-import type { CheckSummary } from '../api/types.ts'
+import { FOLDER_PLAN_LINK, MORTGAGE_PLAN_FORM } from '../check/copy.ts'
+import type { CheckSummary, TrackCheckSummary } from '../api/types.ts'
 import { DEMO_ENDED } from '../copy.ts'
 import { formatShekels } from '../money.ts'
-import { TABS, trackSums } from '../shell/copy.ts'
+import { TABS } from '../shell/copy.ts'
 import { createDemoBackend } from './backend.ts'
 import type { Action, Entry, Recording, Sends } from './backend.ts'
 import mortgage from './recording.mortgage.json'
@@ -23,12 +23,6 @@ const PACE = {
   emphasisMs: 0,
 }
 const noEntry = () => () => {}
-// What a replay that starts at the plan form does first: the card's amount never reached the page.
-const PLAN_FORM_OPEN = [
-  { press: FOLDER_PLAN_LINK, within: '.folder-note' },
-  { box: MORTGAGE_PLAN_FORM.amount, value: '1000000' },
-]
-
 // The earlier folder's row in the checks list, reached on a phone through the list's tab.
 const EARLIER_OPENED = [
   { press: TABS[0].label, within: '.tab-bar' },
@@ -82,6 +76,13 @@ async function driveToEnd({ backend, asked }: ReturnType<typeof driven>) {
   }
 }
 
+/** The checks of checks that are tracks of the folder folderId. */
+function tracksOf(checks: CheckSummary[], folderId: string): TrackCheckSummary[] {
+  return checks.filter(
+    (check): check is TrackCheckSummary => check.kind === 'track' && check.folder_id === folderId,
+  )
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -92,18 +93,17 @@ test('the folder is listed without tracks until the replay loads them, then with
   await opened.finished
   expect((await listed(opened))[0]).toMatchObject({
     id: 'demo',
-    folder: true,
-    folder_lender: null,
-    folder_id: null,
-    track: null,
+    kind: 'folder',
+    lender: null,
+    totals: null,
   })
 
   const backend = createDemoBackend(recording, PACE, noEntry)
   await backend.finished
   const checks = await listed(backend)
-  expect(checks[0]).toMatchObject({ id: 'demo', folder: true, folder_lender: "בנק א'" })
+  expect(checks[0]).toMatchObject({ id: 'demo', kind: 'folder', lender: "בנק א'" })
   const track = (line: object) => ['demo', expect.objectContaining(line)]
-  expect(checks.slice(1, 4).map((check) => [check.folder_id, check.track])).toEqual([
+  expect(tracksOf(checks, 'demo').map((check) => [check.folder_id, check.track])).toEqual([
     track({ name: 'מסלול 1', rate_kind: 'fixed', first_payment: '2565.10' }),
     track({ name: 'מסלול 2', rate_kind: 'prime', total_paid: '462269.13' }),
     track({ name: 'מסלול 3', rate_kind: 'fixed', rate_today: '3.59' }),
@@ -113,7 +113,7 @@ test('the folder is listed without tracks until the replay loads them, then with
 test('each recorded track carries its position', async () => {
   const backend = createDemoBackend(recording, PACE, noEntry)
   await backend.finished
-  const tracks = (await listed(backend)).filter((check) => check.folder_id === 'demo')
+  const tracks = tracksOf(await listed(backend), 'demo')
   expect(tracks.map((check) => [check.track?.name, check.track?.position])).toEqual([
     ['מסלול 1', 1],
     ['מסלול 2', 2],
@@ -128,11 +128,16 @@ test('the earlier folder is listed from the start with its tracks, older than th
     showEmphasis: () => () => {},
   })
   const [demo, earlier, ...tracks] = await listed(backend)
-  expect(demo).toMatchObject({ id: 'demo', folder: false, messages: null })
-  expect(earlier).toMatchObject({ id: 'demo-earlier', folder: true, folder_lender: "בנק א'" })
+  expect(demo).toMatchObject({ id: 'demo', kind: 'new', messages: null })
+  expect(earlier).toMatchObject({
+    id: 'demo-earlier',
+    kind: 'folder',
+    lender: "בנק א'",
+    totals: { first_payment: '4970.29', total_paid: '1988324.34' },
+  })
   expect(Date.parse(earlier.messages!.last_at)).toBeLessThan(Date.parse(demo.created_at))
-  expect(tracks.map((check) => check.folder_id)).toEqual(Array(3).fill('demo-earlier'))
-  expect(trackSums(tracks)).toMatchObject({ monthly: '4970.29', repaid: '1988324.34' })
+  expect(tracksOf(tracks, 'demo-earlier')).toHaveLength(3)
+  expect(tracks).toHaveLength(3)
 })
 
 test("the earlier folder's stream and its tracks' send their whole history at once", async () => {
@@ -149,7 +154,13 @@ test("the earlier folder's stream and its tracks' send their whole history at on
   await vi.waitFor(() => expect(shown).toHaveLength(1))
   expect(source).toBe('demo-earlier')
   const view = await (await backend.fetch('/api/checks/demo-earlier')).json()
-  expect(view).toMatchObject({ id: 'demo-earlier', folder: true, folder_lender: "בנק א'" })
+  expect(view).toEqual({
+    id: 'demo-earlier',
+    created_at: view.created_at,
+    archived: false,
+    kind: 'folder',
+    lender: "בנק א'",
+  })
 })
 
 test("a track's stream sends its whole history at once, naming the demo's folder as its source", async () => {
@@ -190,7 +201,7 @@ test("a track's note reads its folder's view, titled by the bank", async () => {
   const backend = createDemoBackend(recording, PACE, noEntry)
   await backend.finished
   const view = await (await backend.fetch('/api/checks/demo')).json()
-  expect(view).toMatchObject({ id: 'demo', folder: true, folder_lender: "בנק א'", loan: null })
+  expect(view).toMatchObject({ id: 'demo', kind: 'folder', lender: "בנק א'" })
 })
 
 test('the replay has four steps: the folder, its plan, the earlier folder opened, and the plan again', () => {
@@ -214,18 +225,12 @@ test("driving, the gestures end with a press on the earlier folder's row, then o
   expect(run.backend.progress()).toEqual({ done: targets.length, total: targets.length })
 })
 
-test('a replay from its start reaches the plan form open, and opens nothing itself', async () => {
-  const run = driven()
-  await driveToEnd(run)
-  expect(run.shown).not.toContainEqual(PLAN_FORM_OPEN[0])
-})
-
-test('driving, the plan is step 2: it starts again at the open plan form', async () => {
+test("driving, the plan is step 2: it starts at the folder note's link to the plan form", async () => {
   const { backend, asked, shown } = driven({ step: 2 })
   await vi.waitFor(() => expect(asked).toHaveLength(1))
-  expect(shown).toEqual(PLAN_FORM_OPEN)
+  expect(shown).toEqual([])
   expect(backend.step()).toEqual({ current: 2, total: 4 })
-  expect(asked[0].target).toEqual({ press: CONTINUE, within: '.plan-form' })
+  expect(asked[0].target).toEqual({ press: FOLDER_PLAN_LINK, within: '.folder-note' })
   expect((await listed(backend))[1].id).toBe('demo-earlier')
 })
 
@@ -234,7 +239,7 @@ test('driving, step 3 waits on the earlier folder, with the plan already played'
   await vi.waitFor(() => expect(asked).toHaveLength(1))
   expect(backend.step()).toEqual({ current: 3, total: 4 })
   expect(asked[0].target).toEqual(EARLIER_OPENED[0])
-  expect((await listed(backend))[0]).toMatchObject({ id: 'demo', folder_lender: "בנק א'" })
+  expect((await listed(backend))[0]).toMatchObject({ id: 'demo', lender: "בנק א'" })
 })
 
 test('driving, the last step waits on the way back to the planned folder', async () => {
@@ -270,7 +275,13 @@ test("the end panel's figures are the recording's: both folders' sums, terms and
   const backend = createDemoBackend(recording, PACE, noEntry)
   await backend.finished
   const checks = await listed(backend)
-  const sums = (folder: string) => trackSums(checks.filter((check) => check.folder_id === folder))
+  const sums = (folder: string) => {
+    const listed = checks.find((check) => check.id === folder)
+    if (listed?.kind !== 'folder' || listed.totals === null) {
+      throw new Error(`${folder} is listed as no folder with tracks`)
+    }
+    return listed.totals
+  }
   const of = (events: Recording['events']) => {
     const planned = events.find((event) => event.type === 'mortgage.planned')
     const compared = events.find((event) => event.type === 'refinance.shown')
@@ -280,8 +291,8 @@ test("the end panel's figures are the recording's: both folders' sums, terms and
   const [now, before] = [of(recording.events), of(recording.earlier!.events)]
   const [payment, gap] = DEMO_ENDED.demos.mortgage.lessons.map((lesson) => lesson.said)
   for (const folder of ['demo-earlier', 'demo']) {
-    expect(payment).toContain(formatShekels(sums(folder).monthly!))
-    expect(payment).toContain(formatShekels(sums(folder).repaid!))
+    expect(payment).toContain(formatShekels(sums(folder).first_payment))
+    expect(payment).toContain(formatShekels(sums(folder).total_paid))
   }
   expect(payment).toContain(`מ-${before.months / 12} שנים ל-${now.months / 12},`)
   expect(gap).toContain(formatShekels(before.gap))

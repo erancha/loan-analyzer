@@ -1,5 +1,5 @@
 import type { MortgagePlan } from '../api/checks.ts'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import type {
   AwaitingOffer,
@@ -42,6 +42,7 @@ import type { CardPhrase } from './copy.ts'
 import { ArchiveNote } from './ArchiveNote.tsx'
 import { BubbleFoot } from './BubbleFoot.tsx'
 import { CloneNote } from './CloneNote.tsx'
+import { FieldHint } from './FieldHint.tsx'
 import { TrackLoadedNote } from './TrackLoadedNote.tsx'
 import { FolderNote } from './FolderNote.tsx'
 import { TracksAddedNote } from './TracksAddedNote.tsx'
@@ -144,9 +145,6 @@ interface Props {
   /** What the person may do with the statement read last; absent where the conversation only
    * shows what was read. */
   statementActions?: StatementActions
-  /** The amount the opening card gave the folder's mortgage: the folder's note then opens on its
-   * plan form, filled with it. Null when the card gave none. */
-  folderPlanAmount: string | null
   /** Saves an awaiting offer by the reading the person confirmed on its card. */
   onConfirmReading: (awaitingId: string, reading: Reading) => Promise<void>
   /** The lender's answer, given on an offer's card, on covering the check's loan amount or term,
@@ -300,7 +298,6 @@ export function Chat({
   onMortgagePlan,
   onUpload,
   statementActions,
-  folderPlanAmount,
   onConfirmReading,
   onAnswerAmount,
   loanAmount,
@@ -382,11 +379,11 @@ export function Chat({
   const input = useRef<HTMLTextAreaElement>(null)
   const samplesChip = useRef<HTMLButtonElement>(null)
   const offerChip = useRef<HTMLButtonElement>(null)
-  // The chat box grows with its text, from its two rows up to the stylesheet's cap of five. Its
+  // The chat box grows with its text, from its one row up to the stylesheet's cap of six. Its
   // height resets first, so a shorter text shrinks it back; the borders are its offset height
   // beyond its client height. Before paint, so the box never shows at the wrong size. A narrow
   // screen hides the chat while another pane shows, and a hidden box measures 0, so the box
-  // then keeps its own two rows instead of a height measured from nothing.
+  // then keeps its own row instead of a height measured from nothing.
   useLayoutEffect(() => {
     const box = input.current
     if (box === null) return
@@ -532,6 +529,7 @@ export function Chat({
 
   // The statement chosen with the upload button, shown in the box until it is sent or removed.
   const [statementFile, setStatementFile] = useState<File | null>(null)
+  const privacyHintId = useId()
   const filePicker = useRef<HTMLInputElement>(null)
   // A statement waits for confirmation while it is the one read last and no tracks loaded since.
   const lastLoad = entries.findLastIndex((entry) => entry.role === 'tracksAdded')
@@ -648,7 +646,6 @@ export function Chat({
         ) : entry.role === 'folder' ? (
           <FolderNote
             onPlan={onMortgagePlan}
-            planAmount={folderPlanAmount}
             planAverages={planAverages}
             live={answerable}
           />
@@ -828,7 +825,8 @@ export function Chat({
             <div className="chat-input-file">
               <span className="chat-input-file-name">
                 <span className="chat-input-file-kind">PDF</span>
-                {statementFile.name}
+                <span title={STATEMENT_UPLOAD.privacy}>{statementFile.name}</span>
+                <FieldHint id={privacyHintId} text={STATEMENT_UPLOAD.privacy} />
                 <button
                   type="button"
                   className="chat-input-file-remove"
@@ -838,7 +836,6 @@ export function Chat({
                   ✕
                 </button>
               </span>
-              <span className="chat-input-file-note">{STATEMENT_UPLOAD.privacy}</span>
             </div>
           )}
           <div className="chat-input-box">
@@ -856,7 +853,7 @@ export function Chat({
                   : INPUT_PLACEHOLDER.idle
             }
             disabled={boxLocked}
-            rows={2}
+            rows={1}
             />
             {draft !== '' && !boxLocked && (
               <button
@@ -890,7 +887,7 @@ export function Chat({
                     disabled={boxLocked}
                     onClick={() => filePicker.current?.click()}
                   >
-                    <Icon name="plus" />
+                    <Icon name="paperclip" />
                   </button>
                 </>
               )}

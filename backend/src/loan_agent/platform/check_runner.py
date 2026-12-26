@@ -127,11 +127,10 @@ from loan_agent.application.methods_answer import METHODS_ANSWER
 from loan_agent.application.mortgage_plan import (
     PLAN_LENDER,
     PlanOffer,
-    limit_missed,
+    ceiling_missed,
     offer_record,
     plan_figures,
 )
-from loan_agent.application.mortgage_sample import SAMPLE_TRACKS, is_sample
 from loan_agent.application.mortgage_text import described_tracks, mortgage_text
 from loan_agent.application.prime_average import margin_text
 from loan_agent.application.statement import (
@@ -155,17 +154,21 @@ from loan_agent.domain.errors import (
     PlanNeedsEmptyFolderError,
     StatementNeedsEmptyCheckError,
     StatementNotReadError,
+    TrackChangesInFolderError,
     TurnConflictError,
     TurnLimitError,
 )
 from loan_agent.domain.models import (
     HELD_TERMS,
     Check,
-    Finances,
+    LoanCheck,
     MessageStatus,
+    MortgageFolder,
+    NewCheck,
     OfferRates,
     PlanTerms,
     ReadingKind,
+    TrackCheck,
     User,
 )
 from loan_agent.ports.engine import PrimeMargin
@@ -276,12 +279,6 @@ LOADED_TRACK_SHOWN = (
     "The screen showed the loaded track with its evaluation; the person's next message asks "
     "about it."
 )
-# What a mortgage folder's conversation records of the page's sample mortgage, sent as given and
-# loaded by code.
-SAMPLE_TRACKS_LOADED = (
-    "The person sent the screen's sample mortgage as given, and its three made-up tracks loaded "
-    "as checks of their own; the screen lists them, so say nothing more of them unless asked."
-)
 # What a mortgage folder's conversation records of a mortgage planned from the folder's form and
 # loaded by code.
 PLAN_TRACKS_LOADED = (
@@ -299,12 +296,8 @@ OFFER_TRACKS_LOADED = (
 )
 # The person's message that an uploaded statement is stored as.
 STATEMENT_SENT = "העליתי דוח יתרות לסילוק."
-NOT_A_STATEMENT = (
-    "לא מצאתי בקובץ פרטים של משכנתא. אפשר להעלות דוח יתרות לסילוק מהבנק, או לתאר את המסלולים בצ'אט."
-)
-STATEMENT_UNREADABLE = (
-    "לא הצלחתי לקרוא את כל נתוני הדוח. אפשר לנסות שוב, או לתאר את המסלולים בצ'אט."
-)
+NOT_A_STATEMENT = "לא מצאתי בקובץ פרטים של משכנתא. אפשר להעלות דוח יתרות לסילוק מהבנק."
+STATEMENT_UNREADABLE = "לא הצלחתי לקרוא את כל נתוני הדוח. אפשר לנסות להעלות אותו שוב."
 # What a mortgage folder's conversation records of a statement read and shown for confirmation.
 STATEMENT_SHOWN = (
     "The person uploaded their bank's payoff statement, and the tracks read from it are on "
@@ -460,25 +453,16 @@ class CheckRunner:
         self._send_lock = asyncio.Lock()
 
     async def create(self, user: User) -> Check:
-        check = Check(str(uuid.uuid4()), user.id, self._clock(), None, None, None, None, Finances())
+        check = NewCheck(id=str(uuid.uuid4()), user_id=user.id, created_at=self._clock())
         await self._checks.add(check)
         return check
 
     async def send(self, user: User, check_id: str, text: str) -> None:
         """Raises CheckNotFoundError for an unknown check or another person's, CheckArchivedError
         for an archived one, TurnConflictError while the check runs a turn, and TurnLimitError
-        when the person's messages are used up. It reaches the model, so it is counted, except
-        the page's sample mortgage sent as given in a mortgage folder, which code loads."""
-        if await self._is_folder_sample(user, check_id, text):
-            await self._start(
-                user, check_id, text, self._answer_mortgage_sample, reaches_model=False
-            )
-            return
+        when the person's messages are used up. It reaches the model, so it is counted."""
         answer = self._retry if self._may_retry(user, text) else self._run
         await self._start(user, check_id, text, answer, reaches_model=True)
-
-    async def _is_folder_sample(self, user: User, check_id: str, text: str) -> bool:
-        return is_sample(text) and (await self._checks.get(user.id, check_id)).folder
 
     def _may_retry(self, user: User, text: str) -> bool:
         return self._retry_route is not None and self._is_admin(user) and _is_retry_phrase(text)
@@ -528,23 +512,23 @@ class CheckRunner:
         prime_share: Decimal,
         *,
         term_months: int | None,
-        payment_limit: Decimal | None,
+        payment_ceiling: Decimal | None,
         offer: PlanOffer | None = None,
     ) -> None:
         """The folder's plan form: the engine plans a mortgage of principal with prime_share
-        percent of it at prime, over term_months or the shortest term payment_limit allows, and
+        percent of it at prime, over term_months or the shortest term payment_ceiling allows, and
         when no term does, over the longest, with a line telling the person so; with offer, at
         the bank's rates and under its name, the text and the record saying it is that bank's
         offer, and its comparison with the market's averages shown as a table, otherwise at the
         market's averages under PLAN_LENDER. The plan is
-        stored as the person's message, in the text a pasted mortgage has, and its tracks
-        load as the sample's do, with no model call. It raises as send does, the cap aside,
+        stored as the person's message, a line of figures per track, and its tracks load
+        with no model call. It raises as send does, the cap aside,
         PlanNeedsEmptyFolderError for a check that is no folder or a folder that holds a track,
         and EngineError for a plan the engine refuses; nothing is recorded then."""
 
         async def refuse_unless_empty() -> None:
             check = await self._checks.get(user.id, check_id)
-            if not check.folder or await self._tracks_of(user, check):
+            if not isinstance(check, MortgageFolder) or await self._tracks_of(check):
                 raise PlanNeedsEmptyFolderError(check_id)
 
         await refuse_unless_empty()
@@ -552,17 +536,17 @@ class CheckRunner:
             principal,
             prime_share,
             term_months=term_months,
-            payment_limit=payment_limit,
+            payment_ceiling=payment_ceiling,
             rates=None if offer is None else offer.rates,
         )
         figures = plan_figures(plan)
         lender = PLAN_LENDER if offer is None else offer.lender
         tracks = described_tracks(lender, figures, offer=offer is not None)
-        notice = limit_missed(plan, payment_limit)
+        notice = ceiling_missed(plan, payment_ceiling)
         planned: dict[str, object] = {
             "amount": str(principal),
             "term_months": plan.term_months,
-            "payment_limit": None if payment_limit is None else str(payment_limit),
+            "payment_ceiling": None if payment_ceiling is None else str(payment_ceiling),
             "first_payment": str(plan.first_payment),
         }
         loaded = PLAN_TRACKS_LOADED
@@ -576,7 +560,7 @@ class CheckRunner:
         terms = PlanTerms(
             "planned" if rates is None else "offered",
             principal,
-            payment_limit,
+            payment_ceiling,
             plan.term_months,
             rates,
         )
@@ -628,8 +612,8 @@ class CheckRunner:
 
         async def start_mortgage() -> None:
             check = await self._checks.get(user.id, check_id)
-            await self._refuse_unless_mortgage_can_start(user, check)
-            if not check.folder:
+            await self._refuse_unless_mortgage_can_start(check)
+            if not isinstance(check, MortgageFolder):
                 await self._checks.set_folder(check_id)
                 await self._sink.emit(check_id, MORTGAGE_FOLDER, {})
 
@@ -640,14 +624,16 @@ class CheckRunner:
             user, check_id, STATEMENT_SENT, answer, reaches_model=not sample, before=start_mortgage
         )
 
-    async def _refuse_unless_mortgage_can_start(self, user: User, check: Check) -> None:
+    async def _refuse_unless_mortgage_can_start(self, check: Check) -> None:
         """Raises StatementNeedsEmptyCheckError unless check is a folder with no track, or holds
         no loan and no message of the person's."""
-        if check.folder:
-            empty = not await self._tracks_of(user, check)
+        if isinstance(check, MortgageFolder):
+            empty = not await self._tracks_of(check)
         else:
             events = await self._events.list(check.id, 0)
-            empty = check.loan is None and all(event.type != MESSAGE_USER for event in events)
+            empty = isinstance(check, NewCheck) and all(
+                event.type != MESSAGE_USER for event in events
+            )
         if not empty:
             raise StatementNeedsEmptyCheckError(check.id)
 
@@ -697,7 +683,7 @@ class CheckRunner:
         read = await self._sink.latest(check_id, STATEMENT_READ)
         if read is None:
             raise StatementNotReadError(check_id)
-        await self._refuse_unless_mortgage_can_start(user, check)
+        await self._refuse_unless_mortgage_can_start(check)
         today = self._clock().date()
         figures = [shown_track(track, today).figures for track in tracks]
         checks = await payment_checks(
@@ -726,7 +712,7 @@ class CheckRunner:
 
         async def refuse_unless_empty() -> None:
             check = await self._checks.get(user.id, check_id)
-            await self._refuse_unless_mortgage_can_start(user, check)
+            await self._refuse_unless_mortgage_can_start(check)
 
         async def answer(user_id: str, check_id: str, text: str) -> None:
             await self._answer_loaded_mortgage(
@@ -777,7 +763,14 @@ class CheckRunner:
         async def respond(user_id: str, check_id: str, text: str) -> None:
             await answer(user_id, check_id, text)
 
-        await self._start(user, check_id, text, respond, reaches_model=reaches_model)
+        await self._start(
+            user,
+            check_id,
+            text,
+            respond,
+            reaches_model=reaches_model,
+            before=lambda: self._refuse_a_track(user, check_id),
+        )
 
     async def send_market_sample(self, user: User, check_id: str, text: str) -> None:
         """The page sends the market-data sample here, the person's own wording of it included;
@@ -831,9 +824,9 @@ class CheckRunner:
 
         async def save_loan() -> None:
             check = await self._checks.get(user.id, check_id)
-            if check.folder:
+            if isinstance(check, MortgageFolder):
                 raise FolderHoldsNoLoanError(check_id)
-            if check.loan is not None:
+            if isinstance(check, LoanCheck):
                 raise ToolError("the check already holds a loan")
             await tools.set_loan(purpose, str(amount), mortgage=mortgage)
 
@@ -864,6 +857,7 @@ class CheckRunner:
         recorded: list[AIMessage | ToolMessage] = []
 
         async def save() -> None:
+            await self._refuse_a_track(user, check_id)
             arguments, result = await tools.save_form_offer(lender, tracks, max_term_months, method)
             recorded.extend(code_call(SAVE_OFFER, arguments, result))
 
@@ -912,18 +906,7 @@ class CheckRunner:
             source = await self._checks.get(user.id, check_id)
             if check_id in self._turns:
                 raise TurnConflictError(check_id)
-            clone = Check(
-                str(uuid.uuid4()),
-                user.id,
-                self._clock(),
-                source.loan,
-                source.term_months,
-                source.payment_ceiling,
-                source.ceiling_source,
-                source.finances,
-                folder=source.folder,
-                folder_lender=source.folder_lender,
-            )
+            clone = source.copied(str(uuid.uuid4()), self._clock())
             left_out = (CHECK_ARCHIVED, CHECK_RESTORED, CHECK_CLONED)
             await self._checks.clone(source.id, clone, left_out)
             await copy_conversation(self._graph, source.id, clone.id)
@@ -994,7 +977,8 @@ class CheckRunner:
         EngineError when the figures cannot be saved; nothing is saved then."""
         async with self._send_lock:
             await self._idle_open_check(user, check_id)
-            return await save_finances(check_id, user.id, update, self._tool_deps)
+            saved, _ = await save_finances(check_id, user.id, update, self._tool_deps)
+            return saved
 
     async def save_term(
         self, user: User, check_id: str, term_months: int, payment_ceiling: Decimal | None
@@ -1004,7 +988,7 @@ class CheckRunner:
         priced at the term; nothing is saved then, since the term's save is the one that can
         fail and it runs first."""
         async with self._send_lock:
-            await self._idle_open_check(user, check_id)
+            _require_no_track(await self._idle_open_check(user, check_id))
             tools = CheckTools(user.id, check_id, self._tool_deps)
             await tools.save_term(term_months)
             if payment_ceiling is not None:
@@ -1017,7 +1001,7 @@ class CheckRunner:
         for an unknown, archived or busy check, AwaitingOfferNotFoundError for an offer the check
         does not hold, and ToolError when the offer has no such reading or cannot be saved."""
         async with self._send_lock:
-            await self._idle_open_check(user, check_id)
+            _require_no_track(await self._idle_open_check(user, check_id))
             await CheckTools(user.id, check_id, self._tool_deps).confirm_reading(awaiting_id, kind)
 
     async def answer_amount(
@@ -1033,9 +1017,12 @@ class CheckRunner:
         confirm_reading does, and ToolError for an offer with no amount question or a reading it
         lacks."""
         async with self._send_lock:
-            await self._idle_open_check(user, check_id)
+            _require_no_track(await self._idle_open_check(user, check_id))
             tools = CheckTools(user.id, check_id, self._tool_deps)
             await tools.answer_amount(awaiting_id, covers, kind)
+
+    async def _refuse_a_track(self, user: User, check_id: str) -> None:
+        _require_no_track(await self._checks.get(user.id, check_id))
 
     async def _idle_open_check(self, user: User, check_id: str) -> Check:
         check = await self._checks.get(user.id, check_id)
@@ -1052,9 +1039,7 @@ class CheckRunner:
         or a track of the folder, runs a turn; nothing is archived then."""
         async with self._send_lock:
             check = await self._idle_open_check(user, check_id)
-            tracks = [
-                track for track in await self._tracks_of(user, check) if track.archived_at is None
-            ]
+            tracks = [track for track in await self._tracks_of(check) if track.archived_at is None]
             for track in tracks:
                 if track.id in self._turns:
                     raise TurnConflictError(track.id)
@@ -1063,11 +1048,15 @@ class CheckRunner:
                 await self._checks.archive(each.id, now)
                 await self._sink.emit(each.id, CHECK_ARCHIVED, {"archived_at": now.isoformat()})
 
-    async def _tracks_of(self, user: User, check: Check) -> list[Check]:
+    async def _tracks_of(self, check: Check) -> list[Check]:
         """The checks of the tracks loaded in check, a mortgage folder; none for any other."""
-        if not check.folder:
+        if not isinstance(check, MortgageFolder):
             return []
-        return [each for each in await self._checks.list(user.id) if each.folder_id == check.id]
+        return [
+            each
+            for each in await self._checks.list(check.user_id)
+            if isinstance(each, TrackCheck) and each.folder_id == check.id
+        ]
 
     async def make_folder(self, user: User, check_id: str) -> None:
         """Raises as archive does, and CheckNotFreshError for a folder, or a check that holds a
@@ -1075,7 +1064,7 @@ class CheckRunner:
         leave a check fresh."""
         async with self._send_lock:
             check = await self._idle_open_check(user, check_id)
-            if check.folder or check.loan is not None:
+            if not isinstance(check, NewCheck):
                 raise CheckNotFreshError(check_id)
             events = await self._events.list(check_id, 0)
             if any(event.type == MESSAGE_USER for event in events):
@@ -1093,7 +1082,7 @@ class CheckRunner:
                 raise CheckNotRestorableError(check_id)
             tracks = [
                 track
-                for track in await self._tracks_of(user, check)
+                for track in await self._tracks_of(check)
                 if track.archived_at == check.archived_at
             ]
             for each in (check, *tracks):
@@ -1330,9 +1319,9 @@ class CheckRunner:
         left the recommendation above the ceiling they stated, the existing loan's too.
         The page words the question and sends it back with the answer, so the model reads both
         in the person's next message."""
-        check = await self._checks.get(user_id, check_id)
         if await self._tool_deps.recommendations.latest(check_id) is None:
             return
+        check = _loan_check(await self._checks.get(user_id, check_id))
         events = await self._events.list(check_id, 0)
         if events[-1].type in _ANSWERED_ON_SCREEN:
             return
@@ -1356,7 +1345,7 @@ class CheckRunner:
         async def reply(tools: CheckTools) -> AIMessage:
             # With no option yet, set_ceiling shows and saves the term the ceiling decides.
             await tools.set_ceiling(str(payment_ceiling))
-            term_months = (await self._checks.get(user_id, check_id)).term_months
+            term_months = _loan_check(await self._checks.get(user_id, check_id)).term_months
             await tools.ask_offer(None, [], None)
             return AIMessage(TERM_CONFIRMED_FOR_CEILING.format(term_months=term_months))
 
@@ -1382,7 +1371,7 @@ class CheckRunner:
             await tools.ask_offer(None, [], None)
             if not typed:
                 return AIMessage(OFFER_FORM_SHOWN)
-            check = await self._checks.get(user_id, check_id)
+            check = _loan_check(await self._checks.get(user_id, check_id))
             no_ceiling = TYPED_TERM_NO_CEILING if check.payment_ceiling is None else ""
             return AIMessage(
                 TYPED_TERM_SHOWN.format(term_months=check.term_months, no_ceiling=no_ceiling)
@@ -1399,11 +1388,6 @@ class CheckRunner:
             return said
 
         await self._answer_without_model(user_id, check_id, text, "market answer", reply)
-
-    async def _answer_mortgage_sample(self, user_id: str, check_id: str, text: str) -> None:
-        await self._answer_loaded_mortgage(
-            user_id, check_id, text, SAMPLE_TRACKS, SAMPLE_TRACKS_LOADED, "mortgage sample"
-        )
 
     async def _answer_loaded_mortgage(
         self,
@@ -1581,3 +1565,16 @@ def _ceiling_passed_by_change(events: Sequence[StoredEvent]) -> dict[str, str] |
     if ceiling is None or peak <= Decimal(str(ceiling)):
         return None
     return {"ceiling": str(ceiling), "peak_payment": str(peak)}
+
+
+def _loan_check(check: Check) -> LoanCheck:
+    """check, which the step that reads it has already given a loan."""
+    assert isinstance(check, LoanCheck), f"check {check.id} holds no loan"
+    return check
+
+
+def _require_no_track(check: Check) -> None:
+    """Raises TrackChangesInFolderError for a track of a mortgage, which the page's own saves of
+    a term, a ceiling or an offer never change."""
+    if isinstance(check, TrackCheck):
+        raise TrackChangesInFolderError(check.id)

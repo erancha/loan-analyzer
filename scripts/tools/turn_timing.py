@@ -33,10 +33,10 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -46,10 +46,10 @@ import psycopg
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.platform.checkpointer import libpq_dsn
 
 PORT = 8111
+SAMPLE_STATEMENT = Path(__file__).parents[2] / "frontend/public/sample-payoff-statement.pdf"
 BASE = f"http://127.0.0.1:{PORT}"
 ISSUER = "https://turn-timing.invalid"
 ACCOUNT = "turn-timing"
@@ -66,19 +66,21 @@ PROVIDER_REQUESTS = (
 
 @dataclass(frozen=True)
 class Step:
-    """One request the page would send, named for the report. method and path take the check's
-    id, and a path may hold {awaiting_id}, the offer the run's latest turn left waiting on its
-    lender, or the waiting offer whose lender's name holds lender when the step names one; body
-    is the request's JSON; ceiling is the payment ceiling the step leaves on the check, which
-    the recommendation it leads to must fit unless fits is False, when no option fits it and
-    the turn must end with the card of longer terms instead; options is how many options the
-    check holds after the step, when that is not the scenario's count; checks_answer marks the
-    question typed after the scenario, whose reply's amounts are checked against the stored
-    figures. In a mortgage folder: tool is the tool the step's turn must call; states gives,
-    from the folder's tracks as the checks list shows them, the shekel amount its reply must
-    state. body_from builds the body from the account's data when the body depends on the day's
-    market averages; all_above requires the turn to show a comparison table whose every track
-    stands above its average."""
+    """One request the page would send, named for the report. method and path take the check's id,
+    and a path may hold {awaiting_id}, the offer the run's latest turn left waiting on its lender,
+    or the waiting offer whose lender's name holds lender when the step names one; body is the
+    request's JSON, or content a file sent as the request's whole body; ceiling is the payment
+    ceiling the step leaves on the check, which the recommendation it leads to must fit unless fits
+    is False, when no option fits it and the turn must end with the card of longer terms instead;
+    options is how many options the check holds after the step, when that is not the scenario's
+    count; checks_answer marks the question typed after the scenario, whose reply's amounts are
+    checked against the stored figures. In a mortgage folder: tool is the tool the step's turn must
+    call; states gives, from the folder's tracks as the checks list shows them, the shekel amount
+    its reply must state. body_from builds the body from the account's data when the body depends on
+    the day's market averages; all_above requires the turn to show a comparison table whose every
+    track stands above its average. text_from builds the typed text from the folder's tracks;
+    in_track names the track whose own chat takes the step, in place of the folder's; terms gives
+    the term each named track must hold once the turn ends."""
 
     name: str
     method: str
@@ -95,6 +97,10 @@ class Step:
     states: Callable[[list[dict[str, Any]]], Decimal] | None = None
     body_from: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     all_above: bool = False
+    content: bytes | None = None
+    text_from: Callable[[list[dict[str, Any]]], str] | None = None
+    in_track: str | None = None
+    terms: Mapping[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -246,8 +252,7 @@ def _offer_step(
         "line": line,
         "lender": lender,
         "tracks": [
-            {"rate_kind": kind, "rate": rate, "cpi_linked": linked}
-            for kind, rate, linked in tracks
+            {"rate_kind": kind, "rate": rate, "cpi_linked": linked} for kind, rate, linked in tracks
         ],
         "max_term_months": longest,
         "method": "spitzer",
@@ -278,12 +283,16 @@ def _balance(
 
 
 def _mortgage_folder() -> Scenario:
-    """A folder loaded from the sample mortgage the page offers, three tracks, then questions
-    whose answers code computes."""
+    """A folder loaded from the sample payoff statement the page offers, six tracks, uploaded
+    and confirmed as the page does with no model call, then questions whose answers code
+    computes."""
     return Scenario(
         [
             Step("folder", "POST", "/folder", None, takes_turn=False),
-            _typed("tracks", SAMPLE_TEXT, tool="add_mortgage_tracks"),
+            Step(
+                "statement", "POST", "/statement", None, True, content=SAMPLE_STATEMENT.read_bytes()
+            ),
+            Step("tracks", "POST", "/statement-confirmation", None, takes_turn=True),
             _typed(
                 "fixed total",
                 "מה היתרה במסלולים בריבית קבועה?",
@@ -294,15 +303,64 @@ def _mortgage_folder() -> Scenario:
                 "payment limit",
                 "מה סכום היתרות של המסלולים שההחזר החודשי שלהם מעל 1,500 ₪?",
                 tool="sum_tracks",
-                states=_balance(
-                    lambda track: Decimal(track["track"]["first_payment"]) > 1500
-                ),
+                states=_balance(lambda track: Decimal(track["track"]["first_payment"]) > 1500),
             ),
             _typed(
                 "statement detail",
-                "כמה הפרשי הצמדה על הקרן יש במסלול 3?",
+                "כמה הפרשי הצמדה על הקרן יש במסלול 4?",
                 tool="track_statement",
-                states=lambda tracks: Decimal(14500),
+                states=lambda tracks: Decimal("18399.46"),
+            ),
+        ],
+        options=0,
+    )
+
+
+def _first_payments(tracks: list[dict[str, Any]]) -> Decimal:
+    return sum((Decimal(track["track"]["first_payment"]) for track in tracks), Decimal(0))
+
+
+def _ceiling_above(tracks: list[dict[str, Any]]) -> Decimal:
+    """A ceiling the tracks' first payments together stand just within: the next whole hundred."""
+    return (_first_payments(tracks) / 100).to_integral_value(ROUND_CEILING) * 100
+
+
+def _mortgage_changes() -> Scenario:
+    """The sample folder of _mortgage_folder, then what its chat alone may change: a ceiling
+    just above the tracks' first payments together, a longer term that stays within it, and a
+    much shorter term that passes it and must save nothing. The last message asks a track's own
+    chat for a shorter term, which must leave the track as it was."""
+    loaded = _mortgage_folder().steps[:3]
+    return Scenario(
+        [
+            *loaded,
+            Step(
+                "ceiling",
+                "POST",
+                "/messages",
+                None,
+                takes_turn=True,
+                text_from=lambda tracks: f"ההחזר המרבי שלי {_ceiling_above(tracks):,}",
+                tool="set_mortgage_ceiling",
+                states=_ceiling_above,
+            ),
+            _typed(
+                "longer term",
+                "תאריך את מסלול 4 ל-180 חודשים",
+                tool="set_track_terms",
+                terms={"מסלול 4": 180},
+            ),
+            _typed(
+                "above ceiling",
+                "תקצר את מסלול 8 ל-60 חודשים",
+                tool="set_track_terms",
+                terms={"מסלול 4": 180, "מסלול 8": 216},
+            ),
+            _typed(
+                "in a track",
+                "תקצר את התקופה ל-120 חודשים",
+                in_track="מסלול 5",
+                terms={"מסלול 5": 144},
             ),
         ],
         options=0,
@@ -499,7 +557,7 @@ def _demo_car() -> Scenario:
 DEMO_OFFER_ABOVE = Decimal("0.3")
 
 
-def _demo_mortgage_plan(payment_limit: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+def _demo_mortgage_plan(payment_ceiling: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """The plan form's request for the demo: 1,000,000 ₪ under that ceiling a month, a third at
     prime, with the offer of "בנק א'" at each of the day's averages plus DEMO_OFFER_ABOVE."""
 
@@ -508,7 +566,7 @@ def _demo_mortgage_plan(payment_limit: str) -> Callable[[dict[str, Any]], dict[s
         return {
             "amount": "1000000",
             "prime_share": "33.33",
-            "payment_limit": payment_limit,
+            "payment_ceiling": payment_ceiling,
             "offer": {
                 "lender": "בנק א'",
                 **{
@@ -521,7 +579,7 @@ def _demo_mortgage_plan(payment_limit: str) -> Callable[[dict[str, Any]], dict[s
     return plan
 
 
-def _demo_mortgage(payment_limit: str) -> Scenario:
+def _demo_mortgage(payment_ceiling: str) -> Scenario:
     """A folder of the mortgage demo: an empty folder, then the plan form with a bank's offer
     under that ceiling, which the agent answers in code with the folder's tracks and their
     comparison with the averages."""
@@ -534,7 +592,7 @@ def _demo_mortgage(payment_limit: str) -> Scenario:
                 "/mortgage-plan",
                 None,
                 takes_turn=True,
-                body_from=_demo_mortgage_plan(payment_limit),
+                body_from=_demo_mortgage_plan(payment_ceiling),
                 all_above=True,
             ),
         ],
@@ -564,12 +622,18 @@ SCENARIOS = {
     "words-36": _offer_in_words(30000, 1000, 36, 950, "8.71"),
     "five-offers": _five_offers(),
     "mortgage-folder": _mortgage_folder(),
+    "mortgage-changes": _mortgage_changes(),
     "demo-car": _demo_car(),
     "demo-mortgage": _demo_mortgage("7500"),
     "demo-mortgage-earlier": _demo_mortgage("5000"),
 }
 # The scenarios whose check is a mortgage folder, which holds no options for --ask to check.
-FOLDER_SCENARIOS = ("mortgage-folder", "demo-mortgage", "demo-mortgage-earlier")
+FOLDER_SCENARIOS = (
+    "mortgage-folder",
+    "mortgage-changes",
+    "demo-mortgage",
+    "demo-mortgage-earlier",
+)
 
 
 def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
@@ -653,18 +717,14 @@ class TestAgent:
     def wait_ready(self) -> None:
         for _ in range(60):
             if self._process.poll() is not None:
-                raise SystemExit(
-                    f"the test agent stopped while starting; see {self.log_file}"
-                )
+                raise SystemExit(f"the test agent stopped while starting; see {self.log_file}")
             try:
                 if self.client.get("/ready").status_code == 200:
                     return
             except httpx.TransportError:
                 pass
             time.sleep(1)
-        raise SystemExit(
-            f"the test agent did not answer /ready in 60 s; see {self.log_file}"
-        )
+        raise SystemExit(f"the test agent did not answer /ready in 60 s; see {self.log_file}")
 
     def sign_in(self, account: str) -> None:
         now = int(time.time())
@@ -760,9 +820,7 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
         event_type = None
         for line in stream.iter_lines():
             if time.monotonic() > deadline:
-                raise SystemExit(
-                    f"a turn of check {check_id} ran past {TURN_TIMEOUT_SECONDS} s"
-                )
+                raise SystemExit(f"a turn of check {check_id} ran past {TURN_TIMEOUT_SECONDS} s")
             if line.startswith("id: "):
                 seq = int(line[4:])
             elif line.startswith("event: "):
@@ -801,9 +859,7 @@ def _wait_for_turn(client: httpx.Client, check_id: str, after_seq: int) -> TurnE
                         questions,
                         comparisons,
                     )
-    raise SystemExit(
-        f"the event stream of check {check_id} closed before its turn ended"
-    )
+    raise SystemExit(f"the event stream of check {check_id} closed before its turn ended")
 
 
 def _seconds_of(iso: str) -> float:
@@ -836,25 +892,19 @@ def _recommendation_problems(
         return ["no recommendation"]
     made_for = recommendation["payment_ceiling"]
     if (None if made_for is None else Decimal(made_for)) != ceiling:
-        return [
-            f"card not updated: made for ceiling {made_for or 'none'}, not {ceiling or 'none'}"
-        ]
+        return [f"card not updated: made for ceiling {made_for or 'none'}, not {ceiling or 'none'}"]
 
     def peak(option: dict[str, Any]) -> Decimal:
         return Decimal(option["figures"]["peak_payment"])
 
     fitting = [o for o in options if ceiling is None or peak(o) <= ceiling]
     if not fits:
-        return (
-            [f"an option fits {ceiling}; the scenario expects none"] if fitting else []
-        )
+        return [f"an option fits {ceiling}; the scenario expects none"] if fitting else []
     if not fitting:
         return [f"no option fits {ceiling}; the scenario expects one"]
     cheapest = min(fitting, key=lambda o: Decimal(o["figures"]["total_paid"]))
     if recommendation["preferred_option_id"] != cheapest["id"]:
-        chosen = next(
-            o for o in options if o["id"] == recommendation["preferred_option_id"]
-        )
+        chosen = next(o for o in options if o["id"] == recommendation["preferred_option_id"])
         return [
             (
                 f"prefers {_track(chosen)}, expected {_track(cheapest)}"
@@ -910,23 +960,30 @@ def _amounts_in(replies: list[str]) -> list[Decimal]:
 def _folder_tracks(client: httpx.Client, folder_id: str) -> list[dict[str, Any]]:
     """The rows of the checks list that are tracks of the folder."""
     checks = client.get("/api/account-data").raise_for_status().json()["checks"]
-    return [check for check in checks if check["folder_id"] == folder_id]
+    return [
+        check
+        for check in checks
+        if check["kind"] == "track" and check["folder_id"] == folder_id
+    ]
 
 
-def _folder_problems(
-    step: Step, events: TurnEvents, tracks: list[dict[str, Any]]
-) -> list[str]:
+def _folder_problems(step: Step, events: TurnEvents, tracks: list[dict[str, Any]]) -> list[str]:
     """What a folder's turn got wrong: the tool it had to call, and the amount its reply had to
     state, to the whole shekel."""
     problems = []
     if step.tool is not None and step.tool not in events.tools:
-        problems.append(
-            f"called {', '.join(events.tools) or 'no tool'}, not {step.tool}"
-        )
+        problems.append(f"called {', '.join(events.tools) or 'no tool'}, not {step.tool}")
     if step.states is not None:
         amount = step.states(tracks)
         if not any(abs(amount - stated) <= 1 for stated in _amounts_in(events.replies)):
             problems.append(f"the reply does not state {amount:,} ₪")
+    if step.terms is not None:
+        held = {track["track"]["name"]: track["term_months"] for track in tracks}
+        problems += [
+            f"{name} runs {held[name]} months, not {term}"
+            for name, term in step.terms.items()
+            if held[name] != term
+        ]
     return problems
 
 
@@ -951,9 +1008,7 @@ def _track(option: dict[str, Any]) -> str:
 
 
 def _longer_terms_shown(questions: list[dict[str, Any]]) -> bool:
-    return any(
-        q.get("kind") == "terms" and q["direction"] == "longer" for q in questions
-    )
+    return any(q.get("kind") == "terms" and q["direction"] == "longer" for q in questions)
 
 
 def run_once(
@@ -978,7 +1033,10 @@ def run_once(
         last_call = 0
         for step in steps_of(scenario, question):
             if step.lender is not None and step.method == "PUT":
-                ids = [i for i, lender in waiting.items() if step.lender in lender]
+                # The model may write a lender's apostrophe as the Hebrew geresh.
+                ids = [
+                    i for i, lender in waiting.items() if step.lender in lender.replace("׳", "'")
+                ]
                 if len(ids) != 1:
                     absent.add(step.lender)
                 else:
@@ -990,23 +1048,34 @@ def run_once(
                 continue
             path = step.path.format(awaiting_id=awaiting_id)
             body = step.body
+            target = check_id
+            if step.in_track is not None:
+                (target,) = (
+                    track["id"]
+                    for track in _folder_tracks(client, check_id)
+                    if track["track"]["name"] == step.in_track
+                )
+            if step.text_from is not None:
+                body = {"text": step.text_from(_folder_tracks(client, check_id))}
             if step.body_from is not None:
                 account_data = client.get("/api/account-data").raise_for_status().json()
                 body = step.body_from(account_data)
             response = client.request(
-                step.method, f"/api/checks/{check_id}{path}", json=body
+                step.method, f"/api/checks/{target}{path}", json=body, content=step.content
             )
             if response.status_code >= 400:
                 raise SystemExit(f"{step.name}: {response.status_code} {response.text}")
             if not step.takes_turn:
                 continue
-            events = _wait_for_turn(client, check_id, seq)
-            seq = events.seq
+            # A track's chat is its own check, which ran no turn before this one.
+            events = _wait_for_turn(client, target, seq if target == check_id else 0)
+            if target == check_id:
+                seq = events.seq
             awaiting_id = events.awaiting_id
             waiting.update(events.waiting)
             for answered in events.answered:
                 del waiting[answered]
-            calls, last_call = agent.model_calls_after(check_id, last_call)
+            calls, last_call = agent.model_calls_after(target, last_call)
             requests, refused, log_offset = agent.provider_requests_after(log_offset)
             # Every answered call sent at least one request, so fewer request lines than calls
             # means the log no longer shows them, and a refusal would go unseen.
@@ -1015,25 +1084,17 @@ def run_once(
                     f"{len(calls)} model calls but {requests} provider request lines in "
                     f"{agent.log_file}; the refusal count cannot be trusted"
                 )
-            turn = Turn(
-                step.name, events.seconds, calls, refused, events.tools, events.replies
-            )
+            turn = Turn(step.name, events.seconds, calls, refused, events.tools, events.replies)
             if step.checks_recommendation:
                 view = client.get(f"/api/checks/{check_id}").raise_for_status().json()
                 tracks = scenario.options if step.options is None else step.options
-                turn.problems = _recommendation_problems(
-                    view, tracks, step.ceiling, step.fits
-                )
+                turn.problems = _recommendation_problems(view, tracks, step.ceiling, step.fits)
                 if not step.fits and not _longer_terms_shown(events.questions):
-                    turn.problems.append(
-                        "no card of longer terms for the offer above the ceiling"
-                    )
+                    turn.problems.append("no card of longer terms for the offer above the ceiling")
                 if step.checks_answer:
                     turn.problems += _answer_problems(view, events.replies)
-            if step.tool is not None or step.states is not None:
-                turn.problems = _folder_problems(
-                    step, events, _folder_tracks(client, check_id)
-                )
+            if step.tool is not None or step.states is not None or step.terms is not None:
+                turn.problems = _folder_problems(step, events, _folder_tracks(client, check_id))
             if step.all_above:
                 turn.problems = _above_average_problems(events.comparisons)
             turns.append(turn)
@@ -1048,18 +1109,12 @@ def run_once(
 
 
 def _turn_line(turn: Turn, with_replies: bool) -> str:
-    calls = ", ".join(
-        f"{c.kind} {c.seconds:.1f}s/{c.reasoning_tokens}" for c in turn.calls
-    )
+    calls = ", ".join(f"{c.kind} {c.seconds:.1f}s/{c.reasoning_tokens}" for c in turn.calls)
     facts = "ok" if not turn.problems else "WRONG: " + "; ".join(turn.problems)
-    refused = (
-        f"  REFUSED by the provider: {', '.join(turn.refused)}" if turn.refused else ""
-    )
+    refused = f"  REFUSED by the provider: {', '.join(turn.refused)}" if turn.refused else ""
     made = calls or "no model call"
     line = f"  {turn.name:<17}{turn.seconds:>6.1f} s  [{made}]  {facts}{refused}"
-    replies = "\n".join(
-        f"      {text}" for reply in turn.replies for text in reply.splitlines()
-    )
+    replies = "\n".join(f"      {text}" for reply in turn.replies for text in reply.splitlines())
     if turn.name == QUESTION_STEP:
         return f"{line}\n    tools: {', '.join(turn.tools) or 'none'}\n    answer:\n{replies}"
     return f"{line}\n{replies}" if with_replies and turn.replies else line
@@ -1069,15 +1124,11 @@ def report(scenario: Scenario, question: str | None, runs: list[list[Turn]]) -> 
     """Prints the summary and returns the number of turns whose facts were wrong."""
     print("\nsummary (seconds per turn across the runs)")
     print(f"  {'turn':<17}{'median':>8}{'slowest':>9}{'calls':>7}{'reasoning':>11}")
-    for index, step in enumerate(
-        s for s in steps_of(scenario, question) if s.takes_turn
-    ):
+    for index, step in enumerate(s for s in steps_of(scenario, question) if s.takes_turn):
         turns = [run[index] for run in runs]
         seconds = [t.seconds for t in turns]
         calls = statistics.median(len(t.calls) for t in turns)
-        reasoning = statistics.median(
-            sum(c.reasoning_tokens for c in t.calls) for t in turns
-        )
+        reasoning = statistics.median(sum(c.reasoning_tokens for c in t.calls) for t in turns)
         print(
             f"  {step.name:<17}{statistics.median(seconds):>8.1f}{max(seconds):>9.1f}"
             f"{calls:>7g}{reasoning:>11g}"
@@ -1106,9 +1157,7 @@ def main(argv: list[str]) -> int:
     runs_wanted = arguments.runs
     scenario = SCENARIOS[arguments.scenario]
     if arguments.ask is not None and arguments.scenario in FOLDER_SCENARIOS:
-        parser.error(
-            "--ask checks its answer against a loan's options, which a folder lacks"
-        )
+        parser.error("--ask checks its answer against a loan's options, which a folder lacks")
     with tempfile.TemporaryDirectory(prefix="turn-timing-") as workdir:
         agent = TestAgent(Path(workdir))
         try:

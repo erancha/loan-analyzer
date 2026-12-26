@@ -9,6 +9,8 @@ import {
   sumAmounts,
 } from '../money.ts'
 import { STATEMENT_CARD, statementKind, trackLabel } from './copy.ts'
+import { Icon } from '../shell/Icon.tsx'
+import { FieldHint } from './FieldHint.tsx'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 
 /** What the person may do with a statement that waits for their confirmation. */
@@ -325,18 +327,29 @@ export function StatementCard({ statement, actions, live }: Props) {
 
   return (
     <div className="bubble bubble-assistant scenario statement-card">
-      <p id={titleId} className="scenario-title">
-        {STATEMENT_CARD.title}
+      <p className="scenario-title statement-hinted">
+        <span id={titleId}>{STATEMENT_CARD.title}</span>
+        <span className="statement-title-hint">
+          <FieldHint id={`${titleId}-balance`} text={STATEMENT_CARD.boldBalanceHint} />
+        </span>
       </p>
       <p className="refinance-basis">{about.join(' · ')}</p>
       <table className="totals statement-table" aria-labelledby={titleId}>
         <thead>
           <tr>
-            {STATEMENT_CARD.headings.map((heading) => (
-              <th key={heading} scope="col">
-                {heading}
-              </th>
-            ))}
+            {STATEMENT_CARD.headings.map((heading) => {
+              const hint = STATEMENT_CARD.headingHints[heading]
+              return hint === undefined ? (
+                <th key={heading} scope="col">
+                  {heading}
+                </th>
+              ) : (
+                <th key={heading} scope="col" className="statement-hinted">
+                  {heading}
+                  <FieldHint id={`${titleId}-${heading}`} text={hint} />
+                </th>
+              )
+            })}
             {waiting && <td />}
           </tr>
         </thead>
@@ -371,7 +384,9 @@ export function StatementCard({ statement, actions, live }: Props) {
                   )}
                 </td>
                 <td>{formatMonth(`${track.end}-01`)}</td>
-                <td>{track.next_payment === null ? '' : formatShekels(track.next_payment)}</td>
+                <td data-unit={STATEMENT_CARD.perMonth}>
+                  {track.next_payment === null ? '' : formatShekels(track.next_payment)}
+                </td>
                 {actions !== null && (
                   <td>
                     {editing !== index && (
@@ -382,7 +397,8 @@ export function StatementCard({ statement, actions, live }: Props) {
                         disabled={disabled}
                         onClick={() => setEditing(index)}
                       >
-                        {STATEMENT_CARD.edit}
+                        <Icon name="pencil" />
+                        <span>{STATEMENT_CARD.edit}</span>
                       </button>
                     )}
                   </td>
@@ -412,7 +428,7 @@ export function StatementCard({ statement, actions, live }: Props) {
             <td>{formatShekels(sumAmounts(tracks.map(owed)))}</td>
             <td />
             <td />
-            <td>
+            <td data-unit={STATEMENT_CARD.perMonth}>
               {payments.every((payment) => payment !== null)
                 ? formatShekels(sumAmounts(payments))
                 : ''}

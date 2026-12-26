@@ -127,13 +127,10 @@ The mortgage demo's recording is a folder with the tracks loaded in it, each a c
 events, and an earlier folder: the same mortgage and offer planned under a lower ceiling, finished,
 with its own tracks. The earlier folder is in the checks list from the replay's start, dated a day
 before it, so the list shows both plans' payments and totals one under the other. The replay has
-four steps. The opening card makes the folder: the mortgage goal, the plan's amount, and "המשך",
-which the replay presses for real, because the page itself carries the amount to the folder's plan
-form; the demo's server accepts that send without its notice. The plan form, open on the amount, is
-filled step by step, the bank's offer last, and "שמירה" brings the tracks and their comparison with
-the averages; both sends are read from the turn's `mortgage.planned` event (`demo/fills.ts`). A
-replay that starts at the plan form (a step back, a jump in time) plays only the stored events,
-which hold no amount yet, so it first opens the form and puts the amount in it. The third step opens
+four steps. The opening card makes the folder: the mortgage goal and "המשך". The folder's note
+then opens the plan form, which is filled step by step, the amount first and the bank's offer last,
+and "שמירה" brings the tracks and their comparison with the averages; the plan's send is read from
+the turn's `mortgage.planned` event (`demo/fills.ts`). The third step opens
 the earlier folder from its row in the list (on a phone, through the list's tab), and the last
 returns to the planned folder from its row, each shown for a pause, so the replay ends on the folder
 it planned, and then presses the list's tab again, so a phone ends on the list rather than on the
@@ -262,9 +259,9 @@ every refresh of the list after that, so a load does not pay for checks kept fol
 when another check opens. The stream replays the check's stored events and then continues live; the
 browser reconnects by itself and the agent replays only what followed. The reducer
 (`check/events.ts`) folds each event into one state: the messages, the options by id, the latest
-recommendation, the loan, the confirmed term, the ceiling with its source, the check's two finances
-figures, the offers awaiting their lender, and whether a turn is running. A `question.asked` event
-becomes a question entry in the messages, and a `chart.shown` event a chart entry, which
+recommendation, the loan, the confirmed term, the ceiling with its source, the figures the check
+last saved, the offers awaiting their lender, and whether a turn is running. A `question.asked`
+event becomes a question entry in the messages, and a `chart.shown` event a chart entry, which
 `check/MarketChart.tsx` draws as steps (the prime, with its first, highest and latest values
 printed) or as bars around zero (the CPI's monthly change), over a grid labelled at every round
 value and at each January, with a hidden table of the values for screen readers. A `scenario.shown`
@@ -277,28 +274,26 @@ on one line cut with "…", with the full track in the cell's title. A real offe
 table is a button: a tap shows the recommendation pane, scrolls that offer's card into view and
 outlines it for a moment (`revealOption` in `check/RecommendationCard.tsx`); when the card does not
 show that offer, the pane opens as it is. A `scenario.recalled` event, stored when a scenario is
-asked for again while its table holds the same rows, becomes a link entry
-(`check/TableLink.tsx`): one line saying the simulation is already in the conversation, with the
-link "לטבלת הסימולציה", which scrolls to the latest table of that scenario and outlines it for a
-moment. A `refinance.shown` event becomes a refinance entry, which `check/RefinanceTable.tsx` draws
-on the scenario table's layout, titled "מיחזור לריבית הממוצעת בבנקים" over a line of fine print
-saying the figures are an estimate before the cost of refinancing. In a folder planned from a
-bank's offer (the event's `offer`) it is titled "ההצעה מול הריבית הממוצעת בבנקים", its line says
-the figures are an estimate from the averages and not another bank's offer, and its columns of
-today read "בהצעה". A row per named track gives its
-rate today, red with "מעל הריבית הממוצעת" in its title when above the average, and the average,
-whose title names its month and, for a prime track, that it is prime plus the average margin; then
-its monthly payment today and, above the average, at the average with the difference in the total
-paid, both green; a bank's offer marks its own payment and the difference in the rate's red
-instead, and leaves the payment at the average plain. A track the average would not lower says
-"דומה לממוצע" or "מתחת לממוצע" instead,
-and a track with no comparison says why across the row ("לא הושווה: הריבית משתנה"). The closing row,
-"כל המשכנתא", gives the monthly payment of all the folder's open tracks today and at the average,
-with the sum of the differences, in bold; an offer that costs more than the averages has its
-payment and the sum in red. The heading of the differences breaks into two lines, and a window
-narrower than 600px leaves the track column's heading to screen readers. A `refinance.recalled`
-event becomes the same kind of link entry,
-"לטבלת ההשוואה", to the latest refinance table. A question of kind `scenario` is the form
+asked for again while its table holds the same rows, becomes a link entry (`check/TableLink.tsx`):
+one line saying the simulation is already in the conversation, with the link "לטבלת הסימולציה",
+which scrolls to the latest table of that scenario and outlines it for a moment. A `refinance.shown`
+event becomes a refinance entry, which `check/RefinanceTable.tsx` draws on the scenario table's
+layout, titled "מיחזור לריבית הממוצעת בבנקים" over a line of fine print saying the figures are an
+estimate before the cost of refinancing. In a folder planned from a bank's offer (the event's
+`offer`) it is titled "ההצעה מול הריבית הממוצעת בבנקים", its line says the figures are an estimate
+from the averages and not another bank's offer, and its columns of today read "בהצעה". A row per
+named track gives its rate today, red with "מעל הריבית הממוצעת" in its title when above the average,
+and the average, whose title names its month and, for a prime track, that it is prime plus the
+average margin; then its monthly payment today and, above the average, at the average with the
+difference in the total paid, both green; a bank's offer marks its own payment and the difference in
+the rate's red instead, and leaves the payment at the average plain. A track the average would not
+lower says "דומה לממוצע" or "מתחת לממוצע" instead, and a track with no comparison says why across
+the row ("לא הושווה: הריבית משתנה"). The closing row, "כל המשכנתא", gives the monthly payment of all
+the folder's open tracks today and at the average, with the sum of the differences, in bold; an
+offer that costs more than the averages has its payment and the sum in red. The heading of the
+differences breaks into two lines, and a window narrower than 600px leaves the track column's
+heading to screen readers. A `refinance.recalled` event becomes the same kind of link entry, "לטבלת
+ההשוואה", to the latest refinance table. A question of kind `scenario` is the form
 `check/ScenarioForm.tsx` draws: one box for the yearly rise of the movement offered, sent as
 "סימולציה: הפריים יעלה X% בשנה". A question of kind `prime_average`, which only an admin's request
 brings, is the form `check/PrimeAverageForm.tsx` draws: the average margin on mortgage prime tracks
@@ -335,9 +330,11 @@ answer to the agent's own question shows as the answer alone, and anything typed
 term confirmed on a card shown while the check held no ceiling reads "מתאים לי: 84 חודשים. אקבע
 החזר מרבי בהמשך.", told from the question above the line.
 
-The figures belong to the check, so they come with its stream: each `finances.updated` carries both
-figures and the ceiling after the save, and the figures panel (`check/FinancesPanel.tsx`) renders
-from the reducer's state. It shows net fixed income and fixed expenses, each with its hint, and the
+The figures belong to the person, so the page takes them from the account data and shows the same
+pair in every check; the ceiling belongs to the check and comes with its stream, as each
+`finances.updated` carries it after the save. Account data whose figures are not the ones the
+check last saved is fetched again. The figures panel (`check/FinancesPanel.tsx`) shows net fixed
+income and fixed expenses, each with its hint, and the
 check's ceiling with its source when there is one. It starts closed, and only the person opens it,
 so the conversation keeps the focus. A figure is saved when its field loses focus, and a value equal
 to the stored one sends nothing. The save is `PUT /api/checks/<id>/finances`, then the page posts
@@ -365,14 +362,13 @@ covers the price is marked as it is typed, and an amount outside 10,000 to 10,00
 person leaves its boxes. A valid card goes once to `POST /api/checks/<id>/opening` with the goal,
 the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and
 answers with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any
-other failure shows the page's notice. With the משכנתא goal chosen, המשך makes the check a mortgage
-folder (`POST /api/checks/<id>/folder`), a check with no loan where the person pastes the tracks of
-a whole mortgage or plans a new one, and the folder's plan form opens with the amount; a "דילוג"
-button beside it, enabled with no amount, makes the folder with the form closed. The checks list is
-refreshed after either. A check that is no longer new, as another tab may have made it, is refused
-with a 409, which is logged and leaves the button enabled. Once the check has events, the
-conversation and its chat box take the card's place; a check the list marks as a folder never shows
-the card.
+other failure shows the page's notice. With the משכנתא goal chosen the card asks for no amount,
+since a mortgage the person holds has none to ask for, and המשך makes the check a mortgage folder
+(`POST /api/checks/<id>/folder`), a check with no loan where the person loads the mortgage they hold
+from its payoff statement or plans a new one. The checks list is refreshed after it. A check that is
+no longer new, as another tab may have made it, is refused with a 409, which is logged and leaves
+the button enabled. Once the check has events, the conversation and its chat box take the card's
+place; a check the list marks as a folder never shows the card.
 
 The chat box is one rounded box: the text on top and, under it, a row that ends in the round
 send button. The text is two rows tall when empty and grows up to five, so a chip's sentence
@@ -721,6 +717,12 @@ recommendation: it removes the "דוגמאות" chip, and the card lists it by l
 loan, "<lender>: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה". A check whose only offers await
 shows, in place of a recommendation, "ההמלצה תופיע אחרי קבלת התשובה מהגורם המממן."
 
+The checks list's answer gives each check in the shape of its kind (`api/types.ts`: a new check,
+a loan's check, a track's check and a mortgage folder, told apart by `kind`), so a part only one
+kind has, a folder's totals or a track's line, exists only on that kind's type. One function of
+the list (`partsOf` in `shell/ChecksList.tsx`) picks what a check's item holds from its kind, and
+the rest of the item is the same for every kind.
+
 In the checks list (`shell/ChecksList.tsx`), a check the person has written to has its dates under
 its card, in the small grey type of the chat's times (`datesText` of `shell/copy.ts`): the day of
 their first message, "עד", and the day and minute of the latest message, as in "15.12.2026 עד
@@ -740,7 +742,8 @@ The list titles each check by its loan, "<purpose> - הלוואה בסך <amount
 with no purpose, "משכנתא - מסלול בסך <amount>₪" for a mortgage check, "משכנתא - <bank>" for a
 mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`), and
 "בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
-"דוגמא" chip when that recommendation names only examples, whether its finances hold a figure, and
+"דוגמא" chip when that recommendation names only examples, whether it holds a ceiling or the
+person told a figure, and
 whether it is archived, so a turn can change it. The page loads it on start and after it creates a
 check. It refetches it when a turn this page started has ended, and after a finances save. The
 reducer counts a turn end when a running turn goes idle. The page records that count when a send is
@@ -765,38 +768,37 @@ counting those. The tick lasts until the page reloads.
 An entry in the checks list the person has sent a message to (the list's `started` flag) has a
 duplicate icon, which clones the check beside it, and when live an archive icon. An entry's icons
 stand under its card, at the far end of the line that holds its dates, so the card has the list's
-whole width. A mortgage folder has the archive icon from the moment it is made, and neither it
-nor a track loaded in one has the duplicate icon: a copy of a folder would hold none of its
-tracks, and a track's terms come from the bank. A live check not yet
-started, which shows only its opening card and holds no finances, has neither, since it has nothing
-to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that deletes it at once through
-`DELETE /api/checks/<id>`, unless it is the person's only check, and while one exists the plus icon
-beside the list's heading, which opens a new check, is disabled, since that check is already a new
-one, so unused checks do not pile up. An entry shows its loan as its title and, once confirmed, its
-term on a second line. A clone, from the icon or the clone offer, adds a handoff note to the
-source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to the copy; the source stays
-open. The clone offer's choice sends the copy its first line with the request that brought the offer
-("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading it back
-from the copied conversation.
+whole width. A mortgage folder has the archive icon from the moment it is made, and neither it nor a
+track loaded in one has the duplicate icon: a copy of a folder would hold none of its tracks, and a
+track's terms come from the bank. A live check not yet started, which shows only its opening card
+and holds no finances, has neither, since it has nothing to copy or keep; it has a cancel icon
+("ביטול הבדיקה החדשה") that deletes it at once through `DELETE /api/checks/<id>`, unless it is the
+person's only check, and while one exists the plus icon at the far end of the heading's row, which
+opens a new check, is disabled, since that check is already a new one, so unused checks do not pile
+up. An entry shows its loan as its title and, once confirmed, its term on a second line. A clone,
+from the icon or the clone offer, adds a handoff note to the source's conversation ("הבדיקה שוכפלה
+לבדיקה נפרדת.") with a button to the copy; the source stays open. The clone offer's choice sends the
+copy its first line with the request that brought the offer ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so
+the copy carries out that request rather than reading it back from the copied conversation.
 
-A mortgage folder lists the checks of the tracks loaded in it under it (`folder_id` of each), set in
-from it and joined by a line, in the order of their `position`, which the agent assigns
-([Data model](../data-model.md#postgres)), a track still being built after them. Each track is one
-line of five columns that never wraps, a value too
-long for its column cut with an ellipsis: the number its name ends with (5 for "מסלול 5"), which the
-assistant calls it by, with the whole name in a tooltip, and nothing for a name that ends with no
-number; its kind as banks abbreviate it (קל"צ for a fixed rate not linked to the CPI, ק"צ linked,
-מל"צ and מ"צ for a rate that changes, פריים), with the full words ("קבועה לא צמודה") in a tooltip;
-its rate today; its amount; and the month it ends ("עד 12/2038", the term's months after the month
-its check was made), with its months in a tooltip. The list's `track` of the check gives the name,
-the kind, the rate and the linkage. A row of the folder totals what its tracks owe and what they
-pay a month ("1,500,000₪ · 7,552₪ חודשי"), and its last row counts them ("3 מסלולים"). The track
-that is open shows in place as a check's usual entry, with its chip, its dates and its archive icon;
-a row of its own gives the kind in full with the rate ("קל"צ (קבועה לא צמודה) · 4.27%"), and its
-months row gives the end month with the months ("עד 12/2039 (156 חודשים)"), so one track at most is
-unfolded. A folder starts with its tracks hidden, unless one of them is open; a click on that
-count or on the chevron before it shows them and hides them again, and hiding them while one is
-open opens the folder in its place. Archiving a folder archives its tracks and
+A mortgage folder lists the checks of the tracks loaded in it under it (the `folder_id` the checks
+list gives each), set in from it and joined by a line, in the order of their `position`, which the
+agent assigns ([Data model](../data-model.md#postgres)). Each track is one line of five columns that
+never wraps, a value too long for its column cut with an ellipsis: the number its name ends with (5
+for "מסלול 5"), which the assistant calls it by, with the whole name in a tooltip, and nothing for a
+name that ends with no number; its kind as banks abbreviate it (קל"צ for a fixed rate not linked to
+the CPI, ק"צ linked, מל"צ and מ"צ for a rate that changes, פריים), with the full words ("קבועה לא
+צמודה") in a tooltip; its rate today; its amount; and the month it ends ("עד 12/2038", the term's
+months after the month its check was made), with its months in a tooltip. The list's `track` of the
+check gives the name, the kind, the rate and the linkage. A row of the folder shows the `totals` the
+list gives it, which the agent adds over the folder's tracks, so the page adds no amounts: what its
+tracks owe and what they pay a month ("1,500,000₪ · 7,552₪ חודשי"), and its last row counts them ("3
+מסלולים"). The track that is open shows in place as a check's usual entry, with its chip, its dates
+and its archive icon; a row of its own gives the kind in full with the rate ("קל"צ (קבועה לא צמודה)
+· 4.27%"), and its months row gives the end month with the months ("עד 12/2039 (156 חודשים)"), so
+one track at most is unfolded. A folder starts with its tracks hidden, unless one of them is open; a
+click on that count or on the chevron before it shows them and hides them again, and hiding them
+while one is open opens the folder in its place. Archiving a folder archives its tracks and
 restoring it restores them, so a track under an archived folder has no restore icon; a track
 archived on its own stands among the archived checks as an entry of its own. The fold of the live
 checks past the pinned ones counts a folder with its tracks as one.
@@ -812,51 +814,55 @@ Each created check opens with a note of
 what was loaded (`TrackLoadedNote`): "נטען מסלול 9: 617,517 ₪, 144 חודשים, ריבית קבועה 3.99%, לא
 צמוד.", with the month a changing rate is updated and, when code's first payment differs from the
 bank's, both payments and a suggestion to check what was read. Under it a line links back to the
-check the track was pasted into, titled as the checks list titles it ("מתוך: משכנתא" for a
+check the track was loaded into, titled as the checks list titles it ("מתוך: משכנתא" for a
 mortgage folder); the note requests that check (`GET /api/checks/{check_id}`), and shows the line
 once it answers. An archived source still links; a deleted one shows "מתוך בדיקה שנמחקה" with no
 link, and a track loaded before its source was kept shows no line.
 
 An empty mortgage folder's conversation opens with a note (`FolderNote` in `check/`) on its
 `mortgage.folder` event, one sentence with a link in each of its two ways to start: "תיק משכנתא:
-לתכנן חדשה, או לבדוק קיימת: העלו בתיבה למטה דוח יתרות לסילוק, שלכם או דוח לדוגמא." The note
-leaves once the folder holds a loaded track, and it opens on the first way's form, its amount
-filled, when the opening card gave one. The last words, "דוח לדוגמא", download the sample
-payoff statement among the page's own files (`public/sample-payoff-statement.pdf`), for a person
-with no statement of their own; uploaded as any statement is, the agent shows it with no model
-call ([agent](agent.md)). The first link, "לתכנן חדשה", opens and closes a form in the note
-(`MortgagePlanForm`) of three
-steps: the mortgage's amount and the largest part of it at a prime rate (a percent up to 66.66,
-starting at 33.33); either the largest monthly payment or the number of months; and a bank's offer.
-A step's "המשך", or Enter, checks it and folds it into one line of its figures with a chevron, which
-opens it again; "המשך" then returns to the step the person was at, and the plan button shows only
-with the last step open. The form is built from the term card's rows and its choice of what to
-calculate by (`CalculateBy`, which both render), under the term form's classes. The last step's
-panel, opened by the tick "יש לי הצעה מבנק", takes a bank's offer: the bank's name and a rate per
-track, the prime one as a margin typed with either minus sign. Its boxes open empty, a rate's box
-with its market average of the account data (`mortgage_plan_rates`) as a faint placeholder, and
-while it is open the button reads "שמירה" and waits for every box. A box outside the engine's range or
-with more than two decimals shows one line and sends nothing; closed, a line says the
-tracks are priced at the averages. It sends `POST /api/checks/{check_id}/mortgage-plan`, with
-`offer` when the panel is open. When no term brings the payment below the largest one,
-the plan runs the longest term and the conversation says so, with its first payment. A plan the
-server refuses shows one line in the form,
-that every track needs 1,000 ₪ at least; the server's own reason goes to the console. The agent
-loads the plan's tracks with no model call ([agent](agent.md)).
+לתכנן חדשה, או לבדוק קיימת: העלו בתיבה למטה (📎) דוח יתרות לסילוק, שלכם או דוח לדוגמא." The brackets
+hold the paperclip of the chat box's upload button. The note leaves once the folder holds a loaded
+track, and it opens on the first way's form, its amount filled, when the opening card gave one. The
+last words, "דוח לדוגמא", download the sample payoff statement among the page's own files
+(`public/sample-payoff-statement.pdf`), for a person with no statement of their own; uploaded as any
+statement is, the agent shows it with no model call ([agent](agent.md)). The first link, "לתכנן
+חדשה", opens and closes a form in the note (`MortgagePlanForm`) of three steps: the mortgage's
+amount and the largest part of it at a prime rate (a percent up to 66.66, starting at 33.33); either
+the largest monthly payment or the number of months; and a bank's offer. A step's "המשך", or Enter,
+checks it and folds it into one line of its figures with a chevron, which opens it again; "המשך"
+then returns to the step the person was at, and the plan button shows only with the last step open.
+The form is built from the term card's rows and its choice of what to calculate by (`CalculateBy`,
+which both render), under the term form's classes. The last step's panel, opened by the tick "יש לי
+הצעה מבנק", takes a bank's offer: the bank's name and a rate per track, the prime one as a margin
+typed with either minus sign. Its boxes open empty, a rate's box with its market average of the
+account data (`mortgage_plan_rates`) as a faint placeholder, and while it is open the button reads
+"שמירה" and waits for every box. A box outside the engine's range or with more than two decimals
+shows one line and sends nothing; closed, a line says the tracks are priced at the averages. It
+sends `POST /api/checks/{check_id}/mortgage-plan`, with `offer` when the panel is open. When no term
+keeps the first payment within the ceiling, the plan runs the longest term and the conversation says
+so, with that payment. A plan the server refuses shows one line in the form, that every track needs
+1,000 ₪ at least; the server's own reason goes to the console. The agent loads the plan's tracks
+with no model call ([agent](agent.md)).
 
-An empty folder's chat box also takes the bank's payoff statement as a PDF. A plus at the start of
-the box's row of buttons opens the file picker; the chosen file shows above the box with its name, a
-button that removes it, and a line saying the file goes to the model provider for reading and is not
-kept. Send then posts the file as the body of `POST /api/checks/{check_id}/statement`. A file the
-server will not read leaves its reason under the box: not a PDF, protected by a password, no text (a
-scan), too many pages, or too large. The tracks read arrive as `statement.read` and show as a card
-in the conversation (`StatementCard`): the bank and the statement's date, a row per track, under the
-bank's number for it and its kind ("5 · קבועה לא צמודה"), with what it owes, its rate, its last
-month and its payment, and the totals. A prime track's rate is its margin with the sign before the
-digits ("פריים −0.65%"). The server prices each track, so a track whose statement payment is not the
-one code computes ([domain rules](../domain-rules.md)) is shaded, with both payments said under the
-table, as is a track that cannot load, with the reason; when every track's payment matches, one line
-says so. A total the statement prints that the tracks do not add up to is said above the button.
+An empty folder's chat box also takes the bank's payoff statement as a PDF. A paperclip at the start
+of the box's row of buttons opens the file picker; the chosen file shows above the box with its name
+and a button that removes it. The name's hint, and an i beside it that a tap opens, since a phone
+shows no hint, say the file goes to the model provider for reading and is not kept. Send then posts
+the file as the body of `POST /api/checks/{check_id}/statement`. A file the server will not read
+leaves its reason under the box: not a PDF, protected by a password, no text (a scan), too many
+pages, or too large. The tracks read arrive as `statement.read` and show as a card in the
+conversation (`StatementCard`): the bank and the statement's date, a row per track, under the bank's
+number for it and its kind ("5 · קבועה לא צמודה"), with what it owes, its rate, its last month and
+its payment, and the totals. What a track owes is its principal with the principal's linkage; an i
+beside the balance heading opens a line saying the statement's payoff amount is higher by the
+interest since the last payment. In the two-line form, which has no headings, the i stands beside
+the card's title and its line says the balance is each track's bold figure. A prime track's rate is
+its margin with the sign before the digits ("פריים −0.65%"). The server prices each track, so a
+track whose statement payment is not the one code computes ([domain rules](../domain-rules.md)) is
+shaded, with both payments said under the table, as is a track that cannot load, with the reason;
+when every track's payment matches, one line says so. A total the statement prints that the tracks
+do not add up to is said above the button.
 
 While the statement waits, "עריכה" on a row opens the track's figures as boxes under it: the
 rate's kind, whether it is linked, the principal, the rate or the margin over prime, the last
@@ -868,13 +874,25 @@ answers with a `statement.read` marked `revised`, which takes the card's place w
 typed wrong, or a correction the server refuses, is said in the form and nothing changes. The
 button, "טעינת המסלולים", posts `POST /api/checks/{check_id}/statement-confirmation`, and shows
 only on the statement read last, until tracks load; it is disabled while a track is open for
-editing. On a phone the card drops the last month. A folder's
+editing. Five columns need a conversation about 480 pixels wide, which a phone never gives and a
+computer gives only in a window of about 1,400 pixels or more. In a narrower one the card shows no
+table: each track takes two lines, its number and kind with what it owes, then its rate with its
+payment ("לחודש"), the edit link is a pencil beside them, and the last month is dropped. A folder's
 card column holds no recommendation, since each of its tracks is a check with a card of its own.
 A planned folder's card states what the plan form asked for, from its `mortgage.planned` event,
 in the decision section a loan's card opens with. A plan for a term states the amount over it
-("משכנתא של 1,000,000 ₪ ל-360 חודשים (עד 12/2056)."); a plan for a largest first payment states
-the amount at that payment, then the term it gave ("התקופה לפי ההחזר: 336 חודשים (עד 12/2054)"),
-with a red line between them when the tracks' first payments together pass it. Under it, a folder
+("משכנתא של 1,000,000 ₪ ל-360 חודשים (עד 12/2056)."); a plan for a payment ceiling states
+the amount at that ceiling, then the term it gave ("התקופה לפי ההחזר: 336 חודשים (עד 12/2054)"),
+with a red line between them when the tracks' first payments together pass it. An i beside the
+term opens a line saying the ceiling is held against the first payment, since a linked track's
+payment rises with the index and income is assumed to rise with it. Once the folder's chat stated
+a ceiling (`ceiling.set`) or changed a track's term (`mortgage.terms_changed`), the section states
+what holds now in place of what the form asked: the form's amount when there is one, the ceiling,
+the chat's or else the form's ("משכנתא של 1,000,000 ₪ בהחזר חודשי של עד 9,000 ₪.", or "החזר חודשי
+של עד 9,000 ₪ לכל המסלולים יחד." for a folder loaded from a statement), with the red line when the
+tracks' first payments together pass it now, and no term, since each track has its own. A term
+change stored while the folder is open refetches the checks list, which holds the tracks'
+payments. Under it, a folder
 with tracks tables them as the checks list lines them up under the folder, each with its first
 payment after its end and then, under "כולל ריבית", everything it repays with its interest, and a
 totals row of what they owe, pay a month and repay together; a click on a row opens the track.

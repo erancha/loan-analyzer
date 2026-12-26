@@ -3,7 +3,13 @@
  * `recommendationPrime` carry figures from an engine run; the other options are hand-made.
  */
 import type { CheckStatus } from '../check/events.ts'
+import { sumAmounts } from '../money.ts'
 import type {
+  CheckSummary,
+  FolderSummary,
+  LoanCheckSummary,
+  NewCheckSummary,
+  TrackCheckSummary,
   MarketRates,
   MortgagePlanRates,
   AwaitingOffer,
@@ -654,4 +660,99 @@ export const mortgageFolder: EventOf<'mortgage.folder'> = {
   data: {},
   seq: 1,
   at: '2026-12-19T09:30:00+00:00',
+}
+
+type Fields<Listed> = Partial<Omit<Listed, 'kind' | 'id' | 'created_at'>>
+
+/** A check the person opened as the checks list holds it: a loan's check when fields give a
+ * loan, and a new check when they give none. A new check holds none of a loan's parts, so
+ * fields that give one of them without a loan are a mistake of the test. */
+export function listedCheck(
+  id: string,
+  created_at: string,
+  fields: Fields<LoanCheckSummary> = {},
+): NewCheckSummary | LoanCheckSummary {
+  const { loan, archived = false, messages = null, has_finances = false, ...ofLoan } = fields
+  const listed = { id, created_at, archived, messages, has_finances }
+  if (loan === undefined) {
+    if (Object.keys(ofLoan).length > 0) {
+      throw new Error(`a check with no loan holds no ${Object.keys(ofLoan).join(', ')}`)
+    }
+    return { ...listed, kind: 'new' }
+  }
+  return {
+    ...listed,
+    kind: 'loan',
+    loan,
+    term_months: null,
+    recommendation: null,
+    recommends_examples_only: false,
+    compares_options: false,
+    awaiting_offers: [],
+    ...ofLoan,
+  }
+}
+
+/** A mortgage folder as the checks list holds it, with no track. */
+export function listedFolder(
+  id: string,
+  created_at: string,
+  fields: Fields<FolderSummary> = {},
+): FolderSummary {
+  return {
+    id,
+    created_at,
+    kind: 'folder',
+    archived: false,
+    messages: null,
+    lender: null,
+    totals: null,
+    ...fields,
+  }
+}
+
+/** The check of a track loaded in the folder folderId, as the checks list holds it. */
+export function listedTrack(
+  id: string,
+  created_at: string,
+  folderId: string,
+  fields: Fields<TrackCheckSummary> & Pick<TrackCheckSummary, 'loan' | 'track'>,
+): TrackCheckSummary {
+  return {
+    id,
+    created_at,
+    kind: 'track',
+    folder_id: folderId,
+    archived: false,
+    messages: null,
+    has_finances: false,
+    term_months: null,
+    recommendation: null,
+    recommends_examples_only: false,
+    compares_options: false,
+    awaiting_offers: [],
+    ...fields,
+  }
+}
+
+/** checks with each folder totalling its priced tracks among them, as the API totals the tracks
+ * listed with a folder; a folder with none keeps no totals. */
+export function totalled(checks: CheckSummary[]): CheckSummary[] {
+  return checks.map((check) => {
+    if (check.kind !== 'folder') return check
+    const tracks = checks.flatMap((each) =>
+      each.kind === 'track' && each.folder_id === check.id && each.track !== null
+        ? [{ amount: each.loan.amount, ...each.track }]
+        : [],
+    )
+    if (tracks.length === 0) return check
+    return {
+      ...check,
+      totals: {
+        balance: sumAmounts(tracks.map((track) => track.amount)),
+        first_payment: sumAmounts(tracks.map((track) => track.first_payment)),
+        total_paid: sumAmounts(tracks.map((track) => track.total_paid)),
+      },
+    }
+  })
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import type { CheckSummary } from '../api/types.ts'
-import { listedTitle, termText } from '../check/copy.ts'
+import type { TrackCheckSummary } from '../api/types.ts'
+import { termText } from '../check/copy.ts'
 import { withValues } from '../check/emphasis.tsx'
 import {
   trackAmount,
@@ -22,10 +22,9 @@ export interface TrackCell {
  * A track's figures as both the checks list and the folder's card line it up: its number, its
  * kind, its rate, its amount and its last month (MM/YYYY), which the list prefixes with "עד" and
  * the card's table heads with it. A track whose stored figures hold no price shows no number, no
- * kind and no rate, and one whose check holds no loan yet, while it is being built, shows the
- * check's title in place of its amount.
+ * kind and no rate.
  */
-export function trackCells(check: CheckSummary): TrackCell[] {
+export function trackCells(check: TrackCheckSummary): TrackCell[] {
   const track = check.track
   const term = check.term_months
   return [
@@ -39,8 +38,7 @@ export function trackCells(check: CheckSummary): TrackCell[] {
     {
       key: 'amount',
       title: undefined,
-      content:
-        check.loan === null ? listedTitle(check) : withValues(trackAmount(check.loan.amount)),
+      content: withValues(trackAmount(check.loan.amount)),
     },
     {
       key: 'ends',

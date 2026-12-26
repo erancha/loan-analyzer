@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, cast, get_args
+from typing import Any, get_args
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -17,7 +17,6 @@ from langgraph.checkpoint.memory import InMemorySaver
 from fakes import (
     BALLOON_SIMULATION,
     LEUMI_READINGS,
-    MORTGAGE_FIXED_SIMULATION,
     NOW,
     PRIME_SIMULATION,
     PRIME_TRACK,
@@ -26,6 +25,7 @@ from fakes import (
     Ids,
     InMemoryAwaitingOfferRepository,
     InMemoryCheckRepository,
+    InMemoryFinancesRepository,
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
@@ -34,14 +34,22 @@ from fakes import (
     SnapshotTransaction,
     awaiting_offer,
     engine_fixture,
+    loan_of,
+    new_check,
+    track_seed,
 )
 from loan_agent.adapters.engine_mcp import MODEL_ENGINE_TOOLS
 from loan_agent.adapters.model_call_recorder import ModelCallRecorder
 from loan_agent.application.agent_graph import (
     EVALUATION_HEADING,
+    FOLDER_TOOLS,
+    LOAN_TOOLS,
     RECOMMEND,
     RECOMMENDATION_HEADING,
     SYSTEM_PROMPT,
+    SYSTEM_PROMPTS,
+    TRACK_TOOLS,
+    TURN_KINDS,
     AskArgs,
     AskOfferArgs,
     AskQuestion,
@@ -55,21 +63,22 @@ from loan_agent.application.agent_graph import (
     SetTermArgs,
     ShowScenarioArgs,
     TrackArgs,
+    TurnKind,
     UpdateFinancesArgs,
     _after_tools,
     build_agent_graph,
     check_config,
+    prompt_for,
 )
 from loan_agent.application.check_tools import (
     ASKED_RESULT,
     READING_ON_SCREEN,
-    TRACKS_ON_SCREEN,
     CheckTools,
     ToolDeps,
 )
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
-    Check,
+    HELD_TERMS,
     Finances,
     LoanRequest,
     OptionSource,
@@ -77,8 +86,6 @@ from loan_agent.domain.models import (
 )
 from loan_agent.platform.checkpointer import checkpoint_serde
 from loan_agent.ports.events import (
-    MESSAGE_USER,
-    MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_DROPPED,
     OFFER_IDENTIFIED,
@@ -91,10 +98,13 @@ from loan_agent.ports.model_calls import ModelCall
 
 PERSON = "1001"
 CHECK = "check-1"
+INSTRUCTIONS = {kind: SystemMessage(text) for kind, text in SYSTEM_PROMPTS.items()}
 OTHER_PERSON = "2002"
 OTHER_CHECK = "check-2"
 SIMULATION_SUMMARY = "first_payment: 1887.99\nworst_peak_payment: 2038.63"
 CHECK_TOOL_NAMES = {
+    "set_mortgage_ceiling",
+    "set_track_terms",
     "set_loan",
     "ask_term",
     "compare_terms",
@@ -111,7 +121,6 @@ CHECK_TOOL_NAMES = {
     "show_chart",
     "show_scenario",
     "show_status",
-    "add_mortgage_tracks",
     "sum_tracks",
     "refinance_at_average",
     "track_statement",
@@ -137,11 +146,12 @@ async def world() -> World:
     recommendations = InMemoryRecommendationRepository()
     engine = FakeLoanEngine()
     sink = RecordingSink()
-    await checks.add(Check(CHECK, PERSON, NOW, None, None, None, None, Finances()))
-    await checks.add(Check(OTHER_CHECK, OTHER_PERSON, NOW, None, None, None, None, Finances()))
+    await checks.add(new_check(CHECK, PERSON, NOW))
+    await checks.add(new_check(OTHER_CHECK, OTHER_PERSON, NOW))
     awaiting, plans = InMemoryAwaitingOfferRepository(), InMemoryMortgagePlanRepository(checks)
     deps = ToolDeps(
         checks=checks,
+        finances=InMemoryFinancesRepository(),
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
@@ -206,7 +216,7 @@ def run(
     return build_agent_graph(
         model,
         follow_up_model=model if follow_up_model is None else follow_up_model,
-        instructions=SystemMessage(SYSTEM_PROMPT),
+        instructions=INSTRUCTIONS,
         engine_tools=[fake_simulate_loan()] if engine_tools is None else engine_tools,
         tool_deps=world.deps,
         checkpointer=world.saver,
@@ -342,8 +352,8 @@ async def test_model_cannot_choose_user_or_check(world: World) -> None:
     smuggled, saved = tool_messages(state["messages"])
     assert smuggled.status == "error"
     assert saved.status == "success"
-    assert (await world.checks.get(PERSON, CHECK)).loan == LoanRequest("רכב", Decimal(55000))
-    assert (await world.checks.get(OTHER_PERSON, OTHER_CHECK)).loan is None
+    assert loan_of(await world.checks.get(PERSON, CHECK)) == LoanRequest("רכב", Decimal(55000))
+    assert loan_of(await world.checks.get(OTHER_PERSON, OTHER_CHECK)) is None
     assert [event.check_id for event in world.sink.events] == [CHECK]
 
 
@@ -385,7 +395,7 @@ async def test_system_prompt_is_hebrew_and_first(world: World) -> None:
 
     (seen,) = model.received
     assert isinstance(seen[0], SystemMessage)
-    assert seen[0].content == SYSTEM_PROMPT
+    assert seen[0].content == SYSTEM_PROMPTS["loan"]
     assert isinstance(seen[1], SystemMessage)
     assert not [message for message in seen[2:] if isinstance(message, SystemMessage)]
     letters = re.findall(r"[^\W\d_]", SYSTEM_PROMPT)
@@ -398,7 +408,7 @@ async def test_only_an_admin_s_graph_binds_the_prime_average_form(world: World) 
     build_agent_graph(
         model,
         follow_up_model=model,
-        instructions=SystemMessage(SYSTEM_PROMPT),
+        instructions=INSTRUCTIONS,
         engine_tools=[],
         tool_deps=world.deps,
         checkpointer=world.saver,
@@ -521,39 +531,114 @@ async def test_a_status_on_the_screen_ends_the_turn_with_no_reply(world: World) 
     assert [event.type for event in world.sink.events] == [STATUS_SHOWN]
 
 
-def test_the_prompt_loads_described_mortgage_tracks_with_their_tool() -> None:
-    assert "add_mortgage_tracks" in SYSTEM_PROMPT
+def test_the_prompt_sends_a_held_mortgage_to_the_upload_and_names_no_loading_tool() -> None:
+    assert "add_mortgage_tracks" not in SYSTEM_PROMPT
+    assert "דוח היתרות לסילוק מהבנק כקובץ PDF, בכפתור האטב שבתיבת ההודעה" in SYSTEM_PROMPT
 
 
-async def test_loaded_mortgage_tracks_end_the_turn_with_no_reply(world: World) -> None:
+def test_a_kind_s_instructions_hold_the_shared_parts_and_its_own() -> None:
+    text = "shared\n<!-- loan -->\nof a loan\n<!-- /loan -->\n<!-- folder -->\nof a folder\n"
+    text += "<!-- /folder -->\nshared again\n"
+
+    assert prompt_for("loan", text) == "shared\nof a loan\nshared again\n"
+    assert prompt_for("folder", text) == "shared\nof a folder\nshared again\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["<!-- loan -->\nnever closed\n", "<!-- /folder -->\n", "<!-- loan -->\n<!-- /folder -->\n"],
+)
+def test_instructions_with_an_unbalanced_part_mark_are_refused(text: str) -> None:
+    with pytest.raises(AssertionError):
+        prompt_for("loan", text)
+
+
+@pytest.mark.parametrize("kind", TURN_KINDS)
+def test_a_kind_s_instructions_name_no_tool_of_the_other_kind(kind: TurnKind) -> None:
+    other = LOAN_TOOLS if kind == "folder" else FOLDER_TOOLS
+    named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", SYSTEM_PROMPTS[kind]))
+
+    assert not named & other
+    assert "<!--" not in SYSTEM_PROMPTS[kind]
+
+
+def test_the_folder_s_instructions_are_the_shorter_and_hold_its_section_alone() -> None:
+    assert "## תיק משכנתא" in SYSTEM_PROMPTS["folder"]
+    assert "## תיק משכנתא" not in SYSTEM_PROMPTS["loan"]
+    assert "## הודעת ההמלצה" in SYSTEM_PROMPTS["loan"]
+    assert "## הודעת ההמלצה" not in SYSTEM_PROMPTS["folder"]
+    assert len(SYSTEM_PROMPTS["folder"]) < len(SYSTEM_PROMPTS["loan"]) / 2
+
+
+async def test_a_folder_s_turn_is_offered_the_folder_s_tools_and_its_instructions(
+    world: World,
+) -> None:
     await world.checks.set_folder(CHECK)
-    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION, MORTGAGE_FIXED_SIMULATION]
-    described = {
-        "name": "מסלול 9",
-        "rate_kind": "fixed",
-        "rate_today": "4.27%",
-        "cpi_linked": True,
-        "amount_left": "141,780.15 ₪",
-        "months_left": 144,
-        "excerpt": "מסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים",
-    }
-    model = ScriptedChatModel(replies=[calls(("add_mortgage_tracks", {"tracks": [described]}))])
-    following = ScriptedChatModel(replies=[])
+    model = ScriptedChatModel(replies=[AIMessage("שלום")])
 
-    state = await run(world, model, follow_up_model=following).ainvoke(
-        said("המסלולים שלי:\nמסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים"),
-        check_config(PERSON, CHECK),
-    )
+    await run(world, model).ainvoke(said("שלום"), check_config(PERSON, CHECK))
 
-    assert following.received == []
-    (result,) = tool_messages(state["messages"])
-    assert (result.name, result.content) == ("add_mortgage_tracks", TRACKS_ON_SCREEN)
-    (added,) = await world.sink.all_of(CHECK, MORTGAGE_TRACKS_ADDED)
-    created: list[dict[str, Any]] = cast(Any, added["created"])
-    assert [check["position"] for check in created] == [1]
-    assert added["skipped"] == []
-    (opening, *_) = await world.sink.all_of(cast(str, created[0]["check_id"]), MESSAGE_USER)
-    assert opening == {"text": "מסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים"}
+    (offered,) = model.offered
+    assert FOLDER_TOOLS <= set(offered)
+    assert not LOAN_TOOLS & set(offered)
+    assert {"ask", "show_chart", "simulate_loan"} <= set(offered)
+    assert model.received[0][0].content == SYSTEM_PROMPTS["folder"]
+
+
+async def test_a_track_s_turn_is_offered_only_tools_that_change_nothing(world: World) -> None:
+    await world.checks.set_folder(CHECK)
+    await world.checks.add(track_seed("track-1", PERSON, NOW))
+    await world.deps.plans.load(CHECK, "plan-1", HELD_TERMS, NOW, [("track-1", "מסלול 1")])
+    model = ScriptedChatModel(replies=[AIMessage("שלום")])
+
+    await run(world, model).ainvoke(said("שלום"), check_config(PERSON, "track-1"))
+
+    (offered,) = model.offered
+    assert TRACK_TOOLS <= set(offered)
+    assert not (LOAN_TOOLS - TRACK_TOOLS) & set(offered)
+    assert not FOLDER_TOOLS & set(offered)
+    assert {"ask", "show_chart", "simulate_loan"} <= set(offered)
+    assert model.received[0][0].content == SYSTEM_PROMPTS["track"]
+
+
+def test_a_track_s_instructions_are_a_loan_s_with_its_own_part() -> None:
+    text = "shared\n<!-- loan -->\nof a loan\n<!-- /loan -->\n<!-- track -->\nof a track\n"
+    text += "<!-- /track -->\n<!-- folder -->\nof a folder\n<!-- /folder -->\n"
+
+    assert prompt_for("track", text) == "shared\nof a loan\nof a track\n"
+    assert prompt_for("loan", text) == "shared\nof a loan\n"
+    assert "## מסלול של תיק משכנתא" in SYSTEM_PROMPTS["track"]
+    assert "## מסלול של תיק משכנתא" not in SYSTEM_PROMPTS["loan"]
+    assert "## מסלול של תיק משכנתא" not in SYSTEM_PROMPTS["folder"]
+
+
+async def test_a_loan_s_turn_is_offered_the_loan_s_tools_and_its_instructions(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[AIMessage("שלום")])
+
+    await run(world, model).ainvoke(said("שלום"), check_config(PERSON, CHECK))
+
+    (offered,) = model.offered
+    assert LOAN_TOOLS <= set(offered)
+    assert not FOLDER_TOOLS & set(offered)
+    assert {"ask", "show_chart", "simulate_loan"} <= set(offered)
+    assert model.received[0][0].content == SYSTEM_PROMPTS["loan"]
+
+
+def test_every_check_tool_belongs_to_a_kind_or_is_named_as_shared() -> None:
+    """A new tool is placed on purpose: in a kind's set, or among the tools both kinds get."""
+    shared = {"ask", "show_chart"}
+
+    assert LOAN_TOOLS | FOLDER_TOOLS | shared == set(CHECK_TOOL_NAMES)
+    assert not LOAN_TOOLS & FOLDER_TOOLS
+
+
+def test_the_instructions_say_where_a_statement_comes_from_and_hold_no_address() -> None:
+    for kind in TURN_KINDS:
+        assert "במוקד המשכנתאות של הבנק" in SYSTEM_PROMPTS[kind]
+        assert not re.findall(r"https?://|www\.", SYSTEM_PROMPTS[kind])
+        assert not re.findall(r"\*\d{4}", SYSTEM_PROMPTS[kind])
 
 
 async def test_tool_activity_names_every_agent_tool(world: World) -> None:
@@ -613,8 +698,8 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
     state_keys = {
         line.split(":")[0] for line in (await turn_state(PERSON, CHECK, world.deps)).splitlines()
     }
-    # The key only a mortgage folder's state holds, which CHECK is not.
-    state_keys.add("tracks_total")
+    # The keys only a mortgage folder's state holds, which CHECK is not.
+    state_keys |= {"tracks_total", "mortgage_payment_ceiling"}
     # Keys of a tool's result that the prompt tells the model how to use.
     result_keys = {
         "preferred_ceiling_margin",
@@ -636,6 +721,8 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "next_step",
         "others_total",
         "chosen_total",
+        "first_payment_total",
+        "first_payment_total_before",
         "above_average",
         "difference_total",
         "mortgage_first_payment",
@@ -760,7 +847,7 @@ async def test_ask_ends_the_turn_even_when_a_sibling_call_fails(world: World) ->
 
 
 async def test_a_refused_ask_returns_to_the_model(world: World) -> None:
-    await world.checks.set_finances(CHECK, Finances(net_fixed_income=Decimal(12000)))
+    await world.deps.finances.set(PERSON, Finances(net_fixed_income=Decimal(12000)))
     model = ScriptedChatModel(
         replies=[
             calls(("ask", {"question": {"field": "net_fixed_income"}})),
@@ -853,7 +940,7 @@ async def test_ask_schema_keeps_a_clone_offer_free_of_field_text_and_choices(wor
 
 
 async def test_state_block_carries_page_saved_figures_without_a_tool_call(world: World) -> None:
-    await world.checks.set_finances(CHECK, Finances(net_fixed_income=Decimal(8000)))
+    await world.deps.finances.set(PERSON, Finances(net_fixed_income=Decimal(8000)))
     await world.checks.set_loan(CHECK, LoanRequest("מכונית", Decimal(60000)))
     model = ScriptedChatModel(replies=[AIMessage("קיבלתי")])
     graph = run(world, model)
@@ -1183,10 +1270,9 @@ def test_the_prompt_no_longer_names_removed_tools() -> None:
         assert removed not in SYSTEM_PROMPT
 
 
-def test_the_prompt_asks_to_reuse_the_previous_finances_in_the_designs_words() -> None:
-    question = "האם להשתמש בהכנסה החודשית ובהוצאות הקבועות מהבדיקה הקודמת (X₪, Y₪)?"
-    assert question in SYSTEM_PROMPT
-    assert "(12,000₪, 6,000₪)" in SYSTEM_PROMPT
+def test_the_prompt_derives_the_ceiling_from_figures_the_person_already_told() -> None:
+    assert "קרא ל-update_finances בלי שדות" in SYSTEM_PROMPT
+    assert "previous_finances" not in SYSTEM_PROMPT
 
 
 async def test_a_smaller_loan_is_asked_as_a_free_question_once_the_loan_is_saved(
@@ -1410,42 +1496,6 @@ async def test_a_folder_turn_reads_earlier_turns_as_a_note_and_not_as_its_own_re
     )
     assert third[3].text == "ועכשיו?"
     assert len(state["messages"]) == 6
-
-
-async def test_a_folder_turn_reads_an_earlier_message_without_the_tracks_loaded_from_it(
-    world: World,
-) -> None:
-    await world.checks.set_folder(CHECK)
-    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION, MORTGAGE_FIXED_SIMULATION]
-    described = {
-        "name": "מסלול 9",
-        "rate_kind": "fixed",
-        "rate_today": "4.27%",
-        "cpi_linked": True,
-        "amount_left": "141,780.15 ₪",
-        "months_left": 144,
-        "excerpt": "מסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים",
-    }
-    model = ScriptedChatModel(
-        replies=[calls(("add_mortgage_tracks", {"tracks": [described]})), AIMessage("מסלול אחד")]
-    )
-    graph = run(world, model)
-    pasted = "המסלולים שלי:\nמסלול 9, קבועה צמודה, יתרה 141,780.15 ₪, עוד 144 חודשים"
-    await graph.ainvoke(said(pasted), check_config(PERSON, CHECK))
-
-    await graph.ainvoke(said("כמה מסלולים יש?"), check_config(PERSON, CHECK))
-
-    _, later = model.received
-    assert [type(message) for message in later] == [
-        SystemMessage,
-        SystemMessage,
-        SystemMessage,
-        HumanMessage,
-    ]
-    assert later[2].text == (
-        "השאלה הקודמת היתה: המסלולים שלי:\n"
-        "[פירוט המסלולים שנטענו לתיק הושמט מכאן; track_statement קורא אותו]"
-    )
 
 
 async def test_a_turn_that_opens_with_codes_recommendation_reads_the_person_on_its_first_call(

@@ -805,3 +805,27 @@ test("the person's corrections take the place of the statement they corrected", 
 test('corrections of no statement are refused', () => {
   expect(() => play([statementRead(1, '4.10', true)])).toThrow('revises no statement')
 })
+
+test("a folder keeps the ceiling its chat stated and when its tracks' terms changed", () => {
+  const state = play([
+    { type: 'mortgage.folder', data: {}, seq: 1, at: '2026-12-26T10:00:00Z' },
+    {
+      type: 'ceiling.set',
+      data: { payment_ceiling: '9000', ceiling_source: 'stated' },
+      seq: 2,
+      at: '2026-12-26T10:01:00Z',
+    },
+    {
+      type: 'mortgage.terms_changed',
+      data: {
+        changed: [{ check_id: 't2', name: 'מסלול 2', term_months: 180, first_payment: '2800.10' }],
+        first_payment: '8900.55',
+        payment_ceiling: '9000',
+      },
+      seq: 3,
+      at: '2026-12-26T10:02:00Z',
+    },
+  ])
+  expect(state.ceiling?.amount).toBe('9000')
+  expect(state.termChanges).toEqual(['2026-12-26T10:02:00Z'])
+})

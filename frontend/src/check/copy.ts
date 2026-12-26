@@ -3,7 +3,6 @@ import type {
   CeilingBasis,
   CeilingSource,
   ChartShown,
-  CheckSummary,
   Finances,
   FormMethod,
   LoanRequest,
@@ -224,15 +223,31 @@ export function mortgageDecisionText(amount: string, termMonths: number, today: 
   return `משכנתא של ${amount} ל-${termWithEnd(termMonths, today)}.`
 }
 
-/** What a mortgage folder planned for a largest first payment looks for. */
-export function mortgageCeilingDecisionText(amount: string, limit: string): string {
-  return `משכנתא של ${amount} בהחזר חודשי של עד ${limit}.`
+/** What a mortgage folder planned for a payment ceiling looks for. */
+export function mortgageCeilingDecisionText(amount: string, ceiling: string): string {
+  return `משכנתא של ${amount} בהחזר חודשי של עד ${ceiling}.`
 }
 
-/** The term a mortgage plan's largest first payment gave. */
+/** What a planned mortgage folder looks for once its tracks' terms changed in its chat, so the
+ * plan form's term no longer describes them. */
+export function mortgageAmountText(amount: string): string {
+  return `משכנתא של ${amount}.`
+}
+
+/** The ceiling the person stated in the chat of a folder that holds no plan form's amount. */
+export function folderCeilingText(ceiling: string): string {
+  return `החזר חודשי של עד ${ceiling} לכל המסלולים יחד.`
+}
+
+/** The term a mortgage plan's payment ceiling gave. */
 export function ceilingTermText(termMonths: number, today: Date): string {
   return `התקופה לפי ההחזר: ${termWithEnd(termMonths, today)}`
 }
+
+/** Why a plan's term follows its first payment: what the i beside the term line explains. */
+export const CEILING_TERM_HINT =
+  'ההחזר המרבי נבדק מול ההחזר החודשי הראשון. במסלול צמוד למדד ההחזר עולה עם המדד, ' +
+  'בהנחה שגם ההכנסה עולה איתו.'
 
 function termWithEnd(termMonths: number, today: Date): string {
   return `${termText(termMonths)} (עד ${lastMonthText(termMonths, today)})`
@@ -266,14 +281,24 @@ export const UNTITLED_CHECK = 'בדיקה חדשה'
 /** A check's title in the checks list and in a link to it: a mortgage folder's own, with its bank
  * once its tracks name one, a title built from the check's loan, or the new-check title until it
  * has a loan. */
-export function listedTitle(
-  check: Pick<CheckSummary, 'folder' | 'folder_lender' | 'loan'>,
-): string {
-  if (check.folder) {
-    return check.folder_lender === null ? FOLDER_TITLE : `${FOLDER_TITLE} - ${check.folder_lender}`
+export function listedTitle(check: Titled): string {
+  switch (check.kind) {
+    case 'folder':
+      return check.lender === null ? FOLDER_TITLE : `${FOLDER_TITLE} - ${check.lender}`
+    case 'new':
+      return UNTITLED_CHECK
+    case 'loan':
+    case 'track':
+      return checkTitle(check.loan)
   }
-  return check.loan === null ? UNTITLED_CHECK : checkTitle(check.loan)
 }
+
+/** What a check's title is built from, which the checks list's row of a check and a single
+ * check's answer both hold. */
+type Titled =
+  | { kind: 'new' }
+  | { kind: 'loan' | 'track'; loan: LoanRequest }
+  | { kind: 'folder'; lender: string | null }
 
 export const OTHERS_TITLE = {
   checked: 'האפשרויות שנבדקו',
@@ -503,24 +528,28 @@ export const OPENING_PURPOSE_HINTS: Record<string, string> = {
 /** The goals on the opening card. */
 export const OPENING_PURPOSE_CHOICES = [...PURPOSE_CHOICES, MORTGAGE_PURPOSE]
 export const SKIP = 'דילוג'
-/** The opening card's button beside a mortgage goal, which makes the check a mortgage folder
- * with no loan. */
-export const SKIP_TO_FOLDER = SKIP
 export const FOLDER_TITLE = MORTGAGE_PURPOSE
 /** The words of the folder note that open and close its form, which plans a new mortgage. */
 export const FOLDER_PLAN_LINK = 'לתכנן חדשה'
 /** The note that opens an empty mortgage folder's conversation, one sentence around its two
- * links: lead, FOLDER_PLAN_LINK, held, sample (the link that downloads the sample statement) and
- * end. */
+ * links and the upload button's sign: lead, FOLDER_PLAN_LINK, held, the paperclip in brackets,
+ * upload, sample (the link that downloads the sample statement) and end. */
 export const FOLDER_NOTE = {
   lead: 'תיק משכנתא: ',
-  held: ', או לבדוק קיימת: העלו בתיבה למטה דוח יתרות לסילוק, שלכם או ',
+  held: ', או לבדוק קיימת: העלו בתיבה למטה ',
+  upload: ' דוח יתרות לסילוק, שלכם או ',
   sample: 'דוח לדוגמא',
   end: '.',
 }
-/** The folder note's sentence as the person reads it. */
+/** The folder note's sentence as the person reads it; the brackets hold the paperclip. */
 export const FOLDER_NOTE_SENTENCE =
-  FOLDER_NOTE.lead + FOLDER_PLAN_LINK + FOLDER_NOTE.held + FOLDER_NOTE.sample + FOLDER_NOTE.end
+  FOLDER_NOTE.lead +
+  FOLDER_PLAN_LINK +
+  FOLDER_NOTE.held +
+  '()' +
+  FOLDER_NOTE.upload +
+  FOLDER_NOTE.sample +
+  FOLDER_NOTE.end
 // The engine's MAX_PRIME_SHARE, in mcp-server/src/loan_engine/domain/limits.py: the Bank of
 // Israel has at least a third of a mortgage at a fixed rate.
 export const MAX_PRIME_SHARE = '66.66'
@@ -1867,12 +1896,23 @@ export const SPOKEN = {
   scenario: (subject: string, rise: string) => `מה יקרה אם ${subject} יעלה ${rise}% בשנה?`,
 }
 
+const BALANCE_HINT =
+  'יתרת הקרן עם הפרשי ההצמדה שלה. סכום הסילוק שבדוח גבוה ממנה, כי הוא כולל גם את הריבית שנצברה מאז התשלום האחרון.'
+
 /** The card of a payoff statement the person uploaded, as read, waiting for their confirmation. */
 export const STATEMENT_CARD = {
   title: 'המסלולים שנקראו מהדוח',
   issued: (date: string) => `דוח מיום ${date}`,
   tracks: (count: number) => `${count} מסלולים`,
   headings: ['מסלול', 'יתרה', 'ריבית', 'עד', 'החזר חודשי'],
+  /** What the i beside a heading opens, where the heading's figure differs from one the statement
+   * prints beside it. */
+  headingHints: {
+    יתרה: BALANCE_HINT,
+  } as Partial<Record<string, string>>,
+  /** The balance's explanation where the card shows no headings and the balance is each track's
+   * bold figure. */
+  boldBalanceHint: `הסכום המודגש בכל מסלול הוא ${BALANCE_HINT}`,
   total: 'סה"כ',
   confirm: 'טעינת המסלולים',
   /** A track the statement gives no number, named by its place as trackLabel marks it. */
@@ -1890,6 +1930,8 @@ export const STATEMENT_CARD = {
   allMatch: 'החישוב של כל המסלולים תואם לדוח.',
   edited: '(תוקן)',
   edit: 'עריכה',
+  /** The unit beside a payment where the card has no column headings, on a phone. */
+  perMonth: 'לחודש',
   /** The edit link's accessible name, which tells the rows' links apart. */
   editOf: (name: string) => `עריכת ${name}`,
   form: {
@@ -1935,7 +1977,7 @@ export function statementKind(kind: 'fixed' | 'prime' | 'changing', linked: bool
  * lines for a file the server refuses. */
 export const STATEMENT_UPLOAD = {
   attach: 'העלאת דוח יתרות לסילוק (PDF)',
-  placeholder: 'העלו דוח יתרות לסילוק, או תארו את המשכנתא',
+  placeholder: 'העלו דוח יתרות לסילוק, או שאלו שאלה',
   remove: 'הסרת הקובץ',
   privacy: 'הקובץ נשלח לקריאה אצל ספק הבינה המלאכותית, ואינו נשמר אצלנו.',
   refused: {

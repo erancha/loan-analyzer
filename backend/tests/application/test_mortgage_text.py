@@ -1,4 +1,4 @@
-"""One renderer writes a mortgage's tracks as the text a folder loads, the sample included."""
+"""One renderer writes a mortgage's tracks as the text a folder loads."""
 
 import json
 from datetime import date
@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from loan_agent.application.mortgage_sample import SAMPLE_TEXT, SAMPLE_TRACKS, is_sample
+from fakes import MORTGAGE_SAMPLE as SAMPLE_TEXT
+from fakes import SAMPLE_TRACKS
 from loan_agent.application.mortgage_text import (
     TrackFigures,
     described_tracks,
@@ -15,8 +16,7 @@ from loan_agent.application.mortgage_text import (
     track_line,
 )
 
-# The sample's text, which folders that loaded it store and is_sample matches; the recorded
-# engine fixtures price these tracks.
+# The text of the tests' sample mortgage; the recorded engine fixtures price its tracks.
 _FIXED = (
     "מסלול 1: ריבית קבועה, לא צמוד. הריבית 4.20%. יתרת הקרן 250,000 ₪. נותרו 168 חודשים. "
     "ההחזר החודשי הקרוב 1,971 ₪."
@@ -30,10 +30,8 @@ OFFERED = f"מסלולי המשכנתא שלי בבנק לדוגמא.\n\n{_FIXED
 FIXTURES = Path(__file__).parents[1] / "adapters/fixtures/engine"
 
 
-def test_the_sample_text_reads_as_the_page_s_sample_always_did() -> None:
+def test_a_mortgage_s_text_names_the_bank_and_gives_each_track_a_line() -> None:
     assert SAMPLE_TEXT == OFFERED
-    assert is_sample(SAMPLE_TEXT.replace("\n", "\r\n") + "\n")
-    assert not is_sample(SAMPLE_TEXT.replace("4.20", "4.25"))
 
 
 def test_each_described_track_s_excerpt_is_its_own_line() -> None:
@@ -60,8 +58,8 @@ def test_a_prime_margin_reads_minus_plus_or_plain_prime(margin: str, words: str)
 def test_each_fixed_sample_track_states_the_first_payment_the_engine_prices(
     track: int, fixture: str
 ) -> None:
-    """A person who sends the sample unchanged sees no mismatch with the bank's payment; a
-    fixed track's price reads no market data, so the stated payment never drifts."""
+    """The sample loads with no mismatch against the bank's payment; a fixed track's price
+    reads no market data, so the stated payment never drifts."""
     priced = json.loads((FIXTURES / f"simulate_loan_sample_{fixture}.json").read_text())
     first = Decimal(str(priced["tracks"][0]["first_payment"])).quantize(Decimal(1), ROUND_HALF_UP)
 

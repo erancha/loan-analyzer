@@ -4,7 +4,7 @@ holds, the scenarios already shown with the option each found cheapest, and what
 payment's certainty costs against an option of its term whose payment moves."""
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -18,6 +18,7 @@ from fakes import (
     Ids,
     InMemoryAwaitingOfferRepository,
     InMemoryCheckRepository,
+    InMemoryFinancesRepository,
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
@@ -25,6 +26,8 @@ from fakes import (
     SnapshotTransaction,
     awaiting_offer,
     engine_fixture,
+    new_check,
+    track_seed,
 )
 from loan_agent.adapters.engine_mcp import offer_readings_of
 from loan_agent.application.check_tools import ToolDeps, price_text
@@ -32,7 +35,6 @@ from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
     HELD_TERMS,
     AwaitingOffer,
-    Check,
     Finances,
     LoanRequest,
     Option,
@@ -56,7 +58,7 @@ EARLIER_CHECK = "check-0"
 @pytest.fixture
 async def deps() -> ToolDeps:
     checks = InMemoryCheckRepository()
-    await checks.add(Check(CHECK, PERSON, NOW, None, None, None, None, Finances()))
+    await checks.add(new_check(CHECK, PERSON, NOW))
     options, awaiting = InMemoryOptionRepository(), InMemoryAwaitingOfferRepository()
     recommendations, plans = (
         InMemoryRecommendationRepository(),
@@ -65,6 +67,7 @@ async def deps() -> ToolDeps:
     sink = RecordingSink()
     return ToolDeps(
         checks=checks,
+        finances=InMemoryFinancesRepository(),
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
@@ -107,7 +110,6 @@ async def test_turn_state_of_a_new_check_has_nothing_yet(deps: ToolDeps) -> None
         "net_fixed_income: not told",
         "fixed_expenses: not told",
         "missing: net_fixed_income, fixed_expenses",
-        "previous_finances: none",
         "option_counts: real offers 0, examples 0",
         "offers: none",
         "awaiting_offers: none",
@@ -123,7 +125,7 @@ async def test_turn_state_of_a_folder_says_it_holds_no_loan(deps: ToolDeps) -> N
     block = await turn_state(PERSON, CHECK, deps)
 
     first, *_ = block.splitlines()
-    assert first == "mortgage folder: no loan; tracks pasted here open as checks of their own"
+    assert first == "mortgage folder: no loan; tracks loaded here open as checks of their own"
     assert "loan: none yet" not in block
 
 
@@ -146,7 +148,26 @@ async def test_turn_state_of_a_folder_lists_its_open_tracks_as_saved_now(deps: T
         "unnamed: rate prime + 1.5, not linked, rate changes after 24 months, balance 56313, "
         f"months_left 120, first_payment 1888, total_paid 90623, price ({price_text(held[1])})"
     )
-    assert state[2] == "tracks_total: balance 673830, first_payment 3776, total_paid 181246"
+    assert state[2] == "tracks_total: balance 673830, first_payment 3776, total_paid 181247"
+    assert state[3] == "mortgage_payment_ceiling: none stated"
+
+    await deps.plans.set_ceiling(CHECK, Decimal(4000))
+
+    assert (await turn_state(PERSON, CHECK, deps)).splitlines()[3] == (
+        "mortgage_payment_ceiling: 4000, held against the tracks' first payments together"
+    )
+
+
+async def test_turn_state_calls_a_rate_fixed_between_change_dates_changing(deps: ToolDeps) -> None:
+    await deps.checks.set_folder(CHECK)
+    track = {"rate_kind": "fixed", "annual_rate": "4.27", "rate_changes_after_months": 36}
+    await _add_track(deps, "track-4", "4", track)
+
+    state = (await turn_state(PERSON, CHECK, deps)).splitlines()
+
+    assert state[1].startswith(
+        "tracks: 4: rate changing, 4.27 until it changes, not linked, rate changes after 36 months,"
+    )
 
 
 async def test_turn_state_of_a_folder_with_no_open_track_says_so(deps: ToolDeps) -> None:
@@ -168,9 +189,7 @@ async def _add_track(
 ) -> Option:
     """A track loaded in the folder CHECK as a check of its own holding the existing loan, which
     is returned."""
-    await deps.checks.add(
-        Check(check_id, PERSON, NOW, None, None, None, None, Finances(), folder_id=CHECK)
-    )
+    await deps.checks.add(track_seed(check_id, PERSON, NOW))
     price = OptionPrice(Decimal("5.1"), None, None, None)
     held = replace(_mortgage_offer(track, price), check_id=check_id, existing=True)
     await deps.options.add(held)
@@ -338,8 +357,8 @@ async def test_turn_state_reports_a_checked_recommendation_with_its_ceiling(
     deps: ToolDeps,
 ) -> None:
     await deps.checks.set_loan(CHECK, LoanRequest(None, Decimal(100000)))
-    await deps.checks.set_finances(
-        CHECK, Finances(net_fixed_income=Decimal(12000), fixed_expenses=Decimal(6000))
+    await deps.finances.set(
+        PERSON, Finances(net_fixed_income=Decimal(12000), fixed_expenses=Decimal(6000))
     )
     await deps.checks.set_ceiling(CHECK, Decimal(3000), "finances")
     await deps.recommendations.save(
@@ -359,7 +378,7 @@ async def test_turn_state_reports_a_checked_recommendation_with_its_ceiling(
 
 async def test_turn_state_explains_a_ceiling_derived_from_the_finances(deps: ToolDeps) -> None:
     told = Finances(net_fixed_income=Decimal(20000), fixed_expenses=Decimal(10600))
-    await deps.checks.set_finances(CHECK, told)
+    await deps.finances.set(PERSON, told)
     await deps.checks.set_ceiling(CHECK, Decimal("4700.00"), "finances")
 
     lines = (await turn_state(PERSON, CHECK, deps)).splitlines()
@@ -378,16 +397,16 @@ async def test_turn_state_gives_no_basis_for_a_stated_ceiling(deps: ToolDeps) ->
     assert "ceiling_basis: none" in lines
 
 
-async def test_turn_state_offers_the_previous_checks_finances(deps: ToolDeps) -> None:
-    told = Finances(net_fixed_income=Decimal(12000), fixed_expenses=Decimal(6000))
-    earlier = Check(EARLIER_CHECK, PERSON, NOW - timedelta(days=1), None, None, None, None, told)
-    await deps.checks.add(earlier)
-    await deps.checks.add(replace(earlier, id="check-other", user_id="2002"))
+async def test_turn_state_shows_the_persons_figures_in_each_of_their_checks(
+    deps: ToolDeps,
+) -> None:
+    await deps.finances.set(PERSON, Finances(Decimal(12000), Decimal(6000)))
+    await deps.finances.set("2002", Finances(Decimal(1), Decimal(1)))
 
     lines = (await turn_state(PERSON, CHECK, deps)).splitlines()
 
-    assert "previous_finances: net_fixed_income: 12000, fixed_expenses: 6000" in lines
-    assert "missing: net_fixed_income, fixed_expenses" in lines
+    assert {"net_fixed_income: 12000", "fixed_expenses: 6000", "missing: none"} <= set(lines)
+    assert "payment_ceiling: none" in lines
 
 
 async def test_turn_state_says_a_recommendation_of_one_option_alone_evaluates_it(

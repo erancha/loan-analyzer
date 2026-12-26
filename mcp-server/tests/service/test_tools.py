@@ -821,29 +821,31 @@ async def test_plan_mortgage_refuses_an_offered_margin_below_the_lowest(
     assert result.is_error
 
 
-async def test_plan_mortgage_no_term_meets_gives_the_longest_term_and_its_first_payment(
+async def test_plan_mortgage_no_term_fits_gives_the_longest_term_and_its_first_payment(
     settings: Settings, history: MarketHistory
 ) -> None:
-    arguments = {"principal": 1500000, "prime_share": "33.33", "payment_limit": 1000}
+    arguments = {"principal": 1500000, "prime_share": "33.33", "payment_ceiling": 1000}
     async with client(settings, history) as c:
         result = await c.call_tool("plan_mortgage", arguments)
     assert not result.is_error, result.content
     assert result.structured_content is not None
     assert result.structured_content["term_months"] == MAX_MORTGAGE_TERM
-    assert Decimal(str(result.structured_content["first_payment"])) >= 1000
+    plan = result.structured_content
+    assert Decimal(str(plan["first_payment"])) > 1000
+    assert "peak_payment" not in plan
 
 
 @pytest.mark.parametrize(
-    "terms", [{}, {"term_months": 240, "payment_limit": 5000}], ids=["neither", "both"]
+    "terms", [{}, {"term_months": 240, "payment_ceiling": 5000}], ids=["neither", "both"]
 )
-async def test_plan_mortgage_refuses_both_or_neither_of_term_and_limit(
+async def test_plan_mortgage_refuses_both_or_neither_of_term_and_ceiling(
     settings: Settings, history: MarketHistory, terms: dict[str, int]
 ) -> None:
     arguments = {"principal": 900000, "prime_share": "33.33", **terms}
     async with client(settings, history) as c:
         result = await c.call_tool("plan_mortgage", arguments)
     assert result.is_error
-    assert "exactly one of term_months and payment_limit" in str(result.content)
+    assert "exactly one of term_months and payment_ceiling" in str(result.content)
 
 
 async def test_plan_mortgage_refuses_a_prime_share_over_two_thirds(

@@ -72,9 +72,12 @@ import {
   withoutSupersededStatuses,
 } from './events.ts'
 import { currentSchedule, lenderGap, type CheckState } from './events.ts'
+import { withLoan } from '../api/kinds.ts'
 import type {
   AwaitingOffer,
   CheckSummary,
+  TrackCheckSummary,
+  Finances,
   MarketRatesByKind,
   MessageStatus,
   MortgagePlanned,
@@ -135,15 +138,25 @@ function ceilingAmountOf(state: CheckState): string | null {
  * await their lender. They differ after a change this page did not make, such as the first turn
  * of a clone, which the page that cloned it sends, or a folder made in another tab.
  */
-function listedAsShown(listed: CheckSummary, state: CheckState): boolean {
+function listedAsShown(listed: CheckSummary, finances: Finances, state: CheckState): boolean {
+  if (listed.kind === 'folder') return state.folder
+  const held = withLoan(listed)
   return (
-    listed.folder === state.folder &&
-    listed.loan?.amount === state.loan?.amount &&
-    listed.term_months === state.termMonths &&
-    (listed.recommendation === null) === (state.recommendation === null) &&
-    listed.has_finances === hasFinancialDetails(state.finances, ceilingAmountOf(state)) &&
-    listed.awaiting_offers.length === state.awaiting.size
+    !state.folder &&
+    held?.loan.amount === state.loan?.amount &&
+    (held === null ? null : held.term_months) === state.termMonths &&
+    (held === null || held.recommendation === null) === (state.recommendation === null) &&
+    listed.has_finances === hasFinancialDetails(finances, ceilingAmountOf(state)) &&
+    (held === null ? 0 : held.awaiting_offers.length) === state.awaiting.size
   )
+}
+
+/** Whether the account's figures are the ones the check's last save of them stored; true for a
+ * check that saved none. */
+function figuresAsSaved(finances: Finances, state: CheckState): boolean {
+  const { net_fixed_income: income, fixed_expenses: expenses } = state.finances
+  if (income === null && expenses === null) return true
+  return income === finances.net_fixed_income && expenses === finances.fixed_expenses
 }
 
 interface Props {
@@ -152,8 +165,10 @@ interface Props {
   listed: CheckSummary
   /** A mortgage folder's tracks as the checks list shows them, by their numbers; empty for any
    * other check. */
-  tracks: CheckSummary[]
+  tracks: TrackCheckSummary[]
   marketRates: MarketRatesByKind
+  /** The person's finances as the account holds them, the same in each of their checks. */
+  finances: Finances
   sidebar: ReactNode
   /** Which pane a narrow screen shows; wide screens show all three. */
   activePane: 'chat' | 'card' | 'side'
@@ -218,6 +233,7 @@ export function CheckPage({
   listed,
   tracks,
   marketRates,
+  finances,
   sidebar,
   activePane,
   onChecksChanged,
@@ -236,7 +252,6 @@ export function CheckPage({
   const { state } = useCheckEvents(checkId)
   const [notice, setNotice] = useState<string | null>(null)
   // The amount the opening card gave a mortgage, which the folder's plan form opens with.
-  const [folderPlanAmount, setFolderPlanAmount] = useState<string | null>(null)
   // The turn count when this page's last accepted send started; null once that turn has ended.
   // Turns that end in a replay or that another tab started do not pass it.
   const awaitedAfter = useRef<number | null>(null)
@@ -251,11 +266,12 @@ export function CheckPage({
   // The moment the check was opened, which its quiet period is measured to.
   const [openedAt] = useState(() => new Date())
   const ceilingAmount = ceilingAmountOf(state)
+  const isFolder = listed.kind === 'folder'
   const termCardLive = live !== null && live.question.kind === 'term'
 
   useEffect(() => onTermCardLive(termCardLive), [termCardLive, onTermCardLive])
   // A folder holds no option of its own: its card shows its plan and tracks.
-  const cardReady = listed.folder
+  const cardReady = isFolder
     ? folderCardShows(state.mortgagePlan, tracks)
     : holdsOption(state)
   const scenarioKind = optionsKind(state)
@@ -283,8 +299,23 @@ export function CheckPage({
     onChecksChanged()
   }, [tracksAddedLive, onChecksChanged])
 
+  // Terms the folder's chat changed while it is open gave its tracks new payments, which the list
+  // holds; changes replayed from before it opened are listed already.
+  const termsChangedLive = state.termChanges.filter((at) => storedSince(at, openedAt)).length
+  const termsListed = useRef(0)
+  useEffect(() => {
+    if (termsChangedLive <= termsListed.current) return
+    termsListed.current = termsChangedLive
+    onChecksChanged()
+  }, [termsChangedLive, onChecksChanged])
+
   // Once the stream has events and no turn runs, a list that shows the check otherwise is stale.
-  const stale = state.lastSeq > 0 && state.turn === 'idle' && !listedAsShown(listed, state)
+  // So is account data whose figures are not the ones last saved in this check, by the person
+  // or the agent: asking again brings the person's figures as they stand.
+  const stale =
+    state.lastSeq > 0 &&
+    state.turn === 'idle' &&
+    !(listedAsShown(listed, finances, state) && figuresAsSaved(finances, state))
   useEffect(() => {
     if (stale) onChecksChanged()
   }, [stale, onChecksChanged])
@@ -486,16 +517,12 @@ export function CheckPage({
   }
 
   /** The opening card's mortgage: the check becomes a mortgage folder, which the checks list then
-   * titles and counts as one, and whose plan form opens with planAmount when one is given. No turn
-   * starts, so nothing waits on one. A 409 rejects to the card; any other failure shows the send's
-   * notice. */
-  async function skipToFolder(planAmount: string | null): Promise<boolean> {
-    // Set before the request, since the folder's note may mount from its event before it returns.
-    setFolderPlanAmount(planAmount)
+   * titles and counts as one. No turn starts, so nothing waits on one. A 409 rejects to the card;
+   * any other failure shows the send's notice. */
+  async function openFolder(): Promise<boolean> {
     try {
       await makeFolder(checkId)
     } catch (error) {
-      setFolderPlanAmount(null)
       if (isStatus(error, 409)) throw error
       setNotice(sendFailureText(error))
       return false
@@ -504,8 +531,8 @@ export function CheckPage({
     return true
   }
 
-  const cardWidth = useCardWidth(listed.folder)
-  const fresh = listed.messages === null && !listed.folder && state.messages.length === 0
+  const cardWidth = useCardWidth(isFolder)
+  const fresh = listed.messages === null && !isFolder && state.messages.length === 0
   const offersOpen = state.loan !== null && state.termMonths !== null
 
   return (
@@ -518,9 +545,9 @@ export function CheckPage({
         {sidebar}
       </aside>
       <section className="pane-chat">
-        {showFinances && !termCardLive && hasFinancialDetails(state.finances, ceilingAmount) && (
+        {showFinances && !termCardLive && hasFinancialDetails(finances, ceilingAmount) && (
           <FinancesPanel
-            finances={state.finances}
+            finances={finances}
             ceiling={state.ceiling}
             readOnly={state.turn === 'running' || isArchived(state)}
             onAnswer={answer}
@@ -530,7 +557,7 @@ export function CheckPage({
           <Chat
             messages={withoutClosedOfferForms(withoutSupersededStatuses(state.messages), live)}
             liveQuestionId={live === null ? null : live.id}
-            finances={state.finances}
+            finances={finances}
             ceiling={ceilingAmount}
             ceilingFormula={
               state.ceiling === null || state.ceiling.basis === null
@@ -550,9 +577,8 @@ export function CheckPage({
             onClone={onClone}
             onOpenCheck={onOpenCheck}
             onMortgagePlan={planMortgage}
-            onUpload={listed.folder && tracks.length === 0 ? uploadStatement : undefined}
+            onUpload={isFolder && tracks.length === 0 ? uploadStatement : undefined}
             statementActions={statementActions}
-            folderPlanAmount={folderPlanAmount}
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}
             loanAmount={state.loan === null ? null : state.loan.amount}
@@ -581,12 +607,12 @@ export function CheckPage({
               fresh ? (
                 <OpeningCard
                   onSubmit={submitOpening}
-                  onSkip={skipToFolder}
+                  onFolder={openFolder}
                   explained={firstCheck}
                 />
               ) : null
             }
-            loadedTrack={listed.folder_id !== null}
+            loadedTrack={listed.kind === 'track'}
             offersOpen={offersOpen}
             samplesOffered={offersOpen && !holdsOption(state)}
             scenarioSample={scenarioKind === null ? null : SCENARIO_SAMPLES[scenarioKind]}
@@ -598,8 +624,15 @@ export function CheckPage({
       </section>
       <section className="pane-card">
         <CardBoundary>
-          {listed.folder ? (
-            <FolderCard plan={state.mortgagePlan} tracks={tracks} onOpenTrack={onOpenCheck} />
+          {listed.kind === 'folder' ? (
+            <FolderCard
+              plan={state.mortgagePlan}
+              tracks={tracks}
+              totals={listed.totals}
+              ceiling={state.ceiling === null ? null : state.ceiling.amount}
+              termsChanged={state.termChanges.length > 0}
+              onOpenTrack={onOpenCheck}
+            />
           ) : (
             <BuiltCard
               state={state}

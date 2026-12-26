@@ -286,11 +286,14 @@ fieldset.field.changed {
   height: 100%;
 }
 
+/* The log is a size container, so a card can lay itself out by the width the conversation gives
+   it, which follows the page's columns and not the window. */
 .chat-log {
   flex: 1;
   min-height: 0;
   overflow-anchor: none;
   overflow-y: auto;
+  container: chat-log / inline-size;
 }
 
 .chat-messages {
@@ -606,6 +609,13 @@ fieldset.field.changed {
 .folder-note > p a {
   color: var(--accent);
   text-decoration: underline;
+}
+
+/* The upload button's paperclip inside the sentence, at the text's size. */
+.folder-note-sign .icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
 }
 
 /* A folder's plan form takes the new-loan card's panels and full-width button. Its choice of how
@@ -1137,8 +1147,9 @@ textarea::placeholder {
   font-size: 0.85rem;
 }
 
-/* The chat box is one rounded box: the text on top and, under it, a row with the upload button
-   at its start, where an upload is possible, and the send button at its end. */
+/* The chat box is one rounded box of one row: the upload button at its start, where an upload is
+   possible, then the text, and the send button at its end. The buttons stay on the last line as
+   the text grows. */
 .chat-input {
   display: flex;
   flex-direction: column;
@@ -1148,8 +1159,8 @@ textarea::placeholder {
 .chat-input-box {
   position: relative;
   display: flex;
-  flex-direction: column;
-  padding: 6px 8px 8px;
+  align-items: flex-end;
+  padding: 4px 6px;
   border: 1px solid var(--mute);
   border-radius: 20px;
   background: var(--panel);
@@ -1161,31 +1172,32 @@ textarea::placeholder {
   outline-offset: -1px;
 }
 
+/* The buttons are the box's own items, so the upload button can stand before the text. */
 .chat-input-actions {
-  display: flex;
-  align-items: center;
+  display: contents;
 }
 
-/* The clear button sits inside the box, at the end of its first row; the box keeps that corner
-   free of text. */
+/* The clear button sits inside the box, at the end of the text's first row, before the send
+   button; the text keeps that corner free. */
 .chat-input .chat-input-clear {
   position: absolute;
   inset-block-start: 8px;
-  inset-inline-end: 10px;
+  inset-inline-end: 46px;
   padding: 2px 8px;
   border: 0;
   background: none;
   color: var(--mute);
 }
 
-/* Two rows when empty, growing with its text up to five, so a sample request shows whole on a
+/* One row when empty, growing with its text up to six, so a sample request shows whole on a
    phone as narrow as 320px; the code sets the height, the cap is here. The text is smaller than
    the conversation's and its rows 2px closer than the font's own spacing (1.47em in Heebo). */
 .chat-input textarea {
   --pad: 8px;
   box-sizing: border-box;
+  flex: 1;
   min-width: 0;
-  max-height: calc(5lh + 2 * var(--pad));
+  max-height: calc(6lh + 2 * var(--pad));
   padding: var(--pad);
   padding-inline-end: 32px;
   border: 0;
@@ -1219,11 +1231,9 @@ a.primary {
   color: #ffffff;
 }
 
-/* A circle around its icon, like the new-check button, at the end of the box's row whether or
-   not the upload button shares it. */
+/* A circle around its icon, like the new-check button, at the end of the box's row. */
 .chat-input .chat-input-send {
   display: flex;
-  margin-inline-start: auto;
   padding: 8px;
   border-radius: 50%;
 }
@@ -1362,6 +1372,15 @@ button.primary.looks-disabled,
 /* A recommendation above the ceiling, on the card and in the conversation, in red: whole, values
    included, so the excess is not read past. */
 .ceiling-alert,
+/* The term line's hint opens above the line, at the line's width, as a field's does. */
+.decision .ceiling-line {
+  position: relative;
+}
+
+.decision .ceiling-line .hint {
+  vertical-align: middle;
+}
+
 .decision .ceiling-alert {
   color: var(--red);
   font-weight: 600;
@@ -2243,8 +2262,8 @@ button.primary.looks-disabled,
   padding-block-end: 0.5rem;
 }
 
-/* The list's heading at one end of its row, and at the other the round plus icon that opens a new
-   check. */
+/* The list's heading with the mortgages-only checkbox beside it at one end of its row, and alone at
+   the other end the plus icon that opens a new check, circled under the pointer. */
 .checks-heading {
   display: flex;
   align-items: center;
@@ -2255,12 +2274,13 @@ button.primary.looks-disabled,
   margin: 0;
 }
 
-/* The mortgages-only checkbox stands beside the plus icon, away from the heading. */
+/* The mortgages-only checkbox filters the list, so it stands beside the heading and away from the
+   plus icon, where it would read as a kind of check to add. */
 .checks-mortgages {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-inline: auto 16px;
+  margin-inline: 14px auto;
   color: var(--mute);
   font-size: 0.85rem;
   cursor: pointer;
@@ -2273,7 +2293,18 @@ button.primary.looks-disabled,
 button.checks-new {
   display: flex;
   padding: 6px;
+  border: 0;
   border-radius: 50%;
+  background: none;
+  color: var(--ink);
+}
+
+button.checks-new:hover:not(:disabled) {
+  background: var(--line);
+}
+
+button.checks-new:disabled {
+  color: var(--mute);
 }
 
 /* Under the check's card: its dates, as a message's time is under its bubble in the chat, and
@@ -3264,25 +3295,43 @@ body:has(.demo-starting) .demo-tap {
   font-size: 0.9rem;
 }
 
-/* The upload button of an empty mortgage folder's chat box: a plus with no fill, so it reads as
-   a quieter action than send. */
+/* The upload button of an empty mortgage folder's chat box: a paperclip, since a file is all the
+   box takes besides text, with no fill, so it reads as a quieter action than send; a soft circle
+   under the pointer shows it is a button. */
 .chat-input .chat-input-attach {
   display: flex;
+  order: -1;
   padding: 8px;
+  border-radius: 50%;
   background: none;
   color: var(--ink);
+}
+
+.chat-input .chat-input-attach:hover:not(:disabled) {
+  background: var(--side);
 }
 
 .chat-input .chat-input-attach:disabled {
   color: var(--mute);
 }
 
-/* The statement chosen for upload, above the box: its name with a button that removes it, and
-   under it what happens to the file. */
+/* The statement chosen for upload, above the box: its name with a button that removes it. */
+/* The hint's line opens over the whole row, above it. */
 .chat-input-file {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* The i keeps the look it has beside a field, not the box's filled buttons. */
+.chat-input .hint-button {
+  padding: 0;
+  border: 1px solid var(--mute);
+  border-radius: 50%;
+  background: none;
+  color: var(--mute);
+  font-size: 0.7rem;
 }
 
 .chat-input-file-name {
@@ -3306,13 +3355,8 @@ body:has(.demo-starting) .demo-tap {
   color: var(--mute);
 }
 
-.chat-input-file-note,
 .statement-missed {
   font-size: var(--fine-print);
-}
-
-.chat-input-file-note {
-  color: var(--mute);
 }
 
 /* A read statement's card: a track's name and kind may wrap, its figures never do. */
@@ -3338,11 +3382,127 @@ body:has(.demo-starting) .demo-tap {
   text-decoration: underline;
 }
 
-/* On a phone the last month gives way, so the amounts keep their width. */
-@media (max-width: 600px) {
-  .statement-table th:nth-child(4),
-  .statement-table td:nth-child(4) {
+/* The edit link is a word in the table and a pencil where the table gives way to lines. */
+.statement-table .link-button .icon {
+  display: none;
+}
+
+/* Five columns need a conversation about 480 pixels wide, which a phone never gives and a
+   computer gives only in a wide window, since the checks list and the cards column come first.
+   In a narrower one each track takes two lines in place of a table row: its name and kind with
+   what it owes, then its rate with its payment and the unit the missing heading would have given,
+   and the pencil beside both. The last month gives way, and the total reads the same way. A
+   track's edit form keeps the card's whole width. */
+/* The i that explains the balance: beside its heading, or beside the card's title where the card
+   shows no headings. Its line opens below it, inside the card, since the chat log cuts off what
+   stands above a card. */
+.statement-hinted {
+  position: relative;
+}
+
+.statement-card .hint {
+  margin-inline-start: 4px;
+  vertical-align: middle;
+}
+
+.statement-card .hint-text {
+  inset-block: calc(100% + 4px) auto;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.statement-card th .hint-text {
+  inset-inline: 0 auto;
+  inline-size: min(20rem, 70vw);
+}
+
+.statement-title-hint {
+  display: none;
+}
+
+@container chat-log (max-width: 480px) {
+  .statement-title-hint {
+    display: inline;
+  }
+
+  .statement-table,
+  .statement-table tbody,
+  .statement-table tfoot {
+    display: block;
+  }
+
+  .statement-table thead,
+  .statement-table tr > :nth-child(4) {
     display: none;
+  }
+
+  .statement-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .statement-table tr > * {
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .statement-table tr > th {
+    grid-area: 1 / 1;
+    font-weight: 600;
+  }
+
+  .statement-table tr > :nth-child(2) {
+    grid-area: 1 / 2;
+    font-weight: 600;
+    text-align: end;
+  }
+
+  .statement-table tr > :nth-child(3),
+  .statement-table tr > :nth-child(5) {
+    color: var(--mute);
+    font-size: var(--fine-print);
+  }
+
+  .statement-table tr > :nth-child(3) {
+    grid-area: 2 / 1;
+  }
+
+  .statement-table tr > :nth-child(5) {
+    grid-area: 2 / 2;
+    text-align: end;
+  }
+
+  .statement-table tr > :nth-child(5):not(:empty)::after {
+    content: ' ' attr(data-unit);
+  }
+
+  .statement-table tr > :nth-child(6) {
+    grid-area: 1 / 3 / span 2;
+    align-self: center;
+    min-width: 1.2em;
+  }
+
+  .statement-table .link-button .icon {
+    display: block;
+    width: 1.1em;
+    height: 1.1em;
+  }
+
+  .statement-table .link-button span {
+    display: none;
+  }
+
+  .statement-table tr.statement-edit-row {
+    display: block;
+  }
+
+  .statement-table tr.statement-edit-row > td {
+    display: block;
   }
 }
 

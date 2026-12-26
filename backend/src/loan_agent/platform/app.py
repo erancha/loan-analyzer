@@ -38,6 +38,7 @@ import structlog
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from langchain_core.messages import SystemMessage
 from sqlalchemy import text
 from starlette.types import Scope
 
@@ -50,6 +51,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresAwaitingOfferRepository,
     PostgresCheckEventStore,
     PostgresCheckRepository,
+    PostgresFinancesRepository,
     PostgresModelCallStore,
     PostgresMortgagePlanRepository,
     PostgresOptionRepository,
@@ -58,7 +60,7 @@ from loan_agent.adapters.postgres.repositories import (
 )
 from loan_agent.adapters.smtp_mailer import SmtpMailer
 from loan_agent.adapters.structured_reader import StructuredReader
-from loan_agent.application.agent_graph import SYSTEM_PROMPT, build_agent_graph
+from loan_agent.application.agent_graph import SYSTEM_PROMPTS, TurnKind, build_agent_graph
 from loan_agent.application.check_tools import ToolDeps
 from loan_agent.application.event_sink import CheckEventSink
 from loan_agent.application.prime_average import remind_if_due
@@ -79,6 +81,11 @@ OpenInfrastructure = Callable[[Settings], AbstractAsyncContextManager[Infrastruc
 
 class EngineUnreachableError(RuntimeError):
     """The loan engine did not list its tools, so the agent cannot serve a turn."""
+
+
+def _instructions(spec: str) -> dict[TurnKind, SystemMessage]:
+    """Each kind of turn's instructions as the message that opens its requests to spec's model."""
+    return {kind: instructions_message(spec, text) for kind, text in SYSTEM_PROMPTS.items()}
 
 
 def utc_now() -> datetime:
@@ -140,6 +147,7 @@ async def production_infrastructure(settings: Settings) -> AsyncIterator[Infrast
 
         yield Infrastructure(
             checks=PostgresCheckRepository(sessions),
+            finances=PostgresFinancesRepository(sessions),
             options=PostgresOptionRepository(sessions),
             awaiting=PostgresAwaitingOfferRepository(sessions),
             recommendations=PostgresRecommendationRepository(sessions),
@@ -260,6 +268,7 @@ def create_app(
                 awaiting=opened.awaiting,
                 recommendations=opened.recommendations,
                 plans=opened.plans,
+                finances=opened.finances,
                 engine=opened.engine,
                 sink=sink,
                 transaction=sink.saved_together,
@@ -269,7 +278,7 @@ def create_app(
             graph = build_agent_graph(
                 opened.model,
                 follow_up_model=opened.follow_up_model,
-                instructions=instructions_message(settings.llm_model, SYSTEM_PROMPT),
+                instructions=_instructions(settings.llm_model),
                 engine_tools=opened.engine_tools,
                 tool_deps=tool_deps,
                 checkpointer=opened.checkpointer,
@@ -281,7 +290,7 @@ def create_app(
                     build_agent_graph(
                         opened.retry_model.chat,
                         follow_up_model=opened.retry_model.chat,
-                        instructions=instructions_message(opened.retry_model.name, SYSTEM_PROMPT),
+                        instructions=_instructions(opened.retry_model.name),
                         engine_tools=opened.engine_tools,
                         tool_deps=tool_deps,
                         checkpointer=opened.checkpointer,
@@ -299,7 +308,7 @@ def create_app(
                     build_agent_graph(
                         opened.model,
                         follow_up_model=opened.follow_up_model,
-                        instructions=instructions_message(settings.llm_model, SYSTEM_PROMPT),
+                        instructions=_instructions(settings.llm_model),
                         engine_tools=opened.engine_tools,
                         tool_deps=tool_deps,
                         checkpointer=opened.checkpointer,
@@ -342,6 +351,7 @@ def create_app(
             shutdown = asyncio.Event()
             app.state.deps = AppDeps(
                 checks=opened.checks,
+                finances=opened.finances,
                 options=opened.options,
                 awaiting=opened.awaiting,
                 recommendations=opened.recommendations,

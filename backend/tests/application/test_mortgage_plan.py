@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from loan_agent.application.mortgage_plan import PLAN_LENDER, limit_missed, plan_figures
+from loan_agent.application.mortgage_plan import PLAN_LENDER, ceiling_missed, plan_figures
 from loan_agent.application.mortgage_text import TrackFigures, mortgage_text
 from loan_agent.ports.engine import EnginePlan, PlannedTrack
 
@@ -32,14 +32,16 @@ def test_a_planned_mortgage_reads_as_the_sample_does() -> None:
     ]
 
 
-def test_a_plan_at_or_under_its_limit_or_with_none_says_nothing_more() -> None:
-    assert limit_missed(PLAN, None) is None
-    assert limit_missed(PLAN, Decimal(6000)) is None
-    assert limit_missed(PLAN, Decimal("5932.58")) is None
+def test_a_plan_whose_first_payment_fits_its_ceiling_or_with_none_says_nothing_more() -> None:
+    assert ceiling_missed(PLAN, None) is None
+    assert ceiling_missed(PLAN, Decimal(6000)) is None
+    assert ceiling_missed(PLAN, Decimal("5932.58")) is None
 
 
-def test_a_plan_over_its_limit_says_so_with_its_first_payment() -> None:
-    line = limit_missed(PLAN, Decimal(5000))
+def test_a_plan_over_its_ceiling_says_so_with_its_first_payment() -> None:
+    line = ceiling_missed(PLAN, Decimal(5000))
     assert line is not None
-    assert line.endswith("יחד הוא 5,933 ₪, מעל להחזר המרבי שביקשת, 5,000 ₪.")
-    assert line.startswith("לידיעתך, גם בתקופה הארוכה ביותר, 240 חודשים")
+    assert line == (
+        "לידיעתך, גם בתקופה הארוכה ביותר, 240 חודשים, ההחזר החודשי הראשון של המסלולים "
+        "יחד הוא 5,933 ₪, מעל להחזר המרבי שביקשת, 5,000 ₪."
+    )

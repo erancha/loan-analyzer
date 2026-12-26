@@ -20,9 +20,11 @@ whole AS (
          COALESCE(
            (SELECT json_agg(json_build_object('id', track.id, 'events', loaded.events)
                             ORDER BY track.created_at)
-            FROM checks AS track
+            FROM mortgage_plans AS plan
+            JOIN mortgage_tracks AS placed ON placed.plan_id = plan.id
+            JOIN checks AS track ON track.id = placed.check_id
             JOIN recorded AS loaded ON loaded.check_id = track.id
-            WHERE track.folder_id = recorded.check_id),
+            WHERE plan.folder_id = recorded.check_id),
            '[]'::json) AS tracks
   FROM recorded
 )

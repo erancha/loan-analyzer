@@ -28,7 +28,6 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from fakes import (
     MORTGAGE_FIXED_SIMULATION,
-    MORTGAGE_SAMPLE,
     NOW,
     PRIME_SIMULATION,
     PRIME_TRACK,
@@ -40,19 +39,26 @@ from fakes import (
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
+    InMemoryFinancesRepository,
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     ScriptedChatModel,
     SnapshotTransaction,
     awaiting_offer,
+    folder_of,
+    is_folder,
+    lender_of,
+    loan_of,
+    new_check,
     readings_of,
+    track_seed,
 )
 from loan_agent.adapters.memory_bus import InMemoryEventBus
 from loan_agent.application.agent_graph import (
     RECOMMEND,
     SAME_CALLS_LIMIT,
-    SYSTEM_PROMPT,
+    SYSTEM_PROMPTS,
     TURN_STEP_LIMIT,
     build_agent_graph,
 )
@@ -71,6 +77,7 @@ from loan_agent.domain.errors import (
     PlanNeedsEmptyFolderError,
     StatementNeedsEmptyCheckError,
     StatementNotReadError,
+    TrackChangesInFolderError,
     TurnConflictError,
     TurnLimitError,
     UnreadablePdfError,
@@ -81,10 +88,12 @@ from loan_agent.domain.models import (
     Finances,
     LoanRequest,
     MessageStatus,
+    NewCheck,
     OfferRates,
     Option,
     PlanTerms,
     Recommendation,
+    TrackCheck,
     User,
 )
 from loan_agent.platform.check_runner import (
@@ -94,7 +103,6 @@ from loan_agent.platform.check_runner import (
     NOT_A_STATEMENT,
     OFFER_FORM_SHOWN,
     OPENING_CARD_ANSWERED,
-    SAMPLE_TRACKS_LOADED,
     SCHEDULE_SHOWN_NOTE,
     SHORTER_TERM_OFFERED,
     STATEMENT_SENT,
@@ -118,6 +126,7 @@ from loan_agent.ports.engine import (
 )
 
 PERSON = User("1001", "dana@example.com", "Dana")
+INSTRUCTIONS = {kind: SystemMessage(text) for kind, text in SYSTEM_PROMPTS.items()}
 OTHER_PERSON = User("2002", "omer@example.com", "Omer")
 TURN_LIMIT = 2
 WINDOW = timedelta(hours=24)
@@ -160,6 +169,7 @@ def world() -> World:
     )
     deps = ToolDeps(
         checks=checks,
+        finances=InMemoryFinancesRepository(),
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
@@ -187,7 +197,7 @@ def runner(
     graph = build_agent_graph(
         model,
         follow_up_model=model,
-        instructions=SystemMessage(SYSTEM_PROMPT),
+        instructions=INSTRUCTIONS,
         engine_tools=[] if engine_tools is None else engine_tools,
         tool_deps=world.deps,
         checkpointer=checkpointer,
@@ -199,7 +209,7 @@ def runner(
             build_agent_graph(
                 retry_model,
                 follow_up_model=retry_model,
-                instructions=SystemMessage(SYSTEM_PROMPT),
+                instructions=INSTRUCTIONS,
                 engine_tools=[] if engine_tools is None else engine_tools,
                 tool_deps=world.deps,
                 checkpointer=checkpointer,
@@ -212,7 +222,7 @@ def runner(
             build_agent_graph(
                 model,
                 follow_up_model=model,
-                instructions=SystemMessage(SYSTEM_PROMPT),
+                instructions=INSTRUCTIONS,
                 engine_tools=[] if engine_tools is None else engine_tools,
                 tool_deps=world.deps,
                 checkpointer=checkpointer,
@@ -286,7 +296,7 @@ async def test_send_emits_user_message_and_runs_turn(world: World) -> None:
     await checks.send(PERSON, check.id, "אני רוצה לקנות רכב")
     await checks.drain()
 
-    assert check == Check(check.id, PERSON.id, NOW, None, None, None, None, Finances())
+    assert check == new_check(check.id, PERSON.id, NOW)
     assert await world.checks.get(PERSON.id, check.id) == check
     events = await stored(world, check.id)
     assert [type for type, _ in events] == [
@@ -993,7 +1003,7 @@ async def recommended_check(world: World, checks: CheckRunner) -> Check:
     check = await checks.create(PERSON)
     await world.checks.set_loan(check.id, LOAN)
     await world.checks.set_term(check.id, 48)
-    await world.checks.set_finances(check.id, FINANCES)
+    await world.deps.finances.set(PERSON.id, FINANCES)
     await world.checks.set_ceiling(check.id, Decimal("4700.00"), "finances")
     await world.options.add(
         Option(
@@ -1088,7 +1098,7 @@ async def test_clone_copies_the_check_its_log_and_its_conversation(world: World)
         Decimal("4700.00"),
         "finances",
     )
-    assert (clone.finances, clone.archived_at) == (FINANCES, None)
+    assert clone.archived_at is None
     assert clone.created_at == NOW + timedelta(minutes=1)
     assert [o.id for o in await world.options.list(clone.id)] == ["option-1"]
     assert await stored(world, source.id) == [
@@ -1164,10 +1174,29 @@ async def _folder_with_tracks(
     await checks.make_folder(PERSON, folder.id)
     tracks = [f"track-{n}" for n in range(count)]
     for track in tracks:
-        await world.checks.add(
-            Check(track, PERSON.id, NOW, None, None, None, None, Finances(), folder_id=folder.id)
-        )
+        await world.checks.add(track_seed(track, PERSON.id, NOW))
+    await world.plans.load(folder.id, "plan", HELD_TERMS, NOW, [(track, None) for track in tracks])
     return folder.id, tracks
+
+
+async def test_a_track_s_term_ceiling_and_offer_are_refused_outside_its_folder(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    _, (track,) = await _folder_with_tracks(world, checks, 1)
+    before = await stored(world, track)
+
+    with pytest.raises(TrackChangesInFolderError):
+        await checks.save_term(PERSON, track, 120, None)
+    with pytest.raises(TrackChangesInFolderError):
+        await checks.send_term_ceiling(PERSON, track, "עד 3,000", Decimal(3000))
+    with pytest.raises(TrackChangesInFolderError):
+        await checks.send_offer(PERSON, track, "הצעה", "בנק א'", [], 120, "spitzer")
+
+    held = await world.checks.get(PERSON.id, track)
+    assert isinstance(held, TrackCheck)
+    assert (held.term_months, held.payment_ceiling) == (None, None)
+    assert await stored(world, track) == before
 
 
 async def test_a_folder_is_archived_and_restored_with_its_tracks(world: World) -> None:
@@ -1215,14 +1244,13 @@ async def test_save_finances_stores_the_figures_and_the_derived_ceiling(world: W
     check = await checks.create(PERSON)
 
     saved = await checks.save_finances(PERSON, check.id, {"net_fixed_income": "8000"})
-    assert (saved.finances, saved.payment_ceiling) == (Finances(Decimal(8000), None), None)
+    assert isinstance(saved, NewCheck) and saved.payment_ceiling is None
+    assert await world.deps.finances.get(PERSON.id) == Finances(Decimal(8000), None)
     saved = await checks.save_finances(PERSON, check.id, {"fixed_expenses": "6000"})
 
-    assert (saved.finances, saved.payment_ceiling, saved.ceiling_source) == (
-        FINANCES,
-        Decimal("4700.00"),
-        "finances",
-    )
+    assert isinstance(saved, NewCheck)
+    assert (saved.payment_ceiling, saved.ceiling_source) == (Decimal("4700.00"), "finances")
+    assert await world.deps.finances.get(PERSON.id) == FINANCES
     assert [type for type, _ in await stored(world, check.id)] == [
         "finances.updated",
         "finances.updated",
@@ -1618,31 +1646,25 @@ async def test_no_ceiling_question_with_a_ceiling_or_without_a_recommendation(
         assert "question.asked" not in [type for type, _ in await stored(world, check.id)]
 
 
-TRACK_TEXT = "מסלול 9, קבועה צמודה, ריבית 4.27%, יתרה 141,780.15 ₪, עוד 144 חודשים"
-TRACKS_TEXT = f"אלה המסלולים שלי:\n{TRACK_TEXT}"
-DESCRIBED_TRACK = {
-    "name": "מסלול 9",
-    "rate_kind": "fixed",
-    "rate_today": "4.27%",
-    "cpi_linked": True,
-    "amount_left": "141,780.15 ₪",
-    "months_left": 144,
-    "excerpt": TRACK_TEXT,
-}
-
-
-def calls_add_mortgage_tracks(described: Mapping[str, object] = DESCRIBED_TRACK) -> AIMessage:
-    call = {"name": "add_mortgage_tracks", "args": {"tracks": [described]}, "id": "call-1"}
-    return AIMessage(content="", tool_calls=[{**call, "type": "tool_call"}])
-
-
-async def loaded_track_check(world: World, checks: CheckRunner) -> str:
-    """Sends a described track in a new mortgage folder's chat, whose model loads it; returns the
-    id of the check created for it."""
-    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION]
-    source = await checks.create(PERSON)
-    await checks.make_folder(PERSON, source.id)
-    await checks.send(PERSON, source.id, TRACKS_TEXT)
+async def loaded_track_check(
+    world: World, checks: CheckRunner, bank_number: str | None = "9"
+) -> str:
+    """Uploads and confirms, in a new mortgage folder, a statement of one track, which
+    MORTGAGE_FIXED_SIMULATION prices; returns the id of the check created for it."""
+    track = read_track(
+        bank_number=bank_number,
+        cpi_linked=True,
+        principal_balance="141780.15",
+        rate="4.27",
+        end_date="2038-10-01",
+        monthly_payment=None,
+    )
+    world.reader.readings.append(read_statement(tracks=[track]))
+    world.engine.simulations = [MORTGAGE_FIXED_SIMULATION] * 2
+    source = await a_folder(checks)
+    await checks.send_statement(PERSON, source.id, b"text")
+    await checks.drain()
+    await checks.confirm_statement(PERSON, source.id)
     await checks.drain()
     events = await stored(world, source.id)
     (added,) = [data for type, data in events if type == "mortgage_tracks.added"]
@@ -1653,7 +1675,7 @@ async def loaded_track_check(world: World, checks: CheckRunner) -> str:
 async def test_a_loaded_tracks_check_starts_its_conversation_with_the_track_saved(
     world: World,
 ) -> None:
-    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(), AIMessage(REPLY)])
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)
     loaded = await loaded_track_check(world, checks)
 
@@ -1661,7 +1683,7 @@ async def test_a_loaded_tracks_check_starts_its_conversation_with_the_track_save
     await checks.drain()
 
     (option,) = await world.options.list(loaded)
-    said = [message for message in model.received[1] if not isinstance(message, SystemMessage)]
+    said = [message for message in model.received[0] if not isinstance(message, SystemMessage)]
     opening, call, result, closing, asked = said
     assert isinstance(opening, HumanMessage)
     assert isinstance(call, AIMessage)
@@ -1675,33 +1697,27 @@ async def test_a_loaded_tracks_check_starts_its_conversation_with_the_track_save
     assert asked.content == "כמה נשאר לי לשלם?"
 
 
-@pytest.mark.parametrize(
-    ("described", "line"),
-    [
-        (DESCRIBED_TRACK, "מסלול 9 מהמשכנתא הקיימת שלי: 141,780.15 ₪ ל-144 חודשים."),
-        (
-            {key: value for key, value in DESCRIBED_TRACK.items() if key != "name"},
-            "מסלול 1 מהמשכנתא הקיימת שלי: 141,780.15 ₪ ל-144 חודשים.",
-        ),
-    ],
-)
+@pytest.mark.parametrize(("bank_number", "name"), [("9", "מסלול 9"), (None, "מסלול 1")])
 async def test_a_loaded_tracks_check_opens_with_its_lines_and_a_line_naming_the_track(
-    world: World, described: Mapping[str, object], line: str
+    world: World, bank_number: str | None, name: str
 ) -> None:
-    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(described), AIMessage(REPLY)])
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)
-    loaded = await loaded_track_check(world, checks)
+    loaded = await loaded_track_check(world, checks, bank_number)
 
     await checks.send(PERSON, loaded, "כמה נשאר לי לשלם?")
     await checks.drain()
 
-    said = [message for message in model.received[1] if not isinstance(message, SystemMessage)]
+    said = [message for message in model.received[0] if not isinstance(message, SystemMessage)]
     assert isinstance(said[0], HumanMessage)
-    assert said[0].content == f"{TRACK_TEXT}\n\n{line}"
+    assert said[0].content == (
+        f"{name}: ריבית קבועה, צמוד למדד. הריבית 4.27%. יתרת הקרן 141,780.15 ₪. נותרו 144 "
+        f"חודשים.\n\n{name} מהמשכנתא הקיימת שלי: 141,780.15 ₪ ל-144 חודשים."
+    )
 
 
 async def test_a_loaded_tracks_check_is_not_asked_for_a_ceiling(world: World) -> None:
-    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(), AIMessage(REPLY)])
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)
     loaded = await loaded_track_check(world, checks)
 
@@ -1716,7 +1732,7 @@ async def test_a_loaded_tracks_check_is_not_asked_for_a_ceiling(world: World) ->
 async def test_a_loaded_tracks_change_past_its_stated_ceiling_asks_the_ceiling_again(
     world: World,
 ) -> None:
-    model = ScriptedChatModel(replies=[calls_add_mortgage_tracks(), AIMessage(REPLY)])
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
     checks = runner(world, model)
     loaded = await loaded_track_check(world, checks)
     await world.checks.set_ceiling(loaded, Decimal(1000), "stated")
@@ -1737,70 +1753,10 @@ async def test_a_loaded_tracks_change_past_its_stated_ceiling_asks_the_ceiling_a
     assert Decimal(question["above"]["peak_payment"]) > 1000
 
 
-async def test_the_message_that_loads_tracks_counts_once(world: World) -> None:
-    checks = runner(world, ScriptedChatModel(replies=[calls_add_mortgage_tracks()]))
-
-    loaded = await loaded_track_check(world, checks)
-
-    assert (await checks.message_status(PERSON)).left == TURN_LIMIT - 1
-    assert "message.counted" not in [type for type, _ in await stored(world, loaded)]
-
-
 async def a_folder(checks: CheckRunner) -> Check:
     folder = await checks.create(PERSON)
     await checks.make_folder(PERSON, folder.id)
     return folder
-
-
-async def test_the_sample_mortgage_sent_as_given_in_a_folder_loads_with_no_model_call(
-    world: World,
-) -> None:
-    """The page fills the box with the sample and a trailing space, and the person sends it; the
-    folder's next model turn reads, in its note of what came before, the sample without the
-    tracks' lines and the record of its load."""
-    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
-    checks = runner(world, model)
-    folder = await a_folder(checks)
-    world.engine.simulations = list(SAMPLE_SIMULATIONS)
-    sent = f"{MORTGAGE_SAMPLE.strip()} "
-
-    await checks.send(PERSON, folder.id, sent)
-    await checks.drain()
-
-    assert model.received == []
-    events = await stored(world, folder.id)
-    assert "message.counted" not in [type for type, _ in events]
-    assert (await checks.message_status(PERSON)).left == TURN_LIMIT
-    (added,) = [data for type, data in events if type == "mortgage_tracks.added"]
-    assert [created["name"] for created in added["created"]] == ["מסלול 1", "מסלול 2", "מסלול 3"]
-    assert events[-1] == ("turn.status", {"status": "idle"})
-
-    await checks.send(PERSON, folder.id, "מה עכשיו?")
-    await checks.drain()
-
-    *_, earlier, asked = model.received[0]
-    assert earlier.content == (
-        "השאלה הקודמת היתה: מסלולי המשכנתא שלי בבנק לדוגמא.\n"
-        "[פירוט המסלולים שנטענו לתיק הושמט מכאן; track_statement קורא אותו]\n"
-        f"והתשובה היתה: {SAMPLE_TRACKS_LOADED}"
-    )
-    assert (type(asked), asked.content) == (HumanMessage, "מה עכשיו?")
-
-
-@pytest.mark.parametrize("edited", [False, True])
-async def test_the_sample_mortgage_reaches_the_model_when_edited_or_outside_a_folder(
-    world: World, edited: bool
-) -> None:
-    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
-    checks = runner(world, model)
-    check = await a_folder(checks) if edited else await checks.create(PERSON)
-    text = MORTGAGE_SAMPLE.replace("250,000", "260,000") if edited else MORTGAGE_SAMPLE
-
-    await checks.send(PERSON, check.id, text)
-    await checks.drain()
-
-    assert len(model.received) == 1
-    assert (await checks.message_status(PERSON)).left == TURN_LIMIT - 1
 
 
 async def recommended_above_the_ceiling(
@@ -2072,7 +2028,7 @@ async def test_the_opening_card_saves_the_loan_and_shows_the_term_card_with_no_m
     await checks.drain()
 
     saved = await world.checks.get(PERSON.id, check.id)
-    assert saved.loan == LoanRequest("רכב", Decimal(45000))
+    assert loan_of(saved) == LoanRequest("רכב", Decimal(45000))
     events = await stored(world, check.id)
     assert [type for type, _ in events] == [
         "loan.set",
@@ -2104,7 +2060,7 @@ async def test_a_refused_opening_records_nothing(world: World) -> None:
         await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(500), mortgage=False)
     await checks.drain()
 
-    assert (await world.checks.get(PERSON.id, check.id)).loan is None
+    assert loan_of(await world.checks.get(PERSON.id, check.id)) is None
     assert await stored(world, check.id) == []
 
 
@@ -2116,7 +2072,7 @@ async def test_an_opening_on_a_check_that_has_a_loan_is_refused(world: World) ->
     with pytest.raises(ToolError, match="already"):
         await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000), mortgage=False)
 
-    assert (await world.checks.get(PERSON.id, check.id)).loan == LOAN
+    assert loan_of(await world.checks.get(PERSON.id, check.id)) == LOAN
     assert await stored(world, check.id) == []
 
 
@@ -2126,7 +2082,7 @@ async def test_a_new_check_becomes_a_mortgage_folder(world: World) -> None:
 
     await checks.make_folder(PERSON, check.id)
 
-    assert (await world.checks.get(PERSON.id, check.id)).folder is True
+    assert is_folder(await world.checks.get(PERSON.id, check.id))
     assert (await stored(world, check.id))[-1] == ("mortgage.folder", {})
 
 
@@ -2137,7 +2093,7 @@ async def test_a_check_with_finances_and_no_message_may_become_a_folder(world: W
 
     await checks.make_folder(PERSON, check.id)
 
-    assert (await world.checks.get(PERSON.id, check.id)).folder is True
+    assert is_folder(await world.checks.get(PERSON.id, check.id))
 
 
 async def test_a_check_with_a_loan_or_a_message_does_not_become_a_folder(world: World) -> None:
@@ -2152,7 +2108,7 @@ async def test_a_check_with_a_loan_or_a_message_does_not_become_a_folder(world: 
         before = await stored(world, check.id)
         with pytest.raises(CheckNotFreshError):
             await checks.make_folder(PERSON, check.id)
-        assert (await world.checks.get(PERSON.id, check.id)).folder is False
+        assert not is_folder(await world.checks.get(PERSON.id, check.id))
         assert await stored(world, check.id) == before
 
 
@@ -2192,7 +2148,7 @@ async def test_an_opening_on_a_folder_is_refused(world: World) -> None:
     with pytest.raises(FolderHoldsNoLoanError):
         await checks.send_opening(PERSON, check.id, OPENING, "רכב", Decimal(45000), mortgage=True)
 
-    assert (await world.checks.get(PERSON.id, check.id)).loan is None
+    assert loan_of(await world.checks.get(PERSON.id, check.id)) is None
     assert await stored(world, check.id) == before
 
 
@@ -2203,8 +2159,8 @@ async def test_a_folder_is_copied_as_a_folder(world: World) -> None:
 
     clone = await checks.clone(PERSON, source.id)
 
-    assert clone.folder is True
-    assert (await world.checks.get(PERSON.id, clone.id)).folder is True
+    assert is_folder(clone)
+    assert is_folder(await world.checks.get(PERSON.id, clone.id))
 
 
 OFFER_LINE = "קיבלתי הצעה. הגורם המממן: בנק. (1) פריים פלוס 1.5%, לא צמוד למדד."
@@ -2580,7 +2536,7 @@ async def test_message_status_counts_down_and_names_when_the_next_message_frees(
 
 async def plan_a_mortgage(checks: CheckRunner, folder: Check) -> None:
     await checks.send_mortgage_plan(
-        PERSON, folder.id, Decimal(900000), Decimal("33.33"), term_months=240, payment_limit=None
+        PERSON, folder.id, Decimal(900000), Decimal("33.33"), term_months=240, payment_ceiling=None
     )
     await checks.drain()
 
@@ -2606,7 +2562,9 @@ async def test_a_planned_mortgage_loads_its_tracks_with_no_model_call(world: Wor
     (added,) = [data for type, data in events if type == "mortgage_tracks.added"]
     assert [created["name"] for created in added["created"]] == ["מסלול 1", "מסלול 2", "מסלול 3"]
     assert added["skipped"] == []
-    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    tracks = [
+        check for check in await world.checks.list(PERSON.id) if folder_of(check) == folder.id
+    ]
     assert sorted(check.loan.amount for check in tracks if check.loan is not None) == [
         Decimal(299970),
         Decimal(300015),
@@ -2618,11 +2576,11 @@ async def test_a_planned_mortgage_loads_its_tracks_with_no_model_call(world: Wor
             "principal": Decimal(900000),
             "prime_share": Decimal("33.33"),
             "term_months": 240,
-            "payment_limit": None,
+            "payment_ceiling": None,
         },
     ) in world.engine.calls
     assert events[-1] == ("turn.status", {"status": "idle"})
-    planned = {"amount": "900000", "term_months": 240, "payment_limit": None}
+    planned = {"amount": "900000", "term_months": 240, "payment_ceiling": None}
     assert ("mortgage.planned", {**planned, "first_payment": "5932.58"}) in events
 
 
@@ -2641,7 +2599,7 @@ async def test_a_plan_with_an_offer_loads_its_tracks_under_the_bank_at_its_rates
         Decimal(900000),
         Decimal("33.33"),
         term_months=240,
-        payment_limit=None,
+        payment_ceiling=None,
         offer=PlanOffer("בנק א'", rates),
     )
     await checks.drain()
@@ -2657,7 +2615,7 @@ async def test_a_plan_with_an_offer_loads_its_tracks_under_the_bank_at_its_rates
         "prime_margin": "-0.29",
         "linked_rate": "3.59",
     }
-    assert (await world.checks.get(PERSON.id, folder.id)).folder_lender == "בנק א'"
+    assert lender_of(await world.checks.get(PERSON.id, folder.id)) == "בנק א'"
     (call,) = [asked for name, asked in world.engine.calls if name == "plan_mortgage"]
     assert call["rates"] == rates
     # The offer is weighed against the averages at once, as a table and with no model call.
@@ -2688,7 +2646,7 @@ async def test_a_plan_cut_short_after_its_tracks_load_keeps_none_of_it(
             Decimal(900000),
             Decimal("33.33"),
             term_months=240,
-            payment_limit=None,
+            payment_ceiling=None,
             offer=PlanOffer(
                 "בנק א'", PlanRates(Decimal("4.92"), Decimal("-0.29"), Decimal("3.59"))
             ),
@@ -2700,7 +2658,7 @@ async def test_a_plan_cut_short_after_its_tracks_load_keeps_none_of_it(
 
     assert [check.id for check in await world.checks.list(PERSON.id)] == [folder.id]
     assert await world.plans.of_folder(folder.id) is None
-    assert (await world.checks.get(PERSON.id, folder.id)).folder_lender is None
+    assert lender_of(await world.checks.get(PERSON.id, folder.id)) is None
     types = [type for type, _ in await stored(world, folder.id)]
     assert "mortgage_tracks.added" not in types and "mortgage.planned" not in types
     assert types[-2:] == ["turn.failed", "turn.status"]
@@ -2732,16 +2690,16 @@ async def test_a_plan_no_term_brings_under_its_limit_tells_the_person(world: Wor
         Decimal(900000),
         Decimal("33.33"),
         term_months=None,
-        payment_limit=Decimal(5000),
+        payment_ceiling=Decimal(5000),
     )
     await checks.drain()
 
     assert model.received == []
     events = await stored(world, folder.id)
     (told,) = [data["text"] for type, data in events if type == "message.assistant"]
-    assert "5,933 ₪" in told and "5,000 ₪" in told
+    assert "הראשון" in told and "5,933 ₪" in told and "5,000 ₪" in told
     (planned,) = [data for type, data in events if type == "mortgage.planned"]
-    assert planned["amount"] == "900000" and planned["payment_limit"] == "5000"
+    assert planned["amount"] == "900000" and planned["payment_ceiling"] == "5000"
     assert [type for type, _ in events].index("mortgage_tracks.added") < [
         type for type, _ in events
     ].index("mortgage.planned")
@@ -2811,7 +2769,7 @@ async def test_two_simultaneous_plans_load_the_tracks_once(world: World) -> None
                 Decimal(900000),
                 Decimal("33.33"),
                 term_months=240,
-                payment_limit=None,
+                payment_ceiling=None,
             )
         )
         for _ in range(2)
@@ -2826,7 +2784,9 @@ async def test_two_simultaneous_plans_load_the_tracks_once(world: World) -> None
     with pytest.raises(PlanNeedsEmptyFolderError):
         await second
 
-    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    tracks = [
+        check for check in await world.checks.list(PERSON.id) if folder_of(check) == folder.id
+    ]
     assert len(tracks) == 3
 
 
@@ -2842,7 +2802,7 @@ async def test_a_plan_from_a_banks_offer_is_recorded_as_offered(world: World) ->
         Decimal(1_000_000),
         Decimal("33.33"),
         term_months=None,
-        payment_limit=Decimal(7_500),
+        payment_ceiling=Decimal(7_500),
         offer=PlanOffer("בנק א'", rates),
     )
     await checks.drain()
@@ -2873,20 +2833,6 @@ async def test_a_plan_at_the_averages_is_recorded_as_planned(world: World) -> No
     plan = await world.plans.of_folder(folder.id)
     assert plan is not None
     assert plan.terms == PlanTerms("planned", Decimal(900000), None, 240, None)
-
-
-async def test_the_sample_mortgage_is_recorded_as_held(world: World) -> None:
-    checks = runner(world, ScriptedChatModel(replies=[]))
-    folder = await a_folder(checks)
-    world.engine.simulations = list(SAMPLE_SIMULATIONS)
-
-    await checks.send(PERSON, folder.id, f"{MORTGAGE_SAMPLE.strip()} ")
-    await checks.drain()
-
-    plan = await world.plans.of_folder(folder.id)
-    assert plan is not None
-    assert plan.terms == HELD_TERMS
-    assert len(plan.tracks) == 3
 
 
 def read_track(**changed: Any) -> dict[str, Any]:
@@ -3003,7 +2949,7 @@ async def test_an_upload_in_a_new_check_makes_it_a_mortgage_folder(world: World)
     await checks.send_statement(PERSON, check.id, b"text")
     await checks.drain()
 
-    assert (await world.checks.get(PERSON.id, check.id)).folder
+    assert is_folder(await world.checks.get(PERSON.id, check.id))
     types = [type for type, _ in await stored(world, check.id)]
     assert types.index("mortgage.folder") < types.index("message.user")
 
@@ -3070,9 +3016,11 @@ async def test_a_confirmed_statement_loads_its_tracks_with_no_model_call(world: 
     await checks.confirm_statement(PERSON, folder.id)
     await checks.drain()
 
-    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    tracks = [
+        check for check in await world.checks.list(PERSON.id) if folder_of(check) == folder.id
+    ]
     assert [check.term_months for check in tracks] == [168, 240, 120]
-    assert (await world.checks.get(PERSON.id, folder.id)).folder_lender == "בנק א'"
+    assert lender_of(await world.checks.get(PERSON.id, folder.id)) == "בנק א'"
     plan = await world.plans.of_folder(folder.id)
     assert plan is not None and plan.terms == HELD_TERMS
     events = await stored(world, folder.id)
@@ -3082,6 +3030,32 @@ async def test_a_confirmed_statement_loads_its_tracks_with_no_model_call(world: 
     assert [type for type, _ in events].count("message.counted") == 1
     assert model.received == []
     assert events[-1] == ("turn.status", {"status": "idle"})
+
+
+async def test_a_folder_turn_reads_a_loaded_statement_without_its_tracks_lines(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    folder = await a_folder(checks)
+    expect_sample_statement(world)
+    await checks.send_statement(PERSON, folder.id, b"text")
+    await checks.drain()
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await checks.confirm_statement(PERSON, folder.id)
+    await checks.drain()
+
+    await checks.send(PERSON, folder.id, "מה עכשיו?")
+    await checks.drain()
+
+    *_, earlier, asked = model.received[0]
+    assert earlier.content.startswith(
+        "שאלות קודמות בשיחה זאת:\n- העליתי דוח יתרות לסילוק.\n\n"
+        "השאלה הקודמת היתה: מסלולי המשכנתא שלי בבנק א'.\n"
+        "[פירוט המסלולים שנטענו לתיק הושמט מכאן; track_statement קורא אותו]\n"
+        "והתשובה היתה: "
+    )
+    assert (type(asked), asked.content) == (HumanMessage, "מה עכשיו?")
 
 
 async def test_a_confirmation_with_no_statement_read_is_refused(world: World) -> None:
@@ -3181,7 +3155,9 @@ async def test_a_corrected_statement_takes_the_cards_place_and_is_what_loads(wor
     await checks.confirm_statement(PERSON, folder.id)
     await checks.drain()
 
-    tracks = [check for check in await world.checks.list(PERSON.id) if check.folder_id == folder.id]
+    tracks = [
+        check for check in await world.checks.list(PERSON.id) if folder_of(check) == folder.id
+    ]
     assert [check.term_months for check in tracks] == [144]
 
 

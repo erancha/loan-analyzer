@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import type { CheckSummary } from '../api/types.ts'
+import type { AwaitingSummary } from '../api/types.ts'
+import { listedCheck } from '../test/fixtures.ts'
 import { AwaitingCount, ChecksList } from './ChecksList.tsx'
 import { AWAITING_LIST_TITLE, awaitingLabel } from './copy.ts'
 
@@ -33,24 +34,13 @@ test('a check with no awaiting offer shows no count, and its first offer flashes
 })
 
 test('the open list closes with its title when the last awaiting offer is answered', () => {
-  const check = (awaiting_offers: CheckSummary['awaiting_offers']): CheckSummary => ({
-    id: 'c',
-    created_at: '2026-01-01T00:00:00Z',
-    loan: null,
-    recommendation: null,
-    recommends_examples_only: false,
-    compares_options: false,
-    term_months: null,
-    archived: false,
-    messages: { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' },
-    has_finances: false,
-    awaiting_offers,
-    folder: false,
-    folder_lender: null,
-    folder_id: null,
-    track: null,
-  })
-  const list = (awaiting_offers: CheckSummary['awaiting_offers']) => (
+  const check = (awaiting_offers: AwaitingSummary[]) =>
+    listedCheck('c', '2026-01-01T00:00:00Z', {
+      loan: { purpose: null, amount: '45000', mortgage: false },
+      messages: { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' },
+      awaiting_offers,
+    })
+  const list = (awaiting_offers: AwaitingSummary[]) => (
     <ChecksList
       checks={[check(awaiting_offers)]}
       archivedCount={0}

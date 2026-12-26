@@ -79,14 +79,6 @@ class CheckRepository(Protocol):
 
     async def set_ceiling(self, check_id: str, ceiling: Decimal, source: CeilingSource) -> None: ...
 
-    async def set_finances(self, check_id: str, finances: Finances) -> None: ...
-
-    async def latest_finances(self, user_id: str, other_than: str) -> Finances | None:
-        """The complete finances of the person's most recently created check other than
-        other_than, for the question whether to reuse them; None when no other check has both
-        figures."""
-        ...
-
     async def set_folder(self, check_id: str) -> None:
         """Marks the check a mortgage folder; it stays one."""
         ...
@@ -102,13 +94,24 @@ class CheckRepository(Protocol):
         ...
 
     async def clone(self, source_id: str, clone: Check, left_out: Collection[str]) -> None:
-        """Adds the clone, which carries the loan, term, ceiling, finances, folder mark and
+        """Adds the clone, which carries the loan, term, ceiling, folder mark and
         folder lender it starts with, and copies of the source's options, awaiting offers,
         recommendation and events, all in one transaction. Option and awaiting offer ids stay as
         they are, since the conversation names them. Events of the left_out types are not copied;
         the copies keep their times and data, are numbered from 1, and never count in
         count_since."""
         ...
+
+
+@runtime_checkable
+class FinancesRepository(Protocol):
+    """A person's finances, one pair of figures per person, shared by all their checks."""
+
+    async def get(self, user_id: str) -> Finances:
+        """The figures told so far; empty Finances for a person who told none."""
+        ...
+
+    async def set(self, user_id: str, finances: Finances) -> None: ...
 
 
 @runtime_checkable
@@ -214,6 +217,11 @@ class MortgagePlanRepository(Protocol):
         go unused, so a plan keeps the terms it was made with. Otherwise they make the folder's
         plan anew under plan_id, with terms, made at at, in place of a plan left with no
         track."""
+        ...
+
+    async def set_ceiling(self, folder_id: str, ceiling: Decimal) -> None:
+        """States the mortgage's payment ceiling, the most its tracks' first payments together
+        may be, in place of any the folder's plan held. The folder holds a plan."""
         ...
 
 

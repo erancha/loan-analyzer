@@ -3,10 +3,15 @@ save is kept, and never when it is not."""
 
 import pytest
 
-from fakes import Clock, InMemoryCheckEventStore, InMemoryCheckRepository, SnapshotTransaction
+from fakes import (
+    Clock,
+    InMemoryCheckEventStore,
+    InMemoryCheckRepository,
+    SnapshotTransaction,
+    new_check,
+)
 from loan_agent.adapters.memory_bus import InMemoryEventBus
 from loan_agent.application.event_sink import CheckEventSink, check_channel
-from loan_agent.domain.models import Check, Finances
 
 PERSON = "1001"
 CHECK = "check-1"
@@ -24,9 +29,7 @@ class World:
         self._clock = clock
 
     async def open(self) -> None:
-        await self.checks.add(
-            Check(CHECK, PERSON, self._clock(), None, None, None, None, Finances())
-        )
+        await self.checks.add(new_check(CHECK, PERSON, self._clock()))
 
 
 @pytest.fixture

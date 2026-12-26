@@ -25,6 +25,7 @@ from fakes import (
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
+    InMemoryFinancesRepository,
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
@@ -32,8 +33,9 @@ from fakes import (
     RecordingMailer,
     ScriptedChatModel,
     SnapshotTransaction,
+    loan_check,
 )
-from loan_agent.domain.models import Check, Finances, LoanRequest, Option, Recommendation, User
+from loan_agent.domain.models import Finances, LoanRequest, Option, Recommendation, User
 from loan_agent.platform.api.auth import COOKIE
 from loan_agent.platform.app import create_app
 from loan_agent.platform.checkpointer import checkpoint_serde
@@ -71,6 +73,7 @@ class World:
     engine_tools: list[BaseTool] = field(default_factory=list)
     saver: InMemorySaver = field(default_factory=lambda: InMemorySaver(serde=checkpoint_serde()))
     checks: InMemoryCheckRepository = field(default_factory=InMemoryCheckRepository)
+    finances: InMemoryFinancesRepository = field(default_factory=InMemoryFinancesRepository)
     options: InMemoryOptionRepository = field(default_factory=InMemoryOptionRepository)
     awaiting: InMemoryAwaitingOfferRepository = field(
         default_factory=InMemoryAwaitingOfferRepository
@@ -97,6 +100,7 @@ class World:
     async def infrastructure(self, settings: Settings) -> AsyncIterator[Infrastructure]:
         yield Infrastructure(
             checks=self.checks,
+            finances=self.finances,
             options=self.options,
             awaiting=self.awaiting,
             recommendations=self.recommendations,
@@ -150,9 +154,10 @@ class World:
 def seed_recommended_check(world: World, check_id: str = "c-rec") -> None:
     """Dana's check with a loan, a term, a derived ceiling, her finances, one priced option and
     a recommendation checked against the ceiling."""
-    world.checks.rows[check_id] = Check(
-        check_id, DANA.id, NOW, LOAN, 60, Decimal("4700.00"), "finances", FINANCES
+    world.checks.rows[check_id] = loan_check(
+        check_id, DANA.id, NOW, LOAN, 60, Decimal("4700.00"), "finances"
     )
+    world.finances.rows[DANA.id] = FINANCES
     world.options.rows[check_id] = [
         Option(
             id="o1",

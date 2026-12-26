@@ -124,8 +124,8 @@ CPI, an option saved before the engine priced rates its interest cost alone, and
 price with its figures; and that a recommendation of one real offer alone tells the model to
 evaluate it, never to call it preferred or recommended. The state block's tests prove the loan,
 term, ceiling and recommendation states, a recommendation of one option alone marked so, the
-previous check's finances, the counts of real offers and examples, and the lines of the saved offers
-with their price and the awaiting ones.
+person's figures shown in each of their checks, the counts of real offers and examples, and the
+lines of the saved offers with their price and the awaiting ones.
 
 The decision between an offer's readings (`test_offer_reading.py`) proves that one fitting reading
 is identified, that the payment decides over type words that contradict it, that several fits, no
@@ -174,15 +174,14 @@ nothing, and a send's guards hold.
 
 **Adapters** tests cover the engine client against a stub MCP server, its `offer_readings` call and
 parsing among them, Google token verification against tokens signed in the tests, and the Postgres
-repositories on a real database: a check's loan, term, ceiling and finances round trip, a stored
-finances object with a missing figure is refused, the latest finances skip the current check and
-incomplete ones, and a clone copies all of them. An awaiting offer round trips, a second save
-replaces it in its place and keeps its first time, one the check does not hold is not found, and
-removing one leaves the others. A model call is kept with its tokens and exact dollars; the recorder
-bills cached and reasoning tokens at their own rates, names the check and person of the run, records
-nothing for a call the provider failed, and fails a call whose record cannot be written. The domain
-tests prove a reading's JSON encoding both ways, the refusal of an unknown reading kind, and of an
-awaiting offer with a time that is not UTC.
+repositories on a real database: a check's loan, term and ceiling round trip, a person's finances
+round trip and replace the ones before, and a clone copies the check's figures. An awaiting offer
+round trips, a second save replaces it in its place and keeps its first time, one the check does not
+hold is not found, and removing one leaves the others. A model call is kept with its tokens and
+exact dollars; the recorder bills cached and reasoning tokens at their own rates, names the check
+and person of the run, records nothing for a call the provider failed, and fails a call whose record
+cannot be written. The domain tests prove a reading's JSON encoding both ways, the refusal of an
+unknown reading kind, and of an awaiting offer with a time that is not UTC.
 
 **Platform** tests drive the HTTP API through the real app with fake infrastructure: sign-in and the
 401 answer on every route outside a short public list and the 404 answers, the check routes and `PUT

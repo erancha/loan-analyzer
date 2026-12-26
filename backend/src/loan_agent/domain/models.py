@@ -4,7 +4,7 @@ await their lender's answer, and recommendations.
 - User, the VerifiedToken that names them, and MessageStatus, their standing against the
   message cap
 - Finances (partial until the person has told both figures), LoanRequest
-- Check, which holds the loan, the term, the payment ceiling and the finances
+- Check, one class per kind of check: new, a loan's, a mortgage folder and a folder's track
 - Option, which may be the person's existing loan, with its OptionFigures, their OptionPrice
   and UntilChange; Recommendation, and compares_options: whether a recommendation's card ranks
   more than one option
@@ -133,40 +133,125 @@ class LoanRequest:
 CeilingSource = Literal["stated", "finances"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Check:
-    """The loan, its term and the payment ceiling are None until set. The ceiling is either
-    stated by the person or derived from their finances, and ceiling_source says which; the two
-    are set together. archived_at is set when the person archives the check, which makes it
-    read-only; an archived check can always be restored. A folder stands for the person's whole
-    mortgage: it never holds a loan, and the tracks pasted into its chat open as checks of their
-    own. folder_lender is the one bank the folder's tracks name, set when the first of them load;
-    None while no loaded track named one."""
+    """What every kind of check shares; a check is always one of the subclasses. archived_at is
+    set when the person archives the check, which makes it read-only; an archived check can
+    always be restored."""
 
     id: str
     user_id: str
     created_at: datetime
-    loan: LoanRequest | None
-    term_months: int | None
-    payment_ceiling: Decimal | None
-    ceiling_source: CeilingSource | None
-    finances: Finances
     archived_at: datetime | None = None
-    folder: bool = False
-    folder_lender: str | None = None
-    folder_id: str | None = None
-    """The mortgage folder whose chat this check's track was loaded in."""
 
     def __post_init__(self) -> None:
+        assert type(self) is not Check, "a check is one of the kinds"
         _require_utc("created_at", self.created_at)
         if self.archived_at is not None:
             _require_utc("archived_at", self.archived_at)
+
+    def copied(self, check_id: str, at: datetime) -> "Check":
+        """This check as a new, open check of the same person made at at, with what it holds."""
+        raise NotImplementedError
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Borrowing(Check):
+    """A check that may hold a payment ceiling. The ceiling is either stated by the person or
+    derived from their finances, and ceiling_source says which; the two are set together."""
+
+    payment_ceiling: Decimal | None = None
+    ceiling_source: CeilingSource | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
         assert (self.payment_ceiling is None) == (self.ceiling_source is None), (
             "payment_ceiling and ceiling_source are set together"
         )
-        assert not (self.folder and self.loan is not None), "a folder holds no loan"
-        assert self.folder or self.folder_lender is None, "only a folder has a folder lender"
-        assert not (self.folder and self.folder_id is not None), "a folder sits in no folder"
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewCheck(_Borrowing):
+    """A check with no loan yet. It becomes a loan's check or a mortgage folder, once."""
+
+    def with_loan(self, loan: LoanRequest) -> "LoanCheck":
+        return LoanCheck(
+            id=self.id,
+            user_id=self.user_id,
+            created_at=self.created_at,
+            archived_at=self.archived_at,
+            payment_ceiling=self.payment_ceiling,
+            ceiling_source=self.ceiling_source,
+            loan=loan,
+        )
+
+    def as_folder(self) -> "MortgageFolder":
+        """The folder this check becomes; a folder keeps no ceiling."""
+        return MortgageFolder(
+            id=self.id,
+            user_id=self.user_id,
+            created_at=self.created_at,
+            archived_at=self.archived_at,
+        )
+
+    def copied(self, check_id: str, at: datetime) -> "NewCheck":
+        return replace(self, id=check_id, created_at=at, archived_at=None)
+
+
+@dataclass(frozen=True, kw_only=True)
+class LoanCheck(_Borrowing):
+    """A check of one loan. Its term is None until set."""
+
+    loan: LoanRequest
+    term_months: int | None = None
+
+    def as_track(self, folder_id: str) -> "TrackCheck":
+        return TrackCheck(
+            id=self.id,
+            user_id=self.user_id,
+            created_at=self.created_at,
+            archived_at=self.archived_at,
+            payment_ceiling=self.payment_ceiling,
+            ceiling_source=self.ceiling_source,
+            loan=self.loan,
+            term_months=self.term_months,
+            folder_id=folder_id,
+        )
+
+    def copied(self, check_id: str, at: datetime) -> "LoanCheck":
+        """A copy sits in no folder, so a track's copy is a loan's check."""
+        return LoanCheck(
+            id=check_id,
+            user_id=self.user_id,
+            created_at=at,
+            payment_ceiling=self.payment_ceiling,
+            ceiling_source=self.ceiling_source,
+            loan=self.loan,
+            term_months=self.term_months,
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class TrackCheck(LoanCheck):
+    """The check of one track of a mortgage, in the folder its plan belongs to."""
+
+    folder_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class MortgageFolder(Check):
+    """A check that stands for the person's whole mortgage: it holds no loan, and the tracks
+    loaded into it open as checks of their own. lender is the one bank the folder's tracks name,
+    set when the first of them load; None while no loaded track named one."""
+
+    lender: str | None = None
+
+    def copied(self, check_id: str, at: datetime) -> "MortgageFolder":
+        return replace(self, id=check_id, created_at=at, archived_at=None)
+
+
+# A check that may hold a ceiling: every kind but a folder.
+BorrowingCheck = NewCheck | LoanCheck
 
 
 # An example illustrates a loan before any lender's offer; nobody can take it, and a check that
@@ -509,7 +594,7 @@ class AwaitingOffer:
 
 
 # planned: computed on the folder's form at the market's averages. offered: computed there at a
-# bank's rates. held: the person's own mortgage, pasted from their statement, or the sample.
+# bank's rates. held: the person's own mortgage, loaded from its payoff statement.
 PlanState = Literal["planned", "offered", "held"]
 
 
@@ -525,13 +610,14 @@ class OfferRates:
 
 @dataclass(frozen=True)
 class PlanTerms:
-    """What a mortgage plan was made with. The amount, the payment limit and the term are the
+    """What a mortgage plan was made with. The amount, the payment ceiling and the term are the
     plan form's, None for a mortgage loaded any other way and where the form gave none; only an
-    offered plan holds an offer."""
+    offered plan holds an offer. A plan of any state may hold a ceiling the person
+    stated in the folder's chat, which replaces the form's."""
 
     state: PlanState
     amount: Decimal | None
-    payment_limit: Decimal | None
+    payment_ceiling: Decimal | None
     term_months: int | None
     offer: OfferRates | None
 
@@ -569,6 +655,27 @@ class MortgagePlan:
         _require_utc("created_at", self.created_at)
         positions = [track.position for track in self.tracks]
         assert positions == sorted(set(positions)), "tracks are in position order, each its own"
+
+
+@dataclass(frozen=True)
+class PlanTotals:
+    """What tracks of a mortgage owe, pay in their first month and repay together, each the sum
+    of the tracks' exact amounts. A total is rounded for reading after the tracks are added, so
+    it may stand 1 ₪ from the sum of the tracks' own rounded figures."""
+
+    balance: Decimal
+    first_payment: Decimal
+    total_paid: Decimal
+
+
+def plan_totals(tracks: Iterable[Option]) -> PlanTotals:
+    """tracks holds each track's own loan as its check prices it."""
+    balance = payment = paid = Decimal(0)
+    for track in tracks:
+        balance += track.principal
+        payment += track.summary.first_payment
+        paid += track.summary.total_paid
+    return PlanTotals(balance, payment, paid)
 
 
 _NAME_NUMBER = re.compile(r"\d+$")

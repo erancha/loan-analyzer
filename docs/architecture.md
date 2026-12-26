@@ -73,8 +73,10 @@ person states, and the payment ceiling, the only household figure, is optional
 read in code: the model extracts its figures, the engine prices each loan they may mean, and the
 quoted payment decides between them ([ADR 0011](adr/0011-a-vague-offer-is-read-in-code.md)).
 Code, not the model, chooses the recommended option by its rule, and the model explains it
-([ADR 0016](adr/0016-code-chooses-the-recommendation.md)). A chat tool may create the person's
-checks ([ADR 0019](adr/0019-a-chat-tool-may-create-the-persons-checks.md)). The chat model is
+([ADR 0016](adr/0016-code-chooses-the-recommendation.md)). A held mortgage loads from its payoff
+statement, read and confirmed outside the chat, and a turn gets the tools and instructions of its
+kind, a mortgage folder's or a loan's
+([ADR 0020](adr/0020-the-model-loads-no-mortgage.md)). The chat model is
 whichever provider `LLM_MODEL` names, so the model changes without a code change
 ([ADR 0006](adr/0006-model-provider-is-a-setting.md)). People sign in with a Google ID token that
 the agent verifies on every request and never passes on

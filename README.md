@@ -28,15 +28,15 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   the people it lists by email address a limit of their own.
 - **Offers first**: a check opens with a card for the loan's goal (car, other or mortgage) and its
   amount, typed or worked out from a price less the money put in. The mortgage goal opens a mortgage
-  folder, which plans a new mortgage of that amount as a few tracks, or takes the tracks of the
-  mortgage the person already holds, pasted into the chat; each track becomes a check of its own,
-  which may owe from 1,000 ₪, runs from 1 to 360 months and shows no worst case. A terms card
-  proposes a term with its first payment (with a stated monthly limit, the shortest term that fits
-  it; otherwise the shortest term whose first payment is under 1,000 ₪, up to 84 months, or 360 for
-  a mortgage), and the person confirms or changes it. The offer form follows. An offer entered there
-  is saved as it is; one described in words is read back in the analyzer's terms ("prime + 6.45%,
-  which is 11.2% today"). When its words fit several loans and its payment does not tell them apart,
-  the person sees each and the exact question to ask the lender, and the offer waits for that
+  folder, which plans a new mortgage as a few tracks, or takes the tracks of the
+  mortgage the person already holds, from its payoff statement's PDF; each track becomes a check of
+  its own, which may owe from 1,000 ₪, runs from 1 to 360 months and shows no worst case. A terms
+  card proposes a term with its first payment (with a stated monthly limit, the shortest term that
+  fits it; otherwise the shortest term whose first payment is under 1,000 ₪, up to 84 months, or 360
+  for a mortgage), and the person confirms or changes it. The offer form follows. An offer entered
+  there is saved as it is; one described in words is read back in the analyzer's terms ("prime +
+  6.45%, which is 11.2% today"). When its words fit several loans and its payment does not tell them
+  apart, the person sees each and the exact question to ask the lender, and the offer waits for that
   answer, out of the comparison, while other offers are entered. Three example tracks, fixed and
   prime as most lenders offer and a pension fund's fixed loan linked to the CPI, are priced only on
   request, before any offer exists.

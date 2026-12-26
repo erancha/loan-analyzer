@@ -38,7 +38,7 @@ test("ticks the opening card's goal and types its amount, which enables its butt
   render(
     <OpeningCard
       onSubmit={() => Promise.resolve(true)}
-      onSkip={() => Promise.resolve(true)}
+      onFolder={() => Promise.resolve(true)}
       explained={false}
     />,
   )

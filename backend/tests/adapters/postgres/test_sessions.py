@@ -2,12 +2,15 @@
 it ends, and none of it when it raises."""
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from fakes import new_check
 from loan_agent.adapters.postgres.orm import CheckEventRow, CheckRow
 from loan_agent.adapters.postgres.repositories import (
     PostgresCheckEventStore,
@@ -15,7 +18,7 @@ from loan_agent.adapters.postgres.repositories import (
 )
 from loan_agent.adapters.postgres.sessions import Sessions
 from loan_agent.domain.errors import CheckNotFoundError
-from loan_agent.domain.models import Check, Finances
+from loan_agent.domain.models import Check
 from loan_agent.platform.db import build_engine, session_factory
 
 T0 = datetime(2026, 12, 24, 8, 0, tzinfo=UTC)
@@ -41,7 +44,7 @@ async def sessions(engine: AsyncEngine) -> AsyncIterator[Sessions]:
 
 
 def a_check(check_id: str) -> Check:
-    return Check(check_id, PERSON, T0, None, None, None, None, Finances())
+    return new_check(check_id, PERSON, T0)
 
 
 async def test_a_transaction_that_raises_saves_nothing_its_repositories_wrote(
@@ -85,9 +88,11 @@ async def test_a_read_inside_a_transaction_sees_what_it_wrote_and_another_reader
 
     async with sessions.transaction():
         await checks.add(a_check(FIRST))
-        await checks.set_term(FIRST, 240)
+        await checks.set_ceiling(FIRST, Decimal(2400), "stated")
 
-        assert (await checks.get(PERSON, FIRST)).term_months == 240
+        assert await checks.get(PERSON, FIRST) == replace(
+            a_check(FIRST), payment_ceiling=Decimal(2400), ceiling_source="stated"
+        )
         assert await outside.list(PERSON) == []
 
     assert [check.id for check in await outside.list(PERSON)] == [FIRST]

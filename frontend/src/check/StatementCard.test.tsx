@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { StatementCorrection, StatementRead } from '../api/types.ts'
+import { HINT_LABEL, STATEMENT_CARD } from './copy.ts'
 import { StatementCard } from './StatementCard.tsx'
 
 const statement: StatementRead = {
@@ -110,10 +111,17 @@ function renderEditable(read: StatementRead = checkedStatement) {
   return onCorrect
 }
 
+/** Each row's cells as the person reads them, without a heading's hint. */
 function rows(): string[][] {
   return within(screen.getByRole('table'))
     .getAllByRole('row')
-    .map((row) => Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent))
+    .map((row) =>
+      Array.from(row.querySelectorAll('th, td'), (cell) => {
+        const shown = cell.cloneNode(true) as HTMLElement
+        shown.querySelector('.hint')?.remove()
+        return shown.textContent
+      }),
+    )
 }
 
 test('a row per track read, then the totals of the tracks', () => {
@@ -129,6 +137,31 @@ test('a row per track read, then the totals of the tracks', () => {
   ])
 })
 
+test('an i beside the balance heading says why the statement prints a higher payoff amount', async () => {
+  renderCard()
+
+  const heading = screen.getByRole('columnheader', { name: /יתרה/ })
+  const hint = within(heading).getByRole('button', { name: HINT_LABEL })
+  expect(hint).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(hint)
+  expect(hint).toHaveAttribute('aria-expanded', 'true')
+  expect(within(heading).getByRole('tooltip')).toHaveTextContent(
+    STATEMENT_CARD.headingHints['יתרה'] as string,
+  )
+  const rate = screen.getByRole('columnheader', { name: 'ריבית' })
+  expect(within(rate).queryByRole('button')).not.toBeInTheDocument()
+})
+
+test('an i beside the title explains the balance where the card shows no headings', () => {
+  renderCard()
+
+  const title = screen.getByText(STATEMENT_CARD.title).closest('p') as HTMLElement
+  expect(within(title).getByRole('button', { name: HINT_LABEL })).toBeInTheDocument()
+  expect(within(title).getByRole('tooltip')).toHaveTextContent(
+    STATEMENT_CARD.boldBalanceHint,
+  )
+})
+
 test('the confirmation button loads the tracks', async () => {
   const onConfirm = renderCard()
 
@@ -140,7 +173,8 @@ test('the confirmation button loads the tracks', async () => {
 test('a statement no longer waiting shows no button', () => {
   renderCard(checkedStatement, { waiting: false })
 
-  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: STATEMENT_CARD.confirm })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: STATEMENT_CARD.edit })).not.toBeInTheDocument()
 })
 
 test('the button is disabled while a turn runs', () => {
@@ -325,4 +359,13 @@ test('a statement stored before payments were checked shows its tracks with no m
 
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.queryByText('החישוב של כל המסלולים תואם לדוח.')).not.toBeInTheDocument()
+})
+
+test('a row carries what a phone shows in place of the table: a pencil and the payment\'s unit', () => {
+  renderCard()
+  const edit = screen.getByRole('button', { name: STATEMENT_CARD.editOf('מסלול 5') })
+  expect(edit.querySelector('svg')).not.toBeNull()
+  expect(within(edit).getByText(STATEMENT_CARD.edit)).toBeInTheDocument()
+  const row = edit.closest('tr') as HTMLTableRowElement
+  expect(row.cells[4]).toHaveAttribute('data-unit', STATEMENT_CARD.perMonth)
 })

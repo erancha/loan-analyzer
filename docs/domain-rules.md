@@ -167,8 +167,9 @@ on. Their values are constants in `domain/assumptions.py` and `domain/limits.py`
 prices a consumer loan of 10,000 to 10,000,000 ₪ and a term of 6 to 84 months, for every purpose;
 a car loan may run past the usual 60 months, as a bridging loan does.
 
-A track of a mortgage, loaded into a mortgage folder from a planned or a pasted mortgage, is a check
-that prices one track, the whole amount on one rate. Its tracks are marked `mortgage`, and for them:
+A track of a mortgage, loaded into a mortgage folder from a plan or from a payoff statement, is a
+check that prices one track, the whole amount on one rate. Its tracks are marked `mortgage`, and for
+them:
 
 - the term runs from 1 to 360 months (`MIN_MORTGAGE_TERM`, `MAX_MORTGAGE_TERM` in
   `domain/limits.py`), and the term searches below run up to 360 in place of 84, still starting
@@ -297,9 +298,10 @@ A check may stand for the person's whole mortgage rather than for one loan: a mo
 a check not yet under way becomes one, a check with no loan and no message of the person's;
 figures typed on its finances panel do not count as either. A folder never holds a loan: the
 opening card, the model's `set_loan`, and every tool that needs the loan refuse it, and the
-model is told the check is a folder rather than asked for an amount. The tracks pasted into its
-chat load as below, each as a check of its own; tracks load in a folder only, and any other check
-refuses them, its model pointing the person to a folder. A mortgage comes from one bank, so a
+model is told the check is a folder rather than asked for an amount. The tracks loaded into it,
+from the plan form or from an uploaded payoff statement, load as below, each as a check of its
+own; tracks load in a folder only. The model loads none: asked about a mortgage the person holds,
+it says how to upload the statement. A mortgage comes from one bank, so a
 folder holds one bank's tracks: the first bank a loaded track names becomes the folder's lender,
 and tracks that name two banks, or a bank other than the folder's, are refused with no check
 created. A check stays a folder, and a copy of it, made in the app or by `sql-helper.sh --clone`,
@@ -309,8 +311,12 @@ A question in a folder about refinancing its tracks to the market's average is a
 agent's `refinance_at_average`. A track is compared only when the engine called its rate above the
 average on new tracks of its kind: fixed unlinked, fixed and linked to the CPI, or prime at the
 entered average margin. Code prices that track at the average over its months left and gives the
-difference in the total paid, each total rounded to the shekel first, per track and for all of them,
-and the first payment of the whole mortgage today and with those tracks at the average. A prime
+difference in the total paid, each total rounded to the shekel first, per track, and for all of
+them the sum of those differences, so the column adds up. The first payment of the whole mortgage,
+today and with those tracks at the average, adds the tracks' exact payments and rounds the sum
+(`plan_totals` of `domain/models.py`), the one way a folder's totals are added: the checks list
+and the model's `tracks_total` and `sum_tracks` add the same way, so a total may be 1 ₪ above
+the sum of its rounded rows. A prime
 track has no average while no margin is entered, and a track whose rate changes has no known total
 past the change, so neither is compared. In a folder planned from a bank's offer the same figures
 weigh the offer against the averages, with the same rule for which track is compared. A prime track
@@ -325,10 +331,10 @@ same figures leads to the latest table rather than draw it twice.
 
 ### Loading an existing mortgage track
 
-A person may describe in a mortgage folder's chat the tracks of a mortgage they already hold, up to
-12 in one message. The agent's `add_mortgage_tracks` takes each track's figures as the model read
-them from the text, and code computes every figure below from them, loading each track as a mortgage
-track that starts today (`application/loaded_tracks.py`):
+A mortgage the person already holds loads from its payoff statement, up to 12 tracks at once.
+`CheckTools.add_mortgage_tracks` takes each track's figures as the statement's reader gave them
+and the person confirmed them, and code computes every figure below from them, loading each track
+as a mortgage track that starts today (`application/loaded_tracks.py`):
 
 - Amounts and rates are read as the bank prints them, with the ₪ and % signs, spaces and
   thousands commas dropped: `118,511.28 ₪` is 118,511.28 and `4.270000%` is 4.27.
@@ -408,12 +414,22 @@ runs from 0 to 66.66% (`MAX_PRIME_SHARE` in `domain/limits.py`): the Bank of Isr
 1,000 ₪ is refused. At 901,001 ₪ and 33.33% the tracks are 300,349 ₪ fixed unlinked, 300,303 ₪
 prime and 300,349 ₪ fixed linked.
 
-With a largest first payment in place of a term, `planned_term` gives the shortest term, in
-6-month steps up to 360, at which the tracks' first payments together are below it, and 360
-when none is. The engine's `plan_mortgage` tool takes exactly one of the two, and returns the
-tracks' first payments together, so a plan at 360 tells whether it met the payment: when they
-are above it, the folder's conversation says so with that payment (`limit_missed` of
-`application/mortgage_plan.py`).
+With a payment ceiling in place of a term, `planned_term` gives the shortest term, in 6-month
+steps up to 360, at which the tracks' first payments together stay within it, and 360 when
+none does. A plan's ceiling is held against the first payment, where a loan's is held against
+the highest: the ceiling is in today's shekels, and over a mortgage's years a linked track's
+payment rises only with the CPI, which a person's income is expected to follow, so in today's
+shekels the first payment is the plan's highest. The engine's `plan_mortgage` tool takes exactly
+one of the two, and returns the tracks' first payments together, so a plan at 360 tells whether
+it fits the ceiling: when the first payment is above it, the folder's conversation says so with
+that payment (`ceiling_missed` of `application/mortgage_plan.py`).
+
+A mortgage has one ceiling, its folder's, stored on the plan: the plan form's, or the one the
+person stated in the folder's chat, which replaces it. No track holds a ceiling. A change of
+tracks' terms in the folder's chat (`set_track_terms`) is held against it the same way, by the
+first payments of all the open tracks together after the change: it is saved when they are at or
+below the ceiling, and also when they are above it and lower than before, since the change brings
+the mortgage closer to the ceiling. A mortgage with no ceiling takes any change.
 
 ### Proposed term
 

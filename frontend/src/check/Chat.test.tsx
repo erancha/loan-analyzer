@@ -16,6 +16,7 @@ import {
   TO_OFFER,
   SEND_BUTTON,
   STATEMENT_CARD,
+  HINT_LABEL,
   STATEMENT_UPLOAD,
 } from './copy.ts'
 import {
@@ -1384,7 +1385,13 @@ test('a chosen statement shows in the box with what happens to it, and send uplo
   await userEvent.upload(filePicker(), file)
 
   expect(screen.getByText('נתונים לסילוק.pdf')).toBeInTheDocument()
-  expect(screen.getByText(STATEMENT_UPLOAD.privacy)).toBeInTheDocument()
+  expect(screen.getByText('נתונים לסילוק.pdf')).toHaveAttribute('title', STATEMENT_UPLOAD.privacy)
+  // A phone shows no title, so an i beside the name opens the same line on a tap.
+  const hint = screen.getByRole('button', { name: HINT_LABEL })
+  expect(hint).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(hint)
+  expect(hint).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('tooltip')).toHaveTextContent(STATEMENT_UPLOAD.privacy)
   await userEvent.click(screen.getByRole('button', { name: SEND_BUTTON }))
   expect(onUpload).toHaveBeenCalledWith(file)
   expect(screen.queryByText('נתונים לסילוק.pdf')).not.toBeInTheDocument()

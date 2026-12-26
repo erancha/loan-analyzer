@@ -5,9 +5,7 @@ import {
   FOLDER_PLAN_LINK,
   MORTGAGE_PLAN_FORM,
   MORTGAGE_PURPOSE,
-  OPENING_MODE,
   OPENING_PURPOSE_CHOICES,
-  SKIP_TO_FOLDER,
 } from '../check/copy.ts'
 import type { Recording } from './backend.ts'
 import { fillsOf } from './fills.ts'
@@ -19,22 +17,20 @@ test('the mortgage recording holds two sends: the folder, then its plan', () => 
   expect(fills).toHaveLength(2)
 })
 
-test("the opening card gives the goal and the plan's amount, and its button is pressed", () => {
+test('the opening card gives the mortgage goal alone and is sent by its button', () => {
   expect(fills[0]).toEqual({
-    entries: [
-      { tick: OPENING_PURPOSE_CHOICES.indexOf(MORTGAGE_PURPOSE), within: '.opening-card' },
-      { box: OPENING_MODE.loan, value: '1000000' },
-      { press: CONTINUE, within: '.opening-card' },
-    ],
+    entries: [{ tick: OPENING_PURPOSE_CHOICES.indexOf(MORTGAGE_PURPOSE), within: '.opening-card' }],
     emptied: false,
-    sent: null,
+    sent: { sends: '.opening-card' },
   })
 })
 
-test("the plan form, open on the amount, is filled step by step, the bank's offer last", () => {
+test("the plan form is opened from the note and filled step by step, the bank's offer last", () => {
   const step = { press: CONTINUE, within: '.plan-form' }
   expect(fills[1]).toEqual({
     entries: [
+      { press: FOLDER_PLAN_LINK, within: '.folder-note' },
+      { box: MORTGAGE_PLAN_FORM.amount, value: '1000000' },
       step,
       { box: CEILING_LABEL, value: '7500' },
       step,
@@ -46,18 +42,5 @@ test("the plan form, open on the amount, is filled step by step, the bank's offe
     ],
     emptied: false,
     sent: { sends: '.plan-form' },
-    restores: [
-      { press: FOLDER_PLAN_LINK, within: '.folder-note' },
-      { box: MORTGAGE_PLAN_FORM.amount, value: '1000000' },
-    ],
-  })
-})
-
-test('a folder the recording never plans is made with the skip button', () => {
-  const [folder] = fillsOf((recording as Recording).events.slice(0, 1))
-  expect(folder).toEqual({
-    entries: [{ tick: OPENING_PURPOSE_CHOICES.indexOf(MORTGAGE_PURPOSE), within: '.opening-card' }],
-    emptied: false,
-    sent: { sends: '.opening-card', button: SKIP_TO_FOLDER },
   })
 })

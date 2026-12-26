@@ -39,8 +39,8 @@ node sends the Hebrew system prompt (`application/prompts/system_he.md`) and the
 to the chat model, which either answers or asks for tool calls; the tool node runs the calls and
 appends their results; the loop repeats until the model answers without a tool call, puts a question
 on the person's screen with `ask`, `ask_term`, `ask_offer` or `compare_terms`, or has `read_offer`
-put an offer's readings, or the line that its type was not recognized, `show_status` the check's
-status, or `add_mortgage_tracks` the checks it created, on the screen as every result of its calls.
+put an offer's readings, or the line that its type was not recognized, or `show_status` the
+check's status, on the screen as every result of its calls.
 A refused question goes back to the model like any other tool error, and so does an identified
 offer, which the model compares and recommends on. A reply whose tool calls hold a NUL character in
 an argument never reaches the tool node: every call of it is answered with a refusal and the model
@@ -97,26 +97,49 @@ script.
 Every model call also carries a second system message, built from the stores at that moment
 (`application/turn_state.py`): the loan or "none yet", the confirmed term, the payment ceiling and
 its source (`stated` or `finances`), for a derived ceiling the engine's two caps it is the lower of
-(`ceiling_basis`), the check's two figures or "not told" with the ones still missing, the figures of
-the person's latest other check that holds both, how many real offers and examples the check holds
-(`option_counts`), the saved options (`offers`: each with its source, lender, track, term, first
-payment, the highest payment on today's assumptions when the payment grows, the highest payment in
-the worst historical window, total, the range of its total across the historical windows for a
-payment that moves, marked when every window costs more or less than the total, and price), the
-offers awaiting their lender (`awaiting_offers`: each with its id, lender, monthly payment, the
-kinds of its readings and the likely one, and, for one whose quote does not cover the check's loan
-amount and term, that it awaits the lender's answer on lending them), whether the recommendation is
-`none`, `unchecked` or `checked`, marked "of one option alone" when its card holds a single option,
-and the scenario tables shown since the latest saved option (`scenarios_shown`: each scenario's
-yearly figures, with the option it found cheapest and whether its lead is slight or clear, but no
-amount), so the model answers a scenario it already showed instead of offering to price it again,
-and what a steady payment's certainty costs (`certainty_price`: for each option whose payment never
-moves, how far its total stands from the total of each moving option of its term, on today's
-assumptions and in that option's costliest historical window), so the model quotes the gap instead
-of subtracting. The prompt mentions examples, and how many, only from `option_counts`, so a reply
-never counts examples a check does not hold. The awaiting offer's id is what lets a later message
-about it ("קבוע") reach that offer rather than describe a new one. The model therefore sees what the
-person saved on the page without a tool call, and the block never enters the checkpoint.
+(`ceiling_basis`), the person's two figures or "not told" with the ones still missing, how many real
+offers and examples the check holds (`option_counts`), the saved options (`offers`: each with its
+source, lender, track, term, first payment, the highest payment on today's assumptions when the
+payment grows, the highest payment in the worst historical window, total, the range of its total
+across the historical windows for a payment that moves, marked when every window costs more or less
+than the total, and price), the offers awaiting their lender (`awaiting_offers`: each with its id,
+lender, monthly payment, the kinds of its readings and the likely one, and, for one whose quote does
+not cover the check's loan amount and term, that it awaits the lender's answer on lending them),
+whether the recommendation is `none`, `unchecked` or `checked`, marked "of one option alone" when
+its card holds a single option, and the scenario tables shown since the latest saved option
+(`scenarios_shown`: each scenario's yearly figures, with the option it found cheapest and whether
+its lead is slight or clear, but no amount), so the model answers a scenario it already showed
+instead of offering to price it again, and what a steady payment's certainty costs
+(`certainty_price`: for each option whose payment never moves, how far its total stands from the
+total of each moving option of its term, on today's assumptions and in that option's costliest
+historical window), so the model quotes the gap instead of subtracting. The prompt mentions
+examples, and how many, only from `option_counts`, so a reply never counts examples a check does not
+hold. The awaiting offer's id is what lets a later message about it ("קבוע") reach that offer rather
+than describe a new one. The model therefore sees what the person saved on the page without a tool
+call, and the block never enters the checkpoint.
+
+A turn is of one of three kinds, a mortgage folder's, a mortgage track's or a loan's (`TurnKind`
+of `application/agent_graph.py`), and its model calls get that kind's instructions and tools alone.
+The instructions are one file, `application/prompts/system_he.md`, in which a line
+`<!-- folder -->`, `<!-- track -->` or `<!-- loan -->` opens a part and the same mark with a slash
+closes it; `prompt_for` cuts each kind's text when the module loads. A folder's turn reads the
+shared parts with the folder's section, about a third of the file, and is offered `sum_tracks`,
+`refinance_at_average`, `track_statement`, `set_mortgage_ceiling` and `set_track_terms`
+(`FOLDER_TOOLS`) with the shared `ask`, `show_chart` and the engine's tools; a loan's turn reads
+the rest and is offered the loan's tools (`LOAN_TOOLS`). A tool of another kind is therefore never
+offered, rather than refused when called.
+
+A mortgage changes in its folder alone, where every change is held against the one ceiling the
+whole mortgage has. A track's turn therefore reads a loan's parts with a short part of its own,
+which says that changes are made in the folder, and is offered only the loan tools that show
+and change nothing, `show_scenario` and `show_status` (`TRACK_TOOLS`). The page's own saves of a
+term, a ceiling or an offer are refused for a track with `409` (`TrackChangesInFolderError`), and
+finances saved from a track's page derive no ceiling for it.
+
+The instructions also say where a person gets their mortgage's payoff statement, in general
+terms: the two names banks give it, and that it is ordered in the mortgage area of the bank's site
+or app, or from the bank's mortgage call centre. They hold no bank's address or phone number, and
+tell the model to write none, since such a list would go stale unnoticed.
 
 The model chooses what to ask and which tool to call. It never produces a figure: the prompt
 tells it that every amount, rate or payment it says comes from a tool result of that
@@ -129,9 +152,10 @@ Of the inner layers, only `application/agent_graph.py` imports `langgraph` and `
 The chat model is built from `LLM_MODEL` (`provider:model`, anthropic or openai) and
 `LLM_API_KEY`. The graph runs on a Postgres checkpointer, so a conversation resumes from its last
 checkpoint after a restart. The person and the check come from the run configuration, never from
-the model's arguments. A tool may create new checks of that person, as `add_mortgage_tracks`
-does; no tool touches an existing check other than the current one
-([ADR 0019](../adr/0019-a-chat-tool-may-create-the-persons-checks.md)).
+the model's arguments, and no tool of the model touches a check other than the current one. Code
+alone creates checks: the runner loads a mortgage's tracks, each as a check of that person's,
+through `CheckTools.add_mortgage_tracks`
+([ADR 0020](../adr/0020-the-model-loads-no-mortgage.md)).
 
 Every model call of a turn, and every turn of a check, repeats the tools, the system prompt and
 the conversation so far. Anthropic requests mark them for the provider's prompt cache
@@ -166,7 +190,7 @@ The model sees two sets of tools. An agent tool's result is a compact `key: valu
 | Agent | (runner) | `POST /api/checks/{check_id}/unanswered`, a line nothing answers (a skip of the ceiling question, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the person's message with no model call and no reply, so the person goes on in the chat as they choose; the model's conversation, which must end on a model message, never holds it. |
 | Agent | `set_term` | Saves a term the person typed in the conversation with no card open. When it replaces a confirmed term on a check with no option yet, it first shows that term's card, already answered, with its first payment, and tells the model to show the offer form again. A term confirmed on the card is saved by the page through `PUT /api/checks/{check_id}/term`, which runs the same tool code, before the line "אישור: N חודשים" reaches the model. Either way it prices again at the new term every offer whose lender allows it, before saving anything, and moves every other offer (a fixed term, a maximum below the new term) out of the options to await its lender's answer on the term; its result names both groups. The person's existing loan is priced again at any term, since no lender is asked; a mortgage check takes a term from 1 month, a consumer loan's from 6. |
 | Agent | `set_ceiling` | Saves the monthly payment the person stated as the ceiling, replacing any ceiling the check held. Refuses 0 or less. When the check holds a recommendation, its result tells the model that code's recommendation against the new ceiling follows; or, when the check holds no option yet and its term is confirmed or its term card is the open question, it shows the card the ceiling decides, saves its term, and tells the model to show the offer form. |
-| Agent | `update_finances` | Saves net fixed income or fixed expenses on this check; once both are known, the engine's `assess_affordability` derives the ceiling, which replaces any ceiling the check held. |
+| Agent | `update_finances` | Saves the person's net fixed income or fixed expenses, which all their checks share; once both are known, the engine's `assess_affordability` derives this check's ceiling, which replaces any ceiling the check held. Called with no field, it derives the ceiling from figures told in another check. |
 | Agent | `ask` | Puts one question on the person's screen: a loan, ceiling or finances field, the offer to clone the check, or free text with two or more optional choices, under an optional Hebrew lead-in. Refuses a field the check already holds, the clone offer while the check has no recommendation, an English word in the text the person would see, and every question of a model message that asks more than one. |
 | Agent | `save_examples` | Saves the example tracks for the check's loan amount and term in one call: it asks the engine's `suggest_tracks` for them (a fixed and a prime track priced from the published average rate, and a pension fund's fixed track linked to the CPI), simulates each and saves all of them as options, or none. The model takes no part in choosing them, so the check never holds some of the examples. An example already saved with the same figures is kept in place of saving it again. Refuses a check with no confirmed term, and any example once the check holds a real offer of its loan amount or an offer awaiting its lender. Its result names each example's track and compares it with each saved option of the same term, classing each gap: a first-payment gap under 2% of the larger is "זניח" and not mentioned; a total-cost gap under 3% is "במקצת" and worded so, since the total still decides; anything larger is "ברור". The classes are Hebrew because the model quotes them. |
 | Agent | `save_offer` | Saves a real offer with every track it names in one call, refusing a track listed twice. A lender's tracks are alternatives for the whole loan amount, so each is simulated and saved as an option of its own; every track is priced before any is saved, so a refusal of one, which names the track, saves none. It refuses a track whose principal is not the check's loan amount, an offer already saved with the same lender, date, maximum and figures, naming it, and a track saved with `max_term_months` at any term but the check's confirmed term, or the maximum when that is shorter; before a term is confirmed, the one the engine's offer search gives for that track (below). A track of a fixed term other than the check's is refused and sent to `read_offer`, and an offer whose maximum is below the check's term is saved and at once moved to await its lender's answer on the term. The maximum is stored with each option, so a later term change can price it again. With `replaces`, the ids of saved offers the person corrects, those offers leave the check, with a recommendation that names one, once every track is priced; an id that is not a saved offer is refused. A track saved in place of the person's existing loan is marked `existing` too, and takes the replaced track's `rate_changes_after_months` when it leaves them out. Its result gives each track's option and comparisons as `save_examples` does, and tells the model that code's recommendation follows. |
@@ -174,10 +198,11 @@ The model sees two sets of tools. An agent tool's result is a compact `key: valu
 | Agent | `show_status` | Stores a `status.shown`, at which the page shows where the check stands, and the turn ends with no reply: the page composes and words the status and its next step, so the same check always reads the same. The prompt has the model call it for "מה עכשיו?" and its like, and write nothing beside it. Refuses a check with no loan. |
 | Agent | `show_scenario` | Prices every option of the check's term (a real offer always, an example only at that term, so an example of a term the check has left is not priced) on the scenario the person named (`cpi_per_year`, `prime_per_year`, or for a movement "as in the last N years" `cpi_like_last_years` / `prime_like_last_years`, which the engine averages; each passed only when named, and the model asks "3 שנים / 5 שנים / 10 שנים" when the person gave no number of years) with the engine's `simulate_scenario`, and once more on the default scenario, and puts them in the conversation as one table. When the latest table of that scenario since the latest saved option holds the same rows, it stores a `scenario.recalled` in place of a second table, and the page links to the one in the conversation. The model gets only the cheapest option on the scenario, its track, whether its lead over the next option is slight or clear (the 3% share that classes a gap between saved options), and how the scenario moves that option's total against today's calculation and why (the CPI moves a linked track, prime a prime track, each set against the figure today's calculation assumes), not the figures the table shows. It is told to reply with one sentence naming the option as preferred, slightly when the lead is slight, with that reason and no other, and to call it an example, not an offer, when the rows are examples. When that option is the one the check's recommendation prefers, the result has the model write "עדיין מועדפת". Refuses a check with no such option. After the turn, the runner itself puts up the form for the movement, prime first, that no table since the latest saved option named (`scenario_offer_next`): "סימולציה למקרה שהפריים יעלה", one box for the yearly rise, sent as "סימולציה: הפריים יעלה X% בשנה". The code, not the model, decides, so a simulation is never offered twice on the same offers. |
 | Agent | `choose_option` | Recommends the saved option the person said they want, with their words, while it fits the ceiling (below). |
-| Agent | `add_mortgage_tracks` | Creates one mortgage check of the person's per track of a mortgage they already hold, from 1 to 12 tracks the person described in a mortgage folder's chat, each as the figures the text states: its name, rate kind (fixed, prime, or fixed between change dates), rate today or prime margin, CPI linkage, amount owed with its linkage, end month or months left, change month, the bank's next payment and the lender, with `excerpt`, the whole lines of the person's message that describe it alone, with no line about the whole mortgage. Every excerpt is matched to the message's lines before anything is priced, and one that does not match refuses the call. `application/loaded_tracks.py` computes each track ([domain rules](../domain-rules.md#loading-an-existing-mortgage-track)) and the engine prices every track once, before any check is created; a track missing a figure, ended, out of the engine's ranges or refused by it creates no check. Each created check opens with the track's lines as the person's message, uncounted, and gets the loan, the months left as its confirmed term, the track as its lender's offer marked `existing` at that price, and code's recommendation, with no model call. A check the engine or a tool refuses while it is built is deleted, its track is named `failed`, and the remaining tracks are still loaded; any other error fails the turn. Its result tells the model the screen already showed the outcome, and the turn ends with no reply. The prompt has the model call it for such a description in a mortgage folder, with only the figures the text states and nothing beside it, and never save such tracks with `set_loan` or `save_offer`; in any other check the model calls nothing and answers with one line telling the person to open a mortgage folder and paste the tracks there. After the turn, the runner starts each created check's conversation with the person's message that check opens with, the track's own lines, followed by a line naming the track, the save recorded as the model's own `save_offer` call with the result `LOADED_TRACK_SAVED`, and a closing line, so that check's first turn reads the track as saved and runs from a conversation that ends on a model message. Refuses a check that is not a mortgage folder, no tracks, more than 12, a change month on a track whose rate does not change, and a lender that is the word for one ("המלווה"). |
-| Agent | `sum_tracks` | In a mortgage folder, totals the balance, first payment and total paid of the open tracks the model names, and of the folder's other open tracks, each figure rounded to the shekel before it is added. The model may pass limits on a track's balance, months left, first payment or total paid (`where`), and code keeps the named tracks that pass them all, so the model reads the question and code compares and adds. The state message's `tracks_total` holds the same totals for every open track; the prompt has the model call this tool for every other total of more than one track and for every limit on a figure, never add or compare figures itself, never answer that a total is not computed, and answer which tracks to repay to reach a payment or a balance by calling it on several sets of tracks in one turn. Refuses a check that is not a mortgage folder, and a name that is not exactly one open track's, listing the open tracks. |
+| Agent | `sum_tracks` | In a mortgage folder, totals the balance, first payment and total paid of the open tracks the model names, and of the folder's other open tracks, each total the exact amounts added and then rounded to the shekel (`plan_totals` of `domain/models.py`), as the checks list adds them. The model may pass limits on a track's balance, months left, first payment or total paid (`where`), and code keeps the named tracks that pass them all, so the model reads the question and code compares and adds. The state message's `tracks_total` holds the same totals for every open track; the prompt has the model call this tool for every other total of more than one track and for every limit on a figure, never add or compare figures itself, never answer that a total is not computed, and answer which tracks to repay to reach a payment or a balance by calling it on several sets of tracks in one turn. Refuses a check that is not a mortgage folder, and a name that is not exactly one open track's, listing the open tracks. |
 | Agent | `refinance_at_average` | In a mortgage folder, prices each open track the model names whose rate is above the average bank rate on new tracks of its kind at that average, over its months left, and returns the difference in the total paid per track and in all; a prime track is priced at the entered average margin, and a prime track with no margin entered and a track whose rate changes are named as not compared ([domain rules](../domain-rules.md#a-mortgage-folder)). Without `table` it returns the figures and tells the model to answer in a few sentences and offer the table; with `table` it stores `refinance.shown`, or `refinance.recalled` when the latest table holds the same rows and totals, and returns none of the figures, so the model writes a sentence or two beside the table instead of reciting it. In a folder planned from a bank's offer (a plan whose state is `offered`) the same figures weigh that offer: the basis speaks of the offered rates, not of refinancing, the answer ends with what to ask that bank for, and the table carries `offer: true`. |
-| Agent | `track_statement` | In a mortgage folder, returns the lines the person pasted about the open tracks the model names, for a detail the state block's tracks line does not hold. |
+| Agent | `track_statement` | In a mortgage folder, returns the stored lines of the statement or the plan about the open tracks the model names, for a detail the state block's tracks line does not hold. |
+| Agent | `set_mortgage_ceiling` | In a mortgage folder, saves the payment the person stated as the mortgage's ceiling on the folder's plan, in place of any it held, and emits `ceiling.set` on the folder. The ceiling is the most the first payments of all the tracks together may be; no track holds one. Returns the ceiling beside those payments today and whether they are within it. Refuses a check that is not a mortgage folder, and a folder before its tracks are loaded, which has no plan to hold the ceiling. |
+| Agent | `set_track_terms` | In a mortgage folder, changes the terms of the open tracks the model names, every change of one message in one call and one transaction. Each changed track's check saves the term and prices its loan again at it, as a term saved on a loan does, and gets its recommendation again. The change is kept only while the tracks' first payments together stay within the mortgage's ceiling, or come down when they were already above it; otherwise nothing is saved and the refusal gives the model the payments and the ceiling. A mortgage with no ceiling keeps any change. Emits `mortgage.terms_changed` on the folder and returns each changed track's first payment with the payments together before and after. Refuses a name that is not exactly one open track's or is given twice, and a term outside the mortgage terms the analyzer prices. |
 
 The model gets only two of the engine's tools, `simulate_loan` and `market_series`
 (`MODEL_ENGINE_TOOLS` in `adapters/engine_mcp.py`). The example tracks, the scenario pricing, the
@@ -203,8 +228,9 @@ of tool:
   offer's longest term.
 - **The derived ceiling.** `update_finances`, and `PUT /api/checks/{check_id}/finances` from the
   page's figures panel, save through one function (`application/finances_saving.py`), which calls
-  `assess_affordability` before it stores anything, so stored figures always come with the
-  ceiling they give. The ceiling given last, stated or derived, wins.
+  `assess_affordability` before it stores anything. The figures are the person's and the ceiling
+  the check's: a save derives the ceiling of the check it was made in, and the person's other
+  checks keep theirs. The ceiling given last, stated or derived, wins.
 - **The reading of an offer in words.** The model only extracts figures; the readings, their
   first payments and the choice between them come from code. When the offer states a number and
   quotes a payment, a reading fits when its first payment is within 1% of the quoted payment;
@@ -425,25 +451,15 @@ without the model: the opening card, a confirmed term that brings the offer form
 ceiling typed on the term card, and a line nothing answers (a skip of the ceiling question, the
 offer form's "אין לי עדיין הצעה" or "ביטול"), which gets no reply at all.
 
-The page's sample mortgage, a fixed text of three made-up tracks that an empty mortgage folder
-offers to fill the chat box with, goes to the ordinary `POST /api/checks/{check_id}/messages`. Sent
-in a mortgage folder as given, apart from line endings and outer whitespace, it makes no model call
-and is not counted: `application/mortgage_sample.py` holds the three tracks' figures, and
-`application/mortgage_text.py` writes from them both the text and the tracks `add_mortgage_tracks`
-takes, each with its line of the text as its excerpt, so the two never differ. The runner loads the
-tracks, then records the text and a closing line in the folder's conversation. The page gets the
-text from `GET /api/mortgage-sample`. Edited, or sent in any other check, it is an ordinary message.
-
-A mortgage planned from an empty folder's form goes to
-`POST /api/checks/{check_id}/mortgage-plan` and loads the same way. The runner asks the engine's
-`plan_mortgage` for the tracks, `application/mortgage_plan.py` turns them into figures, and the
-renderer writes them as the person's message, under the lender "תכנון", and as the tracks
-`add_mortgage_tracks` takes. The folder then holds the planned tracks as it holds a bank's: each
-is a check of its own, marked as the existing loan. The conversation records that they are a
-first plan at the market's averages, not a bank's offer. A plan with a bank's offer asks the engine
-for the tracks at the offer's rates; the text names that bank, states each track's amount and term
-("סכום", "ל-240 חודשים") rather than what is owed, and the conversation records the offer, not yet
-taken.
+A mortgage planned from an empty folder's form goes to `POST /api/checks/{check_id}/mortgage-plan`
+and loads the same way. The runner asks the engine's `plan_mortgage` for the tracks,
+`application/mortgage_plan.py` turns them into figures, and the renderer writes them as the person's
+message, under the lender "תכנון", and as the tracks `CheckTools.add_mortgage_tracks` takes. The
+folder then holds the planned tracks as it holds a bank's: each is a check of its own, marked as the
+existing loan. The conversation records that they are a first plan at the market's averages, not a
+bank's offer. A plan with a bank's offer asks the engine for the tracks at the offer's rates; the
+text names that bank, states each track's amount and term ("סכום", "ל-240 חודשים") rather than what
+is owed, and the conversation records the offer, not yet taken.
 
 A mortgage the person holds also loads from their bank's payoff statement, a PDF sent to
 `POST /api/checks/{check_id}/statement`. `adapters/pdf_text.py` rebuilds the file's text from
@@ -469,20 +485,32 @@ counted: `application/statement_sample.py` recognises the file by its SHA-256 an
 reading, with each track's dates counted in months from today, so the sample is the same mortgage
 on any day. The reading then takes the path of any other, through the card and the confirmation.
 
-A load is one save. `add_mortgage_tracks` writes the tracks' checks with their events, the
-folder's lender, the plan's rows and the folder's `mortgage_tracks.added` inside the tool
+`CheckTools.add_mortgage_tracks` loads from 1 to 12 tracks, each as its figures and the lines that
+describe it. `application/loaded_tracks.py` computes each track ([domain
+rules](../domain-rules.md#loading-an-existing-mortgage-track)) and the engine prices every track
+once, before any check is created; a track missing a figure, ended, out of the engine's ranges or
+refused by it creates no check. Each created check opens with the track's lines as the person's
+message, uncounted, and gets the loan, the months left as its confirmed term, the track as its
+lender's offer marked `existing` at that price, and code's recommendation, with no model call. A
+check the engine or a tool refuses while it is built is deleted, its track is named `failed`, and
+the remaining tracks are still loaded; any other error fails the load. The runner then starts each
+created check's conversation with the track's lines, a line naming the track, the save recorded as a
+`save_offer` call with the result `LOADED_TRACK_SAVED`, and a closing line, so that check's first
+turn reads the track as saved.
+
+A load is one save. `CheckTools.add_mortgage_tracks` writes the tracks' checks with their events,
+the folder's lender, the plan's rows and the folder's `mortgage_tracks.added` inside the tool
 dependencies' `transaction`, and the runner widens it over a plan's `mortgage.planned`, its
 comparison table and its notice. The transaction is the event sink's `saved_together`
-(`application/event_sink.py`): it opens the storage's transaction, in which every repository
-call of the task shares one database session (`adapters/postgres/sessions.py`), and publishes
-the events emitted inside it only once the database has kept them. A failure rolls all of it
-back and publishes nothing, so a folder never holds part of a mortgage. The conversation each
-track's check opens with is written after the save, since LangGraph's checkpointer has a
-connection of its own.
+(`application/event_sink.py`): it opens the storage's transaction, in which every repository call of
+the task shares one database session (`adapters/postgres/sessions.py`), and publishes the events
+emitted inside it only once the database has kept them. A failure rolls all of it back and publishes
+nothing, so a folder never holds part of a mortgage. The conversation each track's check opens with
+is written after the save, since LangGraph's checkpointer has a connection of its own.
 
 Every load records its tracks in the folder's plan (`mortgage_plans` and `mortgage_tracks`,
 [Data model](../data-model.md#postgres)) before it stores `mortgage_tracks.added`: the plan form
-passes what it planned with, and a pasted mortgage or the sample makes a held one. The tools read
+passes what it planned with, and a confirmed statement makes a held one. The tools read
 a folder's tracks, their order and its offer from the plan; the events tell the page and the
 conversation what happened.
 
@@ -512,7 +540,7 @@ and, once one is used, the time the next one frees.
 `DELETE /api/checks/{check_id}` removes a check's saved conversation, then, in one transaction, the
 check, its options, its awaiting offers, its recommendation and its events. The conversation goes
 first and lives in the checkpoint tables, so a failure between the two leaves a check that can be
-deleted again. The check's finances go with it, since the check holds them. While the check runs a
+deleted again. The person's finances stay, since they belong to no check. While the check runs a
 turn the route answers 409. Only the times of messages still inside the cap's window stay, with no
 text, in `deleted_event_times`; the next delete of any check removes those that have left the
 window.
@@ -554,9 +582,10 @@ person may send another message.
 | `refinance.recalled` | The same comparison asked for again while the latest `refinance.shown` holds it; the page links to that table. No data. |
 | `check.archived`, `check.restored` | The person archived the check, with the time, or restored it; the page closes the conversation with a note on the first and removes the note on the second. |
 | `check.cloned` | Left on the source check after a clone, naming the copy; the page adds a handoff note to the source's conversation, with a button to the copy, and the source stays open. A clone does not copy it. |
-| `mortgage_tracks.added` | Stored on the check whose chat described an existing mortgage's tracks: the checks created, in order (`check_id`, `position`, `name`, `amount`, `term_months`), and the tracks skipped (`position`, `name`, `reason`: `missing`, `ended`, `amount`, `rate`, `term`, `change`, or `failed` for a check refused while it was built and deleted before this event, and the `missing` figures). |
-| `mortgage.folder` | The person made a new check, with no loan and no message of theirs, a mortgage folder: it holds no loan, and the tracks pasted into its chat open as checks of their own. No data. |
-| `mortgage.planned` | A mortgage folder's plan form loaded its tracks: the amount, the term the plan ran at, `payment_limit`, the largest first payment asked for or null when a term was given, `first_payment`, the tracks' first payments together, and `offer` (`lender`, `fixed_rate`, `prime_margin`, `linked_rate`) when the plan was a bank's offer, absent otherwise. |
+| `mortgage_tracks.added` | Stored on the folder a mortgage's tracks were loaded into: the checks created, in order (`check_id`, `position`, `name`, `amount`, `term_months`), and the tracks skipped (`position`, `name`, `reason`: `missing`, `ended`, `amount`, `rate`, `term`, `change`, or `failed` for a check refused while it was built and deleted before this event, and the `missing` figures). |
+| `mortgage.folder` | The person made a new check, with no loan and no message of theirs, a mortgage folder: it holds no loan, and the tracks loaded into it open as checks of their own. No data. |
+| `mortgage.planned` | A mortgage folder's plan form loaded its tracks: the amount, the term the plan ran at, `payment_ceiling`, the ceiling asked for or null when a term was given, `first_payment`, the tracks' first payments together, and `offer` (`lender`, `fixed_rate`, `prime_margin`, `linked_rate`) when the plan was a bank's offer, absent otherwise. |
+| `mortgage.terms_changed` | A mortgage folder's chat changed the terms of tracks: `changed`, each track's `check_id`, `name`, `term_months` and `first_payment` at the new term; `first_payment`, the first payments of all the tracks together after the change; and `payment_ceiling`, the mortgage's ceiling they were held against, null with none. |
 | `statement.read` | A statement the person uploaded was read: the bank, the statement's date and totals, the totals its tracks miss (`missed`), and each track's figures, waiting for the person's confirmation. Each track carries the first payment the engine prices it at (`computed_payment`), whether the statement's payment is a different one, by the statement rule of [domain rules](../domain-rules.md) (`differs`), and why it cannot load, if so (`problem`). `revised` is true on the record of the person's corrections, which takes the earlier card's place; a track they changed has `edited`. |
 | `track.loaded` | The first event of a check created for a track of an existing mortgage: its name, amount, months left, rate kind (`fixed`, `prime` or `changing`), rate today, CPI linkage, change month, lender, `payment`, the bank's next payment beside code's first payment when the two differ by more than 1%, or null, and `source_check_id`, the check whose chat the track was described in. |
 | `option.saved` | An option was saved; carries its loan, source, lender, offer date, longest term, figures and `existing`, whether it is the person's existing loan, with the engine's full result. |

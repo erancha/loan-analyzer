@@ -6,12 +6,18 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 
 from fakes import (
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
     InMemoryMortgagePlanRepository,
+    folder_of,
+    is_folder,
+    lender_of,
+    loan_of,
+    new_check,
+    track_seed,
 )
 from loan_agent.adapters.postgres.orm import (
     CheckRow,
@@ -23,6 +29,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresAwaitingOfferRepository,
     PostgresCheckEventStore,
     PostgresCheckRepository,
+    PostgresFinancesRepository,
     PostgresModelCallStore,
     PostgresMortgagePlanRepository,
     PostgresOptionRepository,
@@ -34,10 +41,11 @@ from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundEr
 from loan_agent.domain.models import (
     HELD_TERMS,
     AwaitingOffer,
-    Check,
     Finances,
+    LoanCheck,
     LoanRequest,
     MortgageTrack,
+    NewCheck,
     OfferRates,
     Option,
     OptionFigures,
@@ -93,8 +101,8 @@ def repos(sessions: Sessions) -> Repos:
     )
 
 
-def make_check(check_id: str, user_id: str = PERSON, created_at: datetime = T0) -> Check:
-    return Check(check_id, user_id, created_at, None, None, None, None, Finances())
+def make_check(check_id: str, user_id: str = PERSON, created_at: datetime = T0) -> NewCheck:
+    return new_check(check_id, user_id, created_at)
 
 
 def make_figures() -> OptionFigures:
@@ -158,38 +166,29 @@ async def test_checks_list_newest_first(repos: Repos) -> None:
     assert [c.id for c in await repos.checks.list("lister")] == [newer, older]
 
 
-async def test_a_check_round_trips_its_loan_term_ceiling_and_finances(repos: Repos) -> None:
+async def test_a_check_round_trips_its_loan_term_and_ceiling(repos: Repos) -> None:
     await repos.checks.add(make_check("c-fields"))
-    fresh = await repos.checks.get(PERSON, "c-fields")
-    assert (fresh.loan, fresh.term_months, fresh.payment_ceiling, fresh.ceiling_source) == (
-        None,
-        None,
-        None,
-        None,
-    )
-    assert fresh.finances == Finances()
+    assert await repos.checks.get(PERSON, "c-fields") == make_check("c-fields")
 
     await repos.checks.set_loan("c-fields", LoanRequest(None, Decimal("150000.00")))
     await repos.checks.set_term("c-fields", 48)
     await repos.checks.set_ceiling("c-fields", Decimal("2500.50"), "finances")
-    await repos.checks.set_finances("c-fields", Finances(Decimal("12500.50"), None))
 
     check = await repos.checks.get(PERSON, "c-fields")
-    assert check.loan == LoanRequest(None, Decimal("150000.00"))
+    assert isinstance(check, LoanCheck)
+    assert loan_of(check) == LoanRequest(None, Decimal("150000.00"))
     mortgage = LoanRequest("שיפוץ", Decimal("900000.00"), mortgage=True)
     await repos.checks.set_loan("c-fields", mortgage)
-    assert (await repos.checks.get(PERSON, "c-fields")).loan == mortgage
+    assert loan_of(await repos.checks.get(PERSON, "c-fields")) == mortgage
     await repos.checks.set_loan("c-fields", check.loan)
     assert str(check.loan.amount if check.loan else None) == "150000.00"
     assert check.term_months == 48
     assert check.payment_ceiling == Decimal("2500.50")
     assert check.ceiling_source == "finances"
-    assert check.finances == Finances(Decimal("12500.50"), None)
     for call in (
         repos.checks.set_loan("c-missing", LoanRequest("רכב", Decimal(1))),
         repos.checks.set_term("c-missing", 12),
         repos.checks.set_ceiling("c-missing", Decimal(1), "stated"),
-        repos.checks.set_finances("c-missing", Finances()),
     ):
         with pytest.raises(CheckNotFoundError):
             await call
@@ -197,13 +196,29 @@ async def test_a_check_round_trips_its_loan_term_ceiling_and_finances(repos: Rep
 
 async def test_a_check_is_not_a_folder_until_set_one(repos: Repos) -> None:
     await repos.checks.add(make_check("c-folder"))
-    assert (await repos.checks.get(PERSON, "c-folder")).folder is False
+    assert not is_folder(await repos.checks.get(PERSON, "c-folder"))
 
     await repos.checks.set_folder("c-folder")
 
-    assert (await repos.checks.get(PERSON, "c-folder")).folder is True
+    assert is_folder(await repos.checks.get(PERSON, "c-folder"))
     with pytest.raises(CheckNotFoundError):
         await repos.checks.set_folder("c-missing")
+
+
+async def test_a_new_check_keeps_its_ceiling_until_it_becomes_a_folder(repos: Repos) -> None:
+    await repos.checks.add(make_check("c-ceiling"))
+    await repos.checks.set_ceiling("c-ceiling", Decimal("1800.00"), "stated")
+
+    new = await repos.checks.get(PERSON, "c-ceiling")
+    assert isinstance(new, NewCheck)
+    assert (new.payment_ceiling, new.ceiling_source) == (Decimal("1800.00"), "stated")
+
+    with pytest.raises(AssertionError, match="holds no loan"):
+        await repos.checks.set_term("c-ceiling", 48)
+    await repos.checks.set_folder("c-ceiling")
+    await repos.checks.set_folder("c-ceiling")
+
+    assert await repos.checks.get(PERSON, "c-ceiling") == make_check("c-ceiling").as_folder()
 
 
 async def test_a_clone_of_a_folder_is_a_folder(repos: Repos) -> None:
@@ -213,64 +228,46 @@ async def test_a_clone_of_a_folder_is_a_folder(repos: Repos) -> None:
 
     await repos.checks.clone("c-folder-src", replace(source, id="c-folder-copy"), ())
 
-    assert (await repos.checks.get("folder-cloner", "c-folder-copy")).folder is True
+    assert is_folder(await repos.checks.get("folder-cloner", "c-folder-copy"))
 
 
 async def test_a_folder_names_its_lender_and_its_clone_keeps_it(repos: Repos) -> None:
     await repos.checks.add(make_check("c-lender-src", "lender-cloner"))
     await repos.checks.set_folder("c-lender-src")
-    assert (await repos.checks.get("lender-cloner", "c-lender-src")).folder_lender is None
+    assert lender_of(await repos.checks.get("lender-cloner", "c-lender-src")) is None
 
     await repos.checks.set_folder_lender("c-lender-src", "לאומי")
     source = await repos.checks.get("lender-cloner", "c-lender-src")
     await repos.checks.clone("c-lender-src", replace(source, id="c-lender-copy"), ())
 
-    assert source.folder_lender == "לאומי"
-    assert (await repos.checks.get("lender-cloner", "c-lender-copy")).folder_lender == "לאומי"
+    assert lender_of(source) == "לאומי"
+    assert lender_of(await repos.checks.get("lender-cloner", "c-lender-copy")) == "לאומי"
 
 
-async def test_a_tracks_check_names_its_folder(repos: Repos) -> None:
+async def test_a_tracks_check_names_its_folder(repos: Repos, sessions: Sessions) -> None:
     await repos.checks.add(make_check("c-holder", "holder"))
     await repos.checks.set_folder("c-holder")
-    await repos.checks.add(replace(make_check("c-track", "holder"), folder_id="c-holder"))
+    await repos.checks.add(track_seed("c-track", "holder", T0))
+    await PostgresMortgagePlanRepository(sessions).load(
+        "c-holder", "p-holder", HELD_TERMS, T0, [("c-track", None)]
+    )
 
-    assert (await repos.checks.get("holder", "c-track")).folder_id == "c-holder"
-    assert (await repos.checks.get("holder", "c-holder")).folder_id is None
-
-
-async def test_latest_finances_skips_the_current_check_and_incomplete_ones(repos: Repos) -> None:
-    person = "reuser"
-    complete_old = Finances(Decimal("10000.00"), Decimal("4000.00"))
-    complete_new = Finances(Decimal("11000.00"), Decimal("4500.00"))
-    for check_id, hours in (("c-fin-old", 0), ("c-fin-new", 1), ("c-fin-partial", 2)):
-        await repos.checks.add(make_check(check_id, person, T0 + timedelta(hours=hours)))
-    await repos.checks.add(make_check("c-fin-current", person, T0 + timedelta(hours=3)))
-    await repos.checks.add(make_check("c-fin-foreign", "someone-else", T0 + timedelta(hours=4)))
-    await repos.checks.set_finances("c-fin-old", complete_old)
-    await repos.checks.set_finances("c-fin-new", complete_new)
-    await repos.checks.set_finances("c-fin-partial", Finances(Decimal("1.00"), None))
-    await repos.checks.set_finances("c-fin-current", Finances(Decimal("9.00"), Decimal("9.00")))
-    await repos.checks.set_finances("c-fin-foreign", Finances(Decimal("8.00"), Decimal("8.00")))
-
-    assert await repos.checks.latest_finances(person, "c-fin-current") == complete_new
-    assert await repos.checks.latest_finances("nobody", "c-x") is None
-    await repos.checks.delete("c-fin-new", "message.user", T0)
-    assert await repos.checks.latest_finances(person, "c-fin-current") == complete_old
+    assert folder_of(await repos.checks.get("holder", "c-track")) == "c-holder"
+    assert folder_of(await repos.checks.get("holder", "c-holder")) is None
 
 
-async def test_a_stored_finances_object_with_a_missing_figure_is_refused(
-    repos: Repos, sessions: Sessions
+async def test_a_persons_finances_round_trip_and_replace_the_ones_before(
+    sessions: Sessions,
 ) -> None:
-    await repos.checks.add(make_check("c-partial"))
-    async with sessions.begin() as session:
-        await session.execute(
-            update(CheckRow)
-            .where(CheckRow.id == "c-partial")
-            .values(finances={"net_fixed_income": "1"})
-        )
+    finances = PostgresFinancesRepository(sessions)
+    assert await finances.get("teller") == Finances()
 
-    with pytest.raises(KeyError):
-        await repos.checks.get(PERSON, "c-partial")
+    await finances.set("teller", Finances(Decimal("12500.50"), None))
+    assert await finances.get("teller") == Finances(Decimal("12500.50"), None)
+    await finances.set("teller", Finances(Decimal("11000.00"), Decimal("4500.00")))
+
+    assert await finances.get("teller") == Finances(Decimal("11000.00"), Decimal("4500.00"))
+    assert await finances.get("someone-else") == Finances()
 
 
 async def test_option_round_trip(repos: Repos) -> None:
@@ -554,14 +551,13 @@ async def test_archive_stamps_the_check_and_restore_clears_it(repos: Repos) -> N
     assert (await repos.checks.get(PERSON, "c-arch")).archived_at is None
 
 
-async def test_clone_copies_the_loan_term_ceiling_and_finances_options_recommendation_and_events(
+async def test_clone_copies_the_loan_term_ceiling_options_recommendation_and_events(
     repos: Repos,
 ) -> None:
     await repos.checks.add(make_check("c-src", "cloner"))
     await repos.checks.set_loan("c-src", LoanRequest("רכב", Decimal("150000.00")))
     await repos.checks.set_term("c-src", 60)
     await repos.checks.set_ceiling("c-src", Decimal("2500.50"), "stated")
-    await repos.checks.set_finances("c-src", Finances(Decimal("15000.00"), Decimal("6000.00")))
     option = Option(
         "o-1", "c-src", {}, "offer", "Bank X", date(2026, 10, 2), None, make_figures(), T0
     )
@@ -589,13 +585,12 @@ async def test_clone_copies_the_loan_term_ceiling_and_finances_options_recommend
 
     stored = await repos.checks.get("cloner", "c-copy")
     assert stored == clone
-    assert stored.loan == LoanRequest("רכב", Decimal("150000.00"))
+    assert loan_of(stored) == LoanRequest("רכב", Decimal("150000.00"))
     assert (stored.term_months, stored.payment_ceiling, stored.ceiling_source) == (
         60,
         Decimal("2500.50"),
         "stated",
     )
-    assert stored.finances == Finances(Decimal("15000.00"), Decimal("6000.00"))
     assert await repos.options.list("c-copy") == [replace(option, check_id="c-copy")]
     assert await repos.recommendations.latest("c-copy") == replace(
         recommendation, check_id="c-copy"
@@ -660,7 +655,7 @@ class PlanWorld:
     async def load(self, plan_id: str, terms: PlanTerms, names: dict[str, str | None]) -> None:
         """Adds a track's check per name and loads them into the folder as one message."""
         for check_id in names:
-            await self.checks.add(replace(make_check(check_id), folder_id="f"))
+            await self.checks.add(track_seed(check_id, PERSON, T0))
         await self.plans.load("f", plan_id, terms, T0, list(names.items()))
 
     async def remove(self, check_id: str) -> None:
@@ -677,7 +672,7 @@ async def world(request: pytest.FixtureRequest, sessions: Sessions) -> AsyncIter
         checks = InMemoryCheckRepository()
         InMemoryCheckEventStore(checks, lambda: T0)
         made = PlanWorld(checks, InMemoryMortgagePlanRepository(checks))
-    await made.checks.add(replace(make_check("f"), folder=True))
+    await made.checks.add(make_check("f").as_folder())
     yield made
     # The world's ids are the same in every test, so the database is left without them.
     async with sessions.begin() as session:
@@ -728,6 +723,19 @@ async def test_a_later_load_joins_the_plan_and_keeps_its_terms(world: PlanWorld)
         ("t9", 3),
         ("t8", 4),
     ]
+
+
+async def test_a_stated_ceiling_replaces_the_plan_s_and_keeps_its_other_terms(
+    world: PlanWorld,
+) -> None:
+    await world.load("p1", OFFERED, {"t1": "מסלול 1"})
+
+    await world.plans.set_ceiling("f", Decimal(9_000))
+
+    plan = await world.plans.of_folder("f")
+    assert plan is not None
+    assert plan.terms == replace(OFFERED, payment_ceiling=Decimal(9_000))
+    assert plan.tracks == (MortgageTrack("t1", 1, "מסלול 1"),)
 
 
 async def test_a_load_into_a_plan_left_with_no_track_replaces_it(world: PlanWorld) -> None:

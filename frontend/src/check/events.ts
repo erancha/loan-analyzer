@@ -371,6 +371,9 @@ export interface CheckState {
   folder: boolean
   /** What a folder's plan form asked for, once its tracks loaded; null for any other check. */
   mortgagePlan: MortgagePlanned | null
+  /** When the folder's chat changed terms of its tracks: the stored time of each change, oldest
+   * first. */
+  termChanges: string[]
   /** The term the person confirmed, in months. */
   termMonths: number | null
   /** The payment ceiling the check holds, with where it came from and, when derived from the
@@ -409,6 +412,7 @@ export const initialState: CheckState = {
   loan: null,
   folder: false,
   mortgagePlan: null,
+  termChanges: [],
   termMonths: null,
   ceiling: null,
   finances: { net_fixed_income: null, fixed_expenses: null },
@@ -705,6 +709,8 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
       }
     case 'mortgage.planned':
       return { ...state, mortgagePlan: event.data }
+    case 'mortgage.terms_changed':
+      return { ...state, termChanges: [...state.termChanges, storedAt(event)] }
     case 'mortgage.folder':
       return {
         ...state,

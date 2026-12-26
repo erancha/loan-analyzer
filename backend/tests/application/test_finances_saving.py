@@ -14,16 +14,19 @@ from fakes import (
     Ids,
     InMemoryAwaitingOfferRepository,
     InMemoryCheckRepository,
+    InMemoryFinancesRepository,
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     RecordingSink,
     SnapshotTransaction,
+    new_check,
+    track_seed,
 )
 from loan_agent.application.check_tools import ToolDeps
 from loan_agent.application.finances_saving import save_finances
 from loan_agent.domain.errors import FinancesError
-from loan_agent.domain.models import Check, Finances
+from loan_agent.domain.models import HELD_TERMS, Finances, NewCheck
 from loan_agent.ports.engine import EngineError
 from loan_agent.ports.events import FINANCES_UPDATED
 
@@ -34,7 +37,7 @@ CHECK = "check-1"
 @pytest.fixture
 async def deps() -> ToolDeps:
     checks = InMemoryCheckRepository()
-    await checks.add(Check(CHECK, PERSON, NOW, None, None, None, None, Finances()))
+    await checks.add(new_check(CHECK, PERSON, NOW))
     options, awaiting = InMemoryOptionRepository(), InMemoryAwaitingOfferRepository()
     recommendations, plans = (
         InMemoryRecommendationRepository(),
@@ -43,6 +46,7 @@ async def deps() -> ToolDeps:
     sink = RecordingSink()
     return ToolDeps(
         checks=checks,
+        finances=InMemoryFinancesRepository(),
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
@@ -66,9 +70,10 @@ def sink(deps: ToolDeps) -> RecordingSink:
 
 
 async def test_save_finances_derives_the_ceiling_once_both_are_known(deps: ToolDeps) -> None:
-    partial = await save_finances(CHECK, PERSON, {"net_fixed_income": "18000"}, deps)
+    partial, told = await save_finances(CHECK, PERSON, {"net_fixed_income": "18000"}, deps)
 
-    assert partial.finances == Finances(net_fixed_income=Decimal(18000))
+    assert told == Finances(net_fixed_income=Decimal(18000))
+    assert told == await deps.finances.get(PERSON)
     assert partial.payment_ceiling is None
     assert engine(deps).calls == []
     assert sink(deps).events[-1].data == {
@@ -79,7 +84,7 @@ async def test_save_finances_derives_the_ceiling_once_both_are_known(deps: ToolD
         "ceiling_basis": None,
     }
 
-    complete = await save_finances(CHECK, PERSON, {"fixed_expenses": 9000}, deps)
+    complete, _ = await save_finances(CHECK, PERSON, {"fixed_expenses": 9000}, deps)
 
     assert engine(deps).calls == [
         ("assess", {"net_fixed_income": "18000", "fixed_expenses": "9000"})
@@ -106,7 +111,7 @@ async def test_finances_replace_a_stated_ceiling(deps: ToolDeps) -> None:
     await deps.checks.set_ceiling(CHECK, Decimal(2000), "stated")
     engine(deps).bounds = replace(ASSESSED_BOUNDS, payment_ceiling=Decimal("3000.00"))
 
-    saved = await save_finances(
+    saved, _ = await save_finances(
         CHECK, PERSON, {"net_fixed_income": "12000", "fixed_expenses": "6000"}, deps
     )
 
@@ -117,14 +122,14 @@ async def test_a_bad_figure_is_refused_before_anything_is_saved(deps: ToolDeps) 
     with pytest.raises(FinancesError, match="fixed_expenses cannot be negative"):
         await save_finances(CHECK, PERSON, {"fixed_expenses": "-100"}, deps)
 
-    assert (await deps.checks.get(PERSON, CHECK)).finances == Finances()
+    assert await deps.finances.get(PERSON) == Finances()
     assert sink(deps).events == []
 
 
 async def test_a_partial_save_reports_the_stated_ceiling_the_check_keeps(deps: ToolDeps) -> None:
     await deps.checks.set_ceiling(CHECK, Decimal(2000), "stated")
 
-    saved = await save_finances(CHECK, PERSON, {"net_fixed_income": "12000"}, deps)
+    saved, _ = await save_finances(CHECK, PERSON, {"net_fixed_income": "12000"}, deps)
 
     assert (saved.payment_ceiling, saved.ceiling_source) == (Decimal(2000), "stated")
     data = sink(deps).events[-1].data
@@ -146,3 +151,51 @@ async def test_an_engine_refusal_leaves_the_figures_and_the_ceiling_unchanged(
 
     assert await deps.checks.get(PERSON, CHECK) == before
     assert sink(deps).events == []
+
+
+async def test_another_check_derives_its_ceiling_from_the_figures_already_told(
+    deps: ToolDeps,
+) -> None:
+    await save_finances(
+        CHECK, PERSON, {"net_fixed_income": "18000", "fixed_expenses": "9000"}, deps
+    )
+    await deps.checks.add(new_check("c-second", PERSON, NOW))
+
+    second, told = await save_finances("c-second", PERSON, {}, deps)
+
+    assert told == Finances(Decimal(18000), Decimal(9000))
+    assert (second.payment_ceiling, second.ceiling_source) == (Decimal("4700.00"), "finances")
+
+
+async def test_new_figures_leave_the_ceiling_of_the_persons_other_checks(deps: ToolDeps) -> None:
+    await save_finances(
+        CHECK, PERSON, {"net_fixed_income": "18000", "fixed_expenses": "9000"}, deps
+    )
+    await deps.checks.add(new_check("c-second", PERSON, NOW))
+    engine(deps).bounds = replace(ASSESSED_BOUNDS, payment_ceiling=Decimal("3000.00"))
+
+    second, _ = await save_finances("c-second", PERSON, {"fixed_expenses": "12000"}, deps)
+
+    first = await deps.checks.get(PERSON, CHECK)
+    assert isinstance(first, NewCheck)
+    assert (first.payment_ceiling, second.payment_ceiling) == (
+        Decimal("4700.00"),
+        Decimal("3000.00"),
+    )
+
+
+async def test_save_finances_derives_no_ceiling_for_a_track_of_a_mortgage(deps: ToolDeps) -> None:
+    await deps.checks.set_folder(CHECK)
+    await deps.checks.add(track_seed("track-1", PERSON, NOW))
+    await deps.plans.load(CHECK, "plan-1", HELD_TERMS, NOW, [("track-1", None)])
+
+    saved, told = await save_finances(
+        "track-1", PERSON, {"net_fixed_income": "18000", "fixed_expenses": 9000}, deps
+    )
+
+    assert saved.payment_ceiling is None
+    assert told == Finances(Decimal(18000), Decimal(9000))
+    event = sink(deps).events[-1]
+    assert engine(deps).calls == []
+    assert event.data["payment_ceiling"] is None
+    assert event.data["ceiling_basis"] is None

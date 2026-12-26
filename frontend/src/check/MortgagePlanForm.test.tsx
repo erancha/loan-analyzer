@@ -26,7 +26,6 @@ function show(onSubmit = vi.fn().mockResolvedValue(true), live = true, averages 
     <MortgagePlanForm
       hidden={false}
       live={live}
-      initialAmount={null}
       averages={averages}
       onSubmit={onSubmit}
     />,
@@ -85,7 +84,7 @@ test('a largest payment is sent in place of a term', async () => {
   expect(onSubmit).toHaveBeenCalledWith({
     amount: '900000',
     prime_share: '0',
-    payment_limit: '6000',
+    payment_ceiling: '6000',
   })
 })
 
@@ -259,7 +258,7 @@ test('an offer is sent with its bank and rates, and waits for the bank and every
   expect(onSubmit).toHaveBeenCalledWith({
     amount: '1000000',
     prime_share: '33.33',
-    payment_limit: '6500',
+    payment_ceiling: '6500',
     offer: { lender: "בנק א'", fixed_rate: '4.92', prime_margin: '-0.29', linked_rate: '3.59' },
   })
 })
@@ -318,6 +317,6 @@ test('unticked again, the plan is sent with no offer', async () => {
   expect(onSubmit).toHaveBeenCalledWith({
     amount: '1000000',
     prime_share: '33.33',
-    payment_limit: '6500',
+    payment_ceiling: '6500',
   })
 })

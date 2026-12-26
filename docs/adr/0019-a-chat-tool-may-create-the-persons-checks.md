@@ -1,6 +1,6 @@
 # 0019. A chat tool may create the person's checks
 
-- Status: Accepted
+- Status: Superseded by 0020
 - Date: 2026-12-18
 
 ## Context

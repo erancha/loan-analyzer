@@ -3,8 +3,10 @@ ceiling without its source, a timestamp without a time zone), derive figures fro
 fields, and encode option figures and readings as JSON-ready text that decodes back."""
 
 import dataclasses
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -14,7 +16,10 @@ from loan_agent.domain.models import (
     AwaitingOffer,
     Check,
     Finances,
+    LoanCheck,
     LoanRequest,
+    MortgageFolder,
+    NewCheck,
     Option,
     OptionFigures,
     OptionPrice,
@@ -47,18 +52,8 @@ def figures(worst: Decimal | None) -> OptionFigures:
 NOW = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
 
 
-def make_check(**overrides: object) -> Check:
-    values: dict[str, object] = {
-        "id": "c1",
-        "user_id": "1001",
-        "created_at": NOW,
-        "loan": None,
-        "term_months": None,
-        "payment_ceiling": None,
-        "ceiling_source": None,
-        "finances": Finances(),
-    }
-    return Check(**{**values, **overrides})  # type: ignore[arg-type]
+def make_check(**overrides: Any) -> NewCheck:
+    return NewCheck(**{"id": "c1", "user_id": "1001", "created_at": NOW, **overrides})
 
 
 def test_finances_missing_lists_both_until_told() -> None:
@@ -140,6 +135,48 @@ def test_naive_datetime_is_rejected() -> None:
     with pytest.raises(ValueError, match="created_at"):
         make_check(created_at=datetime(2026, 1, 1))
     make_check(created_at=datetime(2026, 1, 1, tzinfo=UTC))
+
+
+def test_a_check_is_one_of_the_kinds() -> None:
+    with pytest.raises(AssertionError):
+        Check(id="c1", user_id="1001", created_at=NOW)
+
+
+def test_a_new_check_given_a_loan_keeps_its_ceiling() -> None:
+    new = make_check(payment_ceiling=Decimal(2000), ceiling_source="stated")
+    loan = LoanRequest("רכב", Decimal(60000))
+
+    assert new.with_loan(loan) == LoanCheck(
+        id="c1",
+        user_id="1001",
+        created_at=NOW,
+        payment_ceiling=Decimal(2000),
+        ceiling_source="stated",
+        loan=loan,
+    )
+
+
+def test_a_new_check_made_a_folder_keeps_no_ceiling_and_no_finances() -> None:
+    new = make_check(payment_ceiling=Decimal(2000), ceiling_source="stated")
+
+    assert new.as_folder() == MortgageFolder(id="c1", user_id="1001", created_at=NOW)
+
+
+def test_a_copy_is_open_and_a_tracks_copy_sits_in_no_folder() -> None:
+    later = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+    loan = replace(
+        make_check(archived_at=NOW).with_loan(LoanRequest(None, Decimal(100000), mortgage=True)),
+        term_months=240,
+    )
+    folder = MortgageFolder(id="f", user_id="1001", created_at=NOW, archived_at=NOW, lender="לאומי")
+
+    assert loan.as_track("f").copied("c2", later) == replace(
+        loan, id="c2", created_at=later, archived_at=None
+    )
+    assert folder.copied("f2", later) == MortgageFolder(
+        id="f2", user_id="1001", created_at=later, lender="לאומי"
+    )
+    assert make_check(archived_at=NOW).copied("c2", later) == make_check(id="c2", created_at=later)
 
 
 def test_option_figures_encode_as_json_ready_text_and_decode_back() -> None:

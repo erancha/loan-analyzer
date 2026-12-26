@@ -391,8 +391,8 @@ class MortgagePlan(_Output):
         "track linked to the CPI, whose amounts sum to the principal"
     )
     first_payment: Money = Field(
-        description="The tracks' first payments together, ₪ per month; with a payment_limit, at "
-        "or above it when no term brings it below"
+        description="The tracks' first payments together, ₪ per month; with a payment_ceiling, "
+        "above it when no term fits it"
     )
 
 
@@ -851,11 +851,11 @@ def register_tools(
             int | None,
             Field(ge=MIN_MORTGAGE_TERM, le=MAX_MORTGAGE_TERM, description="Term, months"),
         ] = None,
-        payment_limit: Annotated[
+        payment_ceiling: Annotated[
             Decimal | None,
             Field(
                 gt=0,
-                description="The first payment of all tracks together must be below "
+                description="The first payment of all tracks together must stay within "
                 "this, ₪ per month",
             ),
         ] = None,
@@ -871,21 +871,21 @@ def register_tools(
         prime_share of it, and the rest split evenly between a fixed unlinked track and a fixed
         track linked to the CPI, each fixed track at the Bank of Israel's latest average rate on
         new housing loans of its kind and the prime track at the entered average margin, or at
-        prime while none is entered. Pass exactly one of term_months and payment_limit: with a
-        limit, the term is the shortest, in steps of 6 months, at which the tracks' first
-        payments together are below it, or the longest the analyzer prices when none is; the
-        plan's first_payment then tells which. With rates, a bank's offer, each track takes its
-        offered rate in place of the average. Refuses a plan with a track under the smallest
+        prime while none is entered. Pass exactly one of term_months and payment_ceiling: with
+        a ceiling, the term is the shortest, in steps of 6 months, at which the tracks' first
+        payments together stay within it, or the longest the analyzer prices when none does;
+        the plan's first_payment then tells which. With rates, a bank's offer, each track takes
+        its offered rate in place of the average. Refuses a plan with a track under the smallest
         mortgage track.
         """
-        if (term_months is None) == (payment_limit is None):
-            raise ToolError("pass exactly one of term_months and payment_limit")
+        if (term_months is None) == (payment_ceiling is None):
+            raise ToolError("pass exactly one of term_months and payment_ceiling")
         market = history_provider()
         try:
             if term_months is None:
-                assert payment_limit is not None
+                assert payment_ceiling is not None
                 term_months = policy.planned_term(
-                    principal, prime_share, payment_limit, market, rates
+                    principal, prime_share, payment_ceiling, market, rates
                 )
             tracks = policy.planned_tracks(principal, prime_share, term_months, market, rates)
         except ValueError as refused:

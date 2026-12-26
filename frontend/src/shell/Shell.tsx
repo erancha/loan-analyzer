@@ -1,3 +1,4 @@
+import { withLoan } from '../api/kinds.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   archiveCheck,
@@ -10,7 +11,7 @@ import {
   sendMessage,
 } from '../api/checks.ts'
 import { ApiException, errorText } from '../api/client.ts'
-import type { CheckSummary, MarketRatesByKind, User } from '../api/types.ts'
+import type { CheckSummary, Finances, MarketRatesByKind, User } from '../api/types.ts'
 import type { AwaitingFocus } from '../check/Chat.tsx'
 import { CheckPage } from '../check/CheckPage.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
@@ -68,6 +69,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const [archivedCount, setArchivedCount] = useState(0)
   // Arrives with the checks, so it is set whenever a check is open.
   const [marketRates, setMarketRates] = useState<MarketRatesByKind | null>(null)
+  const [finances, setFinances] = useState<Finances | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -104,18 +106,19 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   const refresh = useCallback(() => {
     const request = latest.begin()
     const load = async () => {
-      const { checks: live, archived_count, ...rates } = await getAccountData()
+      const { checks: live, archived_count, finances, ...rates } = await getAccountData()
       const wanted = wantedRef.current
       const wantedIsLive = wanted === null || live.some((check) => check.id === wanted)
       if (archived_count > 0 && (live.length === 0 || !wantedIsLive)) archivedShown.current = true
       const archived =
         archivedShown.current && archived_count > 0 ? await getArchivedChecks() : []
-      return { live, archived, archived_count, rates }
+      return { live, archived, archived_count, finances, rates }
     }
     return load().then(
-      ({ live, archived, archived_count, rates }) => {
+      ({ live, archived, archived_count, finances, rates }) => {
         if (!latest.accept(request)) return
         setMarketRates(rates)
+        setFinances(finances)
         // On the page's load the archived group starts folded, unless it holds every check: a
         // folded group would then show the person an empty list.
         if (!listedOnce.current) {
@@ -143,7 +146,10 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     checks === null
       ? null
       : (checks.find((check) => check.id === wantedId) ??
-        checks.find((check) => check.id === newestLive?.folder_id && !check.archived) ??
+        checks.find(
+          (check) =>
+            newestLive?.kind === 'track' && check.id === newestLive.folder_id && !check.archived,
+        ) ??
         newestLive ??
         checks[0] ??
         null)
@@ -185,7 +191,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   function open(id: string) {
     const check = checks?.find((listed) => listed.id === id)
     if (check === undefined) throw new Error(`check ${id} is not in the list it was picked from`)
-    select(id, check.recommendation === null ? 'chat' : 'card')
+    const held = withLoan(check)
+    select(id, held === null || held.recommendation === null ? 'chat' : 'card')
   }
 
   // An awaiting offer is answered on its card in the conversation, so its check opens there.
@@ -246,7 +253,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     if (shown) shownFolders.add(id)
     else shownFolders.delete(id)
     setOpenFolders(shownFolders)
-    if (!shown && selected?.folder_id === id) open(id)
+    if (!shown && selected?.kind === 'track' && selected.folder_id === id) open(id)
   }
 
   // An unused check is already a new one, so it is opened instead of adding another.
@@ -308,7 +315,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
       }
       // A folder's tracks are archived with it.
       const newestLive = checks?.find(
-        (check) => !check.archived && check.id !== id && check.folder_id !== id,
+        (check) =>
+          !check.archived && check.id !== id && !(check.kind === 'track' && check.folder_id === id),
       )
       if (newestLive === undefined) {
         await create()
@@ -408,7 +416,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             </p>
           ),
       )}
-      {selected !== null && checks !== null && marketRates !== null && (
+      {selected !== null && checks !== null && marketRates !== null && finances !== null && (
         <main className="shell-main" {...tabSwipe}>
           <TabBar active={pane} onChange={setPane} disabled={disabledPanes} />
           <CheckPage
@@ -417,6 +425,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             listed={selected}
             tracks={tracksOf(selected, checks)}
             marketRates={marketRates}
+            finances={finances}
             sidebar={list}
             activePane={pane}
             onChecksChanged={refresh}

@@ -64,12 +64,16 @@ MORTGAGE_TRACKS_ADDED = "mortgage_tracks.added"
 # the bank's next payment beside code's first payment when the two differ.
 TRACK_LOADED = "track.loaded"
 # The person made a new check a mortgage folder, which holds no loan and opens a check of its own
-# for each track pasted into its chat. No data.
+# for each track loaded into it. No data.
 MORTGAGE_FOLDER = "mortgage.folder"
 # Stored on a mortgage folder once its plan form's tracks are loaded: the amount planned, the term
-# the plan ran at, the largest first payment the person asked for or null when they gave a term,
-# and the tracks' first payments together.
+# the plan ran at, the payment ceiling the person asked for or null when they gave a term, and
+# the tracks' first payments together.
 MORTGAGE_PLANNED = "mortgage.planned"
+# Stored on a mortgage folder once its chat changed the terms of tracks: each changed track's
+# check, name, new term and first payment at it, the tracks' first payments together after the
+# change, and the mortgage's payment ceiling they were held against, null with none.
+MORTGAGE_TERMS_CHANGED = "mortgage.terms_changed"
 # Stored on a mortgage folder once a statement the person uploaded is read: its totals, the
 # totals its tracks miss and each track's figures, which wait for the person's confirmation.
 STATEMENT_READ = "statement.read"

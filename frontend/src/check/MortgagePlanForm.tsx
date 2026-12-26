@@ -26,8 +26,6 @@ interface Props {
   hidden: boolean
   /** False while a turn runs or the check is archived. */
   live: boolean
-  /** The amount the form opens with; null opens it blank. */
-  initialAmount: string | null
   /** The market's averages, which the empty rate boxes of a bank's offer hint at. */
   averages: MortgagePlanRates
   /** Resolves true once the plan is sent; rejects with a 422 for a plan the server refuses. */
@@ -102,11 +100,9 @@ function builtOffer(text: OfferText): MortgageOffer | string {
  * so the two forms look alike. A step's "המשך" (or Enter) checks it and folds it into one line
  * with a chevron, which opens it again; the plan button shows only with the last step open.
  */
-export function MortgagePlanForm({ hidden, live, initialAmount, averages, onSubmit }: Props) {
+export function MortgagePlanForm({ hidden, live, averages, onSubmit }: Props) {
   const id = useId()
-  const [amountText, setAmountText] = useState(
-    initialAmount === null ? '' : groupTypedAmount(initialAmount),
-  )
+  const [amountText, setAmountText] = useState('')
   const [shareText, setShareText] = useState(DEFAULT_PRIME_SHARE)
   const [byCeiling, setByCeiling] = useState(true)
   const [ceilingText, setCeilingText] = useState('')
@@ -176,9 +172,9 @@ export function MortgagePlanForm({ hidden, live, initialAmount, averages, onSubm
       offered = { offer }
     }
     if (byCeiling) {
-      const limit = typedAmount(ceilingText)
-      if (limit === null) throw new Error('the button waits for a maximum payment')
-      return { amount, prime_share: share, payment_limit: limit, ...offered }
+      const ceiling = typedAmount(ceilingText)
+      if (ceiling === null) throw new Error('the button waits for a maximum payment')
+      return { amount, prime_share: share, payment_ceiling: ceiling, ...offered }
     }
     const months = typedTerm(termText)
     if (months === null || months < TERMS.min || months > TERMS.max) return termOutOfRange(TERMS)

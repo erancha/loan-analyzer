@@ -68,6 +68,15 @@ class FolderHoldsNoLoanError(Exception):
         self.check_id = check_id
 
 
+class TrackChangesInFolderError(Exception):
+    """The check is a track of a mortgage, whose term, ceiling and offers change in its folder
+    alone, where each change is held against the whole mortgage's ceiling."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"check {check_id!r} is a mortgage track and changes in its folder")
+        self.check_id = check_id
+
+
 class CheckNotRestorableError(Exception):
     """The check is not archived."""
 

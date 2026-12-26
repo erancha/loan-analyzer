@@ -15,22 +15,21 @@ import {
   OPENING_EXPLANATION,
   openingLoanLine,
   PURPOSE_CHOICES,
-  SKIP_TO_FOLDER,
 } from './copy.ts'
 import { OpeningCard } from './OpeningCard.tsx'
 
 function card(
   onSubmit = vi.fn().mockResolvedValue(true),
   explained = false,
-  onSkip = vi.fn().mockResolvedValue(true),
+  onFolder = vi.fn().mockResolvedValue(true),
 ) {
-  render(<OpeningCard onSubmit={onSubmit} onSkip={onSkip} explained={explained} />)
+  render(<OpeningCard onSubmit={onSubmit} onFolder={onFolder} explained={explained} />)
   return onSubmit
 }
 
-/** The card with this skip and every other argument at its default. */
-function cardSkipping(onSkip: () => Promise<boolean>) {
-  card(undefined, undefined, vi.fn(onSkip))
+/** The card with this way of making a folder and every other argument at its default. */
+function cardMakingFolder(onFolder: () => Promise<boolean>) {
+  card(undefined, undefined, vi.fn(onFolder))
 }
 
 const goal = (name: string) => screen.getByRole('radio', { name })
@@ -66,20 +65,25 @@ test('the card opens on its goals; a goal shows the amount panel for good', asyn
   expect(loanBox()).toBeTruthy()
 })
 
-test('the mortgage goal is the third goal, and its amount makes a folder that plans it', async () => {
-  const onSkip = vi.fn().mockResolvedValue(true)
-  const onSubmit = card(undefined, false, onSkip)
+test('the mortgage goal is the third goal; it asks for no amount and makes a folder', async () => {
+  const onFolder = vi.fn().mockResolvedValue(true)
+  const onSubmit = card(undefined, false, onFolder)
   expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(
     ['רכב', 'אחר', 'משכנתא'],
   )
   await userEvent.click(goal('אחר'))
+  await userEvent.type(loanBox(), '45000')
   await userEvent.click(goal('משכנתא'))
   expect(goal('אחר')).not.toBeChecked()
-  expect(screen.queryByRole('radio', { name: OPENING_MODE.price })).toBeNull()
-  await userEvent.type(loanBox(), '1,200,000')
+  expect(screen.queryByRole('group', { name: OPENING_MODE_LABEL })).toBeNull()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getAllByRole('button')).toHaveLength(1)
   await userEvent.click(proceed())
-  expect(onSkip).toHaveBeenCalledExactlyOnceWith('1200000')
+  expect(onFolder).toHaveBeenCalledExactlyOnceWith()
   expect(onSubmit).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(proceed()).toBeDisabled())
+  await userEvent.click(proceed())
+  expect(onFolder).toHaveBeenCalledOnce()
 })
 
 test('the general and mortgage goals explain themselves in a hover tooltip', () => {
@@ -217,51 +221,24 @@ test('a digit typed in the middle of an amount keeps the caret after it', async 
   expect((loanBox() as HTMLInputElement).selectionStart).toBe(2)
 })
 
-const skip = () => screen.queryByRole('button', { name: SKIP_TO_FOLDER })
-
-test('the skip shows only beside a mortgage goal', async () => {
-  card()
-  expect(skip()).toBeNull()
-  await userEvent.click(goal('רכב'))
-  expect(skip()).toBeNull()
-  await userEvent.click(goal('אחר'))
-  expect(skip()).toBeNull()
-  await userEvent.click(goal('משכנתא'))
-  expect(skip()).toBeEnabled()
-})
-
-test('the skip needs no amount and is sent once, the card staying disabled', async () => {
-  const onSkip = vi.fn().mockResolvedValue(true)
-  const onSubmit = vi.fn().mockResolvedValue(true)
-  card(onSubmit, false, onSkip)
-  await userEvent.click(goal('משכנתא'))
-  expect(loanBox()).toHaveValue('')
-  await userEvent.click(skip()!)
-  expect(onSkip).toHaveBeenCalledExactlyOnceWith(null)
-  expect(onSubmit).not.toHaveBeenCalled()
-  await vi.waitFor(() => expect(skip()).toBeDisabled())
-  await userEvent.click(skip()!)
-  expect(onSkip).toHaveBeenCalledOnce()
-})
-
-test('a skip that was not sent leaves it enabled again', async () => {
+test('a folder that was not made leaves the button enabled again', async () => {
   let finish: (sent: boolean) => void = () => undefined
-  cardSkipping(() => new Promise<boolean>((resolve) => (finish = resolve)))
+  cardMakingFolder(() => new Promise<boolean>((resolve) => (finish = resolve)))
   await userEvent.click(goal('משכנתא'))
-  await userEvent.click(skip()!)
-  expect(skip()).toBeDisabled()
+  await userEvent.click(proceed())
+  expect(proceed()).toBeDisabled()
   finish(false)
-  await vi.waitFor(() => expect(skip()).toBeEnabled())
+  await vi.waitFor(() => expect(proceed()).toBeEnabled())
 })
 
-test('a refused skip logs the reason and is enabled again, with no line on the card', async () => {
+test('a refused folder logs the reason and is enabled again, with no line on the card', async () => {
   const reason = 'the check already holds a loan'
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  cardSkipping(() => Promise.reject(new ApiException(409, reason)))
+  cardMakingFolder(() => Promise.reject(new ApiException(409, reason)))
   await userEvent.click(goal('משכנתא'))
   const before = document.body.textContent
-  await userEvent.click(skip()!)
-  await vi.waitFor(() => expect(skip()).toBeEnabled())
+  await userEvent.click(proceed())
+  await vi.waitFor(() => expect(proceed()).toBeEnabled())
   expect(warn).toHaveBeenCalledWith(expect.stringContaining(reason))
   warn.mockRestore()
   expect(document.body.textContent).toBe(before)

@@ -188,38 +188,77 @@ export interface AwaitingSummary {
   monthly_payment: string | null
 }
 
-export interface CheckSummary {
+/** What the checks list holds of a check of any kind. */
+interface Listed {
   id: string
   created_at: string
-  loan: LoanRequest | null
+  /** Closed by the person; the check is read-only until restored. */
+  archived: boolean
+  /** When the person first wrote to the check and when its latest message came, theirs or the
+   * assistant's; null until the person writes, while the check shows only the opening card. */
+  messages: { first_at: string; last_at: string } | null
+}
+
+/** A check with no loan yet, which is no folder either. */
+export interface NewCheckSummary extends Listed {
+  kind: 'new'
+  /** The check holds a payment ceiling or the person told a finances figure: something its
+   * finances line shows. */
+  has_finances: boolean
+}
+
+/** What the checks list holds of a check with a loan. */
+interface ListedLoan extends Listed {
+  loan: LoanRequest
+  /** The term the person confirmed, in months; null until then. */
+  term_months: number | null
   recommendation: RecommendationSummary | null
   /** Every option the recommendation names is an example nobody can take. */
   recommends_examples_only: boolean
   /** The recommendation's card shows more than one option, so it ranks them; one option alone
    * is evaluated, not recommended. False without a recommendation. */
   compares_options: boolean
-  /** The term the person confirmed, in months; null until then. */
-  term_months: number | null
-  /** Closed by the person; the check is read-only until restored. */
-  archived: boolean
-  /** When the person first wrote to the check and when its latest message came, theirs or the
-   * assistant's; null until the person writes, while the check shows only the opening card. */
-  messages: { first_at: string; last_at: string } | null
-  /** The check holds a payment ceiling or a finances figure: something its finances line shows. */
+  /** The check holds a payment ceiling or the person told a finances figure: something its
+   * finances line shows. */
   has_finances: boolean
   /** Offers waiting on the lender's answer, oldest first. */
   awaiting_offers: AwaitingSummary[]
-  /** A mortgage folder: it never holds a loan, and tracks pasted in it open checks of their own. */
-  folder: boolean
-  /** The one bank a folder's tracks come from, which titles it; null until a loaded track names
-   * one. */
-  folder_lender: string | null
-  /** The mortgage folder this check's track was loaded in, which the list nests it under; null
-   * for a folder and for a check the person opened. */
-  folder_id: string | null
-  /** The loaded track of a check that sits in a folder; null for any other check. */
+}
+
+/** A check of a loan the person opened. */
+export interface LoanCheckSummary extends ListedLoan {
+  kind: 'loan'
+}
+
+/** The check of a track loaded in a mortgage folder, which the list nests under it. */
+export interface TrackCheckSummary extends ListedLoan {
+  kind: 'track'
+  folder_id: string
+  /** The track's line under its folder; null when its stored figures hold no price. */
   track: ListedTrack | null
 }
+
+/** What a folder's tracks owe, pay in their first month and repay together with their interest,
+ * each the sum of the tracks' exact amounts. */
+export interface PlanTotals {
+  balance: string
+  first_payment: string
+  total_paid: string
+}
+
+/** A mortgage folder: it holds no loan, and its tracks are checks of their own. */
+export interface FolderSummary extends Listed {
+  kind: 'folder'
+  /** The one bank the folder's tracks come from, which titles it; null until a loaded track
+   * names one. */
+  lender: string | null
+  /** Over the folder's tracks listed with it, the open ones of a live folder and the archived
+   * ones of an archived folder; null for a folder with none. */
+  totals: PlanTotals | null
+}
+
+/** A check in the checks list, in the shape of its kind, which kind names. */
+export type CheckSummary = NewCheckSummary | LoanCheckSummary | TrackCheckSummary | FolderSummary
 
 /** A loaded mortgage track as its line under its folder shows it. */
 export interface ListedTrack {
@@ -237,10 +276,23 @@ export interface ListedTrack {
   total_paid: string
 }
 
-export interface CheckView {
+/** What a single check's answer holds of a check of any kind. */
+interface Viewed {
   id: string
   created_at: string
-  loan: LoanRequest | null
+  archived: boolean
+}
+
+export interface NewCheckView extends Viewed {
+  kind: 'new'
+  payment_ceiling: string | null
+  ceiling_source: CeilingSource | null
+  finances: Finances
+}
+
+export interface LoanCheckView extends Viewed {
+  kind: 'loan' | 'track'
+  loan: LoanRequest
   term_months: number | null
   payment_ceiling: string | null
   ceiling_source: CeilingSource | null
@@ -248,12 +300,17 @@ export interface CheckView {
   /** Oldest first. */
   options: OptionView[]
   recommendation: RecommendationView | null
-  archived: boolean
-  /** A mortgage folder, which holds no loan. */
-  folder: boolean
-  /** The one bank a folder's tracks come from; null until a loaded track names one. */
-  folder_lender: string | null
 }
+
+/** A mortgage folder, which holds no loan. */
+export interface FolderView extends Viewed {
+  kind: 'folder'
+  /** The one bank the folder's tracks come from; null until a loaded track names one. */
+  lender: string | null
+}
+
+/** One check, in the shape of its kind, which kind names. */
+export type CheckView = NewCheckView | LoanCheckView | FolderView
 
 export interface RecommendationPresented {
   loan_amount: string
@@ -493,16 +550,25 @@ export interface StatementRead {
 }
 
 /** The plan a mortgage folder's form asked for, stored once its tracks load: the amount, the term
- * the plan ran at, the largest first payment asked for (null when a term was given) and the
- * tracks' first payments together. Amounts are decimal strings. */
+ * the plan ran at, the payment ceiling asked for (null when a term was given) and the tracks'
+ * first payments together. Amounts are decimal strings. */
 export interface MortgagePlanned {
   amount: string
   term_months: number
-  payment_limit: string | null
+  payment_ceiling: string | null
   first_payment: string
   /** The bank's offer the plan was priced at; absent for a plan at the market's averages, and in
    * events stored before plans took offers. */
   offer?: MortgageOffer
+}
+
+/** Terms of a mortgage's tracks that its folder's chat changed together. */
+export interface MortgageTermsChanged {
+  changed: { check_id: string; name: string; term_months: number; first_payment: string }[]
+  /** The first payments of all the folder's tracks together after the change. */
+  first_payment: string
+  /** The mortgage's ceiling the change was held against; null when it had none. */
+  payment_ceiling: string | null
 }
 
 /** A bank's offer for a planned mortgage: its name and a rate per track, annual percent, the prime
@@ -606,6 +672,8 @@ export interface AccountData {
   mortgage_market_rates: MarketRates
   /** The averages a bank's offer on a folder's plan form starts at. */
   mortgage_plan_rates: MortgagePlanRates
+  /** The person's finances, the same in each of their checks. */
+  finances: Finances
 }
 
 /** The market's averages for a planned mortgage's three tracks, annual percent: the fixed
@@ -711,6 +779,7 @@ export const CHECK_EVENT_TYPES = [
   'mortgage.folder',
   'statement.read',
   'mortgage.planned',
+  'mortgage.terms_changed',
   'offer.awaiting',
   'offer.identified',
   'offer.unrecognized',
@@ -849,6 +918,7 @@ export type CheckEvent =
   | Sequenced<'track.loaded', TrackLoaded>
   | Sequenced<'mortgage.folder', Record<string, never>>
   | Sequenced<'mortgage.planned', MortgagePlanned>
+  | Sequenced<'mortgage.terms_changed', MortgageTermsChanged>
   | Sequenced<'statement.read', StatementRead>
   | Sequenced<'check.restored', Record<string, never>>
   | Sequenced<'status.shown', Record<string, never>>

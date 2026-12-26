@@ -1,4 +1,4 @@
-import type { CheckSummary, ListedTrack } from '../api/types.ts'
+import type { ListedTrack } from '../api/types.ts'
 /** Every Hebrew label and sentence of the signed-in shell (header, checks list and tabs), and of
  * a mortgage folder's tracks table, which lines its tracks up as the checks list does. */
 import { monthlyPayment as monthlyPaymentText, termText } from '../check/copy.ts'
@@ -9,7 +9,6 @@ import {
   formatMinute,
   formatMonthAfter,
   formatShekels,
-  sumAmounts,
 } from '../money.ts'
 
 export const SIGN_OUT = 'התנתקות'
@@ -57,20 +56,6 @@ export const perMonth = (amount: string) => `${trackAmount(amount)} לחודש`
  * what they repay together with their interest. */
 export const FOLDER_OWED_HINT = 'סכום המשכנתא'
 export const FOLDER_REPAID_HINT = 'סך התשלומים, כולל ריבית'
-/** What a folder's tracks owe together, pay together in a month, and repay together with their
- * interest; each is null while a track lacks its figure: a track being built holds no loan, and
- * one whose stored figures hold no price has no payment and no total. */
-export function trackSums(
-  tracks: CheckSummary[],
-): Record<'owed' | 'monthly' | 'repaid', string | null> {
-  const amounts = tracks.flatMap((track) => (track.loan === null ? [] : [track.loan.amount]))
-  const payments = tracks.flatMap((track) =>
-    track.track === null ? [] : [track.track.first_payment],
-  )
-  const totals = tracks.flatMap((track) => (track.track === null ? [] : [track.track.total_paid]))
-  const sum = (values: string[]) => (values.length === tracks.length ? sumAmounts(values) : null)
-  return { owed: sum(amounts), monthly: sum(payments), repaid: sum(totals) }
-}
 /** A loaded track's kind on its line under its folder, in the abbreviation banks use for it, and
  * in full for the line's tooltip. Key: the rate kind, then whether the track is linked to the
  * CPI. */

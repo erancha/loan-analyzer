@@ -18,6 +18,7 @@ from loan_engine.domain.policy import (
     largest_comfortable_loan,
     lender_tracks,
     market_average,
+    planned_first_payment,
     planned_term,
     planned_tracks,
     proposed_offer_term,
@@ -390,19 +391,32 @@ def test_a_planned_track_under_the_smallest_mortgage_track_is_refused() -> None:
         planned_tracks(Decimal(100000), Decimal("0.5"), 240, FLAT)
 
 
-def test_a_planned_term_is_the_shortest_whose_first_payments_together_are_below_the_limit() -> None:
-    principal, share, limit = Decimal(900000), Decimal("33.33"), Decimal(6000)
-    term = planned_term(principal, share, limit, FLAT)
+def test_a_planned_term_is_the_shortest_whose_first_payments_together_fit_the_ceiling() -> None:
+    principal, share, ceiling = Decimal(900000), Decimal("33.33"), Decimal(6000)
+    term = planned_term(principal, share, ceiling, FLAT)
 
-    def first_payments(months: int) -> Decimal:
-        tracks = planned_tracks(principal, share, months, FLAT)
-        return sum((simulate(t, FLAT).base.first_payment for t in tracks), Decimal(0))
+    def first(months: int) -> Decimal:
+        return planned_first_payment(planned_tracks(principal, share, months, FLAT), FLAT)
 
     assert term % 6 == 0 and term < MAX_MORTGAGE_TERM
-    assert first_payments(term) < limit <= first_payments(term - 6)
+    assert first(term) <= ceiling < first(term - 6)
 
 
-def test_a_planned_term_no_limit_reaches_is_the_longest() -> None:
+def test_a_planned_term_holds_the_first_payment_not_the_linked_tracks_later_ones() -> None:
+    principal, share, ceiling = Decimal(900000), Decimal("33.33"), Decimal(6000)
+    tracks = planned_tracks(principal, share, planned_term(principal, share, ceiling, FLAT), FLAT)
+
+    assert sum((simulate(t, FLAT).base.max_payment for t in tracks), Decimal(0)) > ceiling
+
+
+def test_a_planned_term_takes_a_first_payment_equal_to_the_ceiling() -> None:
+    principal, share = Decimal(900000), Decimal("33.33")
+    exact = planned_first_payment(planned_tracks(principal, share, 240, FLAT), FLAT)
+
+    assert planned_term(principal, share, exact, FLAT) == 240
+
+
+def test_a_planned_term_no_ceiling_fits_is_the_longest() -> None:
     assert planned_term(Decimal(900000), Decimal(30), Decimal(1000), FLAT) == MAX_MORTGAGE_TERM
 
 
@@ -434,7 +448,7 @@ def test_planned_term_searches_at_offered_rates() -> None:
     assert planned_term(principal, share, Decimal(6500), FLAT, dearer) > at_average
 
 
-def test_planned_term_with_offered_rates_over_the_limit_runs_the_longest() -> None:
+def test_planned_term_with_offered_rates_over_the_ceiling_runs_the_longest() -> None:
     assert (
         planned_term(Decimal(900000), Decimal(30), Decimal(1000), FLAT, OFFER) == MAX_MORTGAGE_TERM
     )

@@ -30,9 +30,20 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
 
-from fakes import NOW, PRIME_SIMULATION, PRIME_TRACK, SAMPLE_SIMULATIONS, awaiting_offer
-from loan_agent.application.mortgage_sample import SAMPLE_TEXT
-from loan_agent.domain.models import HELD_TERMS, Check, Finances, LoanRequest, OptionSource
+from fakes import (
+    NOW,
+    PRIME_SIMULATION,
+    PRIME_TRACK,
+    SAMPLE_SIMULATIONS,
+    awaiting_offer,
+    folder_of,
+    is_folder,
+    loan_check,
+    loan_of,
+    new_check,
+    track_seed,
+)
+from loan_agent.domain.models import HELD_TERMS, Finances, LoanRequest, OptionSource
 from loan_agent.platform.api.checks import MAX_STATEMENT_BYTES
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
 from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin
@@ -48,16 +59,7 @@ def test_create_answers_201_with_a_new_check_of_the_signed_in_person(
     assert response.status_code == 201
     check_id = response.json()["id"]
     assert response.json() == {"id": check_id}
-    assert world.checks.rows[check_id] == Check(
-        check_id, DANA.id, NOW, None, None, None, None, Finances()
-    )
-
-
-def test_the_sample_mortgage_is_served_to_a_signed_in_person(client: TestClient) -> None:
-    response = client.get("/api/mortgage-sample")
-
-    assert response.status_code == 200
-    assert response.json() == {"text": SAMPLE_TEXT}
+    assert world.checks.rows[check_id] == new_check(check_id, DANA.id, NOW)
 
 
 def test_account_data_gives_the_averages_a_mortgage_plan_starts_at(
@@ -76,10 +78,8 @@ def test_account_data_gives_the_averages_a_mortgage_plan_starts_at(
 
 def test_list_shows_only_the_persons_checks_newest_first(world: World, client: TestClient) -> None:
     seed_recommended_check(world)
-    world.checks.rows["c-new"] = Check(
-        "c-new", DANA.id, NOW + timedelta(days=1), None, None, None, None, Finances()
-    )
-    world.checks.rows["c-omer"] = Check("c-omer", OMER.id, NOW, None, None, None, None, Finances())
+    world.checks.rows["c-new"] = new_check("c-new", DANA.id, NOW + timedelta(days=1))
+    world.checks.rows["c-omer"] = new_check("c-omer", OMER.id, NOW)
 
     response = client.get("/api/account-data")
 
@@ -99,23 +99,15 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
     assert response.json()["checks"] == [
         {
             "id": "c-new",
+            "kind": "new",
             "created_at": "2026-10-28T09:00:00Z",
-            "loan": None,
-            "term_months": None,
-            "recommendation": None,
-            "recommends_examples_only": False,
-            "compares_options": False,
             "archived": False,
             "messages": None,
-            "has_finances": False,
-            "awaiting_offers": [],
-            "folder": False,
-            "folder_lender": None,
-            "folder_id": None,
-            "track": None,
+            "has_finances": True,
         },
         {
             "id": "c-rec",
+            "kind": "loan",
             "created_at": "2026-10-27T09:00:00Z",
             "loan": {"purpose": "רכב משפחתי", "amount": "120000", "mortgage": False},
             "term_months": 60,
@@ -133,10 +125,6 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
             "messages": None,
             "has_finances": True,
             "awaiting_offers": [],
-            "folder": False,
-            "folder_lender": None,
-            "folder_id": None,
-            "track": None,
         },
     ]
 
@@ -172,7 +160,8 @@ def test_list_says_whether_the_check_holds_a_ceiling_or_a_finances_figure(
     has_finances: bool,
 ) -> None:
     source = None if ceiling is None else "stated"
-    world.checks.rows["c1"] = Check("c1", DANA.id, NOW, None, None, ceiling, source, finances)
+    world.checks.rows["c1"] = new_check("c1", DANA.id, NOW, ceiling, source)
+    world.finances.rows[DANA.id] = finances
 
     [listed] = client.get("/api/account-data").json()["checks"]
 
@@ -246,12 +235,12 @@ def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
     ]
 
     [listed] = client.get("/api/account-data").json()["checks"]
-    assert listed["track"] is None
+    assert listed["kind"] == "loan" and "track" not in listed
 
-    world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
     asyncio.run(world.plans.load("c-folder", "plan-1", HELD_TERMS, NOW, [("c-rec", "מסלול 5")]))
     [listed] = client.get("/api/account-data").json()["checks"]
 
+    assert (listed["kind"], listed["folder_id"]) == ("track", "c-folder")
     assert listed["track"] == {
         "name": "מסלול 5",
         "position": 1,
@@ -263,32 +252,42 @@ def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
     }
 
 
-def test_a_track_whose_load_has_not_recorded_it_is_listed_as_still_being_built(
-    world: World, client: TestClient
-) -> None:
-    """A load saves each track's loan before it records the tracks in the folder's plan, and a
-    load cut short never records them."""
-    seed_recommended_check(world)
-    seeded = world.options.rows["c-rec"][0]
-    world.options.rows["c-rec"] = [replace(seeded, existing=True)]
-    world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
-
-    [listed] = client.get("/api/account-data").json()["checks"]
-
-    assert (listed["folder_id"], listed["track"]) == ("c-folder", None)
-
-
 def test_a_tracks_summary_carries_its_position(world: World, client: TestClient) -> None:
     seed_recommended_check(world)
     seeded = world.options.rows["c-rec"][0]
     world.options.rows["c-rec"] = [replace(seeded, existing=True)]
-    world.checks.rows["c-rec"] = replace(world.checks.rows["c-rec"], folder_id="c-folder")
+    asyncio.run(world.checks.add(track_seed("c-gone", "another-person", NOW)))
     loaded = [("c-gone", "מסלול 1"), ("c-rec", None)]
     asyncio.run(world.plans.load("c-folder", "plan-1", HELD_TERMS, NOW, loaded))
 
     [listed] = client.get("/api/account-data").json()["checks"]
 
     assert (listed["track"]["name"], listed["track"]["position"]) == (None, 2)
+    assert listed["kind"] == "track"
+
+
+def test_a_folder_totals_the_tracks_listed_with_it(world: World, client: TestClient) -> None:
+    seed_recommended_check(world)
+    seeded = replace(world.options.rows["c-rec"][0], existing=True)
+    world.options.rows["c-rec"] = [seeded]
+    world.checks.rows["c-folder"] = new_check("c-folder", DANA.id, NOW).as_folder()
+    asyncio.run(world.checks.add(track_seed("c-second", DANA.id, NOW)))
+    world.options.rows["c-second"] = [replace(seeded, id="o-second")]
+    asyncio.run(world.checks.add(track_seed("c-shut", DANA.id, NOW)))
+    world.options.rows["c-shut"] = [replace(seeded, id="o-shut")]
+    loaded = [("c-rec", "מסלול 1"), ("c-second", "מסלול 2"), ("c-shut", "מסלול 3")]
+    asyncio.run(world.plans.load("c-folder", "plan-1", HELD_TERMS, NOW, loaded))
+    asyncio.run(world.checks.archive("c-shut", NOW))
+
+    listed = client.get("/api/account-data").json()["checks"]
+
+    [folder] = [check for check in listed if check["kind"] == "folder"]
+    assert folder["totals"] == {
+        "balance": str(seeded.principal * 2),
+        "first_payment": str(seeded.summary.first_payment * 2),
+        "total_paid": str(seeded.summary.total_paid * 2),
+    }
+    assert client.get("/api/archived-checks").json()[0]["kind"] == "track"
 
 
 @pytest.mark.parametrize(
@@ -379,11 +378,15 @@ def test_get_shows_the_loan_figures_options_and_the_recommendation(
 def test_a_new_check_has_nothing_set_yet(client: TestClient) -> None:
     check_id = client.post("/api/checks").json()["id"]
     body = client.get(f"/api/checks/{check_id}").json()
-    assert (body["loan"], body["term_months"], body["payment_ceiling"]) == (None, None, None)
-    assert body["finances"] == {"net_fixed_income": None, "fixed_expenses": None}
-    assert body["options"] == []
-    assert body["recommendation"] is None
-    assert body["archived"] is False
+    assert body == {
+        "id": check_id,
+        "kind": "new",
+        "created_at": body["created_at"],
+        "archived": False,
+        "payment_ceiling": None,
+        "ceiling_source": None,
+        "finances": {"net_fixed_income": None, "fixed_expenses": None},
+    }
 
 
 def test_another_persons_check_is_404_like_an_unknown_one(world: World, public_key: Path) -> None:
@@ -522,7 +525,7 @@ def test_the_opening_is_accepted_with_202_and_saves_the_loan(
     world.drain(client)
 
     assert response.status_code == 202
-    assert world.checks.rows[check_id].loan == LoanRequest("רכב", Decimal(45000))
+    assert loan_of(world.checks.rows[check_id]) == LoanRequest("רכב", Decimal(45000))
     assert [event.type for event in world.events.rows[check_id]][:3] == [
         "loan.set",
         "message.user",
@@ -540,7 +543,7 @@ def test_an_opening_marked_a_mortgage_saves_the_loan_as_one(
     world.drain(client)
 
     assert response.status_code == 202
-    assert world.checks.rows[check_id].loan == LoanRequest("רכב", Decimal(45000), mortgage=True)
+    assert loan_of(world.checks.rows[check_id]) == LoanRequest("רכב", Decimal(45000), mortgage=True)
     assert client.get(f"/api/checks/{check_id}").json()["loan"]["mortgage"] is True
 
 
@@ -642,7 +645,8 @@ def test_a_confirmed_term_is_accepted_with_202_and_opens_the_offer_form(
     world: World, client: TestClient
 ) -> None:
     check_id = client.post("/api/checks").json()["id"]
-    world.checks.rows[check_id] = replace(world.checks.rows[check_id], loan=LOAN, term_months=60)
+    new = world.checks.rows[check_id]
+    world.checks.rows[check_id] = loan_check(check_id, new.user_id, NOW, LOAN, term_months=60)
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
 
     response = client.post(f"/api/checks/{check_id}/term-confirmation", json={"text": "אישור"})
@@ -673,7 +677,7 @@ def test_the_runners_replies_on_another_persons_check_are_404(
             ("term-confirmation", {"text": "אישור"}),
         ):
             assert dana.post(f"/api/checks/{omers}/{route}", json=body).status_code == 404
-    assert world.checks.rows[omers].loan is None
+    assert loan_of(world.checks.rows[omers]) is None
     assert world.events.rows == {}
 
 
@@ -858,7 +862,7 @@ def test_no_checkpoint_blob_holds_the_id_token(world: World, client: TestClient)
 
 
 def test_startup_ends_turns_a_stopped_process_left_running(world: World, public_key: Path) -> None:
-    world.checks.rows["c1"] = Check("c1", DANA.id, NOW, None, None, None, None, Finances())
+    world.checks.rows["c1"] = new_check("c1", DANA.id, NOW)
     asyncio.run(world.events.append("c1", "message.user", {"text": "שלום"}))
     asyncio.run(world.events.append("c1", "turn.status", {"status": "running"}))
 
@@ -935,13 +939,28 @@ def test_a_new_check_becomes_a_folder_with_204_and_is_listed_and_viewed_as_one(
     world: World, client: TestClient
 ) -> None:
     check_id = client.post("/api/checks").json()["id"]
-    assert client.get(f"/api/checks/{check_id}").json()["folder"] is False
+    assert client.get(f"/api/checks/{check_id}").json()["kind"] == "new"
 
     assert client.post(f"/api/checks/{check_id}/folder").status_code == 204
 
     (listed,) = client.get("/api/account-data").json()["checks"]
-    assert (listed["id"], listed["folder"]) == (check_id, True)
-    assert client.get(f"/api/checks/{check_id}").json()["folder"] is True
+    assert listed == {
+        "id": check_id,
+        "kind": "folder",
+        "created_at": listed["created_at"],
+        "archived": False,
+        "messages": None,
+        "lender": None,
+        "totals": None,
+    }
+    viewed = client.get(f"/api/checks/{check_id}").json()
+    assert viewed == {
+        "id": check_id,
+        "kind": "folder",
+        "created_at": viewed["created_at"],
+        "archived": False,
+        "lender": None,
+    }
     assert [event.type for event in world.events.rows[check_id]] == ["mortgage.folder"]
 
 
@@ -973,8 +992,8 @@ def test_a_folder_of_a_check_with_a_loan_is_409_and_an_opening_on_a_folder_is_40
 
     assert (refused_folder.status_code, refused_folder.json()["check_id"]) == (409, opened)
     assert (refused_opening.status_code, refused_opening.json()["check_id"]) == (409, folder)
-    assert world.checks.rows[opened].folder is False
-    assert world.checks.rows[folder].loan is None
+    assert not is_folder(world.checks.rows[opened])
+    assert loan_of(world.checks.rows[folder]) is None
     assert [event.type for event in world.events.rows[folder]] == ["mortgage.folder"]
 
 
@@ -988,8 +1007,8 @@ def test_a_folder_of_another_persons_check_is_404_and_of_an_archived_one_409(
         archived = dana.post("/api/checks").json()["id"]
         assert dana.post(f"/api/checks/{archived}/archive").status_code == 204
         assert dana.post(f"/api/checks/{archived}/folder").status_code == 409
-    assert world.checks.rows[omers].folder is False
-    assert world.checks.rows[archived].folder is False
+    assert not is_folder(world.checks.rows[omers])
+    assert not is_folder(world.checks.rows[archived])
 
 
 def test_a_restored_check_takes_messages(world: World, client: TestClient) -> None:
@@ -1103,7 +1122,7 @@ def test_put_term_outside_6_to_84_is_422(world: World, client: TestClient) -> No
 
 def test_put_term_takes_a_mortgage_term_of_3_months(world: World, client: TestClient) -> None:
     mortgage = LoanRequest("משכנתא", Decimal(120000), True)
-    world.checks.rows["c-m"] = Check("c-m", DANA.id, NOW, mortgage, 144, None, None, Finances())
+    world.checks.rows["c-m"] = loan_check("c-m", DANA.id, NOW, mortgage, 144)
 
     response = client.put("/api/checks/c-m/term", json={"term_months": 3})
 
@@ -1259,7 +1278,7 @@ def test_put_finances_names_the_figure_at_fault_with_422(world: World, client: T
         response = client.put(f"/api/checks/{check_id}/finances", json=body)
         assert response.status_code == 422
         assert "fixed_expenses" in response.json()["detail"]
-    assert world.checks.rows[check_id].finances == Finances()
+    assert world.finances.rows == {}
 
 
 def test_put_finances_relays_an_engine_refusal_as_422_and_saves_nothing(
@@ -1273,7 +1292,7 @@ def test_put_finances_relays_an_engine_refusal_as_422_and_saves_nothing(
 
     assert response.status_code == 422
     assert "the profile is not accepted" in response.json()["detail"]
-    assert world.checks.rows[check_id].finances == Finances(Decimal(14000), None)
+    assert world.finances.rows[DANA.id] == Finances(Decimal(14000), None)
 
 
 def test_put_finances_to_an_archived_check_is_409(world: World, client: TestClient) -> None:
@@ -1283,7 +1302,7 @@ def test_put_finances_to_an_archived_check_is_409(world: World, client: TestClie
     response = client.put("/api/checks/c-rec/finances", json={"fixed_expenses": "1"})
 
     assert response.status_code == 409
-    assert world.checks.rows["c-rec"].finances == FINANCES
+    assert world.finances.rows[DANA.id] == FINANCES
 
 
 def test_put_finances_while_a_turn_runs_is_409(
@@ -1329,7 +1348,7 @@ def test_put_finances_of_another_persons_check_is_404(world: World, public_key: 
         for check_id in (omers, "no-such-check"):
             response = dana.put(f"/api/checks/{check_id}/finances", json={"fixed_expenses": "1"})
             assert response.status_code == 404
-    assert world.checks.rows[omers].finances == Finances()
+    assert world.finances.rows == {}
 
 
 def test_the_profile_route_is_gone(client: TestClient) -> None:
@@ -1357,16 +1376,16 @@ def test_a_mortgage_plan_is_accepted_with_202_and_loads_its_tracks(
         second = client.post(f"/api/checks/{folder}/mortgage-plan", json=PLAN)
 
     assert response.status_code == 202
-    assert len([c for c in world.checks.rows.values() if c.folder_id == folder]) == 3
+    assert len([c for c in world.checks.rows.values() if folder_of(c) == folder]) == 3
     assert second.status_code == 409
 
 
 @pytest.mark.parametrize(
     "terms",
-    [{}, {"term_months": 240, "payment_limit": "5000"}],
+    [{}, {"term_months": 240, "payment_ceiling": "5000"}],
     ids=["neither", "both"],
 )
-def test_a_plan_with_both_or_neither_of_a_term_and_a_limit_answers_422(
+def test_a_plan_with_both_or_neither_of_a_term_and_a_ceiling_answers_422(
     world: World, public_key: Path, terms: dict[str, object]
 ) -> None:
     with world.client(public_key) as client:
@@ -1479,7 +1498,7 @@ def test_an_uploaded_statement_is_read_then_loads_on_confirmation(
     assert world.reader.read_texts[0][0] == "Principal 250,000"
     assert len(read) == 1
     assert confirmed.status_code == 202
-    assert len([c for c in world.checks.rows.values() if c.folder_id == folder]) == 1
+    assert len([c for c in world.checks.rows.values() if folder_of(c) == folder]) == 1
 
 
 CORRECTED_TRACK = {

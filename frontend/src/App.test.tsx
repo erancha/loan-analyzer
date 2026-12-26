@@ -38,6 +38,7 @@ const noChecks = {
       market_rates: MARKET_RATES,
       mortgage_market_rates: MARKET_RATES,
       mortgage_plan_rates: PLAN_AVERAGES,
+      finances: { net_fixed_income: null, fixed_expenses: null },
     }),
   'POST /api/checks': () => jsonResponse(201, { id: 'new' }),
 }

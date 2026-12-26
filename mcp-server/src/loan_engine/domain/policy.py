@@ -10,7 +10,7 @@
 - proposed_term(), proposed_offer_term(): the shortest term whose first payment is under a limit
 - planned_tracks(): a mortgage planned for an amount: a prime track at a share of it, and two
   fixed tracks, unlinked and linked to the CPI, at the published averages
-- planned_term(): the shortest term at which a planned mortgage's first payments fit a limit
+- planned_term(): the shortest term at which a planned mortgage's first payment fits a ceiling
 - largest_comfortable_loan(): the largest loan on which a track fits the ceiling at a given term
 - market_average(): the published average rate a track's rate is shown beside
 - rate_against_market(): whether a track's rate today is above, similar to or below that average
@@ -245,17 +245,18 @@ def planned_tracks(
 def planned_term(
     principal: Decimal,
     prime_share: Decimal,
-    payment_limit: Decimal,
+    payment_ceiling: Decimal,
     history: MarketHistory,
     rates: PlanRates | None = None,
 ) -> int:
     """The shortest term, in TERM_STEP-month steps up to a mortgage's longest, at which the
-    first payments of planned_tracks at rates together are below the limit; that longest term
-    when none is."""
+    first payments of planned_tracks at rates together stay within the payment ceiling; that
+    longest term when none does. The ceiling is in today's shekels, and so is the first payment:
+    a linked track's later payments rise only with the CPI."""
     term = _first_term(
         _terms(True),
         lambda term: planned_tracks(principal, prime_share, term, history, rates),
-        lambda tracks: planned_first_payment(tracks, history) < payment_limit,
+        lambda tracks: planned_first_payment(tracks, history) <= payment_ceiling,
     )
     return max_term(True) if term is None else term
 

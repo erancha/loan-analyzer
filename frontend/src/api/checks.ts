@@ -81,7 +81,7 @@ export function sendOffer(id: string, line: string, offer: FormOffer): Promise<v
  * the term. */
 export type MortgagePlan = { amount: string; prime_share: string; offer?: MortgageOffer } & (
   | { term_months: number }
-  | { payment_limit: string }
+  | { payment_ceiling: string }
 )
 
 /** Sends the person's payoff statement, a PDF, to an empty folder: the server reads it as the

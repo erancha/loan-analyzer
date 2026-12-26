@@ -33,7 +33,6 @@ import {
   OPENING_PURPOSE_CHOICES,
   PURPOSE_CHOICES,
   questionLabel,
-  SKIP_TO_FOLDER,
   STAY_CHOICE,
   TERM_BOX_LABEL,
 } from '../check/copy.ts'
@@ -69,9 +68,6 @@ export interface Fill {
   // The button that sent it; null when the recording does not tell which of a card's buttons
   // the person pressed, or when the last entry presses it.
   sent: Sends | null
-  // What the page already shows when the replay reaches this fill from the send before it, where
-  // that is more than the stored events give: a replay that starts at the fill does these first.
-  restores?: Action[]
 }
 
 /**
@@ -162,17 +158,21 @@ function openAwaitingEntries(state: CheckState, offer: AwaitingOffer): Action[] 
 }
 
 /**
- * A folder's plan form filled as the person filled it for the plan its turn stored. The form is
- * open on the amount the opening card gave, so the person goes on step by step, each closed by its
- * button: the amount as it stands; the largest monthly payment, or the term when the plan was
- * given one; and a bank's offer, ticked open, with the bank's name and a rate per track. The part
- * at prime is left as the form opens it, since the plan's event does not hold it.
+ * A folder's plan form filled as the person filled it for the plan its turn stored. The person
+ * opens the form from the folder's note and goes on step by step, each closed by its button: the
+ * amount; the largest monthly payment, or the term when the plan was given one; and a bank's
+ * offer, ticked open, with the bank's name and a rate per track. The part at prime is left as the
+ * form opens it, since the plan's event does not hold it.
  */
 function planFormEntries(planned: MortgagePlanned): Action[] {
   const next: Action = { press: CONTINUE, within: '.plan-form' }
-  const entries: Action[] = [next]
-  if (planned.payment_limit !== null) {
-    entries.push({ box: CEILING_LABEL, value: planned.payment_limit })
+  const entries: Action[] = [
+    { press: FOLDER_PLAN_LINK, within: '.folder-note' },
+    { box: MORTGAGE_PLAN_FORM.amount, value: planned.amount },
+    next,
+  ]
+  if (planned.payment_ceiling !== null) {
+    entries.push({ box: CEILING_LABEL, value: planned.payment_ceiling })
   } else {
     entries.push(
       { tick: 1, within: '.plan-form .calculate-by' },
@@ -196,7 +196,7 @@ function planFormEntries(planned: MortgagePlanned): Action[] {
 /**
  * What the person filled in before one send: batch is what the recording holds from the send's
  * first event up to the turn it starts, turn what the recording holds of that turn, state the
- * check before the send, live the question it may answer, plan the recording's mortgage plan.
+ * check before the send, live the question it may answer.
  * Null for a send that fills nothing: a tap, a chip. An answer on an awaiting offer's card first
  * brings the card into view from the checks list.
  */
@@ -205,7 +205,6 @@ export function fillOf(
   turn: StoredEvent[],
   state: CheckState,
   live: Question | null,
-  plan: MortgagePlanned | null,
 ): Fill | null {
   const [first] = batch
   if (first.type === 'mortgage.folder') {
@@ -213,19 +212,7 @@ export function fillOf(
       tick: OPENING_PURPOSE_CHOICES.indexOf(MORTGAGE_PURPOSE),
       within: '.opening-card',
     }
-    // A folder the recording never plans: the goal alone, and the card's skip button.
-    if (plan === null) {
-      const sent = { sends: '.opening-card', button: SKIP_TO_FOLDER }
-      return { entries: [goal], emptied: false, sent }
-    }
-    // The goal with the amount to plan. The card's button is pressed for real, as an entry and
-    // not as a send, because the page itself carries the amount to the folder's plan form.
-    const entries: Action[] = [
-      goal,
-      { box: OPENING_MODE.loan, value: plan.amount },
-      { press: CONTINUE, within: '.opening-card' },
-    ]
-    return { entries, emptied: false, sent: null }
+    return { entries: [goal], emptied: false, sent: { sends: '.opening-card' } }
   }
   const planned = turn.find((event) => event.type === 'mortgage.planned')
   if (planned !== undefined) {
@@ -233,10 +220,6 @@ export function fillOf(
       entries: planFormEntries(planned.data),
       emptied: false,
       sent: { sends: '.plan-form' },
-      restores: [
-        { press: FOLDER_PLAN_LINK, within: '.folder-note' },
-        { box: MORTGAGE_PLAN_FORM.amount, value: planned.data.amount },
-      ],
     }
   }
   if (first.type === 'loan.set' && state.messages.length === 0) {
@@ -337,10 +320,9 @@ export function fillsOf(recorded: StoredEvent[]): (Fill | null)[] {
   let live: Question | null = null
   let state = initialState
   let sending = true
-  const plan = events.find((event) => event.type === 'mortgage.planned')?.data ?? null
   events.forEach((event, index) => {
     if (sending) {
-      fills.push(fillOf(batchAt(events, index), turnAt(events, index), state, live, plan))
+      fills.push(fillOf(batchAt(events, index), turnAt(events, index), state, live))
     }
     state = reduce(state, event)
     if (event.type === 'question.asked') live = event.data.question

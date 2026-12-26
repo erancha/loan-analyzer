@@ -5,7 +5,7 @@ Core building blocks:
 - account_router: GET /api/account-data, what the page loads once the person is signed in: their
   live checks, how many archived ones they hold, and the market rates every check's offers are
   set against; GET /api/archived-checks, the archived checks, which the page asks for when it
-  shows them; GET /api/mortgage-sample, the sample mortgage a folder offers
+  shows them
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone, /archive,
   /restore and /folder, POST /api/checks/{id}/messages, /market-sample, /methods-question,
   /mortgage-plan, /offer-sample, /prime-average, /schedule, /statement,
@@ -32,7 +32,6 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
 from loan_agent.application.check_tools import ToolError
-from loan_agent.application.mortgage_sample import SAMPLE_TEXT
 from loan_agent.domain.errors import (
     AwaitingOfferNotFoundError,
     CheckArchivedError,
@@ -45,11 +44,19 @@ from loan_agent.domain.errors import (
     PlanNeedsEmptyFolderError,
     StatementNeedsEmptyCheckError,
     StatementNotReadError,
+    TrackChangesInFolderError,
     TurnConflictError,
     TurnLimitError,
     UnreadablePdfError,
 )
-from loan_agent.domain.models import Check, compares_options
+from loan_agent.domain.models import (
+    Check,
+    LoanCheck,
+    Option,
+    TrackCheck,
+    compares_options,
+    plan_totals,
+)
 from loan_agent.domain.models import Recommendation as DomainRecommendation
 from loan_agent.platform.api.auth import CurrentUser
 from loan_agent.platform.api.schemas import (
@@ -60,11 +67,11 @@ from loan_agent.platform.api.schemas import (
     CheckView,
     CreatedCheck,
     FinancesUpdate,
+    ListedLoan,
     MarketRates,
     Message,
     MortgagePlanRates,
     MortgagePlanRequest,
-    MortgageSample,
     Opening,
     PrimeAverage,
     ReadingConfirmation,
@@ -73,10 +80,11 @@ from loan_agent.platform.api.schemas import (
     TermCeiling,
     TermConfirmation,
     TrackSummary,
+    check_summary,
+    check_view,
 )
 from loan_agent.platform.dependencies import AppDeps, Deps, Runner, get_deps
 from loan_agent.ports.engine import EngineError, PrimeMargin
-from loan_agent.ports.repositories import MessageSpan
 
 # The largest statement a person may upload; a bank's payoff statement is well under 1 MB.
 MAX_STATEMENT_BYTES = 5 * 1024 * 1024
@@ -97,32 +105,33 @@ async def _recommends_examples_only(
     return True
 
 
-async def _summary(deps: AppDeps, check: Check, messages: MessageSpan | None) -> CheckSummary:
+async def _listed_loan(deps: AppDeps, check: LoanCheck, held: Option | None) -> ListedLoan:
+    """What the list shows of check's loan; held is the option of the person's own loan, which a
+    track's check holds."""
     recommendation = await deps.recommendations.latest(check.id)
-    options = await deps.options.list(check.id)
-    existing = next((option for option in options if option.existing), None)
     track = None
-    if check.folder_id is not None and existing is not None:
-        # A load saves a track's loan before it records the track in the folder's plan, so a
-        # check in a folder may hold the loan and no place yet; the list shows it as being built.
+    if isinstance(check, TrackCheck) and held is not None:
         placed = await deps.plans.track(check.id)
-        if placed is not None:
-            track = TrackSummary.of(existing, placed)
-    return CheckSummary.of(
-        check,
-        recommendation,
-        await _recommends_examples_only(deps, recommendation),
-        recommendation is not None
-        and compares_options(options, recommendation.named_option_ids, check.term_months),
-        messages,
-        await deps.awaiting.list(check.id),
-        track,
+        assert placed is not None, f"track {check.id} is in no plan"
+        track = TrackSummary.of(held, placed)
+    return ListedLoan(
+        recommendation=recommendation,
+        recommends_examples_only=await _recommends_examples_only(deps, recommendation),
+        compares_options=recommendation is not None
+        and compares_options(
+            await deps.options.list(check.id), recommendation.named_option_ids, check.term_months
+        ),
+        awaiting=await deps.awaiting.list(check.id),
+        track=track,
     )
 
 
 async def _view(deps: AppDeps, check: Check) -> CheckView:
-    return CheckView.of(
-        check, await deps.options.list(check.id), await deps.recommendations.latest(check.id)
+    return check_view(
+        check,
+        await deps.finances.get(check.user_id),
+        await deps.options.list(check.id),
+        await deps.recommendations.latest(check.id),
     )
 
 
@@ -142,6 +151,7 @@ async def account_data(user: CurrentUser, deps: Deps) -> AccountData:
     market = await deps.engine.market_series(1)
     prime = market.prime[-1].value
     return AccountData(
+        finances=await deps.finances.get(user.id),
         checks=await _summaries(deps, user.id, live),
         archived_count=len(held) - len(live),
         market_rates=_market_rates(market.consumer_rate, market.above_consumer_rate_from, prime),
@@ -169,12 +179,6 @@ def _market_rates(average: Decimal, above_from: Decimal, prime: Decimal) -> Mark
     )
 
 
-@account_router.get("/mortgage-sample")
-async def mortgage_sample(user: CurrentUser) -> MortgageSample:
-    """The sample mortgage a mortgage folder offers to fill the chat box with."""
-    return MortgageSample(text=SAMPLE_TEXT)
-
-
 @account_router.get("/archived-checks")
 async def archived_checks(user: CurrentUser, deps: Deps) -> list[CheckSummary]:
     """The archived checks newest first. They are apart from account_data so the page's load
@@ -186,8 +190,33 @@ async def archived_checks(user: CurrentUser, deps: Deps) -> list[CheckSummary]:
 
 
 async def _summaries(deps: AppDeps, user_id: str, checks: Sequence[Check]) -> list[CheckSummary]:
+    """checks as the list shows them. A folder totals its tracks among checks, so a live folder
+    totals its open tracks and an archived folder its archived ones."""
     spans = await deps.events.message_spans(user_id)
-    return [await _summary(deps, check, spans.get(check.id)) for check in checks]
+    finances = await deps.finances.get(user_id)
+    loans: dict[str, ListedLoan] = {}
+    # Key: a folder's id; value: its tracks' own loans as their checks price them.
+    tracks: dict[str, list[Option]] = {}
+    for check in checks:
+        if not isinstance(check, LoanCheck):
+            continue
+        held = next(
+            (option for option in await deps.options.list(check.id) if option.existing), None
+        )
+        loans[check.id] = await _listed_loan(deps, check, held)
+        if isinstance(check, TrackCheck):
+            assert held is not None, f"track {check.id} holds no loan of its own"
+            tracks.setdefault(check.folder_id, []).append(held)
+    return [
+        check_summary(
+            check,
+            spans.get(check.id),
+            finances,
+            loans.get(check.id),
+            plan_totals(tracks[check.id]) if check.id in tracks else None,
+        )
+        for check in checks
+    ]
 
 
 _HALF_PERCENT = Decimal("0.5")
@@ -242,16 +271,16 @@ async def send_mortgage_plan(
 ) -> None:
     """The folder's plan form: the engine plans a mortgage for the amount, and its tracks load
     into the folder with no model call, the plan's text stored as the person's message; they
-    arrive on the event stream as pasted tracks do. 409 for a check that is no folder or a folder
-    that holds a track, 422 with the reason for a plan the engine refuses, and otherwise the
-    errors of a message."""
+    arrive on the event stream as a confirmed statement's tracks do. 409 for a check that is no
+    folder or a folder that holds a track, 422 with the reason for a plan the engine refuses, and
+    otherwise the errors of a message."""
     await runner.send_mortgage_plan(
         user,
         check_id,
         body.amount,
         body.prime_share,
         term_months=body.term_months,
-        payment_limit=body.payment_limit,
+        payment_ceiling=body.payment_ceiling,
         offer=None if body.offer is None else body.offer.planned(),
     )
 
@@ -450,7 +479,8 @@ def register_error_handlers(app: FastAPI) -> None:
             | PlanNeedsEmptyFolderError
             | StatementNeedsEmptyCheckError
             | StatementNotReadError
-            | FolderHoldsNoLoanError,
+            | FolderHoldsNoLoanError
+            | TrackChangesInFolderError,
         )
         return JSONResponse(
             {"detail": str(error), "check_id": error.check_id},
@@ -493,6 +523,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(CheckNotRestorableError, conflict)
     app.add_exception_handler(CheckNotFreshError, conflict)
     app.add_exception_handler(FolderHoldsNoLoanError, conflict)
+    app.add_exception_handler(TrackChangesInFolderError, conflict)
     app.add_exception_handler(PlanNeedsEmptyFolderError, conflict)
     app.add_exception_handler(StatementNeedsEmptyCheckError, conflict)
     app.add_exception_handler(StatementNotReadError, conflict)

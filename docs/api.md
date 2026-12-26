@@ -14,7 +14,8 @@ route under `/api/checks`, and `GET /api/account-data`, needs the session cookie
 [Sign-in](sign-in.md#how-it-works) has the cookie's lifetime and the 401 that ends it. The check
 routes share their errors: 404 for a check, or an awaiting offer, the person does not hold; 409
 while the check runs a turn, on an archived check, for a restore of a check that is open, for a
-folder of a check that holds a loan or a message of the person's, and for an opening on a folder;
+folder of a check that holds a loan or a message of the person's, for an opening on a folder, and
+for a term, a ceiling or an offer saved on a mortgage's track, which changes in its folder alone;
 422 naming the figure, or what the engine or a tool refused; 429 over the message cap, with the
 time of the next allowed message in the body and in `Retry-After`
 ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
@@ -33,18 +34,10 @@ time of the next allowed message in the body and in `Retry-After`
 ### Checks
 
 - `POST /api/checks` — creates an empty check and answers its id (201).
-- `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `checks`, the
-  person's live checks, newest first, each with its loan, term, latest recommendation (with whether
-  it names only examples and whether it ranks more than one option), awaiting offers, whether it is
-  archived, whether it holds a ceiling or a finances figure, `folder`, whether it is a mortgage
-  folder, `folder_lender`, the bank its tracks come from (null until one is named), `folder_id`, the
-  folder a loaded track's check belongs to, `track`, that track's `name` as the bank gives it (null
-  when the person's text left it out), its `position` among its folder's tracks, its rate kind
-  (`fixed`, `prime`, or `changing`), rate today,
-  CPI linkage, first month's payment and `total_paid`, everything it repays with its interest (null
-  for any other check), and `messages`, the times of the
-  person's first message and of the latest message (null before the first); `archived_count`, how
-  many archived checks the person holds; and `market_rates`, the same for every check: the engine's
+- `GET /api/account-data` — what the page loads for a signed-in person, in one answer: `finances`,
+  the person's two monthly figures, the same in each of their checks; `checks`, the
+  person's live checks, newest first; `archived_count`, how many archived checks the person
+  holds; and `market_rates`, the same for every check: the engine's
   latest average bank rate on consumer loans (`average`), the rate over which a rate is above it
   (`above_from`), and the examples the offer form's empty rate boxes show: the average rounded down
   to half a percent (`fixed_example`), and the average less today's prime, rounded down the same way
@@ -53,15 +46,31 @@ time of the next allowed message in the body and in `Retry-After`
   `mortgage_plan_rates` holds the averages a folder's plan form hints at in a bank's offer: the
   fixed unlinked rate (`fixed_rate`), the CPI-linked rate (`linked_rate`), and the entered average
   margin over prime (`prime_margin`, null while none is entered).
+  Each of `checks` has the shape of its kind, which its `kind` names, and every kind has `id`,
+  `created_at`, `archived` and `messages`, the times of the person's first message and of the
+  latest message (null before the first):
+  - `new`, a check with no loan yet: `has_finances`, whether it holds a ceiling or the person
+    told a finances figure.
+  - `loan`, a check of a loan the person opened: `has_finances`, its `loan`, `term_months`, its
+    latest `recommendation` (with whether it names only examples and whether it ranks more than
+    one option) and `awaiting_offers`.
+  - `track`, the check of a track loaded in a mortgage folder: all of `loan`'s, with `folder_id`,
+    its folder, and `track`, the track's `name` as the bank gives it (null when it has none), its
+    `position` among its folder's tracks, its rate kind (`fixed`, `prime` or `changing`), rate
+    today, CPI linkage, first month's payment and `total_paid`, everything it repays with its
+    interest (`track` is null when its stored figures hold no price).
+  - `folder`, a mortgage folder, which holds no loan: `lender`, the bank its tracks come from
+    (null until one is named), and `totals`, what the tracks listed with it owe (`balance`), pay
+    in their first month (`first_payment`) and repay together (`total_paid`), each the sum of
+    the tracks' exact amounts (null for a folder with no track). A live folder totals its open
+    tracks, and an archived folder its archived ones.
 - `GET /api/archived-checks` — the person's archived checks, newest first, each as in `checks`
   above. The page asks for them when it shows them (the archived group unfolded, an archived check
   opened, or no live check), so its load does not pay for checks kept folded away.
-- `GET /api/mortgage-sample` — `text`, the sample mortgage a mortgage folder offers to fill the
-  chat box with: three made-up tracks, which the server loads with no model call when the text
-  is sent as given.
-- `GET /api/checks/{check_id}` — one check with its finances, options and recommendation, and
-  whether it is archived or a mortgage folder, with the folder's lender; 404 for a deleted or
-  unknown check.
+- `GET /api/checks/{check_id}` — one check in the shape of its `kind`: a `new` check with its
+  ceiling and the person's finances; a `loan` or a `track` with those and its loan, term,
+  options and recommendation, a `track` also with its `folder_id`; a `folder` with its `lender`.
+  Every kind has `id`, `created_at` and `archived`. 404 for a deleted or unknown check.
 - `POST /api/checks/{check_id}/clone` — copies an idle check, its conversation and all it
   produced into a new check, and answers the copy's id (201).
 - `POST /api/checks/{check_id}/archive` — closes an idle check (204). A mortgage folder closes
@@ -72,8 +81,9 @@ time of the next allowed message in the body and in `Retry-After`
   the person's a mortgage folder, which holds no loan, and stores `mortgage.folder` (204).
 - `DELETE /api/checks/{check_id}` — removes an idle check, its conversation and all it produced
   (204); [Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap) has the order.
-- `PUT /api/checks/{check_id}/finances` — replaces the figures the body names (net fixed income,
-  fixed expenses) and answers the check, with the ceiling derived once both are known.
+- `PUT /api/checks/{check_id}/finances` — replaces the person's figures the body names (net fixed
+  income, fixed expenses) and answers the check, with this check's ceiling derived once both are
+  known; the person's other checks keep their ceilings.
 - `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 84 months (1 to
   360 for a mortgage), with a ceiling typed beside it (204).
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}` — the reading the person confirms
@@ -106,12 +116,13 @@ that holds an option or an awaiting offer, reach the model, and only those count
   else, 422 with the reason for a figure the engine refuses.
 - `POST /api/checks/{check_id}/mortgage-plan` — the plan form of an empty mortgage folder: `amount`,
   `prime_share` (percent of the amount at a prime rate, 0 to 66.66, two decimals at most) and
-  exactly one of `term_months` (1 to 360) and `payment_limit` (the largest first payment of all
-  tracks together), and optionally a bank's `offer`: its `lender` (1 to 40 characters, not blank),
+  exactly one of `term_months` (1 to 360) and `payment_ceiling` (the first payment of all
+  tracks together stays within it), and optionally a bank's `offer`: its `lender` (1 to 40
+  characters, not blank),
   `fixed_rate` and `linked_rate` (0 to 30) and `prime_margin` (−1.5 to 20, negative under prime),
   two decimals at most. The engine plans the tracks, at the offer's rates when there is one ([domain
-  rules](domain-rules.md#a-planned-mortgage)); the plan is stored as the person's message, in the
-  text a pasted mortgage has, and its tracks load as checks of their own with no model call (an
+  rules](domain-rules.md#a-planned-mortgage)); the plan is stored as the person's message, one
+  line of figures per track, and its tracks load as checks of their own with no model call (an
   offer's are then compared with the market's averages as a table in the conversation),
   uncounted, followed by `mortgage.planned`, what the plan asked for, the offer included. With an
   offer, the text and the folder's lender name that bank. Answers 202; 409 for a check that is no
@@ -209,8 +220,9 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   payments at that term; with `mortgage`, up to 360 months.
 - `propose_offer_term` — the same search for one real offer, up to the longest term it allows.
 - `plan_mortgage` — a new mortgage for an amount as a few tracks, at a term or at the shortest
-  term whose first payments together are below a limit, or the longest when none is, with the
-  tracks' first payments together ([domain rules](domain-rules.md#a-planned-mortgage)).
+  term whose first payments together stay within a ceiling, or the longest when none does, with
+  the tracks' first payments together
+  ([domain rules](domain-rules.md#a-planned-mortgage)).
 - `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which the highest
   payment of both unlinked suggested tracks in today's calculation is at or below a ceiling, or
   with `any_track` that of at least one; null when none is. With `mortgage` the search runs up

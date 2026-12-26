@@ -104,14 +104,13 @@ test('the demo lists the check with the loan and term the replay has set so far'
     noEntry,
   )
   const [empty] = (await (await backend.fetch('/api/account-data')).json()).checks
-  expect(empty).toMatchObject({
+  expect(empty).toEqual({
     id: 'demo',
-    loan: null,
-    term_months: null,
-    recommendation: null,
-    compares_options: false,
+    created_at: empty.created_at,
+    kind: 'new',
     archived: false,
     messages: null,
+    has_finances: false,
   })
 
   const played = createDemoBackend(recording, PACE, noEntry)
@@ -170,6 +169,7 @@ test('the demo lists the offers still awaiting their lender, each in its first p
   const direct = { ...unpaid, awaiting_id: 'a-2', lender: 'מימון ישיר' }
   const bank = { ...unpaid, awaiting_id: 'a-3', lender: 'בנק' }
   const events = [
+    withSeq(loanSet, 0),
     userMessage(1, '969 שח קבוע'),
     turnStatus(2, 'running'),
     offerAwaiting(3, awaitingAvis),

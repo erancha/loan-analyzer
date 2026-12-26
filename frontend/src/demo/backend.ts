@@ -6,6 +6,8 @@ import type {
   MortgagePlanRates,
   OptionSaved,
   CheckSummary,
+  ListedTrack,
+  TrackCheckSummary,
   RecommendationPresented,
   User,
 } from '../api/types.ts'
@@ -14,11 +16,10 @@ import { listedTitle, REPLY_HEADINGS } from '../check/copy.ts'
 import { initialState, reduce } from '../check/events.ts'
 import type { ChatEntry, CheckState } from '../check/events.ts'
 import { hasFinancialDetails } from '../check/FinancesPanel.tsx'
-import { exceeds, subtractAmounts, wholeShekels } from '../money.ts'
+import { exceeds, subtractAmounts, sumAmounts, wholeShekels } from '../money.ts'
 import { nameNumber, TABS } from '../shell/copy.ts'
 import { createDemoClock } from './clock.ts'
 import { replayActs } from './fillBox.ts'
-import { FIND_EVERY_MS, FIND_TRIES } from './gate.ts'
 import { datedNow, endsSend, type Fill, fillsOf, STARTED_AT } from './fills.ts'
 
 /**
@@ -218,16 +219,34 @@ function awaitingOf(events: StoredEvent[]): AwaitingSummary[] {
   return [...awaiting.values()]
 }
 
-/** A check as the checks list shows it, from the events it holds so far. */
+/** A check as the checks list shows it, from the events it holds so far: a folder once it is
+ * marked one, a loan's check once it holds a loan, and a new check until then. */
 function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckSummary {
-  const recommendation = latestOf(events, 'recommendation.presented')
-  const loan = latestOf(events, 'loan.set')
-  const term = latestOf(events, 'term.set')
-  const finances = latestOf(events, 'finances.updated')
-  return {
+  const listed = {
     id,
     created_at: createdAt,
-    loan: loan === undefined ? null : loan.data,
+    archived: false,
+    // The recording holds no times, so a started check dates its messages by its creation.
+    messages: events.some((event) => event.type === 'message.user')
+      ? { first_at: createdAt, last_at: createdAt }
+      : null,
+  }
+  if (events.some((event) => event.type === 'mortgage.folder')) {
+    return { ...listed, kind: 'folder', lender: null, totals: null }
+  }
+  const loan = latestOf(events, 'loan.set')
+  const finances = latestOf(events, 'finances.updated')
+  const has_finances =
+    latestOf(events, 'ceiling.set') !== undefined ||
+    (finances !== undefined &&
+      hasFinancialDetails(finances.data.finances, finances.data.payment_ceiling))
+  if (loan === undefined) return { ...listed, kind: 'new', has_finances }
+  const recommendation = latestOf(events, 'recommendation.presented')
+  const term = latestOf(events, 'term.set')
+  return {
+    ...listed,
+    kind: 'loan',
+    loan: loan.data,
     recommendation:
       recommendation === undefined
         ? null
@@ -246,20 +265,8 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
     compares_options:
       recommendation !== undefined && comparesOptions(events.reduce(reduce, initialState)),
     term_months: term === undefined ? null : term.data.term_months,
-    archived: false,
-    // The recording holds no times, so a started check dates its messages by its creation.
-    messages: events.some((event) => event.type === 'message.user')
-      ? { first_at: createdAt, last_at: createdAt }
-      : null,
-    has_finances:
-      latestOf(events, 'ceiling.set') !== undefined ||
-      (finances !== undefined &&
-        hasFinancialDetails(finances.data.finances, finances.data.payment_ceiling)),
+    has_finances,
     awaiting_offers: awaitingOf(events),
-    folder: events.some((event) => event.type === 'mortgage.folder'),
-    folder_lender: null,
-    folder_id: null,
-    track: null,
   }
 }
 
@@ -270,16 +277,18 @@ function trackSummaryOf(
   position: number,
   folderId: string,
   createdAt: string,
-): CheckSummary {
+): TrackCheckSummary & { track: ListedTrack } {
   const loaded = latestOf(track.events, 'track.loaded')
   const priced = latestOf(track.events, 'recommendation.presented')?.data.preferred
-  if (loaded === undefined || priced === undefined || priced === null) {
-    throw new Error(`the recorded track ${track.id} lacks its loading or its priced option`)
+  const listed = summaryOf(track.id, createdAt, track.events)
+  if (loaded === undefined || priced === undefined || priced === null || listed.kind !== 'loan') {
+    throw new Error(`the recorded track ${track.id} lacks its loan, loading or priced option`)
   }
   const { name, rate_kind, rate_today, cpi_linked } = loaded.data
   const { first_payment, total_paid } = priced.figures
   return {
-    ...summaryOf(track.id, createdAt, track.events),
+    ...listed,
+    kind: 'track',
     folder_id: folderId,
     track: { name, position, rate_kind, rate_today, cpi_linked, first_payment, total_paid },
   }
@@ -310,20 +319,27 @@ function positionsOf(tracks: RecordedTrack[]): number[] {
   return numbers.map((_, index) => placed.indexOf(index) + 1)
 }
 
-/** A folder with its tracks loaded as the checks list shows it, titled by their bank, then the
- * tracks. */
+/** A folder with its tracks loaded as the checks list shows it, titled by their bank and
+ * totalling them as the agent does, then the tracks. */
 function folderListed(
   id: string,
   createdAt: string,
   events: StoredEvent[],
   tracks: RecordedTrack[],
 ): CheckSummary[] {
+  const folder = summaryOf(id, createdAt, events)
+  if (folder.kind !== 'folder') throw new Error(`the recorded check ${id} is no folder`)
   const lender = latestOf(tracks[0].events, 'track.loaded')?.data.lender ?? null
   const positions = positionsOf(tracks)
-  return [
-    { ...summaryOf(id, createdAt, events), folder_lender: lender },
-    ...tracks.map((track, index) => trackSummaryOf(track, positions[index], id, createdAt)),
-  ]
+  const listed = tracks.map((track, index) =>
+    trackSummaryOf(track, positions[index], id, createdAt),
+  )
+  const totals = {
+    balance: sumAmounts(listed.map(({ loan }) => loan.amount)),
+    first_payment: sumAmounts(listed.map(({ track }) => track.first_payment)),
+    total_paid: sumAmounts(listed.map(({ track }) => track.total_paid)),
+  }
+  return [{ ...folder, lender, totals }, ...listed]
 }
 
 type Listener = (frame: MessageEvent<string>) => void
@@ -341,8 +357,6 @@ function examplesOnly({ preferred, alternative }: RecommendationPresented): bool
 type Step = { waitMs: number } & (
   | { kind: 'entry'; entry: Entry }
   | { kind: 'gate'; target: Action | Sends }
-  // Done only by a replay that starts at its fill: see Fill.restores.
-  | { kind: 'restore'; entry: Action }
   | { kind: 'clear' }
   | { kind: 'delta'; messageId: string; text: string }
   | { kind: 'event'; event: StoredEvent }
@@ -482,7 +496,6 @@ function stepsOf(events: StoredEvent[], pace: Pace, mode: Mode, closing: Action[
       if (fill === null) {
         waitMs += pace.sendMs
       } else {
-        for (const entry of fill.restores ?? []) steps.push({ waitMs: 0, kind: 'restore', entry })
         // The empty form shows for the full pause before the person starts on it.
         steps.push(...fillSteps(fill, pace.pauseMs, pace, mode))
         const filled = fill.entries.length > 0
@@ -563,7 +576,7 @@ function resumePoint(steps: Step[], startMs: number): { index: number; atMs: num
     atMs += durationOf(steps[index])
     index += 1
   }
-  const filling = (step: Step) => ['entry', 'gate', 'clear', 'restore'].includes(step.kind)
+  const filling = (step: Step) => ['entry', 'gate', 'clear'].includes(step.kind)
   while (index > 0 && filling(steps[index - 1])) {
     index -= 1
     atMs -= durationOf(steps[index])
@@ -685,33 +698,13 @@ export function createDemoBackend(
     .flatMap((step) => (step.kind === 'event' ? [step.event] : []))
   const clock = createDemoClock(resume.atMs)
 
-  /** Does a restoring entry once the page has rendered the control it lands on. */
-  async function restore(entry: Action) {
-    for (let tries = 1; ; tries += 1) {
-      try {
-        showEntry(entry)
-        return
-      } catch (error) {
-        if (tries === FIND_TRIES) throw error
-        await new Promise((resolve) => setTimeout(resolve, FIND_EVERY_MS))
-      }
-    }
-  }
-
   async function play() {
-    // Whether the replay has played a step of its own, so the page holds what a fill starts from.
-    let reached = resume.index === 0
     let clear = () => {}
     // Driving, the gap's circle stays until the next step asks for the visitor's gesture.
     let uncircle = () => {}
     for (const [offset, step] of steps.slice(resume.index).entries()) {
       at = resume.index + offset
       await wait(step.waitMs)
-      if (step.kind === 'restore') {
-        if (!reached) await restore(step.entry)
-        continue
-      }
-      reached = true
       // Rushed, a tap's sign would outlast the step and stay over the end panel.
       if (step.kind === 'entry' && !(rushing && 'points' in step.entry)) {
         const undo = showEntry(step.entry)
@@ -770,20 +763,9 @@ export function createDemoBackend(
 
   /** A folder as its track's opening note reads it, to title its link back to the folder. */
   function folderView(folder: CheckSummary): CheckView {
-    return {
-      id: folder.id,
-      created_at: folder.created_at,
-      loan: null,
-      term_months: null,
-      payment_ceiling: null,
-      ceiling_source: null,
-      finances: { net_fixed_income: null, fixed_expenses: null },
-      options: [],
-      recommendation: null,
-      archived: false,
-      folder: folder.folder,
-      folder_lender: folder.folder_lender,
-    }
+    if (folder.kind !== 'folder') throw new Error(`the check ${folder.id} is no folder`)
+    const { id, created_at, archived, lender } = folder
+    return { id, created_at, archived, kind: 'folder', lender }
   }
 
   const accepted = () => new Response(null, { status: 202 })
@@ -796,6 +778,7 @@ export function createDemoBackend(
         market_rates: MARKET_RATES,
         mortgage_market_rates: MORTGAGE_MARKET_RATES,
         mortgage_plan_rates: MORTGAGE_PLAN_RATES,
+        finances: { net_fixed_income: null, fixed_expenses: null },
       }),
     ...Object.fromEntries(
       TURN_ROUTES.map((route) => [`POST /api/checks/${DEMO_CHECK_ID}/${route}`, accepted]),

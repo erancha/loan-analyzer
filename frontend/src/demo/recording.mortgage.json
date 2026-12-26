@@ -27,21 +27,21 @@
           {
             "name": "מסלול 1",
             "amount": "333350",
-            "check_id": "9d951483-dadf-4e19-b20c-2e3114b5b631",
+            "check_id": "cee56032-bada-4b1b-8c87-a257c0aa6218",
             "position": 1,
             "term_months": 186
           },
           {
             "name": "מסלול 2",
             "amount": "333300",
-            "check_id": "362a04e2-bace-4100-9ea4-b370fcde1c8f",
+            "check_id": "d5aacf86-661c-4470-856b-73611b7c9e0f",
             "position": 2,
             "term_months": 186
           },
           {
             "name": "מסלול 3",
             "amount": "333350",
-            "check_id": "660e6e01-9589-4a17-bb91-e14937e0efa1",
+            "check_id": "41f4467a-8c19-47f8-817b-84afe48732a8",
             "position": 3,
             "term_months": 186
           }
@@ -62,7 +62,7 @@
         "amount": "1000000",
         "term_months": 186,
         "first_payment": "7393.74",
-        "payment_limit": "7500"
+        "payment_ceiling": "7500"
       }
     },
     {
@@ -110,7 +110,7 @@
         "offer": true,
         "totals": {
           "difference": "29873",
-          "first_payment": "7393",
+          "first_payment": "7394",
           "first_payment_at_average": "7241"
         }
       }
@@ -126,7 +126,7 @@
   "source": null,
   "tracks": [
     {
-      "id": "9d951483-dadf-4e19-b20c-2e3114b5b631",
+      "id": "cee56032-bada-4b1b-8c87-a257c0aa6218",
       "events": [
         {
           "seq": 1,
@@ -147,7 +147,7 @@
             "cpi_linked": false,
             "rate_today": "4.92",
             "term_months": 186,
-            "source_check_id": "9813a0b7-bea7-4ac1-b581-c3c1bf479542",
+            "source_check_id": "3a7d34ed-75a2-42d1-8d18-4ca6ae0b7cae",
             "next_change_month": null
           }
         },
@@ -1694,7 +1694,7 @@
                 }
               ],
               "cpi_as_of": "2026-11-01",
-              "rate_as_of": "2026-12-23",
+              "rate_as_of": "2026-12-26",
               "total_paid": "477107.93",
               "first_payment": "2565.10",
               "max_base_payment": "2565.10"
@@ -1709,7 +1709,7 @@
               },
               "cpi_as_of": "2026-11-01",
               "worst_end": null,
-              "rate_as_of": "2026-12-23",
+              "rate_as_of": "2026-12-26",
               "total_paid": "477107.93",
               "balloon_due": null,
               "worst_start": null,
@@ -1721,7 +1721,7 @@
               "worst_peak_payment": null
             },
             "existing": true,
-            "option_id": "844c003d-bc7f-411a-a336-424b77589143",
+            "option_id": "a0febd1f-7196-4a55-8844-de465fdd283b",
             "offer_date": null,
             "max_term_months": null
           }
@@ -1756,7 +1756,7 @@
                 },
                 "cpi_as_of": "2026-11-01",
                 "worst_end": null,
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "477107.93",
                 "balloon_due": null,
                 "worst_start": null,
@@ -1768,7 +1768,7 @@
                 "worst_peak_payment": null
               },
               "existing": true,
-              "option_id": "844c003d-bc7f-411a-a336-424b77589143",
+              "option_id": "a0febd1f-7196-4a55-8844-de465fdd283b",
               "offer_date": null,
               "max_term_months": null
             },
@@ -1782,7 +1782,7 @@
       ]
     },
     {
-      "id": "362a04e2-bace-4100-9ea4-b370fcde1c8f",
+      "id": "d5aacf86-661c-4470-856b-73611b7c9e0f",
       "events": [
         {
           "seq": 1,
@@ -1803,7 +1803,7 @@
             "cpi_linked": false,
             "rate_today": "4.46",
             "term_months": 186,
-            "source_check_id": "9813a0b7-bea7-4ac1-b581-c3c1bf479542",
+            "source_check_id": "3a7d34ed-75a2-42d1-8d18-4ca6ae0b7cae",
             "next_change_month": null
           }
         },
@@ -3350,7 +3350,7 @@
                 }
               ],
               "cpi_as_of": "2026-11-01",
-              "rate_as_of": "2026-12-23",
+              "rate_as_of": "2026-12-26",
               "total_paid": "462269.13",
               "first_payment": "2485.32",
               "max_base_payment": "2485.32"
@@ -3365,7 +3365,7 @@
               },
               "cpi_as_of": "2026-11-01",
               "worst_end": null,
-              "rate_as_of": "2026-12-23",
+              "rate_as_of": "2026-12-26",
               "total_paid": "462269.13",
               "balloon_due": null,
               "worst_start": null,
@@ -3377,7 +3377,7 @@
               "worst_peak_payment": null
             },
             "existing": true,
-            "option_id": "5ef621bc-b740-4c34-b480-decfec54215d",
+            "option_id": "4696f689-81cb-43ee-ae40-22141a4d3f97",
             "offer_date": null,
             "max_term_months": null
           }
@@ -3412,7 +3412,7 @@
                 },
                 "cpi_as_of": "2026-11-01",
                 "worst_end": null,
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "462269.13",
                 "balloon_due": null,
                 "worst_start": null,
@@ -3424,7 +3424,7 @@
                 "worst_peak_payment": null
               },
               "existing": true,
-              "option_id": "5ef621bc-b740-4c34-b480-decfec54215d",
+              "option_id": "4696f689-81cb-43ee-ae40-22141a4d3f97",
               "offer_date": null,
               "max_term_months": null
             },
@@ -3438,7 +3438,7 @@
       ]
     },
     {
-      "id": "660e6e01-9589-4a17-bb91-e14937e0efa1",
+      "id": "41f4467a-8c19-47f8-817b-84afe48732a8",
       "events": [
         {
           "seq": 1,
@@ -3459,7 +3459,7 @@
             "cpi_linked": true,
             "rate_today": "3.59",
             "term_months": 186,
-            "source_check_id": "9813a0b7-bea7-4ac1-b581-c3c1bf479542",
+            "source_check_id": "3a7d34ed-75a2-42d1-8d18-4ca6ae0b7cae",
             "next_change_month": null
           }
         },
@@ -5006,7 +5006,7 @@
                 }
               ],
               "cpi_as_of": "2026-11-01",
-              "rate_as_of": "2026-12-23",
+              "rate_as_of": "2026-12-26",
               "total_paid": "509731.60",
               "first_payment": "2343.32",
               "max_base_payment": "3179.93"
@@ -5021,7 +5021,7 @@
               },
               "cpi_as_of": "2026-11-01",
               "worst_end": null,
-              "rate_as_of": "2026-12-23",
+              "rate_as_of": "2026-12-26",
               "total_paid": "509731.60",
               "balloon_due": null,
               "worst_start": null,
@@ -5033,7 +5033,7 @@
               "worst_peak_payment": null
             },
             "existing": true,
-            "option_id": "ce11e415-62b4-44eb-af61-2d63d52be11c",
+            "option_id": "4d0a6d89-cfff-46bf-865b-1240d01857cc",
             "offer_date": null,
             "max_term_months": null
           }
@@ -5068,7 +5068,7 @@
                 },
                 "cpi_as_of": "2026-11-01",
                 "worst_end": null,
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "509731.60",
                 "balloon_due": null,
                 "worst_start": null,
@@ -5080,7 +5080,7 @@
                 "worst_peak_payment": null
               },
               "existing": true,
-              "option_id": "ce11e415-62b4-44eb-af61-2d63d52be11c",
+              "option_id": "4d0a6d89-cfff-46bf-865b-1240d01857cc",
               "offer_date": null,
               "max_term_months": null
             },
@@ -5123,21 +5123,21 @@
             {
               "name": "מסלול 1",
               "amount": "333350",
-              "check_id": "af951c7c-b1ba-443e-9129-e5e7d5641935",
+              "check_id": "8439ed1c-9b76-4d80-8d95-66e5f8850221",
               "position": 1,
               "term_months": 360
             },
             {
               "name": "מסלול 2",
               "amount": "333300",
-              "check_id": "755e46b0-cf14-4589-aba6-a7b3854127cb",
+              "check_id": "614d15cf-991f-42b0-96ed-e6fc9e36b502",
               "position": 2,
               "term_months": 360
             },
             {
               "name": "מסלול 3",
               "amount": "333350",
-              "check_id": "ad67a9de-14f1-4ab7-a844-be45224d6844",
+              "check_id": "678f1581-e1a4-4300-8818-8e4c14612e05",
               "position": 3,
               "term_months": 360
             }
@@ -5158,7 +5158,7 @@
           "amount": "1000000",
           "term_months": 360,
           "first_payment": "4970.29",
-          "payment_limit": "5000"
+          "payment_ceiling": "5000"
         }
       },
       {
@@ -5221,7 +5221,7 @@
     ],
     "tracks": [
       {
-        "id": "af951c7c-b1ba-443e-9129-e5e7d5641935",
+        "id": "8439ed1c-9b76-4d80-8d95-66e5f8850221",
         "events": [
           {
             "seq": 1,
@@ -5242,7 +5242,7 @@
               "cpi_linked": false,
               "rate_today": "4.92",
               "term_months": 360,
-              "source_check_id": "2d6255c7-7c28-48d9-b1bc-cae1e72d1ff6",
+              "source_check_id": "a4c85b95-bf96-4a22-8862-e230846b470e",
               "next_change_month": null
             }
           },
@@ -8181,7 +8181,7 @@
                   }
                 ],
                 "cpi_as_of": "2026-11-01",
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "638363.55",
                 "first_payment": "1773.23",
                 "max_base_payment": "1773.23"
@@ -8196,7 +8196,7 @@
                 },
                 "cpi_as_of": "2026-11-01",
                 "worst_end": null,
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "638363.55",
                 "balloon_due": null,
                 "worst_start": null,
@@ -8208,7 +8208,7 @@
                 "worst_peak_payment": null
               },
               "existing": true,
-              "option_id": "f8fb0c7a-d071-4557-bd5c-a0e995f2d407",
+              "option_id": "1a4f55e3-c9d4-4e89-954a-f56efb65b223",
               "offer_date": null,
               "max_term_months": null
             }
@@ -8243,7 +8243,7 @@
                   },
                   "cpi_as_of": "2026-11-01",
                   "worst_end": null,
-                  "rate_as_of": "2026-12-23",
+                  "rate_as_of": "2026-12-26",
                   "total_paid": "638363.55",
                   "balloon_due": null,
                   "worst_start": null,
@@ -8255,7 +8255,7 @@
                   "worst_peak_payment": null
                 },
                 "existing": true,
-                "option_id": "f8fb0c7a-d071-4557-bd5c-a0e995f2d407",
+                "option_id": "1a4f55e3-c9d4-4e89-954a-f56efb65b223",
                 "offer_date": null,
                 "max_term_months": null
               },
@@ -8269,7 +8269,7 @@
         ]
       },
       {
-        "id": "755e46b0-cf14-4589-aba6-a7b3854127cb",
+        "id": "614d15cf-991f-42b0-96ed-e6fc9e36b502",
         "events": [
           {
             "seq": 1,
@@ -8290,7 +8290,7 @@
               "cpi_linked": false,
               "rate_today": "4.46",
               "term_months": 360,
-              "source_check_id": "2d6255c7-7c28-48d9-b1bc-cae1e72d1ff6",
+              "source_check_id": "a4c85b95-bf96-4a22-8862-e230846b470e",
               "next_change_month": null
             }
           },
@@ -11229,7 +11229,7 @@
                   }
                 ],
                 "cpi_as_of": "2026-11-01",
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "605113.13",
                 "first_payment": "1680.87",
                 "max_base_payment": "1680.87"
@@ -11244,7 +11244,7 @@
                 },
                 "cpi_as_of": "2026-11-01",
                 "worst_end": null,
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "605113.13",
                 "balloon_due": null,
                 "worst_start": null,
@@ -11256,7 +11256,7 @@
                 "worst_peak_payment": null
               },
               "existing": true,
-              "option_id": "72acacb1-ef98-4fb3-8bde-2f3e81848c1c",
+              "option_id": "a90d03c1-a4a8-4416-9d90-c19fe7637365",
               "offer_date": null,
               "max_term_months": null
             }
@@ -11291,7 +11291,7 @@
                   },
                   "cpi_as_of": "2026-11-01",
                   "worst_end": null,
-                  "rate_as_of": "2026-12-23",
+                  "rate_as_of": "2026-12-26",
                   "total_paid": "605113.13",
                   "balloon_due": null,
                   "worst_start": null,
@@ -11303,7 +11303,7 @@
                   "worst_peak_payment": null
                 },
                 "existing": true,
-                "option_id": "72acacb1-ef98-4fb3-8bde-2f3e81848c1c",
+                "option_id": "a90d03c1-a4a8-4416-9d90-c19fe7637365",
                 "offer_date": null,
                 "max_term_months": null
               },
@@ -11317,7 +11317,7 @@
         ]
       },
       {
-        "id": "ad67a9de-14f1-4ab7-a844-be45224d6844",
+        "id": "678f1581-e1a4-4300-8818-8e4c14612e05",
         "events": [
           {
             "seq": 1,
@@ -11338,7 +11338,7 @@
               "cpi_linked": true,
               "rate_today": "3.59",
               "term_months": 360,
-              "source_check_id": "2d6255c7-7c28-48d9-b1bc-cae1e72d1ff6",
+              "source_check_id": "a4c85b95-bf96-4a22-8862-e230846b470e",
               "next_change_month": null
             }
           },
@@ -14277,7 +14277,7 @@
                   }
                 ],
                 "cpi_as_of": "2026-11-01",
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "744847.66",
                 "first_payment": "1516.19",
                 "max_base_payment": "2741.84"
@@ -14292,7 +14292,7 @@
                 },
                 "cpi_as_of": "2026-11-01",
                 "worst_end": null,
-                "rate_as_of": "2026-12-23",
+                "rate_as_of": "2026-12-26",
                 "total_paid": "744847.66",
                 "balloon_due": null,
                 "worst_start": null,
@@ -14304,7 +14304,7 @@
                 "worst_peak_payment": null
               },
               "existing": true,
-              "option_id": "d1524717-b49f-40db-8d62-8af9895314a7",
+              "option_id": "f8be2aec-f3eb-4b69-a55c-b82110b05938",
               "offer_date": null,
               "max_term_months": null
             }
@@ -14339,7 +14339,7 @@
                   },
                   "cpi_as_of": "2026-11-01",
                   "worst_end": null,
-                  "rate_as_of": "2026-12-23",
+                  "rate_as_of": "2026-12-26",
                   "total_paid": "744847.66",
                   "balloon_due": null,
                   "worst_start": null,
@@ -14351,7 +14351,7 @@
                   "worst_peak_payment": null
                 },
                 "existing": true,
-                "option_id": "d1524717-b49f-40db-8d62-8af9895314a7",
+                "option_id": "f8be2aec-f3eb-4b69-a55c-b82110b05938",
                 "offer_date": null,
                 "max_term_months": null
               },

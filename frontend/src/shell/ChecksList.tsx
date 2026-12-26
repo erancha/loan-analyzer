@@ -1,5 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { CheckSummary } from '../api/types.ts'
+import type { ReactNode } from 'react'
+import { withLoan } from '../api/kinds.ts'
+import type {
+  AwaitingSummary,
+  CheckSummary,
+  LoanCheckSummary,
+  NewCheckSummary,
+  TrackCheckSummary,
+} from '../api/types.ts'
 import { CHIP_EXAMPLE, listedTitle, termText } from '../check/copy.ts'
 import { withValues } from '../check/emphasis.tsx'
 import {
@@ -31,7 +39,6 @@ import {
   perMonth,
   trackAmount,
   tracksCount,
-  trackSums,
 } from './copy.ts'
 import { Icon } from './Icon.tsx'
 import { trackCells } from './trackCells.tsx'
@@ -75,25 +82,27 @@ export function AwaitingCount({
   )
 }
 
-/** Whether the check holds the person's work: a message, a loan, as a loaded mortgage track
- * holds with no message of the person, or the folder mark, which a mortgage folder holds before
- * any message. */
+/** Whether the check holds the person's work: a message, or anything that makes it more than a
+ * new check, which a loan's check, a track and a mortgage folder are before any message. */
 function holdsWork(check: CheckSummary): boolean {
-  return check.messages !== null || check.loan !== null || check.folder
+  return check.kind !== 'new' || check.messages !== null
 }
 
 /** A live check with no work and no finances: it shows the opening card and holds nothing. */
 export function isUnused(check: CheckSummary): boolean {
-  return !check.archived && !holdsWork(check) && !check.has_finances
+  return check.kind === 'new' && !check.archived && !holdsWork(check) && !check.has_finances
 }
 
 /** The checks of group that are the tracks of folder, which the list nests under it by their
- * position in the folder; a track still being built, which has none yet, follows them. */
-export function tracksOf(folder: CheckSummary, group: CheckSummary[]): CheckSummary[] {
-  if (!folder.folder) return []
-  const positionOf = (check: CheckSummary) => check.track?.position ?? Infinity
+ * position in the folder; a track whose stored figures hold no price follows them. */
+export function tracksOf(folder: CheckSummary, group: CheckSummary[]): TrackCheckSummary[] {
+  if (folder.kind !== 'folder') return []
+  const positionOf = (check: TrackCheckSummary) => check.track?.position ?? Infinity
   return group
-    .filter((check) => check.folder_id === folder.id)
+    .filter(
+      (check): check is TrackCheckSummary =>
+        check.kind === 'track' && check.folder_id === folder.id,
+    )
     .sort((a, b) => positionOf(a) - positionOf(b))
 }
 
@@ -101,8 +110,10 @@ export function tracksOf(folder: CheckSummary, group: CheckSummary[]): CheckSumm
  * is in the group with it. A track archived alone stands on its own among the archived checks,
  * since its folder is live. */
 function standing(group: CheckSummary[]): CheckSummary[] {
-  const folders = new Set(group.filter((check) => check.folder).map((check) => check.id))
-  return group.filter((check) => check.folder_id === null || !folders.has(check.folder_id))
+  const folders = new Set(
+    group.filter((check) => check.kind === 'folder').map((check) => check.id),
+  )
+  return group.filter((check) => check.kind !== 'track' || !folders.has(check.folder_id))
 }
 
 /**
@@ -115,6 +126,16 @@ export function pinnedChecks(live: CheckSummary[]): CheckSummary[] {
   const newestUsed = alone.find((check) => !isUnused(check))
   const pinned = alone.filter((check) => check === newestUsed || isUnused(check))
   return [...pinned, ...pinned.flatMap((check) => tracksOf(check, live))]
+}
+
+/** What a check's item holds that depends on its kind. */
+interface ItemParts {
+  /** The parts that name the item after its title, by the suffix of each one's id. */
+  named: string[]
+  /** What stands between the item's title and its archived chip. */
+  rows: ReactNode
+  /** The offers waiting on their lenders' answers, which only a check with a loan holds. */
+  awaiting: AwaitingSummary[]
 }
 
 interface Props {
@@ -239,8 +260,8 @@ export function ChecksList({
     selected.scrollIntoView({ block: 'nearest' })
   }, [selectedId, checks])
   const isMortgage = (check: CheckSummary) =>
-    check.folder || (check.loan !== null && check.loan.mortgage)
-  const isOtherLoan = (check: CheckSummary) => check.loan !== null && !check.loan.mortgage
+    check.kind === 'folder' || withLoan(check)?.loan.mortgage === true
+  const isOtherLoan = (check: CheckSummary) => withLoan(check)?.loan.mortgage === false
   const canFilter = checks.some(isMortgage) && checks.some(isOtherLoan)
   const mortgagesOnly = canFilter && mortgagesTicked
   const listed = mortgagesOnly ? checks.filter((check) => !isOtherLoan(check)) : checks
@@ -277,7 +298,7 @@ export function ChecksList({
 
   /** A track that is not open, on one line under its folder: its figures, its last month after
    * "עד". */
-  const line = (track: CheckSummary) => (
+  const line = (track: TrackCheckSummary) => (
     <li key={track.id}>
       <button type="button" className="check-line" onClick={() => onSelect(track.id)}>
         {trackCells(track).map(({ key, title, content }) => (
@@ -293,6 +314,156 @@ export function ChecksList({
     </li>
   )
 
+  /** The row of a check's months and of the link that shows its finances line; term is what the
+   * row says of the months, null before the person confirmed any. */
+  const termRow = (
+    check: NewCheckSummary | LoanCheckSummary | TrackCheckSummary,
+    id: (part: string) => string,
+    term: string | null,
+  ) => {
+    const financesLink = check.has_finances && !(financesLocked && check.id === selectedId)
+    if (term === null && !financesLink) return null
+    return (
+      <span className="check-term-row">
+        {term !== null && (
+          <span id={id('term')} className="check-term">
+            {withValues(term)}
+          </span>
+        )}
+        {term !== null && financesLink && <span aria-hidden="true"> · </span>}
+        {financesLink && (
+          <button
+            type="button"
+            className="underline-link check-finances"
+            aria-expanded={financesShown && check.id === selectedId}
+            onClick={() => onFinancesToggle(check.id)}
+          >
+            {FINANCES_LINK}
+          </button>
+        )}
+      </span>
+    )
+  }
+
+  /** The chip of a live check that holds a recommendation, and nothing for any other. */
+  const chips = (check: LoanCheckSummary | TrackCheckSummary, id: (part: string) => string) =>
+    check.recommendation !== null &&
+    !check.archived && (
+      <span id={id('chips')} className="check-chips">
+        {check.recommends_examples_only ? (
+          <span className="chip chip-example">{CHIP_EXAMPLE}</span>
+        ) : (
+          <span className="chip chip-green">
+            {check.compares_options ? RECOMMENDATION_READY : OFFER_EVALUATED}
+          </span>
+        )}
+      </span>
+    )
+
+  /** What a loan's check and a track's put in their item alike: term is what the item says of
+   * the check's months, and first the parts that come before it. */
+  const loanParts = (
+    check: LoanCheckSummary | TrackCheckSummary,
+    id: (part: string) => string,
+    term: string | null,
+    first: { named: string[]; rows: ReactNode },
+  ): ItemParts => ({
+    named: [
+      ...first.named,
+      ...(term !== null ? ['term'] : []),
+      ...(check.recommendation !== null && !check.archived ? ['chips'] : []),
+    ],
+    rows: (
+      <>
+        {first.rows}
+        {termRow(check, id, term)}
+        {chips(check, id)}
+      </>
+    ),
+    awaiting: check.awaiting_offers,
+  })
+
+  /** What a check's item holds that depends on its kind, the one place the list tells the kinds
+   * apart. tracks holds a folder's tracks listed with it, and tracksOpen whether they show. */
+  const partsOf = (
+    check: CheckSummary,
+    id: (part: string) => string,
+    tracks: TrackCheckSummary[],
+    tracksOpen: boolean,
+  ): ItemParts => {
+    switch (check.kind) {
+      case 'new':
+        return { named: [], rows: termRow(check, id, null), awaiting: [] }
+      case 'loan':
+        return loanParts(
+          check,
+          id,
+          check.term_months === null ? null : termText(check.term_months),
+          { named: [], rows: null },
+        )
+      case 'track': {
+        const { track, term_months: months } = check
+        if (track === null) {
+          return loanParts(check, id, months === null ? null : termText(months), {
+            named: [],
+            rows: null,
+          })
+        }
+        return loanParts(
+          check,
+          id,
+          months === null ? null : trackEndsLine(check.created_at, months),
+          {
+            named: ['kind'],
+            rows: (
+              <span id={id('kind')} className="check-term-row">
+                {withValues(trackKindLine(track))}
+              </span>
+            ),
+          },
+        )
+      }
+      case 'folder': {
+        if (check.totals === null) return { named: [], rows: null, awaiting: [] }
+        const toggle = (tracksOpen ? hideTracks : showTracks)(listedTitle(check))
+        return {
+          named: ['owed', 'repaid', 'tracks', 'monthly'],
+          rows: (
+            <span className="check-sums">
+              <span>
+                <span id={id('owed')} className="check-sum" title={FOLDER_OWED_HINT}>
+                  {withValues(trackAmount(check.totals.balance))}
+                </span>
+              </span>
+              <span aria-hidden="true">←</span>
+              <span>
+                <span id={id('repaid')} className="check-sum" title={FOLDER_REPAID_HINT}>
+                  {withValues(trackAmount(check.totals.total_paid))}
+                </span>
+              </span>
+              <span>
+                <button
+                  type="button"
+                  className="check-fold"
+                  aria-expanded={tracksOpen}
+                  aria-label={toggle}
+                  title={toggle}
+                  onClick={() => onFolderToggle(check.id, !tracksOpen)}
+                >
+                  <Icon name={tracksOpen ? 'chevronDown' : 'chevronLeft'} />
+                  <span id={id('tracks')}>{tracksCount(tracks.length)}</span>
+                </button>
+              </span>
+              <span />
+              <span id={id('monthly')}>{withValues(perMonth(check.totals.first_payment))}</span>
+            </span>
+          ),
+          awaiting: [],
+        }
+      }
+    }
+  }
+
   /** group holds the checks listed with check, live or archived, among them its tracks when it
    * is a folder; inFolder marks a track listed under its folder. */
   const item = (check: CheckSummary, group: CheckSummary[], inFolder = false) => {
@@ -300,22 +471,8 @@ export function ChecksList({
     const tracks = tracksOf(check, group)
     const tracksOpen =
       openFolders.has(check.id) || tracks.some((track) => track.id === selectedId)
-    const sums = tracks.length > 0 ? trackSums(tracks) : null
-    const loadedInFolder = check.folder_id !== null
-    const hasTerm = check.term_months !== null
-    const financesLink = check.has_finances && !(financesLocked && check.id === selectedId)
-    const ready = check.recommendation !== null && !check.archived
-    const nameParts = [
-      'title',
-      ...(check.track !== null ? ['kind'] : []),
-      ...(hasTerm ? ['term'] : []),
-      ...(sums !== null && sums.owed !== null ? ['owed'] : []),
-      ...(sums !== null && sums.repaid !== null ? ['repaid'] : []),
-      ...(sums !== null ? ['tracks'] : []),
-      ...(sums !== null && sums.monthly !== null ? ['monthly'] : []),
-      ...(ready ? ['chips'] : []),
-      ...(check.archived ? ['archived'] : []),
-    ]
+    const parts = partsOf(check, id, tracks, tracksOpen)
+    const nameParts = ['title', ...parts.named, ...(check.archived ? ['archived'] : [])]
     return (
       <li key={check.id} className="check-entry">
         <div className="check-item">
@@ -330,82 +487,7 @@ export function ChecksList({
               {withValues(listedTitle(check))}
             </span>
           </button>
-          {check.track !== null && (
-            <span id={id('kind')} className="check-term-row">
-              {withValues(trackKindLine(check.track))}
-            </span>
-          )}
-          {(hasTerm || financesLink) && (
-            <span className="check-term-row">
-              {check.term_months !== null && (
-                <span id={id('term')} className="check-term">
-                  {withValues(
-                    check.track === null
-                      ? termText(check.term_months)
-                      : trackEndsLine(check.created_at, check.term_months),
-                  )}
-                </span>
-              )}
-              {hasTerm && financesLink && <span aria-hidden="true"> · </span>}
-              {financesLink && (
-                <button
-                  type="button"
-                  className="underline-link check-finances"
-                  aria-expanded={financesShown && check.id === selectedId}
-                  onClick={() => onFinancesToggle(check.id)}
-                >
-                  {FINANCES_LINK}
-                </button>
-              )}
-            </span>
-          )}
-          {sums !== null && (
-            <span className="check-sums">
-              <span>
-                {sums.owed !== null && (
-                  <span id={id('owed')} className="check-sum" title={FOLDER_OWED_HINT}>
-                    {withValues(trackAmount(sums.owed))}
-                  </span>
-                )}
-              </span>
-              <span aria-hidden="true">{sums.owed !== null && sums.repaid !== null && '←'}</span>
-              <span>
-                {sums.repaid !== null && (
-                  <span id={id('repaid')} className="check-sum" title={FOLDER_REPAID_HINT}>
-                    {withValues(trackAmount(sums.repaid))}
-                  </span>
-                )}
-              </span>
-              <span>
-                <button
-                  type="button"
-                  className="check-fold"
-                  aria-expanded={tracksOpen}
-                  aria-label={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
-                  title={(tracksOpen ? hideTracks : showTracks)(listedTitle(check))}
-                  onClick={() => onFolderToggle(check.id, !tracksOpen)}
-                >
-                  <Icon name={tracksOpen ? 'chevronDown' : 'chevronLeft'} />
-                  <span id={id('tracks')}>{tracksCount(tracks.length)}</span>
-                </button>
-              </span>
-              <span />
-              <span id={id('monthly')}>
-                {sums.monthly !== null && withValues(perMonth(sums.monthly))}
-              </span>
-            </span>
-          )}
-          {ready && (
-            <span id={id('chips')} className="check-chips">
-              {check.recommends_examples_only ? (
-                <span className="chip chip-example">{CHIP_EXAMPLE}</span>
-              ) : (
-                <span className="chip chip-green">
-                  {check.compares_options ? RECOMMENDATION_READY : OFFER_EVALUATED}
-                </span>
-              )}
-            </span>
-          )}
+          {parts.rows}
           {check.archived && (
             <span id={id('archived')} className="chip chip-gray">
               {ARCHIVED}
@@ -421,14 +503,13 @@ export function ChecksList({
           <div className="check-actions">
             {!check.archived && (
               <AwaitingCount
-                count={check.awaiting_offers.length}
+                count={parts.awaiting.length}
                 open={awaitingOpenId === check.id}
                 onToggle={() => setAwaitingOpenId(awaitingOpenId === check.id ? null : check.id)}
               />
             )}
             {holdsWork(check) &&
-              !check.folder &&
-              !loadedInFolder &&
+              (check.kind === 'new' || check.kind === 'loan') &&
               action('copy', 'check-primary', cloneLabel, () => onClone(check.id), check)}
             {check.archived &&
               !inFolder &&
@@ -447,11 +528,11 @@ export function ChecksList({
               )}
           </div>
         </div>
-        {awaitingOpenId === check.id && !check.archived && check.awaiting_offers.length > 0 && (
+        {awaitingOpenId === check.id && !check.archived && parts.awaiting.length > 0 && (
           <div className="check-awaiting-list">
             <p>{AWAITING_LIST_TITLE}</p>
             <ul>
-              {check.awaiting_offers.map((offer) => (
+              {parts.awaiting.map((offer) => (
                 <li key={offer.id}>
                   <button type="button" onClick={() => onOpenAwaiting(check.id, offer.id)}>
                     {awaitingLink(offer.lender, offer.monthly_payment)}
@@ -492,7 +573,7 @@ export function ChecksList({
         {/* An unused check is already a new one, and its own item opens it. */}
         <button
           type="button"
-          className="primary checks-new"
+          className="checks-new"
           aria-label={NEW_CHECK}
           title={NEW_CHECK}
           onClick={onCreate}

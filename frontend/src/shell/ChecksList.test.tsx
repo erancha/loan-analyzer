@@ -1,27 +1,7 @@
 import { expect, test } from 'vitest'
-import type { CheckSummary, ListedTrack } from '../api/types.ts'
+import type { ListedTrack } from '../api/types.ts'
+import { listedCheck, listedFolder, listedTrack } from '../test/fixtures.ts'
 import { tracksOf } from './ChecksList.tsx'
-
-function check(id: string, over: Partial<CheckSummary>): CheckSummary {
-  return {
-    id,
-    created_at: '2026-03-02T00:00:00Z',
-    loan: null,
-    recommendation: null,
-    recommends_examples_only: false,
-    compares_options: false,
-    term_months: null,
-    archived: false,
-    messages: null,
-    has_finances: false,
-    awaiting_offers: [],
-    folder: false,
-    folder_lender: null,
-    folder_id: null,
-    track: null,
-    ...over,
-  }
-}
 
 function placed(position: number, name: string | null): ListedTrack {
   return {
@@ -35,9 +15,11 @@ function placed(position: number, name: string | null): ListedTrack {
   }
 }
 
-const folder = check('folder', { folder: true })
+const AT = '2026-03-02T00:00:00Z'
+const MORTGAGE = { purpose: null, amount: '100000', mortgage: true }
+const folder = listedFolder('folder', AT)
 const inFolder = (id: string, track: ListedTrack | null) =>
-  check(id, { folder_id: 'folder', track })
+  listedTrack(id, AT, 'folder', { loan: MORTGAGE, track })
 
 test("a folder's tracks are listed by position, whatever their names", () => {
   const group = [
@@ -48,12 +30,12 @@ test("a folder's tracks are listed by position, whatever their names", () => {
   expect(tracksOf(folder, group).map((track) => track.id)).toEqual(['first', 'second'])
 })
 
-test('a track still being built follows the placed ones', () => {
+test('a track whose figures hold no price follows the placed ones', () => {
   const group = [inFolder('building', null), inFolder('placed', placed(7, null)), folder]
   expect(tracksOf(folder, group).map((track) => track.id)).toEqual(['placed', 'building'])
 })
 
 test('a check that is no folder has no tracks', () => {
-  const loan = check('folder', {})
+  const loan = listedCheck('folder', AT)
   expect(tracksOf(loan, [inFolder('t', placed(1, null)), loan])).toEqual([])
 })

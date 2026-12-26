@@ -111,14 +111,14 @@ class McpLoanEngine:
         prime_share: Decimal,
         *,
         term_months: int | None,
-        payment_limit: Decimal | None,
+        payment_ceiling: Decimal | None,
         rates: PlanRates | None = None,
     ) -> EnginePlan:
         arguments: dict[str, Any] = {"principal": str(principal), "prime_share": str(prime_share)}
         if term_months is not None:
             arguments["term_months"] = term_months
-        if payment_limit is not None:
-            arguments["payment_limit"] = str(payment_limit)
+        if payment_ceiling is not None:
+            arguments["payment_ceiling"] = str(payment_ceiling)
         if rates is not None:
             arguments["rates"] = {
                 "fixed_rate": str(rates.fixed_rate),

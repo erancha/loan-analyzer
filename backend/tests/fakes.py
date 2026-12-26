@@ -34,6 +34,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.messages.tool import tool_call_chunk
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
+from langchain_core.tools import BaseTool
 from pydantic import Field
 
 from loan_agent.adapters.engine_mcp import (
@@ -42,16 +43,19 @@ from loan_agent.adapters.engine_mcp import (
     mortgage_plan_of,
     offer_readings_of,
 )
-from loan_agent.application.mortgage_sample import SAMPLE_TEXT
+from loan_agent.application.mortgage_text import TrackFigures, described_tracks, mortgage_text
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
 from loan_agent.domain.models import (
     AwaitingOffer,
     CeilingSource,
     Check,
     Finances,
+    LoanCheck,
     LoanRequest,
+    MortgageFolder,
     MortgagePlan,
     MortgageTrack,
+    NewCheck,
     Option,
     OptionFigures,
     OptionPrice,
@@ -59,6 +63,7 @@ from loan_agent.domain.models import (
     Reading,
     ReadingKind,
     Recommendation,
+    TrackCheck,
     track_positions,
 )
 from loan_agent.ports.engine import (
@@ -181,7 +186,19 @@ SAMPLE_FIXED_SIMULATION = simulation_fixture("simulate_loan_sample_fixed")
 SAMPLE_PRIME_SIMULATION = simulation_fixture("simulate_loan_sample_prime")
 SAMPLE_LINKED_SIMULATION = simulation_fixture("simulate_loan_sample_linked")
 SAMPLE_SIMULATIONS = (SAMPLE_FIXED_SIMULATION, SAMPLE_PRIME_SIMULATION, SAMPLE_LINKED_SIMULATION)
-MORTGAGE_SAMPLE = SAMPLE_TEXT
+# A held mortgage of three made-up tracks, which SAMPLE_SIMULATIONS price in order: the text a
+# folder's conversation holds of it, and the tracks a load takes. Each fixed track states the
+# first payment its simulation gives, so it loads with no mismatch.
+_SAMPLE_LENDER = "בנק לדוגמא"
+_SAMPLE_FIGURES = (
+    TrackFigures("fixed", Decimal("4.20"), False, Decimal(250000), 168, None, Decimal(1971)),
+    TrackFigures("prime", Decimal("-0.50"), False, Decimal(180000), 240),
+    TrackFigures(
+        "fixed", Decimal("3.10"), True, Decimal(120000), 120, Decimal(14500), Decimal(1307)
+    ),
+)
+MORTGAGE_SAMPLE = mortgage_text(_SAMPLE_LENDER, _SAMPLE_FIGURES)
+SAMPLE_TRACKS = described_tracks(_SAMPLE_LENDER, _SAMPLE_FIGURES)
 
 
 def reading(
@@ -243,6 +260,73 @@ class Ids:
         return f"{self._prefix}-{self._count}"
 
 
+def new_check(
+    check_id: str,
+    user_id: str,
+    at: datetime,
+    ceiling: Decimal | None = None,
+    source: CeilingSource | None = None,
+) -> NewCheck:
+    return NewCheck(
+        id=check_id,
+        user_id=user_id,
+        created_at=at,
+        payment_ceiling=ceiling,
+        ceiling_source=source,
+    )
+
+
+def loan_check(
+    check_id: str,
+    user_id: str,
+    at: datetime,
+    loan: LoanRequest,
+    term_months: int | None = None,
+    ceiling: Decimal | None = None,
+    source: CeilingSource | None = None,
+) -> LoanCheck:
+    return replace(
+        new_check(check_id, user_id, at, ceiling, source).with_loan(loan),
+        term_months=term_months,
+    )
+
+
+def track_seed(check_id: str, user_id: str, at: datetime) -> LoanCheck:
+    """The check of a mortgage track before its folder's plan records it, which makes it a
+    track."""
+    return loan_check(check_id, user_id, at, LoanRequest(None, Decimal(100000), mortgage=True))
+
+
+def loan_of(check: Check) -> LoanRequest | None:
+    """The loan check holds; None for a check with none."""
+    return check.loan if isinstance(check, LoanCheck) else None
+
+
+def lender_of(check: Check) -> str | None:
+    assert isinstance(check, MortgageFolder), f"check {check.id} is no folder"
+    return check.lender
+
+
+def folder_of(check: Check) -> str | None:
+    """The folder check's track sits in; None for a check that is no track."""
+    return check.folder_id if isinstance(check, TrackCheck) else None
+
+
+def is_folder(check: Check) -> bool:
+    return isinstance(check, MortgageFolder)
+
+
+class InMemoryFinancesRepository:
+    def __init__(self) -> None:
+        self.rows: dict[str, Finances] = {}
+
+    async def get(self, user_id: str) -> Finances:
+        return self.rows.get(user_id, Finances())
+
+    async def set(self, user_id: str, finances: Finances) -> None:
+        self.rows[user_id] = finances
+
+
 class InMemoryCheckRepository:
     """Keeps checks by id in place of the checks table. clone copies options, awaiting offers and
     the recommendation only when option_store, awaiting_store and recommendation_store are set."""
@@ -278,7 +362,10 @@ class InMemoryCheckRepository:
             self.plan_store.forget(check_id)
 
     async def set_loan(self, check_id: str, loan: LoanRequest) -> None:
-        self.rows[check_id] = replace(self.rows[check_id], loan=loan)
+        row = self.rows[check_id]
+        self.rows[check_id] = (
+            row.with_loan(loan) if isinstance(row, NewCheck) else replace(row, loan=loan)
+        )
 
     async def set_term(self, check_id: str, term_months: int) -> None:
         self.rows[check_id] = replace(self.rows[check_id], term_months=term_months)
@@ -288,24 +375,15 @@ class InMemoryCheckRepository:
             self.rows[check_id], payment_ceiling=ceiling, ceiling_source=source
         )
 
-    async def set_finances(self, check_id: str, finances: Finances) -> None:
-        self.rows[check_id] = replace(self.rows[check_id], finances=finances)
-
-    async def latest_finances(self, user_id: str, other_than: str) -> Finances | None:
-        others = [
-            check
-            for check in await self.list(user_id)
-            if check.id != other_than and not check.finances.missing()
-        ]
-        return others[0].finances if others else None
-
     async def set_folder(self, check_id: str) -> None:
         if check_id not in self.rows:
             raise CheckNotFoundError(check_id)
-        self.rows[check_id] = replace(self.rows[check_id], folder=True)
+        row = self.rows[check_id]
+        assert isinstance(row, NewCheck), f"check {check_id} is not new"
+        self.rows[check_id] = row.as_folder()
 
     async def set_folder_lender(self, check_id: str, lender: str) -> None:
-        self.rows[check_id] = replace(self.rows[check_id], folder_lender=lender)
+        self.rows[check_id] = replace(self.rows[check_id], lender=lender)
 
     async def archive(self, check_id: str, at: datetime) -> None:
         if check_id not in self.rows:
@@ -345,6 +423,7 @@ class InMemoryMortgagePlanRepository:
         # Key: the folder's check id.
         self.rows: dict[str, MortgagePlan] = {}
         checks.plan_store = self
+        self._checks = checks
 
     async def of_folder(self, folder_id: str) -> MortgagePlan | None:
         return self.rows.get(folder_id)
@@ -377,6 +456,14 @@ class InMemoryMortgagePlanRepository:
         ]
         placed = sorted([*plan.tracks, *added], key=lambda track: track.position)
         self.rows[folder_id] = replace(plan, tracks=tuple(placed))
+        for check_id, _ in tracks:
+            row = self._checks.rows[check_id]
+            assert type(row) is LoanCheck, f"check {check_id} is not a loan's check"
+            self._checks.rows[check_id] = row.as_track(folder_id)
+
+    async def set_ceiling(self, folder_id: str, ceiling: Decimal) -> None:
+        plan = self.rows[folder_id]
+        self.rows[folder_id] = replace(plan, terms=replace(plan.terms, payment_ceiling=ceiling))
 
     def forget(self, check_id: str) -> None:
         """Drops the deleted check's track, or the plan of a deleted folder."""
@@ -653,14 +740,14 @@ class FakeLoanEngine:
         prime_share: Decimal,
         *,
         term_months: int | None,
-        payment_limit: Decimal | None,
+        payment_ceiling: Decimal | None,
         rates: PlanRates | None = None,
     ) -> EnginePlan:
         asked: dict[str, object] = {
             "principal": principal,
             "prime_share": prime_share,
             "term_months": term_months,
-            "payment_limit": payment_limit,
+            "payment_ceiling": payment_ceiling,
         }
         if rates is not None:
             asked["rates"] = rates
@@ -857,13 +944,15 @@ class RecordingSink:
 
 class ScriptedChatModel(BaseChatModel):
     """replies are answered in order, one per model call; received holds the messages of each call,
-    tool_choices the tool each was bound to choose, and tools the tools of the last bind_tools. A
-    call raises the next of errors, while any is left, in place of answering."""
+    tool_choices the tool each was bound to choose, tools every tool a bind_tools offered, and
+    offered the names of the tools each call was offered. A call raises the next of errors, while
+    any is left, in place of answering."""
 
     replies: list[AIMessage]
     errors: list[Exception] = Field(default_factory=list)
     received: list[list[BaseMessage]] = Field(default_factory=list)
     tools: list[Any] = Field(default_factory=list)
+    offered: list[list[str]] = Field(default_factory=list)
     tool_choices: list[str | None] = Field(default_factory=list)
     """The tool each call was bound to choose; None for a free choice, as for an unbound call."""
 
@@ -872,8 +961,15 @@ class ScriptedChatModel(BaseChatModel):
         return "scripted"
 
     def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
-        self.tools = list(tools)
-        return self.bind(tool_choice=kwargs.get("tool_choice"))
+        # A structured-output call binds its schema as a plain dict, which is no tool of the graph.
+        graph_tools = [tool for tool in tools if isinstance(tool, BaseTool)]
+        known = {tool.name for tool in self.tools}
+        self.tools += [tool for tool in graph_tools if tool.name not in known]
+        if len(graph_tools) != len(tools):
+            return self.bind(tool_choice=kwargs.get("tool_choice"))
+        return self.bind(
+            tool_choice=kwargs.get("tool_choice"), offered=[tool.name for tool in graph_tools]
+        )
 
     def _generate(
         self,
@@ -886,14 +982,21 @@ class ScriptedChatModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=reply)])
 
     def _next_reply(self, messages: list[BaseMessage], kwargs: dict[str, Any]) -> AIMessage:
-        """The next scripted reply; a script that answers a forced call with another tool is a
-        broken test, since a provider never lets the model do that."""
+        """The next scripted reply; a script that answers a forced call with another tool, or
+        calls a tool the call was not offered, is a broken test, since a provider never lets the
+        model do that."""
         self.received.append(list(messages))
         choice = kwargs.get("tool_choice")
         self.tool_choices.append(choice)
+        offered = kwargs.get("offered")
+        self.offered.append([] if offered is None else offered)
         if self.errors:
             raise self.errors.pop(0)
         reply = self.replies.pop(0)
+        if offered is not None:
+            unknown = [call["name"] for call in reply.tool_calls if call["name"] not in offered]
+            if unknown:
+                raise AssertionError(f"the call was not offered {unknown}; the script calls them")
         if choice is not None and [call["name"] for call in reply.tool_calls] != [choice]:
             raise AssertionError(f"the call was bound to {choice}; the script answers {reply}")
         return reply

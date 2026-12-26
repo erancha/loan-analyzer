@@ -18,12 +18,13 @@ def _a_folder_with_a_track(conn: psycopg.Connection[tuple[object, ...]], person:
     """Gives the person a mortgage folder whose plan holds one track; returns the plan's id."""
     folder, track, plan = (str(uuid.uuid4()) for _ in range(3))
     conn.execute(
-        "INSERT INTO checks (id, user_id, created_at, folder) VALUES (%s, %s, %s, true)",
+        "INSERT INTO checks (id, user_id, created_at) VALUES (%s, %s, %s)",
         (folder, person, AT),
     )
+    conn.execute("INSERT INTO mortgage_folders (check_id) VALUES (%s)", (folder,))
     conn.execute(
-        "INSERT INTO checks (id, user_id, created_at, folder_id) VALUES (%s, %s, %s, %s)",
-        (track, person, AT, folder),
+        "INSERT INTO checks (id, user_id, created_at) VALUES (%s, %s, %s)",
+        (track, person, AT),
     )
     conn.execute(
         "INSERT INTO mortgage_plans (id, folder_id, state, created_at) VALUES (%s, %s, 'held', %s)",

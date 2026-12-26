@@ -2,7 +2,7 @@ import { SAMPLE_STATEMENT_PATH } from '../api/checks.ts'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { CheckEvent, CheckSummary, MessageStatus, Question } from '../api/types.ts'
+import type { CheckEvent, CheckSummary, Finances, MessageStatus, Question } from '../api/types.ts'
 import { FakeEventSource } from '../test/fakeEventSource.ts'
 import {
   assistantMessage,
@@ -32,6 +32,8 @@ import {
   scheduleShown,
   MARKET_RATES,
   PLAN_AVERAGES,
+  listedCheck,
+  listedFolder,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import type { AwaitingFocus } from './Chat.tsx'
@@ -55,8 +57,9 @@ import {
   FOLDER_PLAN_LINK,
   TERM_BOX_LABEL,
   MORTGAGE_PLAN_FORM,
-  SKIP_TO_FOLDER,
+  CEILING_TERM_HINT,
   DECISION_TITLE,
+  HINT_LABEL,
   EMPTY_CARD,
   SEND_BUTTON,
   STATEMENT_CARD,
@@ -145,23 +148,8 @@ function emit(...events: CheckEvent[]) {
 
 /** A check as the checks list shows it once the person has written: no loan, no term, no
  * recommendation. */
-const NEW_CHECK: CheckSummary = {
-  id: 'c1',
-  created_at: '2026-11-15T10:00:00Z',
-  loan: null,
-  recommendation: null,
-  recommends_examples_only: false,
-  compares_options: false,
-  term_months: null,
-  archived: false,
-  messages: { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' },
-  has_finances: false,
-  awaiting_offers: [],
-  folder: false,
-  folder_lender: null,
-  folder_id: null,
-  track: null,
-}
+const WRITTEN = { first_at: '2026-01-01T08:00:00Z', last_at: '2026-01-02T09:30:00Z' }
+const NEW_CHECK = listedCheck('c1', '2026-11-15T10:00:00Z', { messages: WRITTEN })
 
 function renderPage(
   onChecksChanged = vi.fn(),
@@ -173,6 +161,7 @@ function renderPage(
   onShowCard = vi.fn(),
   messages: MessageStatus | null = { limit: 20, left: 20, next_free: null },
   onMessagesChanged = vi.fn(),
+  finances: Finances = { net_fixed_income: null, fixed_expenses: null },
 ) {
   const onShowChat = vi.fn()
   const onCardReady = vi.fn()
@@ -186,6 +175,7 @@ function renderPage(
         mortgage_market_rates: MARKET_RATES,
         mortgage_plan_rates: PLAN_AVERAGES,
       }}
+      finances={finances}
       sidebar={<nav>הבדיקות שלי</nav>}
       activePane="chat"
       onChecksChanged={onChecksChanged}
@@ -221,7 +211,18 @@ function renderWithStatus(messages: MessageStatus | null) {
 
 /** The page with its finances line asked for, as the checks list's finances link does. */
 function renderShowingFinances() {
-  return renderPage(undefined, undefined, NEW_CHECK, null, true)
+  return renderPage(
+    undefined,
+    undefined,
+    listedCheck('c1', NEW_CHECK.created_at, { messages: WRITTEN, has_finances: true }),
+    null,
+    true,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    financesUpdated.data.finances,
+  )
 }
 
 beforeEach(() => {
@@ -845,7 +846,7 @@ test('a skip sends its line without saving anything', async () => {
   expect(financesPuts(fetchStub)).toEqual([])
 })
 
-test('a failed skip shows the failure and keeps the bubble', async () => {
+test('a failed folder shows the failure and keeps the bubble', async () => {
   stubApi(() => jsonResponse(500, { detail: 'boom' }))
   const bubble = askExpenses()
   await userEvent.click(within(bubble).getByRole('button', { name: 'דילוג' }))
@@ -911,12 +912,20 @@ test('the figures panel stays hidden by default, even once the check has figures
   expect(document.querySelector('.finances-panel')).toBeNull()
 })
 
-test('the figures panel, when asked for, stays hidden until the check has figures', () => {
+test('the figures panel, when asked for, stays hidden while there is nothing to show', () => {
   stubApi()
-  renderShowingFinances()
+  renderPage(undefined, undefined, NEW_CHECK, null, true)
   expect(document.querySelector('.finances-panel')).toBeNull()
   emit(financesUpdated, turnStatus(9, 'idle'))
   expect(document.querySelector('.finances-panel')).not.toBeNull()
+})
+
+test("a check that saved no figures shows the person's figures from the account", () => {
+  stubApi()
+  const { onChecksChanged } = renderShowingFinances()
+  expect(document.querySelector('.finances-panel')).toHaveTextContent('4,500')
+  emit(turnStatus(1, 'idle'))
+  expect(onChecksChanged).not.toHaveBeenCalled()
 })
 
 test('a live term card hides the figures line and says so to the checks list', () => {
@@ -992,7 +1001,15 @@ test('figures the list does not show refresh the list once', () => {
 
 test('an idle check whose term the list shows otherwise refreshes the list once', async () => {
   const onChecksChanged = vi.fn()
-  renderPage(onChecksChanged, undefined, { ...NEW_CHECK, loan: loanSet.data, term_months: 24 })
+  renderPage(
+    onChecksChanged,
+    undefined,
+    listedCheck('c1', NEW_CHECK.created_at, {
+      messages: WRITTEN,
+      loan: loanSet.data,
+      term_months: 24,
+    }),
+  )
   emit(userMessage(1, 'לשכפל ולבדוק בנפרד'), turnStatus(2, 'running'), loanSet)
   expect(onChecksChanged).not.toHaveBeenCalled()
   emit(withSeq(termSet, 4), turnStatus(5, 'idle'))
@@ -1074,7 +1091,8 @@ test('the lender not lending the loan amount drops the offer, then sends its lin
 })
 
 /** A new check as the checks list shows it: nobody has written to it yet. */
-const NOT_STARTED: CheckSummary = { ...NEW_CHECK, messages: null }
+const NOT_STARTED = listedCheck('c1', NEW_CHECK.created_at)
+const EMPTY_FOLDER = listedFolder('c1', NEW_CHECK.created_at)
 
 /** Fills the opening card with a car loan of 45,000 and presses המשך. */
 async function fillOpening() {
@@ -1154,11 +1172,11 @@ const FOLDER_MARKED = {
   data: { at: mortgageFolder.at },
 } as unknown as CheckEvent
 
-test('the skip makes a folder: the card gives way to its note and the list is told', async () => {
+test('the mortgage goal makes a folder: the card gives way to its note and the list is told', async () => {
   const fetchStub = stubApi(() => new Response(null, { status: 204 }))
   const { onChecksChanged } = renderPage(undefined, undefined, NOT_STARTED)
   await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
-  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
   await waitFor(() => expect(requests(fetchStub)).toEqual([`POST ${FOLDER} {}`]))
   await waitFor(() => expect(onChecksChanged).toHaveBeenCalled())
   emit(FOLDER_MARKED)
@@ -1167,21 +1185,22 @@ test('the skip makes a folder: the card gives way to its note and the list is to
   expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).toBeInTheDocument()
 })
 
-test('a mortgage amount makes a folder whose plan form opens with it', async () => {
-  const fetchStub = stubApi(() => new Response(null, { status: 204 }))
+test('a folder opens on its note with the plan form closed', async () => {
+  stubApi(() => new Response(null, { status: 204 }))
   renderPage(undefined, undefined, NOT_STARTED)
   await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
-  await userEvent.type(screen.getByRole('textbox', { name: 'סכום ההלוואה' }), '1200000')
+  expect(screen.queryByRole('textbox', { name: 'סכום ההלוואה' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
-  await waitFor(() => expect(requests(fetchStub)).toEqual([`POST ${FOLDER} {}`]))
   emit(FOLDER_MARKED)
-  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toBeVisible()
-  expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).toHaveValue('1,200,000')
+  expect(screen.getByRole('button', { name: FOLDER_PLAN_LINK })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
 })
 
 test('a listed folder shows its note, no opening card and an empty card column', () => {
   stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  renderPage(undefined, undefined, EMPTY_FOLDER)
   expect(screen.queryByText('פרטי ההלוואה')).not.toBeInTheDocument()
   emit(FOLDER_MARKED)
   expect(screen.getByRole('note')).toHaveTextContent(FOLDER_NOTE_SENTENCE)
@@ -1192,21 +1211,29 @@ test('a listed folder shows its note, no opening card and an empty card column',
 })
 
 /** The plan a folder's form asked for, as the stream sends it once its tracks load. */
-const planned = (paymentLimit: string | null, firstPayment: string) =>
+const planned = (paymentCeiling: string | null, firstPayment: string) =>
   ({
     type: 'mortgage.planned',
     seq: 2,
     data: {
       amount: '1000000',
       term_months: 360,
-      payment_limit: paymentLimit,
+      payment_ceiling: paymentCeiling,
       first_payment: firstPayment,
     },
   }) as unknown as CheckEvent
 
+test("a planned folder whose first payment fits the ceiling shows no alert", () => {
+  stubApi()
+  renderPage(undefined, undefined, EMPTY_FOLDER)
+  emit(FOLDER_MARKED)
+  emit(planned('5000', '4970.29'))
+  expect(document.querySelector('.pane-card')).not.toHaveTextContent('מעל התקרה שלך')
+})
+
 test('a folder planned for a ceiling states it, then the term the ceiling gave', () => {
   stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  renderPage(undefined, undefined, EMPTY_FOLDER)
   emit(FOLDER_MARKED)
   emit(planned('5000', '7193.12'))
   const card = document.querySelector('.pane-card')!
@@ -1220,9 +1247,30 @@ test('a folder planned for a ceiling states it, then the term the ceiling gave',
   expect(screen.queryByText(EMPTY_CARD)).not.toBeInTheDocument()
 })
 
+test("a folder's term line explains that the ceiling is held against the first payment", async () => {
+  stubApi()
+  renderPage(undefined, undefined, EMPTY_FOLDER)
+  emit(FOLDER_MARKED)
+  emit(planned('5000', '4970.29'))
+  const line = document.querySelector('.ceiling-line') as HTMLElement
+  const hint = within(line).getByRole('button', { name: HINT_LABEL })
+  expect(hint).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(hint)
+  expect(hint).toHaveAttribute('aria-expanded', 'true')
+  expect(within(line).getByRole('tooltip')).toHaveTextContent(CEILING_TERM_HINT)
+})
+
+test('a folder planned for a term has no hint about a ceiling', () => {
+  stubApi()
+  renderPage(undefined, undefined, EMPTY_FOLDER)
+  emit(FOLDER_MARKED)
+  emit(planned(null, '4346.20'))
+  expect(screen.queryByText(CEILING_TERM_HINT)).not.toBeInTheDocument()
+})
+
 test("a folder's card pane opens once its plan is in, though the folder holds no option", () => {
   stubApi()
-  const { onCardReady } = renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  const { onCardReady } = renderPage(undefined, undefined, EMPTY_FOLDER)
   emit(FOLDER_MARKED)
   expect(onCardReady).toHaveBeenLastCalledWith(false)
   emit(planned(null, '4346.20'))
@@ -1231,7 +1279,7 @@ test("a folder's card pane opens once its plan is in, though the folder holds no
 
 test('a folder planned for a term states it with no ceiling', () => {
   stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  renderPage(undefined, undefined, EMPTY_FOLDER)
   emit(FOLDER_MARKED)
   emit(planned(null, '4346.20'))
   const card = document.querySelector('.pane-card')!
@@ -1241,7 +1289,7 @@ test('a folder planned for a term states it with no ceiling', () => {
 
 test('an empty folder offers, first, a form that plans a new mortgage and sends it', async () => {
   const fetchStub = stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  renderPage(undefined, undefined, EMPTY_FOLDER)
   emit(FOLDER_MARKED)
   const plan = screen.getByRole('button', { name: FOLDER_PLAN_LINK })
   expect(screen.getByLabelText(MORTGAGE_PLAN_FORM.amount)).not.toBeVisible()
@@ -1267,7 +1315,7 @@ test('an empty folder offers, first, a form that plans a new mortgage and sends 
 
 test('an empty folder\'s note is one sentence that links to the sample statement; it leaves with a track', () => {
   const fetchStub = stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  renderPage(undefined, undefined, EMPTY_FOLDER)
   emit(FOLDER_MARKED)
   const sentence = screen.getByRole('note').querySelector(':scope > p')!
   expect(sentence).toHaveTextContent(FOLDER_NOTE_SENTENCE, { normalizeWhitespace: false })
@@ -1285,7 +1333,7 @@ test('an empty folder\'s note is one sentence that links to the sample statement
 
 test('the words that plan a new mortgage open and close its form, which keeps what was typed', async () => {
   stubApi()
-  renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  renderPage(undefined, undefined, EMPTY_FOLDER)
   emit(FOLDER_MARKED)
   const plan = screen.getByRole('button', { name: FOLDER_PLAN_LINK })
   expect(plan).toHaveAttribute('aria-expanded', 'false')
@@ -1318,18 +1366,18 @@ test('a skip waits on no turn: the list is told once and the message status is u
     onMessagesChanged,
   )
   await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
-  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
   await waitFor(() => expect(onChecksChanged).toHaveBeenCalledTimes(1))
   expect(onMessagesChanged).not.toHaveBeenCalled()
 })
 
-test('a failed skip shows the failure and leaves the card for another press', async () => {
+test('a failed folder shows the failure and leaves the card for another press', async () => {
   stubApi(() => jsonResponse(500, { detail: 'boom' }))
   const { onChecksChanged } = renderPage(undefined, undefined, NOT_STARTED)
   await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
-  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
   expect(await screen.findByText('ההודעה לא נשלחה: boom')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: SKIP_TO_FOLDER })).toBeEnabled()
+  expect(screen.getByRole('button', { name: CONTINUE })).toBeEnabled()
   expect(onChecksChanged).not.toHaveBeenCalled()
 })
 
@@ -1342,19 +1390,19 @@ test('a folder made in another tab refreshes a list that shows the check as new'
 
 test('a listed folder does not refresh the list', () => {
   stubApi()
-  const { onChecksChanged } = renderPage(undefined, undefined, { ...NOT_STARTED, folder: true })
+  const { onChecksChanged } = renderPage(undefined, undefined, EMPTY_FOLDER)
   emit(FOLDER_MARKED)
   expect(onChecksChanged).not.toHaveBeenCalled()
 })
 
-test('a refused skip sends once and leaves the card for another press', async () => {
+test('a refused folder sends once and leaves the card for another press', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   const fetchStub = stubApi(() => jsonResponse(409, { detail: 'not a fresh check' }))
   renderPage(undefined, undefined, NOT_STARTED)
   await userEvent.click(screen.getByRole('radio', { name: 'משכנתא' }))
-  await userEvent.click(screen.getByRole('button', { name: SKIP_TO_FOLDER }))
+  await userEvent.click(screen.getByRole('button', { name: CONTINUE }))
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: SKIP_TO_FOLDER })).toBeEnabled(),
+    expect(screen.getByRole('button', { name: CONTINUE })).toBeEnabled(),
   )
   expect(requests(fetchStub)).toEqual([`POST ${FOLDER} {}`])
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('not a fresh check'))
@@ -1506,7 +1554,11 @@ const AWAITING_REFRESH =
 test(AWAITING_REFRESH, async () => {
   const onChecksChanged = vi.fn()
   const AVIS = { id: 'a-1', lender: awaitingAvis.lender, monthly_payment: '969' }
-  const listed = { ...NEW_CHECK, loan: loanSet.data, awaiting_offers: [AVIS] }
+  const listed = listedCheck('c1', NEW_CHECK.created_at, {
+    messages: WRITTEN,
+    loan: loanSet.data,
+    awaiting_offers: [AVIS],
+  })
   renderPage(onChecksChanged, undefined, listed)
   emit(
     userMessage(1, '969 שח קבוע'),
@@ -1520,7 +1572,6 @@ test(AWAITING_REFRESH, async () => {
 })
 
 
-const EMPTY_FOLDER: CheckSummary = { ...NOT_STARTED, folder: true }
 
 function chooseStatement(): Promise<void> {
   const picker = document.querySelector<HTMLInputElement>('input[type="file"]')

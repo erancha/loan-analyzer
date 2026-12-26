@@ -11,13 +11,12 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 
 from auth_keys import CLIENT_ID, sign
-from fakes import NOW, FakeLoanEngine, ScriptedChatModel
+from fakes import NOW, FakeLoanEngine, ScriptedChatModel, new_check
 from loan_agent.adapters.postgres.repositories import (
     PostgresCheckEventStore,
     PostgresCheckRepository,
     PostgresModelCallStore,
 )
-from loan_agent.domain.models import Check, Finances
 from loan_agent.platform import app as app_module
 from loan_agent.platform.api.auth import COOKIE
 from loan_agent.platform.app import EngineUnreachableError, create_app
@@ -98,9 +97,7 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> ScriptedChatModel:
 async def seed_interrupted_turn(database_url: str, check_id: str) -> None:
     engine = build_engine(database_url)
     sessions = session_factory(engine)
-    await PostgresCheckRepository(sessions).add(
-        Check(check_id, "1001", NOW, None, None, None, None, Finances())
-    )
+    await PostgresCheckRepository(sessions).add(new_check(check_id, "1001", NOW))
     events = PostgresCheckEventStore(sessions)
     await events.append(check_id, "message.user", {"text": "שלום"})
     await events.append(check_id, "turn.status", {"status": "running"})

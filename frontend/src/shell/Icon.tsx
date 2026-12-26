@@ -15,6 +15,20 @@ const GLYPHS = {
       <path d="M5 12h14" />
     </>
   ),
+  paperclip: (
+    <path
+      d={
+        'm21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84' +
+        'l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'
+      }
+    />
+  ),
+  pencil: (
+    <>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </>
+  ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
   chevronUp: <path d="m6 15 6-6 6 6" />,
   chevronLeft: <path d="m15 6-6 6 6 6" />,

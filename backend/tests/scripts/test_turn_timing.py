@@ -33,7 +33,7 @@ def test_demo_mortgage_plans_a_folder_from_an_offer_above_each_average(scenario,
     assert plan.body_from(ACCOUNT_DATA) == {
         "amount": "1000000",
         "prime_share": "33.33",
-        "payment_limit": ceiling,
+        "payment_ceiling": ceiling,
         "offer": {
             "lender": "בנק א'",
             "fixed_rate": "4.92",

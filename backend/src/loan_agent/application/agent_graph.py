@@ -1,8 +1,8 @@
 """The agent loop: a language model leads the Hebrew conversation and calls the engine's tools and
 the check tools until it has a reply for the person, has asked them a question through ask,
 ask_term, ask_offer, compare_terms or an admin's ask_prime_average, or read_offer has put an
-offer's readings, show_status the check's status, or add_mortgage_tracks the checks it created,
-on their screen; each check's conversation is one checkpoint thread.
+offer's readings or show_status the check's status on their screen; each check's conversation is
+one checkpoint thread.
 
 - build_agent_graph: the model node and the tool node over the thread's messages, as an
   AgentGraph; a reply's tool calls skip the tool node and are refused when an argument holds a
@@ -26,25 +26,26 @@ on their screen; each check's conversation is one checkpoint thread.
   another check's with its messages
 - record_exchange: append messages answered outside the model to a check's conversation
 - people_said: the texts of the person's own messages, whose English words a reply may repeat
-- SYSTEM_PROMPT: the Hebrew instructions, which build_agent_graph takes as the message its
-  caller made of them and sends ahead of the messages on every model call, followed by the
+- SYSTEM_PROMPTS: the Hebrew instructions of each kind of turn (TurnKind), a mortgage folder's,
+  a track's or a loan's, cut by prompt_for from the one file SYSTEM_PROMPT; build_agent_graph
+  takes them as
+  the messages its caller made of them, sends a turn's kind's ahead of the messages on every
+  model call, and offers that call the kind's tools alone (tools_for), followed by the
   turn_state block of the check's stored loan, ceiling, finances, options and awaiting
   offers
-- The check tools' argument schemas, with money as decimal strings like the engine's own schema;
-  a described mortgage track's figures pass as the person's text writes them, and code reads them
+- The check tools' argument schemas, with money as decimal strings like the engine's own schema
 
-The person and the check come from the run configuration, never from the model's arguments. A
-tool may create new checks of that person, as add_mortgage_tracks does; no tool touches an
-existing check other than the current one.
+The person and the check come from the run configuration, never from the model's arguments. No
+tool touches an existing check other than the current one.
 """
 
 import json
 import logging
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from importlib.resources import files
-from typing import Annotated, Any, Final, Literal, Self, cast
+from typing import Annotated, Any, Final, Literal, Self, cast, get_args
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
@@ -67,7 +68,6 @@ from loan_agent.application.check_tools import (
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
     TERM_STEP,
-    TRACKS_ON_SCREEN,
     ChartSeries,
     CheckTools,
     Comparison,
@@ -79,9 +79,8 @@ from loan_agent.application.check_tools import (
     english_words,
     track_statements,
 )
-from loan_agent.application.loaded_tracks import DescribedKind
 from loan_agent.application.turn_state import turn_state
-from loan_agent.domain.models import ReadingKind, TypeWord
+from loan_agent.domain.models import Check, MortgageFolder, ReadingKind, TrackCheck, TypeWord
 from loan_agent.ports.events import TURN_STEP
 from loan_agent.ports.model_calls import RUN_CHECK_ID, RUN_USER_ID
 
@@ -94,7 +93,99 @@ SAVE_OFFER: Final = "save_offer"
 # The id prefix of a call code made in the model's place; such a call is no model call.
 _CODE_CALL: Final = "code-"
 
+# What a check is to the model: a mortgage folder, a track of one, or a check of one loan (a
+# consumer loan, or a check that holds no loan yet).
+TurnKind = Literal["loan", "track", "folder"]
+TURN_KINDS: Final[tuple[TurnKind, ...]] = get_args(TurnKind)
+# The whole instructions file. A line "<!-- loan -->", "<!-- track -->" or "<!-- folder -->" opens
+# a part and the same mark with a slash closes it. A folder's part is for a folder's turns alone
+# and a track's for a track's; a loan's part is for a loan's turns and a track's, since a track is
+# read as a loan and only changed elsewhere.
 SYSTEM_PROMPT = (files(__package__) / "prompts" / "system_he.md").read_text(encoding="utf-8")
+_PART_MARK = re.compile(r"<!-- (/?)(loan|track|folder) -->")
+# Key: the kind of turn. Value: the parts of the instructions its turns read.
+_PARTS_READ: Final[Mapping[TurnKind, frozenset[str]]] = {
+    "loan": frozenset({"loan"}),
+    "track": frozenset({"loan", "track"}),
+    "folder": frozenset({"folder"}),
+}
+
+
+def prompt_for(kind: TurnKind, text: str) -> str:
+    """text's instructions for a turn of kind: the parts for every kind and those marked for
+    this one, with no marker line."""
+    kept: list[str] = []
+    part: str | None = None
+    for line in text.splitlines(keepends=True):
+        mark = _PART_MARK.fullmatch(line.strip())
+        if mark is None:
+            if part is None or part in _PARTS_READ[kind]:
+                kept.append(line)
+            continue
+        closes, named = bool(mark[1]), mark[2]
+        assert (part == named) if closes else (part is None), f"unbalanced part mark: {line!r}"
+        part = None if closes else named
+    assert part is None, f"the {part} part is never closed"
+    return "".join(kept)
+
+
+# Key: the kind of turn. Value: the instructions its model calls open with.
+SYSTEM_PROMPTS: Final[Mapping[TurnKind, str]] = {
+    kind: prompt_for(kind, SYSTEM_PROMPT) for kind in TURN_KINDS
+}
+# The check tools a folder's turn alone is offered, and those a loan's alone; a tool in neither
+# set is offered to every kind, as the engine's and an admin's tools are.
+FOLDER_TOOLS: Final = frozenset(
+    {
+        "sum_tracks",
+        "refinance_at_average",
+        "track_statement",
+        "set_mortgage_ceiling",
+        "set_track_terms",
+    }
+)
+LOAN_TOOLS: Final = frozenset(
+    {
+        "set_loan",
+        "ask_term",
+        "compare_terms",
+        "ask_offer",
+        "set_term",
+        "set_ceiling",
+        "update_finances",
+        "save_examples",
+        "save_offer",
+        "read_offer",
+        "answer_offer_amount",
+        "choose_option",
+        "show_scenario",
+        "show_status",
+    }
+)
+
+
+# The loan tools a track's turn is offered: those that show the track and change nothing. A
+# mortgage's tracks change in its folder alone, where each change is held against the mortgage's
+# ceiling.
+TRACK_TOOLS: Final = frozenset({"show_scenario", "show_status"})
+
+
+def turn_kind(check: Check) -> TurnKind:
+    """A mortgage folder's turn, a track's, or a loan's for every other check."""
+    if isinstance(check, MortgageFolder):
+        return "folder"
+    return "track" if isinstance(check, TrackCheck) else "loan"
+
+
+def tools_for(kind: TurnKind, tools: Sequence[BaseTool]) -> list[BaseTool]:
+    """The tools a turn of kind is offered."""
+    kept_out = {
+        "loan": FOLDER_TOOLS,
+        "track": FOLDER_TOOLS | (LOAN_TOOLS - TRACK_TOOLS),
+        "folder": LOAN_TOOLS,
+    }[kind]
+    return [tool for tool in tools if tool.name not in kept_out]
+
 
 # The graph steps one turn may take before it fails; a model call is one step, and the tool calls
 # it asks for, run together, are one more. A first recommendation takes about 13 steps, so the
@@ -460,71 +551,28 @@ class TrackStatementArgs(_Args):
     )
 
 
+class SetMortgageCeilingArgs(_Args):
+    payment_ceiling: str = _money(
+        "The highest monthly payment the person said suits them for the whole mortgage, all its "
+        "tracks together, ₪"
+    )
+
+
+class TrackTermArgs(_Args):
+    name: str = Field(description="The track, its name exactly as the tracks line writes it")
+    term_months: int = Field(description="The term the person asked for this track, months")
+
+
+class SetTrackTermsArgs(_Args):
+    changes: list[TrackTermArgs] = Field(
+        min_length=1,
+        description="Every track the person asked to change in this message, each once, with "
+        "its new term",
+    )
+
+
 class ShowStatusArgs(_Args):
     """show_status takes no argument: the status is of the check as it stands."""
-
-
-_AS_WRITTEN = (
-    "as the text writes it, signs and commas included; omit when the text does not state it"
-)
-
-
-class DescribedTrack(_Args):
-    name: str | None = Field(
-        default=None,
-        description="The track's name or number as the text writes it, when it has one",
-    )
-    rate_kind: DescribedKind = Field(
-        description="'fixed' for a rate fixed for the whole term, 'prime' for prime plus or minus "
-        "a margin, 'changing' for a rate fixed until a change date (משתנה כל 5 שנים)"
-    )
-    rate_today: str | None = Field(
-        default=None, description=f"The track's annual interest today, in percent, {_AS_WRITTEN}"
-    )
-    prime_margin: str | None = Field(
-        default=None,
-        description=f"A prime track's margin over prime, in percent ('-0.5'), {_AS_WRITTEN}",
-    )
-    cpi_linked: bool = Field(description="true when the text says the track is linked to the CPI")
-    amount_left: str | None = Field(
-        default=None, description=f"The principal still owed, ₪, {_AS_WRITTEN}"
-    )
-    linkage_on_principal: str | None = Field(
-        default=None,
-        description=f"The CPI linkage added to the principal still owed, ₪, {_AS_WRITTEN}",
-    )
-    end_month: str | None = Field(
-        default=None,
-        description="The month of the track's last payment, as YYYY-MM ('12/2038' is 2038-12); "
-        "omit when the text does not state it",
-    )
-    months_left: int | None = Field(
-        default=None, description="The payments left, when the text states them; never computed"
-    )
-    next_change_month: str | None = Field(
-        default=None,
-        description="A changing track's next rate change, as YYYY-MM; omit when the text does "
-        "not state it",
-    )
-    next_payment: str | None = Field(
-        default=None, description=f"The bank's next monthly payment, ₪, {_AS_WRITTEN}"
-    )
-    lender: str | None = Field(
-        default=None, description="The bank that holds the mortgage, when the text names it"
-    )
-    excerpt: str = Field(
-        description="Only the whole lines of the person's message that describe this track, "
-        "copied word for word, with no line about the whole mortgage"
-    )
-
-
-class AddMortgageTracksArgs(_Args):
-    tracks: list[DescribedTrack] = Field(
-        description="Every track the person described, in their order, each with only the "
-        "figures the text states: nothing computed"
-    )
-    # Filled by the tool node from the graph state and hidden from the model's schema.
-    state: Annotated[MessagesState, InjectedState]
 
 
 class ShowScenarioArgs(_Args):
@@ -747,15 +795,13 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
     async def track_statement(names: list[str], config: RunnableConfig) -> str:
         return await _tools_for(config, deps).track_statement(names)
 
-    async def add_mortgage_tracks(
-        tracks: list[DescribedTrack],
-        config: RunnableConfig,
-        state: Annotated[MessagesState, InjectedState],
-    ) -> str:
-        described = [track.model_dump(exclude_none=True) for track in tracks]
-        # The turn's own message: on a retry it is the message retried, not the retry phrase.
-        pasted = people_said(state["messages"])[-1]
-        return await _tools_for(config, deps).add_mortgage_tracks(described, pasted)
+    async def set_mortgage_ceiling(payment_ceiling: str, config: RunnableConfig) -> str:
+        return await _tools_for(config, deps).set_mortgage_ceiling(payment_ceiling)
+
+    async def set_track_terms(changes: list[TrackTermArgs], config: RunnableConfig) -> str:
+        return await _tools_for(config, deps).set_track_terms(
+            [(each.name, each.term_months) for each in changes]
+        )
 
     async def show_scenario(
         config: RunnableConfig,
@@ -939,16 +985,6 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             args_schema=ShowStatusArgs,
         ),
         StructuredTool.from_function(
-            coroutine=add_mortgage_tracks,
-            name="add_mortgage_tracks",
-            description="Call this when the person describes the tracks of a mortgage they "
-            "already hold, in any check: creates a mortgage check of theirs per track, holding "
-            "it as their bank's offer with its evaluation. Pass only the figures the text "
-            "states; code computes the rest. The screen shows the checks created and every "
-            "track not loaded with its reason, and the turn ends; write nothing beside it.",
-            args_schema=AddMortgageTracksArgs,
-        ),
-        StructuredTool.from_function(
             coroutine=sum_tracks,
             name="sum_tracks",
             description="In a mortgage folder, totals the balance, first payment and total paid "
@@ -976,12 +1012,33 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         StructuredTool.from_function(
             coroutine=track_statement,
             name="track_statement",
-            description="In a mortgage folder, returns the lines the person pasted about the "
-            "open tracks named, as the lender's statement gave them on its date. Call it for a "
+            description="In a mortgage folder, returns the stored lines about the open tracks "
+            "named, as the lender's statement or the plan gave them on its date. Call it for a "
             "detail of a track the tracks line does not hold, such as its start date, its "
             "adjusted rate or a fee. A track's balance, payment and months left come from the "
             "tracks line, never from this text.",
             args_schema=TrackStatementArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=set_mortgage_ceiling,
+            name="set_mortgage_ceiling",
+            description="In a mortgage folder, saves the monthly payment the person said is the "
+            "most that suits them as the mortgage's payment ceiling, replacing any it held: the "
+            "most the first payments of all its tracks together may be. Returns the ceiling "
+            "beside those payments today. Refused in a folder that holds no track yet.",
+            args_schema=SetMortgageCeilingArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=set_track_terms,
+            name="set_track_terms",
+            description="In a mortgage folder, changes the terms of the open tracks named, all "
+            "the changes of one message in one call. Code prices each changed track again and "
+            "saves the change only while the first payments of all the tracks together stay "
+            "within the mortgage's payment ceiling, or come down when they were already above "
+            "it; otherwise nothing is saved and the refusal gives the figures to tell the "
+            "person. Returns each changed track's first payment and the payments together "
+            "before and after. Never state a payment at a new term from your own calculation.",
+            args_schema=SetTrackTermsArgs,
         ),
     ]
 
@@ -1177,15 +1234,14 @@ def _correction_for(
 
 
 # The results of a tool whose showing on the screen is the whole answer.
-_SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN, TRACKS_ON_SCREEN})
+_SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN})
 
 
 def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
-    """Ends the turn once a tool of _QUESTION_TOOLS put a question on the person's
-    screen, or when every result of the reply's calls is a reading on the screen, which the person
-    answers there, or the check's status or the checks created for mortgage tracks, which need no
-    words beside them. A refused question, an identified offer, a refusal and any other tool's
-    result go back to the model."""
+    """Ends the turn once a tool of _QUESTION_TOOLS put a question on the person's screen, or when
+    every result of the reply's calls is a reading on the screen, which the person answers there, or
+    the check's status, which needs no words beside it. A refused question, an identified offer, a
+    refusal and any other tool's result go back to the model."""
     asked = _question_call_ids(state)
     results: list[ToolMessage] = []
     for message in reversed(state["messages"]):
@@ -1283,21 +1339,23 @@ def build_agent_graph(
     model: BaseChatModel,
     *,
     follow_up_model: BaseChatModel,
-    instructions: SystemMessage,
+    instructions: Mapping[TurnKind, SystemMessage],
     engine_tools: Sequence[BaseTool],
     tool_deps: ToolDeps,
     checkpointer: BaseCheckpointSaver[Any],
     admin: bool = False,
 ) -> AgentGraph:
-    """admin: whether the graph runs an admin's turns, and so offers the admin's tools too."""
+    """instructions holds each kind of turn's instructions, and a turn's model calls are offered
+    its kind's tools alone; admin: whether the graph runs an admin's turns, and so offers the
+    admin's tools too."""
     tools = [*engine_tools, *_check_model_tools(tool_deps)]
     if admin:
         tools += _admin_model_tools(tool_deps)
     # Only a turn's first call reads what the person wrote, which may be anything. Every other
     # call acts on tool results and refusals already in the conversation, so it runs on
     # follow_up_model, built to think less.
-    reading = model.bind_tools(tools)
-    following = follow_up_model.bind_tools(tools)
+    reading = {kind: model.bind_tools(tools_for(kind, tools)) for kind in TURN_KINDS}
+    following = {kind: follow_up_model.bind_tools(tools_for(kind, tools)) for kind in TURN_KINDS}
 
     async def call_model(state: MessagesState, config: RunnableConfig) -> MessagesState:
         configurable = config["configurable"]
@@ -1310,14 +1368,15 @@ def build_agent_graph(
         messages = [*state["messages"], *recorded]
         block = await turn_state(configurable[_USER_ID], configurable[_CHECK_ID], tool_deps)
         check = await tool_deps.checks.get(configurable[_USER_ID], configurable[_CHECK_ID])
-        if check.folder:
+        kind = turn_kind(check)
+        if isinstance(check, MortgageFolder):
             statements = await track_statements(check, tool_deps, archived=True)
             read = _folder_conversation(messages, [text for _, text in statements])
         else:
             read = _without_earlier_recommendations(messages)
-        conversation = [instructions, SystemMessage(block), *read]
+        conversation = [instructions[kind], SystemMessage(block), *read]
         step = _model_calls_this_turn(messages) + 1
-        chosen = reading if step == 1 else following
+        chosen = (reading if step == 1 else following)[kind]
         check_id = configurable[_CHECK_ID]
         await tool_deps.sink.publish_live(check_id, TURN_STEP, {"step": step, "tools": []})
         reply = await _reply_of(chosen, conversation, config)

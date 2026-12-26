@@ -11,9 +11,10 @@ mortgage plans with their tracks, the event log and the times kept from deleted 
 LangGraph checkpoint tables
 ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)). The `migrate` service applies
 both before the agent starts ([Workers' responsibilities and flows](workers.md#migrate)). A check
-row holds the loan, the confirmed term, the ceiling with its source, the two finances figures,
-and whether it is a mortgage folder, with the bank its tracks come from; there is no per-person
-record.
+row holds only what every kind of check has; what one kind holds is in that kind's table, and the
+rows a check has tell its kind ([ADR 0021](adr/0021-a-table-per-kind-of-check.md)). The one
+per-person record is `person_finances`, the
+person's two monthly figures, which all their checks share.
 
 Checks and events carry the Google account's `sub` as their `user_id`; options, awaiting offers,
 recommendations, plans and tracks belong to a check. An `awaiting_offers` row, keyed by its check
@@ -27,13 +28,22 @@ copies its source's awaiting offers with its options and recommendation, and
 
 Each table, with its primary key and its index:
 
-- `checks` (`id`; `user_id`) — the check's loan (its purpose, its amount and whether it is a track
-  of a mortgage), term, ceiling with its source, finances, when it was archived, `folder`, which
-  marks a mortgage folder, a check that holds no loan, `folder_lender`, the one bank its tracks
-  come from, null until a loaded track names one, and `folder_id`, the folder a loaded track's
-  check belongs to (indexed, no foreign key); a clone keeps the first two and stands outside any
-  folder, and a copy `sql-helper.sh --clone` makes keeps all three, each track under the copy of
-  its folder.
+- `person_finances` (`user_id`) — the person's net fixed income and fixed expenses, ₪ a month,
+  each null until told; one row per person who told a figure. A check's ceiling derived from them
+  stays as it was derived when the figures change later.
+- `checks` (`id`; `user_id`) — what every check has: its person, when it was made and when it was
+  archived. A check with a `mortgage_folders` row is a mortgage folder; one with a
+  `mortgage_tracks` row is a track; one whose `loan_checks` row holds a loan is a loan's check;
+  any other is new.
+- `loan_checks` (`check_id`) — what a check holds of one loan: the loan (its purpose, its amount
+  and whether it is a track of a mortgage), the term, and the ceiling with its source. A loan's
+  check and a track's check each have a row; a new check gets one, with no loan, when its
+  ceiling is set. The row is deleted with its check.
+- `mortgage_folders` (`check_id`) — a mortgage folder, a check that holds no loan, with `lender`,
+  the one bank its tracks come from, null until a loaded track names one. The row is deleted
+  with its check. A clone of a folder is a folder, a clone of a track stands outside any folder,
+  and a copy `sql-helper.sh --clone` makes keeps every kind, each track under the copy of its
+  folder.
 - `candidate_loans` (`check_id`, `id`; `check_id`) — one priced track of a check, a real offer
   or an example, which the code calls an option: its loan, source, lender, offer date, longest
   term, the engine's figures (for a fixed mortgage track whose rate changes, with what is paid up
@@ -45,8 +55,10 @@ Each table, with its primary key and its index:
 - `mortgage_plans` (`id`; unique `folder_id`) — the one plan a mortgage folder holds, made by the
   first load of tracks into it and replaced by a load into a folder left with no track: its
   `state` (`planned` from the plan form at the market's averages, `offered` from the form with a
-  bank's offer, `held` for a mortgage pasted or loaded from the sample), what the form planned
-  with (`amount`, `payment_limit`, `term_months`; null when held) and the offer's three rates
+  bank's offer, `held` for a mortgage loaded from a payoff statement), what the form planned
+  with (`amount`, `payment_ceiling`, `term_months`; null when held, except a `payment_ceiling`
+  the person stated in the folder's chat, which replaces the form's in a plan of any state, or
+  that migration 0020 took from a ceiling stated on the folder's check) and the offer's three rates
   (`offer_fixed_rate`, `offer_prime_margin`, `offer_linked_rate`; set together when offered). A
   later load into the folder joins the plan and leaves these as they are. Deleting the folder
   deletes its plan.

@@ -1,7 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { CheckSummary, User } from '../api/types.ts'
+import type {
+  CheckSummary,
+  FolderSummary,
+  LoanCheckSummary,
+  TrackCheckSummary,
+  User,
+} from '../api/types.ts'
 import { FakeEventSource } from '../test/fakeEventSource.ts'
 import { checkTitle, FOLD_TITLE, FOLDER_TITLE, TO_CARD } from '../check/copy.ts'
 import {
@@ -20,6 +26,10 @@ import {
   userMessage,
   withSeq,
   MARKET_RATES,
+  listedCheck,
+  listedFolder,
+  listedTrack,
+  totalled,
 } from '../test/fixtures.ts'
 import { FOLDER_TRACKS_TITLE, openTrack } from './copy.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
@@ -34,28 +44,21 @@ const dana: User = {
   messages: { limit: 20, left: 20, next_free: null },
 }
 
-function summary(id: string, created_at: string, over: Partial<CheckSummary> = {}): CheckSummary {
-  return {
-    id,
-    created_at,
-    loan: null,
-    recommendation: null,
-    recommends_examples_only: false,
-    compares_options: false,
-    term_months: null,
-    archived: false,
+const NO_FINANCES = { net_fixed_income: null, fixed_expenses: null }
+
+/** A check the person wrote to on the day it was made, unless over says otherwise. */
+function summary(
+  id: string,
+  created_at: string,
+  over: Parameters<typeof listedCheck>[2] = {},
+): CheckSummary {
+  return listedCheck(id, created_at, {
     messages: { first_at: created_at, last_at: created_at },
-    has_finances: false,
-    awaiting_offers: [],
-    folder: false,
-    folder_lender: null,
-    folder_id: null,
-    track: null,
     ...over,
-  }
+  })
 }
 
-const RECOMMENDATION = {} as CheckSummary['recommendation']
+const RECOMMENDATION = {} as LoanCheckSummary['recommendation']
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
@@ -77,16 +80,17 @@ function stubApi(
         next instanceof Response
           ? next
           : jsonResponse(200, {
-              checks: next.filter((check) => !check.archived),
+              checks: totalled(next.filter((check) => !check.archived)),
               archived_count: next.filter((check) => check.archived).length,
               market_rates: MARKET_RATES,
+              finances: NO_FINANCES,
             }),
       )
     }
     if (path === '/api/archived-checks' && method === 'GET') {
       const last = lists[Math.min(served, lists.length) - 1]
       if (last instanceof Response) throw new Error('the archived checks follow a served list')
-      return Promise.resolve(jsonResponse(200, last.filter((check) => check.archived)))
+      return Promise.resolve(jsonResponse(200, totalled(last.filter((check) => check.archived))))
     }
     if (path === '/api/checks' && method === 'POST') return Promise.resolve(create())
     if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
@@ -529,7 +533,7 @@ test('a refresh answered late does not overwrite a newer list', async () => {
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   await waitFor(() => expect(listAnswers).toHaveLength(1))
   const listed = (checks: CheckSummary[]) =>
-    jsonResponse(200, { checks, market_rates: MARKET_RATES })
+    jsonResponse(200, { checks, market_rates: MARKET_RATES, finances: NO_FINANCES })
   const a = summary('a', '2026-01-01T00:00:00Z')
   listAnswers[0](listed([a]))
   const create = await screen.findByRole('button', { name: 'פתיחת בדיקה חדשה' })
@@ -584,6 +588,7 @@ test('an archived check is grouped and marked archived only, not ready', async (
   stubApi([
     [
       summary('old', '2026-01-01T00:00:00Z', {
+        loan,
         archived: true,
         recommendation: RECOMMENDATION,
       }),
@@ -996,7 +1001,7 @@ test('a link of the bubble opens its check and names the card to focus, on every
 })
 
 test('an archived check shows no bubble', async () => {
-  stubApi([[summary('c', '2026-01-01T00:00:00Z', { archived: true, awaiting_offers: [AVIS] })]])
+  stubApi([[summary('c', '2026-01-01T00:00:00Z', { loan, archived: true, awaiting_offers: [AVIS] })]])
   const user = userEvent.setup()
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
 
@@ -1216,7 +1221,7 @@ test('a loaded track with no message of the person has duplicate and archive ico
 test('a mortgage folder is titled as one, stays under the tick and has no duplicate icon', async () => {
   stubApi([
     [
-      summary('folder', '2026-03-01T00:00:00Z', { folder: true, messages: null }),
+      listedFolder('folder', '2026-03-01T00:00:00Z'),
       summary('car', '2026-02-01T00:00:00Z', { loan }),
     ],
   ])
@@ -1236,7 +1241,7 @@ test('a mortgage folder is titled as one, stays under the tick and has no duplic
 })
 
 test('a mortgage folder is titled by the bank its tracks come from', async () => {
-  stubApi([[summary('folder', '2026-03-01T00:00:00Z', { folder: true, folder_lender: 'לאומי' })]])
+  stubApi([[listedFolder('folder', '2026-03-01T00:00:00Z', { lender: 'לאומי' })]])
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
   expect(within(list).getByRole('button', { name: `${FOLDER_TITLE} - לאומי` })).toBeInTheDocument()
@@ -1244,12 +1249,14 @@ test('a mortgage folder is titled by the bank its tracks come from', async () =>
 
 describe('a mortgage folder with tracks', () => {
   const FOLDER_NAME = `${FOLDER_TITLE} - לאומי`
-  const track = (id: string, amount: string, over: Partial<CheckSummary> = {}) =>
-    summary(id, '2026-03-02T00:00:00Z', {
+  const track = (
+    id: string,
+    amount: string,
+    { folder_id = 'folder', ...over }: Partial<TrackCheckSummary> = {},
+  ) =>
+    listedTrack(id, '2026-03-02T00:00:00Z', folder_id, {
       loan: { ...MORTGAGE, amount },
       term_months: 120,
-      messages: null,
-      folder_id: 'folder',
       track: {
         name: `מסלול ${id.slice(1)}`,
         position: Number(id.slice(1)),
@@ -1261,8 +1268,12 @@ describe('a mortgage folder with tracks', () => {
       },
       ...over,
     })
-  const folder = (over: Partial<CheckSummary> = {}) =>
-    summary('folder', '2026-03-01T00:00:00Z', { folder: true, folder_lender: 'לאומי', ...over })
+  const folder = (over: Partial<FolderSummary> = {}) =>
+    listedFolder('folder', '2026-03-01T00:00:00Z', {
+      messages: { first_at: '2026-03-01T00:00:00Z', last_at: '2026-03-01T00:00:00Z' },
+      lender: 'לאומי',
+      ...over,
+    })
 
   async function renderList(checks: CheckSummary[], hash = '#check=folder') {
     location.hash = hash
@@ -1414,19 +1425,6 @@ describe('a mortgage folder with tracks', () => {
     ).toBeVisible()
   })
 
-  test('gives the sum alone while a track holds no price', async () => {
-    const list = await renderList([
-      track('t1', '141780'),
-      track('t2', '56313', { track: null }),
-      folder(),
-    ])
-
-    const [entry] = within(list).getAllByRole('listitem')
-    expect(entry).toHaveTextContent('198,093₪2 מסלולים')
-    expect(entry).not.toHaveTextContent('←')
-    expect(entry).not.toHaveTextContent('לחודש')
-  })
-
   test('shows the open track as a usual item, with archive and no duplicate', async () => {
     const user = userEvent.setup()
     await renderList([track('t1', '141780'), track('t2', '56313'), folder()])
@@ -1484,7 +1482,9 @@ describe('a mortgage folder with tracks', () => {
         track('t1', '141780', { archived: true }),
         folder({ archived: true }),
         track('solo', '8210', { archived: true, folder_id: 'live-folder' }),
-        summary('live-folder', '2026-01-01T00:00:00Z', { folder: true }),
+        listedFolder('live-folder', '2026-01-01T00:00:00Z', {
+          messages: { first_at: '2026-01-01T00:00:00Z', last_at: '2026-01-01T00:00:00Z' },
+        }),
       ],
       '#check=car',
     )

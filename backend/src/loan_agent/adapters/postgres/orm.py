@@ -1,6 +1,7 @@
-"""Tables of the loan agent: checks with their options, awaiting offers, recommendation and event
-log, a mortgage folder's plan with its tracks, the times of deleted checks' events, the model's
-calls with what each cost, and the days the admins' reminders went out.
+"""Tables of the loan agent: checks, each with the table of its kind, a person's finances, the
+checks' options, awaiting offers, recommendation and event log, a mortgage folder's plan with
+its tracks, the times of deleted checks' events, the model's calls with what each cost, and the
+days the admins' reminders went out.
 
 Every row belongs to a Google account id; options, awaiting offers, recommendations, plans and
 tracks reach it through their check, while events also carry it themselves. Money inside JSONB
@@ -25,7 +26,6 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
-    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -36,26 +36,56 @@ class Base(DeclarativeBase):
 
 
 class CheckRow(Base):
+    """What every kind of check holds. A check with a mortgage_folders row is a folder, one with
+    a mortgage_tracks row a track, one whose loan_checks row holds a loan a loan's check, and
+    any other a new check. Its loan_checks and mortgage_folders rows are deleted with it."""
+
     __tablename__ = "checks"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)
-    loan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    """The requested loan: purpose (nullable), amount as a decimal string, and mortgage."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LoanCheckRow(Base):
+    """What a check holds of one loan: of a loan's check and of a track's, and of a new check
+    from its first payment ceiling, with no loan yet."""
+
+    __tablename__ = "loan_checks"
+
+    check_id: Mapped[str] = mapped_column(
+        ForeignKey("checks.id", ondelete="CASCADE"), primary_key=True
+    )
+    loan: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    """The requested loan: purpose (nullable), amount as a decimal string, and mortgage; an SQL
+    null while the check holds none."""
     term_months: Mapped[int | None] = mapped_column(Integer)
     payment_ceiling: Mapped[Decimal | None] = mapped_column(Numeric)
     ceiling_source: Mapped[str | None] = mapped_column(Text)
-    finances: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
-    """The finances told so far, money as decimal strings; a figure not yet told is null."""
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    folder: Mapped[bool] = mapped_column(Boolean, server_default=false())
-    """A mortgage folder, which holds no loan."""
-    folder_lender: Mapped[str | None] = mapped_column(Text)
-    """The one bank a folder's tracks name; null until a loaded track names one."""
-    folder_id: Mapped[str | None] = mapped_column(Text, index=True)
-    """The folder a loaded track's check belongs to; no foreign key, so a folder deleted through
-    the API leaves its tracks' checks, which the page never does."""
+
+
+class MortgageFolderRow(Base):
+    """A mortgage folder, a check that holds no loan."""
+
+    __tablename__ = "mortgage_folders"
+
+    check_id: Mapped[str] = mapped_column(
+        ForeignKey("checks.id", ondelete="CASCADE"), primary_key=True
+    )
+    lender: Mapped[str | None] = mapped_column(Text)
+    """The one bank the folder's tracks name; null until a loaded track names one."""
+
+
+class PersonFinancesRow(Base):
+    """A person's monthly finances in ₪, one row per person who told a figure; a figure not yet
+    told is null."""
+
+    __tablename__ = "person_finances"
+
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    net_fixed_income: Mapped[Decimal | None] = mapped_column(Numeric)
+    fixed_expenses: Mapped[Decimal | None] = mapped_column(Numeric)
 
 
 class OptionRow(Base):
@@ -109,7 +139,7 @@ class MortgagePlanRow(Base):
     state: Mapped[str] = mapped_column(Text)
     """planned, offered or held."""
     amount: Mapped[Decimal | None] = mapped_column(Numeric)
-    payment_limit: Mapped[Decimal | None] = mapped_column(Numeric)
+    payment_ceiling: Mapped[Decimal | None] = mapped_column(Numeric)
     term_months: Mapped[int | None] = mapped_column(Integer)
     offer_fixed_rate: Mapped[Decimal | None] = mapped_column(Numeric)
     offer_prime_margin: Mapped[Decimal | None] = mapped_column(Numeric)

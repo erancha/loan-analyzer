@@ -25,8 +25,9 @@ The engine, `loan_engine`, is `service → market → domain`:
 The agent, `loan_agent`, is `platform → application → ports → domain`, with `adapters`
 implementing the ports and never importing `application` or `platform`.
 
-- `domain` holds the check (with its loan, term, ceiling and finances), option, awaiting offer,
-  reading and recommendation types and the errors; it imports no framework.
+- `domain` holds the check, one class per kind (new, a loan's, a track's, a mortgage folder),
+  the person's finances, option, awaiting offer, reading and recommendation types and the
+  errors; it imports no framework.
 - `ports` are the protocols the inner layers call: the engine, the repositories with the
   transaction that joins their writes into one save, the event sink and bus, token verification.
 - `application` holds the agent graph (the only inner-layer module that imports `langgraph`

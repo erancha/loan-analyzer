@@ -11,22 +11,20 @@ const SOURCE = 'c-source'
 
 const TRACK_LOAN: LoanRequest = { purpose: null, amount: '617517', mortgage: true }
 
-function sourceView(fields: Partial<CheckView>): CheckView {
-  return {
-    id: SOURCE,
-    created_at: '2026-12-18T09:00:00Z',
-    loan: null,
-    term_months: null,
-    payment_ceiling: null,
-    ceiling_source: null,
-    finances: { net_fixed_income: null, fixed_expenses: null },
-    options: [],
-    recommendation: null,
-    archived: false,
-    folder: false,
-    folder_lender: null,
-    ...fields,
-  }
+const AT = '2026-12-18T09:00:00Z'
+const FOLDER: CheckView = { id: SOURCE, created_at: AT, archived: false, kind: 'folder', lender: null }
+const TRACK: CheckView = {
+  id: SOURCE,
+  created_at: AT,
+  archived: false,
+  kind: 'loan',
+  loan: TRACK_LOAN,
+  term_months: null,
+  payment_ceiling: null,
+  ceiling_source: null,
+  finances: { net_fixed_income: null, fixed_expenses: null },
+  options: [],
+  recommendation: null,
 }
 
 function stubSource(status: number, body: unknown) {
@@ -71,7 +69,7 @@ afterEach(() => {
 })
 
 test('a folder source shows the folder title as a link to the folder', async () => {
-  const fetchStub = stubSource(200, sourceView({ folder: true }))
+  const fetchStub = stubSource(200, FOLDER)
   const onOpenCheck = renderNote(SOURCE)
 
   const link = await screen.findByRole('button', { name: FOLDER_TITLE })
@@ -82,7 +80,7 @@ test('a folder source shows the folder title as a link to the folder', async () 
 })
 
 test("a track source shows that check's own title", async () => {
-  stubSource(200, sourceView({ loan: TRACK_LOAN }))
+  stubSource(200, TRACK)
   renderNote(SOURCE)
 
   const link = await screen.findByRole('button', { name: checkTitle(TRACK_LOAN) })
@@ -90,7 +88,7 @@ test("a track source shows that check's own title", async () => {
 })
 
 test('an archived source still links', async () => {
-  stubSource(200, sourceView({ folder: true, archived: true }))
+  stubSource(200, { ...FOLDER, archived: true })
   const onOpenCheck = renderNote(SOURCE)
 
   await userEvent.click(await screen.findByRole('button', { name: FOLDER_TITLE }))
@@ -114,7 +112,7 @@ test('any other failure of the source request is thrown', async () => {
 })
 
 test('a track with no source shows no source line and sends no request', () => {
-  const fetchStub = stubSource(200, sourceView({}))
+  const fetchStub = stubSource(200, FOLDER)
   renderNote(undefined)
 
   expect(screen.queryByText(/^מתוך/)).not.toBeInTheDocument()

@@ -28,6 +28,7 @@ from loan_agent.ports.repositories import (
     AwaitingOfferRepository,
     CheckEventStore,
     CheckRepository,
+    FinancesRepository,
     MortgagePlanRepository,
     OptionRepository,
     RecommendationRepository,
@@ -46,6 +47,7 @@ class RetryModel:
 @dataclass(frozen=True)
 class Infrastructure:
     checks: CheckRepository
+    finances: FinancesRepository
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
@@ -75,6 +77,7 @@ class Infrastructure:
 @dataclass(frozen=True)
 class AppDeps:
     checks: CheckRepository
+    finances: FinancesRepository
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository

@@ -76,12 +76,21 @@ CREATE FUNCTION pg_temp.new_id(old text) RETURNS text LANGUAGE sql AS $$
   SELECT new_id FROM id_map WHERE old_id = old
 $$;
 
-INSERT INTO checks (id, user_id, created_at, archived_at, loan, term_months, payment_ceiling,
-                    ceiling_source, finances, folder, folder_lender, folder_id)
-SELECT pg_temp.new_id(id), current_setting('clone.to'), created_at, archived_at, loan,
-       term_months, payment_ceiling, ceiling_source, finances, folder, folder_lender,
-       pg_temp.new_id(folder_id)
+INSERT INTO checks (id, user_id, created_at, archived_at)
+SELECT pg_temp.new_id(id), current_setting('clone.to'), created_at, archived_at
 FROM checks WHERE id IN (SELECT id FROM source_checks);
+
+INSERT INTO loan_checks (check_id, loan, term_months, payment_ceiling, ceiling_source)
+SELECT pg_temp.new_id(check_id), loan, term_months, payment_ceiling, ceiling_source
+FROM loan_checks WHERE check_id IN (SELECT id FROM source_checks);
+
+INSERT INTO mortgage_folders (check_id, lender)
+SELECT pg_temp.new_id(check_id), lender
+FROM mortgage_folders WHERE check_id IN (SELECT id FROM source_checks);
+
+INSERT INTO person_finances (user_id, net_fixed_income, fixed_expenses)
+SELECT current_setting('clone.to'), net_fixed_income, fixed_expenses
+FROM person_finances WHERE user_id = current_setting('clone.from');
 
 INSERT INTO candidate_loans (id, check_id, loan, source, lender, offer_date, figures, created_at,
                      max_term_months)
@@ -98,9 +107,9 @@ INSERT INTO recommendations (check_id, data, created_at)
 SELECT pg_temp.new_id(check_id), pg_temp.remap(data::text)::jsonb, created_at
 FROM recommendations WHERE check_id IN (SELECT id FROM source_checks);
 
-INSERT INTO mortgage_plans (id, folder_id, state, amount, payment_limit, term_months,
+INSERT INTO mortgage_plans (id, folder_id, state, amount, payment_ceiling, term_months,
                             offer_fixed_rate, offer_prime_margin, offer_linked_rate, created_at)
-SELECT pg_temp.new_id(id), pg_temp.new_id(folder_id), state, amount, payment_limit, term_months,
+SELECT pg_temp.new_id(id), pg_temp.new_id(folder_id), state, amount, payment_ceiling, term_months,
        offer_fixed_rate, offer_prime_margin, offer_linked_rate, created_at
 FROM mortgage_plans WHERE folder_id IN (SELECT id FROM source_checks);
 

@@ -33,7 +33,13 @@ from loan_agent.application.check_tools import (
 )
 from loan_agent.domain.models import (
     AwaitingOffer,
+    BorrowingCheck,
     Check,
+    Finances,
+    LoanCheck,
+    LoanRequest,
+    MortgageFolder,
+    NewCheck,
     Option,
     Recommendation,
     compares_options,
@@ -43,26 +49,32 @@ from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
 
 async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
     check = await deps.checks.get(user_id, check_id)
-    previous = await deps.checks.latest_finances(user_id, other_than=check_id)
+    finances = await deps.finances.get(user_id)
     recommendation = await deps.recommendations.latest(check_id)
     options = await deps.options.list(check_id)
+    # A folder holds none of a loan's figures, and its block names them as absent.
+    borrowing = check if isinstance(check, NewCheck | LoanCheck) else None
+    loan = check.loan if isinstance(check, LoanCheck) else None
+    term_months = check.term_months if isinstance(check, LoanCheck) else None
     return summary(
         {
             **_loan_state(check),
             **await _folder_tracks(check, deps),
-            "term_months": check.term_months,
-            "payment_ceiling": check.payment_ceiling,
-            "ceiling_source": check.ceiling_source,
-            "ceiling_basis": await _ceiling_basis(check, deps),
-            **finances_figures(check.finances),
-            "previous_finances": None if previous is None else _one_line(asdict(previous)),
+            "term_months": term_months,
+            "payment_ceiling": None if borrowing is None else borrowing.payment_ceiling,
+            "ceiling_source": None if borrowing is None else borrowing.ceiling_source,
+            "ceiling_basis": None
+            if borrowing is None
+            else await _ceiling_basis(borrowing, finances, deps),
+            **finances_figures(finances),
             "option_counts": _option_counts(options),
             "offers": "; ".join(map(_option_clause, options)) or None,
             "awaiting_offers": "; ".join(
-                _awaiting_clause(offer, check) for offer in await deps.awaiting.list(check_id)
+                _awaiting_clause(offer, loan, term_months)
+                for offer in await deps.awaiting.list(check_id)
             )
             or None,
-            "recommendation": _recommendation_state(recommendation, options, check),
+            "recommendation": _recommendation_state(recommendation, options, term_months),
             "scenarios_shown": "; ".join(
                 map(_scenario_clause, await deps.sink.since(check_id, SCENARIO_SHOWN, OPTION_SAVED))
             )
@@ -73,22 +85,30 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
 
 
 def _loan_state(check: Check) -> dict[str, str]:
-    if check.folder:
-        return {"mortgage folder": "no loan; tracks pasted here open as checks of their own"}
-    return {"loan": "none yet" if check.loan is None else _one_line(asdict(check.loan))}
+    if isinstance(check, MortgageFolder):
+        return {"mortgage folder": "no loan; tracks loaded here open as checks of their own"}
+    if isinstance(check, LoanCheck):
+        return {"loan": _one_line(asdict(check.loan))}
+    return {"loan": "none yet"}
 
 
 async def _folder_tracks(check: Check, deps: ToolDeps) -> dict[str, str | None]:
     """The open tracks of check, a mortgage folder, with their totals; nothing for any other
     check."""
-    if not check.folder:
+    if not isinstance(check, MortgageFolder):
         return {}
     tracks = await open_tracks(check, deps)
     if not tracks:
         return {"tracks": None, "tracks_total": None}
+    plan = await deps.plans.of_folder(check.id)
+    assert plan is not None, f"folder {check.id} holds tracks and no plan"
+    ceiling = plan.terms.payment_ceiling
     return {
         "tracks": "; ".join(f"{name}: {_track_clause(held)}" for name, held in tracks),
         "tracks_total": tracks_total(held for _, held in tracks),
+        "mortgage_payment_ceiling": "none stated"
+        if ceiling is None
+        else f"{shekels(ceiling)}, held against the tracks' first payments together",
     }
 
 
@@ -107,13 +127,13 @@ def _track_clause(held: Option) -> str:
     )
 
 
-async def _ceiling_basis(check: Check, deps: ToolDeps) -> str | None:
+async def _ceiling_basis(check: BorrowingCheck, finances: Finances, deps: ToolDeps) -> str | None:
     """The engine's two caps behind a ceiling derived from the finances, so the model can show
     the person the calculation; None for a stated ceiling or no ceiling. The engine is asked at
     every call because the check stores only the ceiling."""
     if check.ceiling_source != "finances":
         return None
-    bounds = await deps.engine.assess(check.finances.engine_profile())
+    bounds = await deps.engine.assess(finances.engine_profile())
     return (
         f"the lower of {bounds.income_share:.0%} of net_fixed_income = "
         f"{bounds.ceiling_by_income_share} and {bounds.disposable_share:.0%} of "
@@ -220,8 +240,9 @@ def _option_counts(options: list[Option]) -> str:
     return f"real offers {offers}, examples {len(options) - offers}"
 
 
-def _awaiting_clause(offer: AwaitingOffer, check: Check) -> str:
-    loan, term_months = check.loan, check.term_months
+def _awaiting_clause(
+    offer: AwaitingOffer, loan: LoanRequest | None, term_months: int | None
+) -> str:
     kinds = "/".join(reading.kind for reading in offer.readings)
     clause = (
         f"{offer.id}: lender {offer.lender}, monthly_payment {_or_none(offer.monthly_payment)}, "
@@ -246,13 +267,13 @@ def _or_none(value: object) -> str:
 
 
 def _recommendation_state(
-    recommendation: Recommendation | None, options: list[Option], check: Check
+    recommendation: Recommendation | None, options: list[Option], term_months: int | None
 ) -> str:
     """Unchecked means made on the loans' merits, while the check had no ceiling. A
     recommendation whose card holds one option alone evaluates it rather than ranking it."""
     if recommendation is None:
         return "none"
     state = "checked" if recommendation.checked else "unchecked"
-    if not compares_options(options, recommendation.named_option_ids, check.term_months):
+    if not compares_options(options, recommendation.named_option_ids, term_months):
         state += ", of one option alone: evaluate it, never recommend it"
     return state

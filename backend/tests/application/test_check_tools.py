@@ -24,13 +24,17 @@ from fakes import (
     MORTGAGE_SAMPLE,
     NOW,
     PRIME_SIMULATION,
+    SAMPLE_FIXED_SIMULATION,
+    SAMPLE_PRIME_SIMULATION,
     SAMPLE_SIMULATIONS,
+    SAMPLE_TRACKS,
     Clock,
     FakeLoanEngine,
     Ids,
     InMemoryAwaitingOfferRepository,
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
+    InMemoryFinancesRepository,
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
@@ -38,6 +42,10 @@ from fakes import (
     RecordingSink,
     SnapshotTransaction,
     engine_fixture,
+    folder_of,
+    lender_of,
+    loan_of,
+    new_check,
     reading,
     readings_of,
 )
@@ -69,19 +77,19 @@ from loan_agent.application.check_tools import (
     summary,
 )
 from loan_agent.application.loaded_tracks import DEFAULT_LENDER, MAX_TRACKS
-from loan_agent.application.mortgage_sample import SAMPLE_TRACKS
 from loan_agent.domain.errors import AwaitingOfferNotFoundError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
     HELD_TERMS,
     Check,
-    Finances,
     LoanRequest,
+    MortgageFolder,
     OfferRates,
     Option,
     OptionPrice,
     PlanTerms,
     RateAgainstMarket,
+    TrackCheck,
     UntilChange,
 )
 from loan_agent.ports.engine import (
@@ -98,6 +106,7 @@ from loan_agent.ports.events import (
     FINANCES_UPDATED,
     LOAN_SET,
     MESSAGE_USER,
+    MORTGAGE_TERMS_CHANGED,
     MORTGAGE_TRACKS_ADDED,
     OFFER_AWAITING,
     OFFER_DROPPED,
@@ -156,6 +165,7 @@ class World:
     new_id: Ids
     tools: CheckTools
     plans: InMemoryMortgagePlanRepository
+    finances: InMemoryFinancesRepository
 
     async def check(self) -> Check:
         return await self.checks.get(PERSON, CHECK)
@@ -174,10 +184,11 @@ async def world() -> World:
     plans = InMemoryMortgagePlanRepository(checks)
     engine = FakeLoanEngine()
     sink = RecordingSink()
-    await checks.add(Check(CHECK, PERSON, NOW, None, None, None, None, Finances()))
+    await checks.add(new_check(CHECK, PERSON, NOW))
     new_id = Ids("option")
     deps = ToolDeps(
         checks=checks,
+        finances=InMemoryFinancesRepository(),
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
@@ -199,6 +210,7 @@ async def world() -> World:
         new_id,
         CheckTools(PERSON, CHECK, deps),
         plans,
+        deps.finances,
     )
 
 
@@ -238,7 +250,7 @@ async def ready_for_recommendation(world: World) -> None:
 async def test_set_loan_stores_the_loan_and_emits(world: World) -> None:
     summary = await world.tools.set_loan("רכב", "60000")
 
-    assert (await world.check()).loan == LoanRequest("רכב", Decimal(60000))
+    assert loan_of(await world.check()) == LoanRequest("רכב", Decimal(60000))
     assert world.events_of(LOAN_SET) == [{"purpose": "רכב", "amount": "60000", "mortgage": False}]
     assert {"purpose: רכב", "amount: 60000"} <= set(summary.splitlines())
 
@@ -249,7 +261,7 @@ async def test_a_mortgage_set_on_the_opening_card_stays_when_the_model_changes_t
     await world.tools.set_loan(None, "900000", mortgage=True)
     await world.tools.set_loan("שיפוץ", "950000")
 
-    assert (await world.check()).loan == LoanRequest("שיפוץ", Decimal(950000), mortgage=True)
+    assert loan_of(await world.check()) == LoanRequest("שיפוץ", Decimal(950000), mortgage=True)
     assert world.events_of(LOAN_SET)[-1] == {
         "purpose": "שיפוץ",
         "amount": "950000",
@@ -270,15 +282,14 @@ async def test_set_loan_with_a_ceiling_of_zero_saves_nothing(world: World) -> No
     with pytest.raises(ToolError, match="payment_ceiling must be greater than zero"):
         await world.tools.set_loan("רכב", "24000", "0")
 
-    check = await world.check()
-    assert (check.loan, check.payment_ceiling) == (None, None)
+    assert await world.check() == new_check(CHECK, PERSON, NOW)
     assert world.sink.events == []
 
 
 async def test_set_loan_without_a_purpose_keeps_it_none(world: World) -> None:
     await world.tools.set_loan(None, 100000)
 
-    assert (await world.check()).loan == LoanRequest(None, Decimal(100000))
+    assert loan_of(await world.check()) == LoanRequest(None, Decimal(100000))
 
 
 async def test_set_loan_refuses_an_amount_below_the_minimum(world: World) -> None:
@@ -289,7 +300,7 @@ async def test_set_loan_refuses_an_amount_below_the_minimum(world: World) -> Non
     with pytest.raises(ToolError, match="greater than or equal to 10000"):
         await world.tools.set_loan(None, "5000")
 
-    assert (await world.check()).loan is None
+    assert loan_of(await world.check()) is None
     assert world.sink.events == []
 
 
@@ -300,8 +311,7 @@ async def test_set_loan_refuses_a_folder(world: World, mortgage: bool | None) ->
     with pytest.raises(ToolError, match="mortgage folder"):
         await world.tools.set_loan(MORTGAGE_PURPOSE, "900000", "5000", mortgage=mortgage)
 
-    check = await world.check()
-    assert (check.loan, check.payment_ceiling) == (None, None)
+    assert await world.check() == new_check(CHECK, PERSON, NOW).as_folder()
     assert world.sink.events == []
 
 
@@ -338,7 +348,7 @@ async def test_set_loan_refuses_an_amount_that_is_not_a_positive_number(
     with pytest.raises(ToolError, match="amount"):
         await world.tools.set_loan(None, amount)
 
-    assert (await world.check()).loan is None
+    assert loan_of(await world.check()) is None
 
 
 @pytest.mark.parametrize(("found", "proposed"), [(66, 66), (None, 84)])
@@ -585,7 +595,7 @@ async def test_update_finances_passes_an_engine_refusal_to_the_model(world: Worl
     with pytest.raises(ToolError, match="too large.*nothing was saved"):
         await world.tools.update_finances(net_fixed_income="18000", fixed_expenses="9000")
 
-    assert (await world.check()).finances == Finances()
+    assert world.finances.rows == {}
 
 
 async def test_a_ceiling_before_any_option_shows_and_saves_the_term_it_decides(
@@ -3480,7 +3490,7 @@ async def test_a_load_cut_short_leaves_no_track_and_no_event(
 
     assert created_checks(world) == []
     assert world.sink.events == events_before
-    assert world.checks.rows[CHECK].folder_lender is None
+    assert lender_of(world.checks.rows[CHECK]) is None
     assert await world.options.list(CHECK) == []
 
 
@@ -3490,7 +3500,7 @@ async def test_the_first_loaded_tracks_name_the_folders_lender(track_world: Worl
 
     await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
 
-    assert world.checks.rows[CHECK].folder_lender == "בנק לדוגמא"
+    assert lender_of(world.checks.rows[CHECK]) == "בנק לדוגמא"
 
 
 async def test_each_loaded_tracks_check_names_the_folder_it_was_loaded_in(
@@ -3503,8 +3513,8 @@ async def test_each_loaded_tracks_check_names_the_folder_it_was_loaded_in(
 
     created = created_checks(world)
     assert created
-    assert {check.folder_id for check in created} == {CHECK}
-    assert world.checks.rows[CHECK].folder_id is None
+    assert {folder_of(check) for check in created} == {CHECK}
+    assert folder_of(world.checks.rows[CHECK]) is None
 
 
 async def test_tracks_of_two_banks_create_no_check(track_world: World) -> None:
@@ -3515,7 +3525,7 @@ async def test_tracks_of_two_banks_create_no_check(track_world: World) -> None:
         await world.tools.add_mortgage_tracks(tracks, PASTED)
 
     assert created_checks(world) == []
-    assert world.checks.rows[CHECK].folder_lender is None
+    assert lender_of(world.checks.rows[CHECK]) is None
 
 
 async def test_tracks_of_another_bank_load_in_no_named_folder(track_world: World) -> None:
@@ -3660,6 +3670,175 @@ async def test_sum_tracks_totals_the_named_tracks_and_the_others(track_world: Wo
     )
 
 
+async def sample_folder(world: World) -> list[Check]:
+    """The sample mortgage loaded in the folder CHECK; returns its three tracks' checks."""
+    world.engine.simulations = list(SAMPLE_SIMULATIONS)
+    await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
+    world.sink.events.clear()
+    return created_checks(world)
+
+
+def sample_first_payments() -> Decimal:
+    return sum((each.figures.first_payment for each in SAMPLE_SIMULATIONS), Decimal(0))
+
+
+async def test_set_mortgage_ceiling_states_the_folder_s_ceiling_on_its_plan(
+    track_world: World,
+) -> None:
+    world = track_world
+    await sample_folder(world)
+
+    result = await world.tools.set_mortgage_ceiling("9000")
+
+    plan = await world.plans.of_folder(CHECK)
+    assert plan is not None and plan.terms.payment_ceiling == Decimal(9000)
+    (event,) = events_on(world, CHECK)
+    assert (event.type, event.data) == (
+        CEILING_SET,
+        {"payment_ceiling": "9000", "ceiling_source": "stated"},
+    )
+    assert result == summary(
+        {
+            "payment_ceiling": Decimal(9000),
+            "first_payment_total": shekels(sample_first_payments()),
+            "within_ceiling": True,
+        }
+    )
+    assert [check.payment_ceiling for check in created_checks(world)] == [None] * 3  # type: ignore[attr-defined]
+
+
+async def test_set_mortgage_ceiling_is_refused_before_tracks_and_outside_a_folder(
+    world: World,
+) -> None:
+    with pytest.raises(ToolError, match="not a mortgage folder"):
+        await world.tools.set_mortgage_ceiling("9000")
+    await world.checks.set_folder(CHECK)
+
+    with pytest.raises(ToolError, match="holds no track yet"):
+        await world.tools.set_mortgage_ceiling("9000")
+
+    assert world.sink.events == []
+
+
+async def test_set_track_terms_saves_terms_that_keep_the_mortgage_within_its_ceiling(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, prime, linked = await sample_folder(world)
+    await world.tools.set_mortgage_ceiling("9000")
+    world.sink.events.clear()
+    world.engine.simulations = [MORTGAGE_PRIME_SIMULATION]
+    repriced = MORTGAGE_PRIME_SIMULATION.figures.first_payment
+    total = sample_first_payments() - SAMPLE_PRIME_SIMULATION.figures.first_payment + repriced
+
+    result = await world.tools.set_track_terms([("מסלול 2", 180)])
+
+    held = await world.checks.get(PERSON, prime.id)
+    assert isinstance(held, TrackCheck) and held.term_months == 180
+    (option,) = await world.options.list(prime.id)
+    assert option.loan["tracks"][0]["term_months"] == 180  # type: ignore[index]
+    assert option.summary.first_payment == repriced
+    assert await world.recommendations.latest(prime.id) is not None
+    assert [check.term_months for check in (fixed, linked)] == [168, 120]  # type: ignore[attr-defined]
+    (event,) = events_on(world, CHECK)
+    assert (event.type, event.data) == (
+        MORTGAGE_TERMS_CHANGED,
+        {
+            "changed": [
+                {
+                    "check_id": prime.id,
+                    "name": "מסלול 2",
+                    "term_months": 180,
+                    "first_payment": str(repriced),
+                }
+            ],
+            "first_payment": str(total),
+            "payment_ceiling": "9000",
+        },
+    )
+    assert result == summary(
+        {
+            "changed": f"מסלול 2: 180 months, first_payment {shekels(repriced)}",
+            "first_payment_total": shekels(total),
+            "first_payment_total_before": shekels(sample_first_payments()),
+            "payment_ceiling": Decimal(9000),
+            "within_ceiling": True,
+        }
+    )
+
+
+async def test_set_track_terms_saves_nothing_when_the_mortgage_would_pass_its_ceiling(
+    track_world: World,
+) -> None:
+    world = track_world
+    _, prime, _ = await sample_folder(world)
+    before = sample_first_payments()
+    await world.tools.set_mortgage_ceiling(str(shekels(before) + 1))
+    world.sink.events.clear()
+    world.engine.simulations = [SAMPLE_FIXED_SIMULATION]
+    assert SAMPLE_FIXED_SIMULATION.figures.first_payment > (
+        SAMPLE_PRIME_SIMULATION.figures.first_payment + 1
+    )
+
+    with pytest.raises(ToolError, match="above the mortgage's payment ceiling.*nothing was saved"):
+        await world.tools.set_track_terms([("מסלול 2", 120)])
+
+    held = await world.checks.get(PERSON, prime.id)
+    assert isinstance(held, TrackCheck) and held.term_months == 240
+    (option,) = await world.options.list(prime.id)
+    assert option.summary.first_payment == SAMPLE_PRIME_SIMULATION.figures.first_payment
+    assert world.sink.events == []
+
+
+async def test_set_track_terms_with_no_ceiling_saves_and_says_none_is_set(
+    track_world: World,
+) -> None:
+    world = track_world
+    _, prime, _ = await sample_folder(world)
+    world.engine.simulations = [SAMPLE_FIXED_SIMULATION]
+
+    result = await world.tools.set_track_terms([("מסלול 2", 120)])
+
+    held = await world.checks.get(PERSON, prime.id)
+    assert isinstance(held, TrackCheck) and held.term_months == 120
+    assert result.splitlines()[-2:] == ["payment_ceiling: none", "within_ceiling: none"]
+
+
+async def test_set_track_terms_saves_a_change_that_lowers_a_mortgage_already_above_its_ceiling(
+    track_world: World,
+) -> None:
+    world = track_world
+    fixed, _, _ = await sample_folder(world)
+    await world.tools.set_mortgage_ceiling("1000")
+    world.engine.simulations = [SAMPLE_PRIME_SIMULATION]
+    assert SAMPLE_PRIME_SIMULATION.figures.first_payment < (
+        SAMPLE_FIXED_SIMULATION.figures.first_payment
+    )
+
+    result = await world.tools.set_track_terms([("מסלול 1", 300)])
+
+    held = await world.checks.get(PERSON, fixed.id)
+    assert isinstance(held, TrackCheck) and held.term_months == 300
+    assert result.splitlines()[-1] == "within_ceiling: false"
+
+
+async def test_set_track_terms_refuses_an_unknown_track_a_repeated_one_and_a_term_out_of_range(
+    track_world: World,
+) -> None:
+    world = track_world
+    await sample_folder(world)
+
+    with pytest.raises(ToolError, match="מסלול 9.*open tracks are"):
+        await world.tools.set_track_terms([("מסלול 9", 120)])
+    with pytest.raises(ToolError, match="named once"):
+        await world.tools.set_track_terms([("מסלול 1", 120), ("מסלול 1", 180)])
+    with pytest.raises(ToolError, match="term_months must be between"):
+        await world.tools.set_track_terms([("מסלול 1", 361)])
+
+    assert world.sink.events == []
+    assert world.engine.simulations == []
+
+
 async def test_sum_tracks_leaves_out_an_archived_track(track_world: World) -> None:
     world = track_world
     world.engine.simulations = list(SAMPLE_SIMULATIONS)
@@ -3778,7 +3957,7 @@ async def test_refinance_at_average_prices_each_track_above_the_average_at_that_
             "total_paid 331087, total_paid_at_average 325000, difference 6087"
         ),
         "difference_total: 6087",
-        "mortgage_first_payment: 4393 today, 4357 with those tracks at the average",
+        "mortgage_first_payment: 4392 today, 4356 with those tracks at the average",
         "not_above_average: מסלול 3",
         "not_compared: מסלול 2",
     ]
@@ -3807,7 +3986,7 @@ async def test_refinance_at_average_prices_nothing_when_no_named_track_is_above_
     assert result.splitlines()[:5] == [
         "above_average: none",
         "difference_total: none",
-        "mortgage_first_payment: 4393 today, and the same at the average",
+        "mortgage_first_payment: 4392 today, and the same at the average",
         "not_above_average: מסלול 3",
         "not_compared: מסלול 2",
     ]
@@ -3964,8 +4143,8 @@ async def test_refinance_at_average_draws_a_table_of_the_named_tracks_with_their
     assert (third["name"], third["against"], third["average"]) == ("מסלול 3", "similar", "3.2")
     assert (third["first_payment_at_average"], third["difference"]) == (None, None)
     assert event.data["totals"] == {
-        "first_payment": "4393",
-        "first_payment_at_average": "4357",
+        "first_payment": "4392",
+        "first_payment_at_average": "4356",
         "difference": "6087",
     }
     assert "6087" not in result and "on the person's screen" in result
@@ -4116,6 +4295,7 @@ async def loaded_check(
     world.engine.calls.clear()
     deps = ToolDeps(
         checks=world.checks,
+        finances=world.finances,
         options=world.options,
         awaiting=world.awaiting,
         recommendations=world.recommendations,
@@ -4290,9 +4470,7 @@ async def test_a_mortgage_check_takes_a_term_of_months_a_consumer_check_refuses(
 
     assert (await world.checks.get(PERSON, check_id)).term_months == 3
     consumer_id = "consumer-check"
-    await world.checks.add(
-        Check(consumer_id, PERSON, world.clock(), None, None, None, None, Finances())
-    )
+    await world.checks.add(new_check(consumer_id, PERSON, world.clock()))
     consumer = CheckTools(PERSON, consumer_id, tools._deps)
     await consumer.set_loan(None, "80000")
     with pytest.raises(ToolError, match="between 6 and 84"):
@@ -4407,6 +4585,12 @@ async def test_the_folders_tools_name_its_tracks_in_position_order(track_world: 
         await world.tools.track_statement(["מסלול 7"])
 
 
+async def a_folder(world: World) -> MortgageFolder:
+    check = await world.check()
+    assert isinstance(check, MortgageFolder)
+    return check
+
+
 async def test_a_folder_whose_plan_events_were_copied_but_holds_no_plan_has_no_offer(
     track_world: World,
 ) -> None:
@@ -4415,8 +4599,8 @@ async def test_a_folder_whose_plan_events_were_copied_but_holds_no_plan_has_no_o
     offer = {"lender": "בנק א'", "fixed_rate": "4.2", "prime_margin": "-0.29", "linked_rate": "3.1"}
     await world.sink.emit(CHECK, "mortgage.planned", {"amount": "900000", "offer": offer})
 
-    assert await world.tools._planned_offer() is None
+    assert await world.tools._planned_offer(await a_folder(world)) is None
 
     world.engine.simulations = list(SAMPLE_SIMULATIONS)
     await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
-    assert await world.tools._planned_offer() is None
+    assert await world.tools._planned_offer(await a_folder(world)) is None

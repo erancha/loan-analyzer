@@ -8,8 +8,8 @@ and the model computes none.
 - loaded_track: one described track as a LoadedTrack, with the engine's Track arguments, or as
   Skipped with the reason it cannot be loaded and the figures it lacks; a described track that
   breaks the tool's contract raises ToolError
-- track_excerpt: the person's own lines of their message that the model named as one track's,
-  matched line by line, so a track's check opens with the statement's lines about it alone
+- track_excerpt: the lines of a loaded mortgage's text that are one track's, matched line by
+  line, so a track's check opens with the lines about it alone
 - months_between: the payments from next month through a given month
 - payment_differs: whether code's first payment and the bank's next payment are far enough
   apart that the person should check what was read
@@ -82,7 +82,8 @@ class LoadedTrack:
     next_payment: Decimal | None
     """The bank's next monthly payment, when the text states it."""
     excerpt: str
-    """The person's own lines about this track, as track_excerpt returns them."""
+    """The lines about this track in the text it was loaded from, as track_excerpt returns
+    them."""
 
 
 def mortgage_lender(tracks: Sequence[Mapping[str, object]], held: str | None) -> str | None:
@@ -213,8 +214,8 @@ def loaded_track(
 
 
 def track_excerpt(excerpt: str, pasted: str, position: int) -> str:
-    """The lines of pasted, the person's message, that the model's excerpt of the track at
-    position names, as the person wrote them, in their order, each once. A line matches when the
+    """The lines of pasted, the text a mortgage was loaded from, that the excerpt of the track at
+    position names, as that text holds them, in their order, each once. A line matches when the
     two are equal once both drop their direction marks and their runs of whitespace; any other
     line of the excerpt, or an excerpt with no line, raises ToolError."""
     # Key: a line of pasted, normalised; value: its first occurrence as the person wrote it.

@@ -2,9 +2,10 @@
 so no amount passes through a binary float; dates and datetimes are ISO strings."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal, Self, cast
+from typing import Annotated, Any, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -26,12 +27,17 @@ from loan_agent.domain.models import (
     CeilingSource,
     Check,
     Finances,
+    LoanCheck,
     LoanRequest,
+    MortgageFolder,
     MortgageTrack,
+    NewCheck,
     Option,
     OptionFigures,
     OptionSource,
+    PlanTotals,
     ReadingKind,
+    TrackCheck,
 )
 from loan_agent.domain.models import Recommendation as DomainRecommendation
 from loan_agent.ports.engine import PlanRates
@@ -40,10 +46,6 @@ from loan_agent.ports.repositories import MessageSpan
 
 class CreatedCheck(BaseModel):
     id: str
-
-
-class MortgageSample(BaseModel):
-    text: str
 
 
 class RecommendationSummary(BaseModel):
@@ -125,10 +127,48 @@ class MessageSpanView(BaseModel):
         return cls(first_at=span.first_at, last_at=span.last_at)
 
 
-class CheckSummary(BaseModel):
+class PlanTotalsView(BaseModel):
+    """What a folder's tracks owe, pay in their first month and repay together, each the sum of
+    the tracks' exact amounts."""
+
+    balance: Decimal
+    first_payment: Decimal
+    total_paid: Decimal
+
+    @classmethod
+    def of(cls, totals: PlanTotals) -> Self:
+        return cls(
+            balance=totals.balance,
+            first_payment=totals.first_payment,
+            total_paid=totals.total_paid,
+        )
+
+
+class _Listed(BaseModel):
+    """What the checks list holds of a check of any kind."""
+
     id: str
     created_at: datetime
-    loan: LoanRequest | None
+    archived: bool
+    """Closed by the person; the check is read-only until restored."""
+    messages: MessageSpanView | None
+    """None until the person sends the check a message; before that it shows only the opening
+    card."""
+
+
+class NewCheckSummary(_Listed):
+    """A check with no loan yet, which is no folder either."""
+
+    kind: Literal["new"] = "new"
+    has_finances: bool
+    """The check holds a payment ceiling or the person told a finances figure: something its
+    finances line shows."""
+
+
+class _ListedLoan(_Listed):
+    """What the checks list holds of a check with a loan."""
+
+    loan: LoanRequest
     term_months: int | None
     """The term the person confirmed; None until then."""
     recommendation: RecommendationSummary | None
@@ -137,58 +177,100 @@ class CheckSummary(BaseModel):
     compares_options: bool
     """The recommendation's card shows more than one option, so it ranks them; one option alone
     is evaluated, not recommended. False without a recommendation."""
-    archived: bool
-    """Closed by the person; the check is read-only until restored."""
-    messages: MessageSpanView | None
-    """None until the person sends the check a message; before that it shows only the opening
-    card."""
     has_finances: bool
-    """The check holds a payment ceiling or a finances figure: something its finances line
-    shows."""
+    """The check holds a payment ceiling or the person told a finances figure: something its
+    finances line shows."""
     awaiting_offers: list[AwaitingSummary]
     """Oldest first."""
-    folder: bool
-    """A mortgage folder, which holds no loan; the tracks pasted into it open as checks of their
-    own."""
-    folder_lender: str | None
-    """The one bank a folder's tracks come from, which titles it in the list; None until a loaded
-    track names one."""
-    folder_id: str | None
-    """The mortgage folder this check's track was loaded in, which the list nests it under; None
-    for a folder and for a check the person opened."""
-    track: TrackSummary | None
-    """The loaded track of a check that sits in a folder; None for any other check."""
 
-    @classmethod
-    def of(
-        cls,
-        check: Check,
-        recommendation: DomainRecommendation | None,
-        recommends_examples_only: bool,
-        compares_options: bool,
-        messages: MessageSpan | None,
-        awaiting: list[AwaitingOffer],
-        track: TrackSummary | None,
-    ) -> Self:
-        return cls(
-            id=check.id,
-            created_at=check.created_at,
-            loan=check.loan,
-            term_months=check.term_months,
-            recommendation=None
-            if recommendation is None
-            else RecommendationSummary.of(recommendation),
-            recommends_examples_only=recommends_examples_only,
-            compares_options=compares_options,
-            archived=check.archived_at is not None,
-            messages=None if messages is None else MessageSpanView.of(messages),
-            has_finances=check.payment_ceiling is not None or check.finances.has_figures(),
-            awaiting_offers=[AwaitingSummary.of(offer) for offer in awaiting],
-            folder=check.folder,
-            folder_lender=check.folder_lender,
-            folder_id=check.folder_id,
-            track=track,
+
+class LoanCheckSummary(_ListedLoan):
+    """A check of a loan the person opened."""
+
+    kind: Literal["loan"] = "loan"
+
+
+class TrackCheckSummary(_ListedLoan):
+    """The check of a track loaded in a mortgage folder, which the list nests under it."""
+
+    kind: Literal["track"] = "track"
+    folder_id: str
+    track: TrackSummary | None
+    """The track's line under its folder; None when its stored figures hold no price."""
+
+
+class FolderSummary(_Listed):
+    """A mortgage folder, which holds no loan; its tracks are checks of their own."""
+
+    kind: Literal["folder"] = "folder"
+    lender: str | None
+    """The one bank the folder's tracks come from, which titles it in the list; None until a
+    loaded track names one."""
+    totals: PlanTotalsView | None
+    """Over the folder's tracks listed with it, the open ones of a live folder and the archived
+    ones of an archived folder; None for a folder with none."""
+
+
+CheckSummary = Annotated[
+    NewCheckSummary | LoanCheckSummary | TrackCheckSummary | FolderSummary,
+    Field(discriminator="kind"),
+]
+"""A check in the checks list, in the shape of its kind, which kind names."""
+
+
+@dataclass(frozen=True)
+class ListedLoan:
+    """What the list shows of a check's loan beyond the check itself."""
+
+    recommendation: DomainRecommendation | None
+    recommends_examples_only: bool
+    compares_options: bool
+    awaiting: list[AwaitingOffer]
+    track: TrackSummary | None
+    """Of a track's check; None for a check the person opened."""
+
+
+def check_summary(
+    check: Check,
+    messages: MessageSpan | None,
+    finances: Finances,
+    loan: ListedLoan | None,
+    totals: PlanTotals | None,
+) -> CheckSummary:
+    """check in the list's shape of its kind. loan is given for a check that holds a loan and
+    for no other; totals for a folder that lists tracks."""
+    listed = _Listed(
+        id=check.id,
+        created_at=check.created_at,
+        archived=check.archived_at is not None,
+        messages=None if messages is None else MessageSpanView.of(messages),
+    ).model_dump()
+    if isinstance(check, MortgageFolder):
+        return FolderSummary(
+            **listed,
+            lender=check.lender,
+            totals=None if totals is None else PlanTotalsView.of(totals),
         )
+    assert isinstance(check, NewCheck | LoanCheck)
+    has_finances = check.payment_ceiling is not None or finances.has_figures()
+    if isinstance(check, NewCheck):
+        return NewCheckSummary(**listed, has_finances=has_finances)
+    assert loan is not None, f"check {check.id} holds a loan"
+    held = _ListedLoan(
+        **listed,
+        loan=check.loan,
+        term_months=check.term_months,
+        recommendation=None
+        if loan.recommendation is None
+        else RecommendationSummary.of(loan.recommendation),
+        recommends_examples_only=loan.recommends_examples_only,
+        compares_options=loan.compares_options,
+        has_finances=has_finances,
+        awaiting_offers=[AwaitingSummary.of(offer) for offer in loan.awaiting],
+    )
+    if isinstance(check, TrackCheck):
+        return TrackCheckSummary(**dict(held), folder_id=check.folder_id, track=loan.track)
+    return LoanCheckSummary(**dict(held))
 
 
 class OptionView(BaseModel):
@@ -256,43 +338,97 @@ class AccountData(BaseModel):
     """For a mortgage track's check."""
     mortgage_plan_rates: MortgagePlanRates
     """For a mortgage folder's plan form."""
+    finances: Finances
+    """The person's finances, shown in each of their checks."""
 
 
-class CheckView(BaseModel):
+class _Viewed(BaseModel):
+    """What a single check's answer holds of a check of any kind."""
+
     id: str
     created_at: datetime
-    loan: LoanRequest | None
+    archived: bool
+
+
+class NewCheckView(_Viewed):
+    kind: Literal["new"] = "new"
+    payment_ceiling: Decimal | None
+    ceiling_source: CeilingSource | None
+    finances: Finances
+    """The person's finances, the same in each of their checks."""
+
+
+class _ViewedLoan(_Viewed):
+    """What a single check's answer holds of a check with a loan."""
+
+    loan: LoanRequest
     term_months: int | None
     payment_ceiling: Decimal | None
     ceiling_source: CeilingSource | None
     finances: Finances
+    """The person's finances, the same in each of their checks."""
     options: list[OptionView]
     """Oldest first."""
     recommendation: Recommendation | None
-    archived: bool
-    folder: bool
-    """A mortgage folder, which holds no loan."""
-    folder_lender: str | None
-    """The one bank a folder's tracks come from; None until a loaded track names one."""
 
-    @classmethod
-    def of(
-        cls, check: Check, options: list[Option], recommendation: DomainRecommendation | None
-    ) -> Self:
-        return cls(
-            id=check.id,
-            created_at=check.created_at,
-            loan=check.loan,
-            term_months=check.term_months,
+
+class LoanCheckView(_ViewedLoan):
+    kind: Literal["loan"] = "loan"
+
+
+class TrackCheckView(_ViewedLoan):
+    kind: Literal["track"] = "track"
+    folder_id: str
+
+
+class FolderView(_Viewed):
+    """A mortgage folder, which holds no loan."""
+
+    kind: Literal["folder"] = "folder"
+    lender: str | None
+    """The one bank the folder's tracks come from; None until a loaded track names one."""
+
+
+CheckView = Annotated[
+    NewCheckView | LoanCheckView | TrackCheckView | FolderView, Field(discriminator="kind")
+]
+"""One check, in the shape of its kind, which kind names."""
+
+
+def check_view(
+    check: Check,
+    finances: Finances,
+    options: list[Option],
+    recommendation: DomainRecommendation | None,
+) -> CheckView:
+    """check in a single check's shape of its kind; options and recommendation are those of a
+    check that holds a loan, which no other check has."""
+    viewed = _Viewed(
+        id=check.id, created_at=check.created_at, archived=check.archived_at is not None
+    ).model_dump()
+    if isinstance(check, MortgageFolder):
+        return FolderView(**viewed, lender=check.lender)
+    assert isinstance(check, NewCheck | LoanCheck)
+    if isinstance(check, NewCheck):
+        return NewCheckView(
+            **viewed,
             payment_ceiling=check.payment_ceiling,
             ceiling_source=check.ceiling_source,
-            finances=check.finances,
-            options=[OptionView.of(option) for option in options],
-            recommendation=None if recommendation is None else Recommendation.of(recommendation),
-            archived=check.archived_at is not None,
-            folder=check.folder,
-            folder_lender=check.folder_lender,
+            finances=finances,
         )
+    held = _ViewedLoan(
+        **viewed,
+        loan=check.loan,
+        term_months=check.term_months,
+        payment_ceiling=check.payment_ceiling,
+        ceiling_source=check.ceiling_source,
+        finances=finances,
+        options=[OptionView.of(option) for option in options],
+        recommendation=None if recommendation is None else Recommendation.of(recommendation),
+    )
+    if isinstance(check, TrackCheck):
+        return TrackCheckView(**dict(held), folder_id=check.folder_id)
+    return LoanCheckView(**dict(held))
 
 
 class Message(BaseModel):
@@ -387,19 +523,19 @@ class MortgageOffer(BaseModel):
 
 class MortgagePlanRequest(BaseModel):
     """The folder's plan form: the mortgage's amount, the largest part of it at a prime rate in
-    percent, either the term or the largest first payment of all its tracks together, and a
+    percent, either the term or the ceiling on the highest payment of all its tracks together, and a
     bank's offer when the person has one."""
 
     amount: Decimal = Field(gt=0)
     prime_share: Decimal = Field(ge=0, le=MAX_PRIME_SHARE, decimal_places=2)
     term_months: int | None = Field(default=None, ge=MIN_MORTGAGE_TERM, le=MAX_MORTGAGE_TERM)
-    payment_limit: Decimal | None = Field(default=None, gt=0)
+    payment_ceiling: Decimal | None = Field(default=None, gt=0)
     offer: MortgageOffer | None = None
 
     @model_validator(mode="after")
-    def _one_of_term_and_limit(self) -> Self:
-        if (self.term_months is None) == (self.payment_limit is None):
-            raise ValueError("give exactly one of term_months and payment_limit")
+    def _one_of_term_and_ceiling(self) -> Self:
+        if (self.term_months is None) == (self.payment_ceiling is None):
+            raise ValueError("give exactly one of term_months and payment_ceiling")
         return self
 
 

@@ -103,8 +103,8 @@ class EnginePlan:
     term_months: int
     tracks: tuple[PlannedTrack, ...]
     first_payment: Decimal
-    """The tracks' first payments together, ₪; at or above the payment limit when no term
-    brings them below it."""
+    """The tracks' first payments together, ₪; above the payment ceiling when no term fits
+    it."""
 
 
 @dataclass(frozen=True)
@@ -197,12 +197,12 @@ class LoanEngine(Protocol):
         prime_share: Decimal,
         *,
         term_months: int | None,
-        payment_limit: Decimal | None,
+        payment_ceiling: Decimal | None,
         rates: PlanRates | None = None,
     ) -> EnginePlan:
         """A mortgage of principal with prime_share percent of it at a prime rate, over
-        term_months or, given payment_limit instead, over the shortest term whose first payments
-        together are below it. Exactly one of the two is given. Its tracks take the market's
+        term_months or, given payment_ceiling instead, over the shortest term whose first payments
+        together stay within it. Exactly one of the two is given. Its tracks take the market's
         averages, or rates, a bank's offer, when given. Raises EngineError for a plan the engine
         refuses, such as one with a track under the smallest it prices."""
         ...
