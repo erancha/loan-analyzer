@@ -7,7 +7,8 @@
   for a mortgage one at the published average of such mortgage tracks
 - shortest_comfortable_term(): the shortest term at which the lender tracks fit the ceiling
 - shortest_comfortable_offer_term(): the same search for one real offer, up to its longest term
-- proposed_term(), proposed_offer_term(): the shortest term whose first payment is under a limit
+- proposed_term(), proposed_offer_term(): the shortest term whose first payment, past any grace
+  period, is under a limit
 - planned_tracks(): a mortgage planned for an amount: a prime track at a share of it, and two
   fixed tracks, unlinked and linked to the CPI, at the published averages
 - planned_term(): the shortest term at which a planned mortgage's first payment fits a ceiling
@@ -152,7 +153,8 @@ def shortest_comfortable_offer_term(
     offer: Track, payment_ceiling: Decimal, history: MarketHistory
 ) -> int | None:
     """The same search for a real offer whose term_months is the longest it allows: TERM_STEP-month
-    steps below that term, then that term itself; None when no term fits."""
+    steps below that term, then that term itself, all longer than its grace period; None when no
+    term fits."""
     return _first_term(
         _offer_terms(offer),
         _offer_at(offer),
@@ -174,8 +176,8 @@ def proposed_term(
 
 
 def proposed_offer_term(offer: Track, payment_limit: Decimal, history: MarketHistory) -> int:
-    """The same over the terms shortest_comfortable_offer_term tries; the offer's own term_months
-    when none has a first payment below the limit."""
+    """The same over the terms shortest_comfortable_offer_term tries, reading the first payment
+    past any grace period; the offer's own term_months when none has it below the limit."""
     term = _first_term(
         _offer_terms(offer), _offer_at(offer), _first_payments_below(payment_limit, history)
     )
@@ -298,7 +300,9 @@ def _peak_payments(tracks: list[Track], history: MarketHistory) -> list[Decimal]
 
 
 def _offer_terms(offer: Track) -> list[int]:
-    return [*range(TERM_STEP, offer.term_months, TERM_STEP), offer.term_months]
+    # _offer_at copies without validation, so a term within the grace period is left out here.
+    terms = [*range(TERM_STEP, offer.term_months, TERM_STEP), offer.term_months]
+    return [term for term in terms if term > offer.grace_months]
 
 
 def _offer_at(offer: Track) -> Callable[[int], list[Track]]:
@@ -316,7 +320,7 @@ def _first_payments_below(
     payment_limit: Decimal, history: MarketHistory
 ) -> Callable[[list[Track]], bool]:
     return lambda tracks: all(
-        simulate(track, history).base.first_payment < payment_limit for track in tracks
+        simulate(track, history).base.lasting_payment < payment_limit for track in tracks
     )
 
 

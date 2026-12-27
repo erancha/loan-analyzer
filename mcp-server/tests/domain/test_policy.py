@@ -295,6 +295,28 @@ def test_an_offer_proposes_the_first_term_under_the_limit() -> None:
     assert proposed_offer_term(_offer(84), Decimal(1500), FLAT) == 24
 
 
+def _grace_offer() -> Track:
+    return _offer(60).model_copy(update={"grace_months": 12})
+
+
+def test_offer_term_search_skips_terms_within_the_grace_period() -> None:
+    # A ceiling and a limit every term passes: the first term past the 12 months of grace.
+    assert shortest_comfortable_offer_term(_grace_offer(), Decimal(100_000), FLAT) == 18
+    assert proposed_offer_term(_grace_offer(), Decimal(100_000), FLAT) == 18
+
+
+def test_offer_term_search_judges_a_ceiling_by_the_payment_after_grace() -> None:
+    # The grace payment is 140 at every term; after it, 24 months of repayment (term 36) are
+    # 1,407 a month and 18 are 1,853, so a ceiling of 1,500 takes the 36-month term.
+    assert shortest_comfortable_offer_term(_grace_offer(), Decimal(1500), FLAT) == 36
+
+
+def test_proposed_offer_term_reads_the_payment_after_grace() -> None:
+    # The grace payment is 140 at every term; after it, 24 months of repayment are 1,407 a month
+    # and 18 are 1,853, so a limit of 1,500 takes the 36-month term.
+    assert proposed_offer_term(_grace_offer(), Decimal(1500), FLAT) == 36
+
+
 def _track_fields(**track: object) -> dict[str, Any]:
     return {
         "principal": Decimal(45000),

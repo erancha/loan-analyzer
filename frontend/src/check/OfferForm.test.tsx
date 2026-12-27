@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { Question } from '../api/types.ts'
@@ -6,7 +6,12 @@ import { MARKET_RATES } from '../test/fixtures.ts'
 import {
   CONTINUE,
   OFFER_ADD_TRACK,
+  offerDraft,
   OFFER_FIX_ABOVE,
+  OFFER_GRACE_LABEL,
+  OFFER_GRACE_NONE,
+  OFFER_GRACE_INVALID,
+  offerGracePastTerm,
   OFFER_LENDER_LABEL,
   OFFER_LENDER_MISSING,
   OFFER_LINKED,
@@ -47,6 +52,7 @@ function form(
   onDescribeOffer = vi.fn(),
   onDraft = vi.fn(),
   range: TermRange = LOAN_TERMS,
+  checkTerm: number | null = null,
 ) {
   const entry: QuestionEntry = { id: 'q-1', role: 'question', question, leadIn: null, answered: false }
   const onAnswer = vi.fn().mockResolvedValue(true)
@@ -54,6 +60,7 @@ function form(
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={range}
+      checkTerm={checkTerm}
       entry={entry}
       live
       finances={null}
@@ -83,6 +90,7 @@ async function pickMethod(
   await user.click(methodBox())
   await user.click(screen.getByRole('option', { name: OFFER_METHOD_CHOICE[method] }))
 }
+const graceBox = () => screen.getByRole('textbox', { name: OFFER_GRACE_LABEL })
 const proceed = () => screen.getByRole('button', { name: CONTINUE })
 
 test('the worded offer names the lender, every track with its linkage, and the period', () => {
@@ -191,6 +199,7 @@ test('a filled form sends one line with the lender, every track and the period',
       ],
       max_term_months: 84,
       method: 'spitzer',
+      grace_months: 0,
     },
   })
 })
@@ -210,6 +219,7 @@ test('a form set to equal principal sends that method and says it in its line', 
       tracks: [{ rate_kind: 'prime', rate: '1.5', cpi_linked: false }],
       max_term_months: 54,
       method: 'equal_principal',
+      grace_months: 0,
     },
   })
 })
@@ -440,4 +450,132 @@ test('the no-offer button stands in for the cancel button', () => {
   form(EMPTY)
   expect(screen.getByRole('button', { name: NO_OFFER_YET })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: OFFER_CANCEL })).toBeNull()
+})
+
+/** A form with everything but the method and the grace period, over 60 months. */
+const FILLED: OfferQuestion = {
+  kind: 'offer',
+  lender: 'הבנק',
+  tracks: [{ rate_kind: 'fixed', rate: '4', cpi_linked: false }],
+  max_term_months: 60,
+}
+const FILLED_LINE =
+  'קיבלתי הצעה. הגורם המממן: הבנק. (1) ריבית קבועה 4%, לא צמוד למדד. לתקופה של עד 60 חודשים, '
+const BALLOON_SAID = 'בבלון חלקי, כשמשלמים כל חודש ריבית בלבד ואת הקרן בסוף'
+
+test('the method box lists equal payments, equal principal and a balloon', async () => {
+  form(EMPTY)
+  await userEvent.click(methodBox())
+  const options = within(screen.getByRole('listbox')).getAllByRole('option')
+  expect(options.map((option) => option.textContent)).toEqual([
+    'תשלום חודשי שווה (שפיצר)',
+    'תשלום חודשי יורד (קרן שווה/קבועה)',
+    'ריבית בלבד כל חודש, הקרן בסוף (בלון חלקי)',
+  ])
+})
+
+test('a balloon hides the grace box, sends no grace months and is said in words', async () => {
+  const user = userEvent.setup()
+  const onAnswer = form(FILLED)
+  await user.type(graceBox(), '12')
+  await pickMethod(user, 'balloon')
+  expect(screen.queryByRole('textbox', { name: OFFER_GRACE_LABEL })).toBeNull()
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledWith({
+    line: `${FILLED_LINE}${BALLOON_SAID}.`,
+    offer: expect.objectContaining({ method: 'balloon', grace_months: 0 }),
+  })
+})
+
+test('grace months are sent, and said in words', async () => {
+  const user = userEvent.setup()
+  const onAnswer = form(FILLED)
+  expect(graceBox()).toHaveAttribute('placeholder', OFFER_GRACE_NONE)
+  await user.type(graceBox(), ' 12 ')
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledWith({
+    line: `${FILLED_LINE}בתשלומים חודשיים שווים, עם גרייס חלקי ב-12 החודשים הראשונים.`,
+    offer: expect.objectContaining({ method: 'spitzer', grace_months: 12 }),
+  })
+})
+
+test('an empty grace box sends no grace months and says nothing of them', async () => {
+  const user = userEvent.setup()
+  const onAnswer = form(FILLED)
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledWith({
+    line: `${FILLED_LINE}בתשלומים חודשיים שווים.`,
+    offer: expect.objectContaining({ grace_months: 0 }),
+  })
+})
+
+test('grace months that are no whole number below the offer months are refused', async () => {
+  const user = userEvent.setup()
+  const onAnswer = form(FILLED)
+  for (const grace of ['60', '1.5', '-3']) {
+    await user.clear(graceBox())
+    await user.type(graceBox(), grace)
+    await user.click(proceed())
+    expect(screen.getByText(OFFER_GRACE_INVALID)).toBeInTheDocument()
+    expect(screen.getByText(OFFER_FIX_ABOVE)).toBeInTheDocument()
+  }
+  expect(onAnswer).not.toHaveBeenCalled()
+})
+
+test("grace months that reach the check's term are refused, naming the term", async () => {
+  const user = userEvent.setup()
+  const onAnswer = form(FILLED, undefined, undefined, undefined, undefined, LOAN_TERMS, 24)
+  for (const grace of ['24', '30', '60']) {
+    await user.clear(graceBox())
+    await user.type(graceBox(), grace)
+    await user.click(proceed())
+    expect(screen.getByText(offerGracePastTerm(24))).toBeInTheDocument()
+    expect(screen.queryByText(OFFER_GRACE_INVALID)).toBeNull()
+  }
+  expect(onAnswer).not.toHaveBeenCalled()
+
+  await user.clear(graceBox())
+  await user.type(graceBox(), '23')
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledWith(
+    expect.objectContaining({ offer: expect.objectContaining({ grace_months: 23 }) }),
+  )
+})
+
+test("an offer shorter than the check's term bounds the grace months by its months", async () => {
+  const user = userEvent.setup()
+  const onAnswer = form(FILLED, undefined, undefined, undefined, undefined, LOAN_TERMS, 72)
+  await user.type(graceBox(), '60')
+  await user.click(proceed())
+
+  expect(screen.getByText(OFFER_GRACE_INVALID)).toBeInTheDocument()
+  expect(onAnswer).not.toHaveBeenCalled()
+})
+
+test('the draft sentence says a balloon, and grace months once typed', async () => {
+  const user = userEvent.setup()
+  const onDraft = vi.fn()
+  form(EMPTY, undefined, undefined, undefined, onDraft)
+  await user.type(graceBox(), '0')
+  expect(onDraft).toHaveBeenLastCalledWith(null)
+  await user.clear(graceBox())
+  await user.type(graceBox(), '1')
+  expect(onDraft).toHaveBeenLastCalledWith(
+    'קיבלתי הצעה. ההחזר עם גרייס חלקי בחודש הראשון.',
+  )
+  await user.type(graceBox(), '2')
+  await user.type(monthsBox(), '48')
+  expect(onDraft).toHaveBeenLastCalledWith(
+    'קיבלתי הצעה. לתקופה של עד 48 חודשים, עם גרייס חלקי ב-12 החודשים הראשונים.',
+  )
+  await user.clear(graceBox())
+  await user.type(graceBox(), '2')
+  expect(onDraft).toHaveBeenLastCalledWith(
+    'קיבלתי הצעה. לתקופה של עד 48 חודשים, עם גרייס חלקי בחודשיים הראשונים.',
+  )
+  await pickMethod(user, 'balloon')
+  expect(onDraft).toHaveBeenLastCalledWith(
+    `קיבלתי הצעה. לתקופה של עד 48 חודשים, ${BALLOON_SAID}.`,
+  )
+  expect(offerDraft('', [], '', null, '')).toBeNull()
 })

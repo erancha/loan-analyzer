@@ -54,23 +54,29 @@ from loan_agent.application.check_tools import (
     _WHY_CHEAPEST,
     _WHY_CHEAPEST_FITTING,
     _WHY_CHOSEN,
+    _WHY_END_SUM,
     _WHY_NONE_FITS,
     _WHY_ONE_FITS,
     _WHY_ONLY,
     _WHY_ONLY_ABOVE,
     _WHY_ONLY_FITS,
     ASKED_RESULT,
+    AWAITING_STRUCTURE_CORRECTION,
     MORTGAGE_PURPOSE,
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
     TRACKS_ON_SCREEN,
     CheckTools,
+    DroppedOffer,
+    TermChange,
     TermDirection,
     ToolDeps,
     ToolError,
     TrackCondition,
     _compared_terms,
+    _comparison,
     _money_figures,
+    _whole_balloon,
     is_mortgage,
     scenario_offer_next,
     shekels,
@@ -81,6 +87,7 @@ from loan_agent.domain.errors import AwaitingOfferNotFoundError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
     HELD_TERMS,
+    AwaitingOffer,
     Check,
     LoanRequest,
     MortgageFolder,
@@ -145,6 +152,8 @@ BALLOON_TRACK = {
     "method": "balloon",
     "balloon_amount": "30000",
 }
+# The end of the reason that recommends BALLOON_TRACK at BALLOON_SIMULATION's figures.
+EXAMPLE_END_SUM = _WHY_END_SUM.format(balloon_due="32,473 ₪")
 
 
 def peak_at(simulation: Simulation, payment: str) -> Simulation:
@@ -1353,6 +1362,24 @@ async def test_the_card_of_the_suggested_shorter_term_states_what_it_saves(world
     }
 
 
+async def test_the_shorter_term_card_of_a_grace_option_states_its_later_payment(
+    world: World,
+) -> None:
+    await fitting_with_room(world, OfferTerm(term_months=24, comfortable=True), max_term_months=84)
+    world.sink.events.clear()
+    shorter = figures_of("1100", "26400")
+    figures = replace(
+        shorter.figures, first_payment=Decimal(400), payment_after_grace=Decimal(1100)
+    )
+    world.engine.simulations = [replace(shorter, figures=figures)]
+
+    await world.tools.ask_term(24)
+
+    (asked,) = world.events_of(QUESTION_ASKED)
+    assert isinstance(asked, dict)
+    assert asked["question"]["first_payment"] == "1100"
+
+
 async def test_a_shorter_term_a_near_miss_above_the_ceiling_is_offered_with_the_excess(
     world: World,
 ) -> None:
@@ -1430,6 +1457,35 @@ def test_the_model_reads_figures_up_to_a_rate_change_only_for_a_rate_that_change
         "balance": Decimal(90001),
     }
     assert "until_change" not in _money_figures(replace(option, summary=PRIME_SIMULATION.figures))
+
+
+def test_the_model_reads_a_payment_after_grace_only_for_a_grace_option() -> None:
+    figures = replace(PRIME_SIMULATION.figures, payment_after_grace=Decimal("2100.40"))
+    track = {**PRIME_TRACK, "grace_months": 12}
+    option = Option("o1", CHECK, {"tracks": [track]}, "offer", None, None, None, figures, NOW)
+
+    assert _money_figures(option)["payment_after_grace"] == Decimal(2100)
+    plain = replace(option, summary=PRIME_SIMULATION.figures)
+    assert "payment_after_grace" not in _money_figures(plain)
+
+
+def test_a_fixed_grace_option_gives_both_payments_and_never_calls_its_payment_unchanging() -> None:
+    figures = replace(
+        PRIME_SIMULATION.figures,
+        first_payment=Decimal(500),
+        payment_after_grace=Decimal("2349.40"),
+        worst_peak_payment=None,
+        worst_start=None,
+        worst_end=None,
+    )
+    track = {**PRIME_TRACK, "grace_months": 12}
+    option = Option("o1", CHECK, {"tracks": [track]}, "offer", None, None, None, figures, NOW)
+
+    told = _money_figures(option)
+
+    assert told["first_payment"] == "500 (interest only for the first 12 months)"
+    assert told["payment_after_grace"] == Decimal(2349)
+    assert "payment_changes" not in told
 
 
 async def test_a_recommendation_gives_the_named_options_current_figures(world: World) -> None:
@@ -1577,7 +1633,7 @@ async def test_nothing_fitting_at_the_term_presents_above_the_ceiling_and_names_
     assert (await world.check()).term_months == 48
     assert len(await world.options.list(CHECK)) == 2
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
-    assert presented["reasoning"] == _WHY_NONE_FITS
+    assert presented["reasoning"] == f"{_WHY_NONE_FITS} {EXAMPLE_END_SUM}"
 
 
 async def offer_above_the_ceiling(world: World, offered: OfferTerm, **offer: object) -> str:
@@ -1711,7 +1767,7 @@ async def test_recommend_prefers_the_option_that_fits_over_a_cheaper_one_above_t
         None,
     )
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
-    assert presented["reasoning"] == _WHY_ONE_FITS
+    assert presented["reasoning"] == f"{_WHY_ONE_FITS} {EXAMPLE_END_SUM}"
 
 
 async def test_choose_option_refuses_an_option_above_the_ceiling(world: World) -> None:
@@ -2540,11 +2596,84 @@ async def test_a_check_with_no_term_takes_its_first_offers_term_so_the_form_can_
     assert (await world.check()).term_months == 60
     assert world.events_of(TERM_SET) == [{"term_months": 60}]
     await world.tools.save_form_offer(
-        "קרן הפנסיה", [{"rate_kind": "prime", "rate": "0.5", "cpi_linked": False}], 84, "spitzer"
+        "קרן הפנסיה",
+        [{"rate_kind": "prime", "rate": "0.5", "cpi_linked": False}],
+        84,
+        "spitzer",
+        0,
     )
     options = await world.options.list(CHECK)
     terms = [option.loan["tracks"][0]["term_months"] for option in options]  # type: ignore[index]
     assert terms == [60, 60]
+
+
+FORM_FIXED_TRACK = {"rate_kind": "fixed", "rate": "6", "cpi_linked": False}
+
+
+async def test_save_form_offer_with_a_balloon_sets_it_to_the_loan_amount(world: World) -> None:
+    await car_loan(world)
+    world.engine.simulations = [BALLOON_SIMULATION]
+
+    arguments, _ = await world.tools.save_form_offer("בנק", [FORM_FIXED_TRACK], 84, "balloon", 0)
+
+    (option,) = await world.options.list(CHECK)
+    (track,) = option.loan["tracks"]  # type: ignore[attr-defined]
+    assert (track["method"], track["balloon_amount"]) == ("balloon", "45000")
+    assert "grace_months" not in track
+    assert arguments["tracks"] == [track]
+
+
+async def test_save_form_offer_with_grace_months(world: World) -> None:
+    await car_loan(world)
+    figures = replace(PRIME_SIMULATION.figures, payment_after_grace=Decimal("2350.40"))
+    world.engine.simulations = [replace(PRIME_SIMULATION, figures=figures)]
+
+    await world.tools.save_form_offer("בנק", [FORM_FIXED_TRACK], 84, "equal_principal", 12)
+
+    (option,) = await world.options.list(CHECK)
+    (track,) = option.loan["tracks"]  # type: ignore[attr-defined]
+    assert (track["method"], track["grace_months"]) == ("equal_principal", 12)
+    assert "balloon_amount" not in track
+    assert option.summary.payment_after_grace == Decimal("2350.40")
+
+
+@pytest.mark.parametrize(
+    ("track", "whole"),
+    [
+        ({**BALLOON_TRACK, "balloon_amount": "80000.00"}, True),
+        (BALLOON_TRACK, False),
+        (PRIME_TRACK, False),
+    ],
+)
+def test_a_whole_balloon_leaves_all_the_principal_to_the_end(
+    track: Mapping[str, object], whole: bool
+) -> None:
+    assert _whole_balloon(track) is whole
+
+
+async def test_why_names_the_sum_due_at_the_end(world: World) -> None:
+    await car_loan(world)
+    figures = replace(BALLOON_SIMULATION.figures, balloon_due=Decimal("45000.40"))
+    world.engine.simulations = [replace(BALLOON_SIMULATION, figures=figures), PRIME_SIMULATION]
+    await world.tools.save_form_offer("בנק", [FORM_FIXED_TRACK], 84, "balloon", 0)
+
+    await world.tools.recommend()
+
+    end_sum = _WHY_END_SUM.format(balloon_due="45,000 ₪")
+    presented = world.events_of(RECOMMENDATION_PRESENTED)[-1]
+    assert presented["reasoning"] == f"{_WHY_ONLY} {end_sum}"  # type: ignore[index]
+
+    await world.tools.save_form_offer("קרן", [FORM_FIXED_TRACK], 84, "spitzer", 0)
+    await world.tools.recommend()
+
+    presented = world.events_of(RECOMMENDATION_PRESENTED)[-1]
+    assert presented["reasoning"] == _WHY_CHEAPEST  # type: ignore[index]
+
+    await world.tools.choose_option("option-1", "החזר נמוך")
+
+    presented = world.events_of(RECOMMENDATION_PRESENTED)[-1]
+    chosen = _WHY_CHOSEN.format(words="החזר נמוך")
+    assert presented["reasoning"] == f"{chosen} {end_sum}"  # type: ignore[index]
 
 
 async def test_an_offer_quoted_for_more_is_identified_on_its_own_amount_and_saved_on_the_checks(
@@ -2694,6 +2823,101 @@ async def test_a_fixed_term_offer_of_another_term_is_sent_to_read_offer(world: W
         await world.tools.save_offer([PRIME_TRACK], "Bank")
 
     assert await world.options.list(CHECK) == []
+
+
+WHOLE_BALLOON = {"method": "balloon", "balloon_amount": "80000"}
+GRACE = {"grace_months": 12}
+
+
+@pytest.mark.parametrize("structure", [WHOLE_BALLOON, GRACE])
+async def test_a_fixed_term_balloon_or_grace_offer_of_another_term_asks_for_the_checks_term(
+    world: World, structure: Mapping[str, object]
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(60)
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    with pytest.raises(ToolError, match="ask the person whether the lender gives it") as refusal:
+        await world.tools.save_offer([{**PRIME_TRACK, **structure}], "Bank")
+
+    assert "with term_months 60 only on a yes" in str(refusal.value)
+    assert "read_offer" not in str(refusal.value)
+    assert await world.options.list(CHECK) == []
+
+
+async def test_a_fixed_term_offer_that_is_all_grace_at_the_checks_term_gets_the_reason(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(12)
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    with pytest.raises(ToolError, match="cannot be compared at this term") as refusal:
+        await world.tools.save_offer([{**PRIME_TRACK, **GRACE}], "Bank")
+
+    assert "grace period of 12 months" in str(refusal.value)
+    assert "longer term" in str(refusal.value)
+    assert "ask the person whether the lender" not in str(refusal.value)
+    assert await world.options.list(CHECK) == []
+
+
+async def awaiting_structure(world: World, structure: Mapping[str, object]) -> AwaitingOffer:
+    """A bank's offer of the structure at up to 48 months, awaiting its lender on a check of
+    60."""
+    await world.tools.set_loan(None, "80000")
+    await world.tools.set_term(60)
+    world.engine.simulations = [PRIME_SIMULATION]
+    await world.tools.save_offer([{**PRIME_TRACK, **structure}], "Bank", max_term_months=48)
+    (offer,) = await world.awaiting.list(CHECK)
+    world.sink.events.clear()
+    world.engine.calls.clear()
+    return offer
+
+
+@pytest.mark.parametrize("structure", [WHOLE_BALLOON, GRACE])
+async def test_read_offer_refuses_a_correction_of_an_awaiting_balloon_or_grace_offer(
+    world: World, structure: Mapping[str, object]
+) -> None:
+    offer = await awaiting_structure(world, structure)
+
+    with pytest.raises(ToolError) as refusal:
+        await world.tools.read_offer(None, None, None, "2", None, [], offer.id)
+
+    assert AWAITING_STRUCTURE_CORRECTION in str(refusal.value)
+    assert await world.awaiting.list(CHECK) == [offer]
+    assert await world.options.list(CHECK) == []
+    assert world.sink.events == []
+    assert world.engine.calls == []
+
+
+async def test_read_offer_corrects_an_awaiting_offer_of_equal_payments(world: World) -> None:
+    offer = await awaiting_structure(world, {})
+    world.engine.readings = readings_of(
+        reading("prime_margin", "2", "1905.10", "6.75", "80000", 48)
+    )
+
+    await world.tools.read_offer(None, None, None, "2", None, ["prime"], offer.id)
+
+    (corrected,) = await world.awaiting.list(CHECK)
+    assert (corrected.id, corrected.stated_rate) == (offer.id, Decimal(2))
+
+
+@pytest.mark.parametrize("structure", [WHOLE_BALLOON, GRACE])
+async def test_no_refusal_sends_an_awaiting_balloon_or_grace_offer_to_read_offer(
+    world: World, structure: Mapping[str, object]
+) -> None:
+    offer = await awaiting_structure(world, structure)
+
+    with pytest.raises(ToolError) as described_again:
+        await world.tools.read_offer("Bank", None, 48, "1.5", None, [], None)
+    await world.checks.set_term(CHECK, 48)
+    with pytest.raises(ToolError) as no_question:
+        await world.tools.answer_amount(offer.id, True, None)
+
+    for refusal in (described_again, no_question):
+        assert AWAITING_STRUCTURE_CORRECTION in str(refusal.value)
+        assert "read_offer" not in str(refusal.value)
+    assert await world.awaiting.list(CHECK) == [offer]
 
 
 async def test_an_open_offer_whose_longest_term_is_below_the_checks_awaits_its_lender(
@@ -3004,18 +3228,23 @@ AT_66 = payments("1770.94", "1936.13", "116881.98")
 AT_60 = payments("1921.68", "2100.93", "115300.61")
 
 
-async def car_offer_recommended(world: World, **offer: object) -> None:
+async def car_offer_recommended(
+    world: World,
+    saved: Simulation = AT_72,
+    track: Mapping[str, object] = CAR_TRACK,
+    **offer: object,
+) -> None:
     """The car loan at 72 months, its offer saved and recommended; the shorter-term search finds
     nothing shorter, and 66 months passes the ceiling by more than a near miss, so the
     recommendation's result asks for no term card."""
     await world.tools.set_loan("רכב", "100000")
     await world.tools.set_ceiling("2000")
     await world.tools.set_term(72)
-    world.engine.simulations = [AT_72]
+    world.engine.simulations = [saved]
     if offer.get("max_term_months") is not None:
         world.engine.simulations.append(payments("2100", "2300", "114000"))
     world.engine.offer_terms = OfferTerm(term_months=72, comfortable=True)
-    await world.tools.save_offer([CAR_TRACK], "Bank", **offer)
+    await world.tools.save_offer([track], "Bank", **offer)
     await world.tools.recommend()
     world.sink.events.clear()
     world.engine.calls.clear()
@@ -3055,6 +3284,59 @@ async def test_compare_terms_prices_the_offer_at_the_next_two_shorter_terms(worl
         },
     }
     assert (await world.check()).term_months == 72
+
+
+def grace_payments(after: str, total: str) -> Simulation:
+    """A grace track's figures: the interest-only payment of 500, the one after it and the
+    total."""
+    simulation = payments(after, after, total)
+    figures = replace(
+        simulation.figures, first_payment=Decimal(500), payment_after_grace=Decimal(after)
+    )
+    return replace(simulation, figures=figures)
+
+
+async def test_term_rows_of_a_grace_option_differ_by_term(world: World) -> None:
+    await car_offer_recommended(
+        world,
+        saved=grace_payments("1800.00", "124000"),
+        track={**CAR_TRACK, "grace_months": 12},
+        max_term_months=84,
+    )
+    world.engine.simulations = [
+        grace_payments("1900.00", "122000"),
+        grace_payments("2000.00", "120000"),
+    ]
+
+    await world.tools.compare_terms("shorter")
+
+    (asked,) = world.events_of(QUESTION_ASKED)
+    assert isinstance(asked, dict)
+    assert [row["first_payment"] for row in asked["question"]["rows"]] == [
+        "1800.00",
+        "1900.00",
+        "2000.00",
+    ]
+
+
+def test_comparison_reads_a_grace_options_later_payment() -> None:
+    def option_of(option_id: str, simulation: Simulation) -> Option:
+        return Option(
+            id=option_id,
+            check_id=CHECK,
+            loan={"tracks": [CAR_TRACK]},
+            source="offer",
+            lender="Bank",
+            offer_date=None,
+            max_term_months=None,
+            summary=simulation.figures,
+            created_at=NOW,
+        )
+
+    grace = option_of("option-1", grace_payments("2100.00", "120000"))
+    spitzer = option_of("option-2", payments("1800.00", "1800.00", "110000"))
+
+    assert "first_payment 300 גבוה (ברור)" in _comparison(grace, spitzer)
 
 
 async def test_a_shorter_term_whose_payment_today_passes_the_ceiling_is_left_out(
@@ -3140,6 +3422,489 @@ def test_compared_terms_are_whole_steps_within_the_limits(
     current: int, direction: TermDirection, longest: int, expected: list[int]
 ) -> None:
     assert _compared_terms(current, direction, longest) == expected
+
+
+# The two structures under a change of the loan or its term, on one case: 100,000 for a car at
+# 6% fixed.
+
+FIXED_CAR_TRACK = {
+    "principal": "100000",
+    "term_months": 60,
+    "rate_kind": "fixed",
+    "annual_rate": "6",
+    "cpi_linked": False,
+    "method": "spitzer",
+}
+WHOLE_CAR_BALLOON = {**FIXED_CAR_TRACK, "method": "balloon", "balloon_amount": "100000"}
+PARTIAL_CAR_BALLOON = {**WHOLE_CAR_BALLOON, "balloon_amount": "30000"}
+CAR_GRACE = {**FIXED_CAR_TRACK, "grace_months": 12}
+
+
+def priced_by_interest_alone(loan: Mapping[str, object]) -> Simulation:
+    """The loan's track as if it paid its interest alone each month and its principal at the end,
+    which is the engine's price of an unlinked balloon on the whole principal."""
+    (track,) = cast(list[Mapping[str, Any]], loan["tracks"])
+    principal = Decimal(track["principal"])
+    fee = Decimal(track.get("monthly_fee", 0))
+    payment = principal * Decimal(track["annual_rate"]) / 1200 + fee
+    figures = replace(
+        PRIME_SIMULATION.figures,
+        first_payment=payment,
+        peak_payment=payment,
+        worst_peak_payment=None,
+        worst_start=None,
+        worst_end=None,
+        total_paid_low=None,
+        total_paid_high=None,
+        balloon_due=principal,
+        total_paid=principal
+        + payment * track["term_months"]
+        + Decimal(track.get("one_time_fee", 0)),
+    )
+    return replace(PRIME_SIMULATION, figures=figures)
+
+
+async def fixed_car_offer(
+    world: World, track: Mapping[str, object], max_term_months: int | None = 60
+) -> None:
+    """A lender's offer of the track on a check of 100,000 at the track's term."""
+    world.engine.pricing = priced_by_interest_alone
+    await world.tools.set_loan("רכב", "100000")
+    await world.tools.set_term(cast(int, track["term_months"]))
+    await world.tools.save_offer([track], "Bank", max_term_months=max_term_months)
+    world.engine.readings = readings_of(
+        reading("fixed_unlinked", "6", "1933.28", "6", "100000", 60)
+    )
+
+
+async def terms_question(world: World, direction: TermDirection) -> Mapping[str, Any]:
+    """The question of the terms card compare_terms shows for the check's recommendation."""
+    await world.tools.recommend()
+    world.sink.events.clear()
+    world.engine.calls.clear()
+    assert await world.tools.compare_terms(direction) == ASKED_RESULT
+    (asked,) = world.events_of(QUESTION_ASKED)
+    return cast(Mapping[str, Any], cast(Mapping[str, Any], asked)["question"])
+
+
+async def only_offer_track(world: World) -> Mapping[str, Any]:
+    (option,) = await world.options.list(CHECK)
+    return only_track(option)
+
+
+@pytest.mark.parametrize(
+    ("track", "lowered", "raised"),
+    [
+        (WHOLE_CAR_BALLOON, "80000", "120000"),
+        ({**WHOLE_CAR_BALLOON, "balloon_amount": "100000.00"}, "80000", "120000"),
+        (PARTIAL_CAR_BALLOON, "30000", "30000"),
+    ],
+)
+async def test_amount_change_moves_a_whole_balloon_with_the_loan(
+    world: World, track: Mapping[str, object], lowered: str, raised: str
+) -> None:
+    """A lower amount is priced at once; a higher one once the lender says yes."""
+    await fixed_car_offer(world, track)
+
+    await world.tools.set_loan(None, "80000")
+
+    smaller = await only_offer_track(world)
+    assert (smaller["principal"], smaller["balloon_amount"]) == ("80000", lowered)
+    assert ("simulate", {"tracks": [smaller]}) in world.engine.calls
+
+    await world.tools.set_loan(None, "120000")
+    (waiting,) = await world.awaiting.list(CHECK)
+    await world.tools.answer_amount(waiting.id, True, None)
+
+    larger = await only_offer_track(world)
+    assert (larger["principal"], larger["balloon_amount"]) == ("120000", raised)
+    assert ("simulate", {"tracks": [larger]}) in world.engine.calls
+
+
+async def test_lender_yes_saves_a_waiting_whole_balloon_at_the_checks_amount(
+    world: World,
+) -> None:
+    await fixed_car_offer(world, WHOLE_CAR_BALLOON)
+    await world.tools.set_loan(None, "120000")
+    (waiting,) = await world.awaiting.list(CHECK)
+    assert waiting.readings[0].track["balloon_amount"] == "100000"
+
+    await world.tools.answer_amount(waiting.id, True, None)
+
+    (option,) = await world.options.list(CHECK)
+    assert only_track(option)["balloon_amount"] == "120000"
+    assert option.summary.balloon_due == Decimal(120000)
+    assert await world.awaiting.list(CHECK) == []
+
+
+@pytest.mark.parametrize("term_months", [12, 6])
+async def test_a_term_within_an_offers_grace_period_drops_it(
+    world: World, term_months: int
+) -> None:
+    await fixed_car_offer(world, CAR_GRACE)
+    await world.tools.save_offer([FIXED_CAR_TRACK], "Fund", max_term_months=60)
+    grace, plain = await world.options.list(CHECK)
+    await world.tools.recommend()
+    world.sink.events.clear()
+    world.engine.calls.clear()
+
+    change = await world.tools.save_term(term_months)
+
+    dropped = DroppedOffer(grace.id, "Bank", Decimal(100000), 60, 60, 12)
+    assert change == TermChange(repriced=[plain.id], awaiting=[], dropped=[dropped])
+    (kept,) = await world.options.list(CHECK)
+    assert (kept.id, only_track(kept)["term_months"]) == (plain.id, term_months)
+    assert await world.awaiting.list(CHECK) == []
+    assert [name for name, _ in world.engine.calls] == ["simulate"]
+    assert world.events_of(OPTIONS_REMOVED) == [
+        {"option_ids": [grace.id], "recommendation_removed": True}
+    ]
+    assert world.events_of(OFFER_DROPPED) == [
+        {
+            "awaiting_id": grace.id,
+            "lender": "Bank",
+            "quoted_amount": "100000",
+            "loan_amount": "100000",
+            "quoted_term_months": 60,
+            "max_term_months": 60,
+            "term_months": term_months,
+            "grace_months": 12,
+        }
+    ]
+    assert world.events_of(OFFER_AWAITING) == []
+
+
+async def test_a_term_above_the_grace_period_keeps_the_offer(world: World) -> None:
+    await fixed_car_offer(world, CAR_GRACE)
+
+    change = await world.tools.save_term(13)
+
+    (kept,) = await world.options.list(CHECK)
+    assert change == TermChange(repriced=[kept.id], awaiting=[], dropped=[])
+    assert world.events_of(OFFER_DROPPED) == []
+
+
+async def test_a_term_within_the_grace_period_drops_an_offer_already_waiting(
+    world: World,
+) -> None:
+    """Both offers wait on the larger loan amount; the plain one goes on waiting."""
+    await fixed_car_offer(world, CAR_GRACE)
+    await world.tools.save_offer([FIXED_CAR_TRACK], "Fund", max_term_months=60)
+    await world.tools.set_loan(None, "120000")
+    grace, plain = await world.awaiting.list(CHECK)
+    world.sink.events.clear()
+
+    change = await world.tools.save_term(12)
+
+    dropped = DroppedOffer(grace.id, "Bank", Decimal(100000), 60, 60, 12)
+    assert change == TermChange(repriced=[], awaiting=[], dropped=[dropped])
+    assert await world.awaiting.list(CHECK) == [plain]
+    assert world.events_of(OPTIONS_REMOVED) == []
+    (event,) = cast(list[Mapping[str, object]], world.events_of(OFFER_DROPPED))
+    assert (event["awaiting_id"], event["grace_months"]) == (grace.id, 12)
+    assert (event["quoted_amount"], event["loan_amount"]) == ("100000", "120000")
+
+
+async def test_a_dropped_grace_offer_is_entered_again_and_never_returns_by_itself(
+    world: World,
+) -> None:
+    await fixed_car_offer(world, CAR_GRACE, max_term_months=None)
+    await world.tools.save_term(12)
+
+    shorter = {**CAR_GRACE, "term_months": 12, "grace_months": 6}
+    await world.tools.save_offer([shorter], "Bank", max_term_months=60)
+    (corrected,) = await world.options.list(CHECK)
+    assert only_track(corrected)["grace_months"] == 6
+
+    await world.tools.save_term(60)
+
+    (kept,) = await world.options.list(CHECK)
+    assert (kept.id, only_track(kept)["grace_months"]) == (corrected.id, 6)
+    assert await world.awaiting.list(CHECK) == []
+
+
+async def test_set_term_tells_the_model_which_offer_left_and_why(world: World) -> None:
+    await fixed_car_offer(world, CAR_GRACE)
+    (grace,) = await world.options.list(CHECK)
+
+    result = await world.tools.set_term(12)
+
+    assert (
+        f"offers_dropped: {grace.id} (Bank, grace period of 12 months), at the check's term of "
+        "12 months: "
+    ) in result
+    assert "left the check" in result
+    assert "enter it again at a longer term" in result
+    assert "offers_awaiting" not in result
+
+
+async def test_a_waiting_grace_offer_reads_as_its_payment_after_the_grace(world: World) -> None:
+    await fixed_car_offer(world, CAR_GRACE)
+    (saved,) = await world.options.list(CHECK)
+    figures = replace(saved.summary, payment_after_grace=Decimal("2348.50"))
+    await world.options.replace(replace(saved, summary=figures))
+
+    await world.tools.set_loan(None, "120000")
+
+    (waiting,) = await world.awaiting.list(CHECK)
+    assert waiting.readings[0].first_payment == Decimal("2348.50")
+
+
+@pytest.mark.parametrize("ceiling", [None, "2000"])
+async def test_whole_balloon_takes_its_longest_term_before_a_term_is_confirmed(
+    world: World, ceiling: str | None
+) -> None:
+    await world.tools.set_loan("רכב", "100000", ceiling)
+    world.engine.pricing = priced_by_interest_alone
+
+    await world.tools.save_offer([WHOLE_CAR_BALLOON], "Bank", max_term_months=60)
+
+    assert (await only_offer_track(world))["term_months"] == 60
+    called = {name for name, _ in world.engine.calls}
+    assert called.isdisjoint({"propose_offer_term", "offer_term"})
+
+
+async def test_no_shorter_term_is_suggested_for_a_whole_balloon(world: World) -> None:
+    await fixed_car_offer(world, WHOLE_CAR_BALLOON)
+    await world.tools.set_ceiling("2000")
+    world.engine.calls.clear()
+
+    result = await world.tools.recommend()
+
+    assert "next_step" not in result
+    assert await world.tools.suggested_shorter_term() is None
+    assert world.engine.calls == []
+
+
+async def test_no_shorter_term_within_the_grace_is_suggested(world: World) -> None:
+    """No shorter term fits, and the nearest one, 12 months, is all grace period."""
+    await fixed_car_offer(world, {**CAR_GRACE, "term_months": 18})
+    await world.tools.set_ceiling("2000")
+    world.engine.offer_terms = OfferTerm(term_months=18, comfortable=True)
+    await world.tools.recommend()
+    world.engine.calls.clear()
+
+    assert await world.tools.suggested_shorter_term() is None
+    assert "simulate" not in [name for name, _ in world.engine.calls]
+
+
+async def test_no_longer_term_is_offered_for_a_whole_balloon_above_the_ceiling(
+    world: World,
+) -> None:
+    """A linked balloon may fit only at a shorter term, which a card of longer terms never
+    shows."""
+    await fixed_car_offer(world, {**WHOLE_CAR_BALLOON, "term_months": 48})
+    await world.tools.set_ceiling("400")
+    world.engine.offer_terms = OfferTerm(term_months=12, comfortable=True)
+    await world.tools.recommend()
+
+    assert await world.tools.longer_terms_due() is None
+
+
+async def test_no_term_is_offered_for_a_whole_balloon_above_the_ceiling(world: World) -> None:
+    """A linked one may fit at a shorter term, which repays the whole loan years earlier."""
+    await fixed_car_offer(world, WHOLE_CAR_BALLOON)
+    await world.tools.set_ceiling("490")
+    world.engine.offer_terms = OfferTerm(term_months=12, comfortable=True)
+    world.engine.calls.clear()
+
+    result = await world.tools.recommend()
+
+    assert "At 12 months" not in result
+    assert "longer term does not lower" in result
+    assert "suggest borrowing less" in result
+    assert "asking the lenders for a longer term" not in result
+    assert "offer_term" not in [name for name, _ in world.engine.calls]
+
+
+@pytest.mark.parametrize(
+    ("found", "said"),
+    [
+        (OfferTerm(term_months=54, comfortable=True), "At 54 months option option-2 fits"),
+        (
+            OfferTerm(term_months=60, comfortable=False),
+            "longer term (suggest no other term for a balloon on the whole loan: option-1)",
+        ),
+    ],
+)
+async def test_the_remedy_beside_a_whole_balloon_searches_the_other_offers_alone(
+    world: World, found: OfferTerm, said: str
+) -> None:
+    await fixed_car_offer(world, WHOLE_CAR_BALLOON)
+    await world.tools.save_offer([FIXED_CAR_TRACK], "Fund", max_term_months=60)
+    await world.tools.set_ceiling("490")
+    world.engine.offer_terms = found
+    world.engine.calls.clear()
+
+    result = await world.tools.recommend()
+
+    assert said in result
+    searched = [
+        cast(Mapping[str, Any], asked["track"])["method"]
+        for name, asked in world.engine.calls
+        if name == "offer_term"
+    ]
+    assert searched == ["spitzer"]
+
+
+@pytest.mark.parametrize("direction", ["shorter", "longer"])
+async def test_compare_terms_of_a_whole_balloon_lists_one_row_per_year(
+    world: World, direction: TermDirection
+) -> None:
+    await fixed_car_offer(world, WHOLE_CAR_BALLOON)
+
+    question = await terms_question(world, direction)
+
+    rows = question["rows"]
+    assert [row["term_months"] for row in rows] == [12, 24, 36, 48, 60]
+    assert [Decimal(row["interest"]) for row in rows] == [6000, 12000, 18000, 24000, 30000]
+    assert {row["balloon_due"] for row in rows} == {"100000"}
+    assert set(rows[0]) == {
+        "term_months",
+        "first_payment",
+        "peak_payment",
+        "worst_payment",
+        "total_paid",
+        "interest",
+        "balloon_due",
+    }
+    assert {key: value for key, value in question.items() if key != "rows"} == {
+        "kind": "terms",
+        "direction": direction,
+        "lender": "Bank",
+        "source": "offer",
+        "payment_ceiling": None,
+        "balloon": {"current_term_months": 60, "payment_changes": False},
+    }
+
+
+def priced_at_six_percent(loan: Mapping[str, object]) -> Simulation:
+    """priced_by_interest_alone for a track whose rate is prime's, taken as 6%."""
+    (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+    return priced_by_interest_alone({"tracks": [{"annual_rate": "6", **track}]})
+
+
+@pytest.mark.parametrize(
+    ("changed", "payment_changes"),
+    [
+        ({"rate_kind": "prime", "prime_spread": "1"}, True),
+        ({"cpi_linked": True}, True),
+        ({"rate_changes_after_months": 24}, True),
+        ({}, False),
+    ],
+)
+async def test_a_whole_balloons_card_says_whether_its_payment_can_change(
+    world: World, changed: Mapping[str, object], payment_changes: bool
+) -> None:
+    track = {**WHOLE_CAR_BALLOON, **changed}
+    if track["rate_kind"] == "prime":
+        del track["annual_rate"]
+    await fixed_car_offer(world, {**WHOLE_CAR_BALLOON, "term_months": 60})
+    (saved,) = await world.options.list(CHECK)
+    await world.options.replace(replace(saved, loan={**saved.loan, "tracks": [track]}))
+    world.engine.pricing = priced_at_six_percent
+
+    question = await terms_question(world, "shorter")
+
+    assert question["balloon"]["payment_changes"] is payment_changes
+
+
+async def test_the_interest_of_a_whole_balloons_row_leaves_its_fees_out(world: World) -> None:
+    fees = {"one_time_fee": "350", "monthly_fee": "10"}
+    await fixed_car_offer(world, {**WHOLE_CAR_BALLOON, **fees})
+
+    question = await terms_question(world, "shorter")
+
+    first = question["rows"][0]
+    assert (Decimal(first["total_paid"]), Decimal(first["interest"])) == (106470, 6000)
+    interest = [Decimal(row["interest"]) for row in question["rows"]]
+    assert interest == [6000, 12000, 18000, 24000, 30000]
+
+
+async def test_each_row_of_a_linked_whole_balloon_states_its_own_end_sum(world: World) -> None:
+    await fixed_car_offer(world, {**WHOLE_CAR_BALLOON, "cpi_linked": True, "term_months": 24})
+
+    def indexed(loan: Mapping[str, object]) -> Simulation:
+        simulation = priced_by_interest_alone(loan)
+        (track,) = cast(list[Mapping[str, Any]], loan["tracks"])
+        rise = Decimal(200 * track["term_months"])
+        figures = replace(
+            simulation.figures,
+            balloon_due=Decimal(100000) + rise,
+            total_paid=simulation.figures.total_paid + rise,
+        )
+        return replace(simulation, figures=figures)
+
+    (saved,) = await world.options.list(CHECK)
+    await world.options.replace(replace(saved, summary=indexed(saved.loan).figures))
+    world.engine.pricing = indexed
+
+    question = await terms_question(world, "longer")
+
+    rows = question["rows"]
+    assert [Decimal(row["balloon_due"]) for row in rows] == [102400, 104800, 107200, 109600, 112000]
+    assert [Decimal(row["interest"]) for row in rows] == [8400, 16800, 25200, 33600, 42000]
+
+
+async def test_compare_terms_of_a_whole_balloon_keeps_a_current_term_between_years(
+    world: World,
+) -> None:
+    await fixed_car_offer(world, {**WHOLE_CAR_BALLOON, "term_months": 30})
+
+    question = await terms_question(world, "shorter")
+
+    assert [row["term_months"] for row in question["rows"]] == [12, 24, 30, 36, 48, 60]
+    assert question["balloon"] == {"current_term_months": 30, "payment_changes": False}
+
+
+async def test_compare_terms_of_a_whole_balloon_lists_terms_above_the_ceiling(
+    world: World,
+) -> None:
+    await fixed_car_offer(world, WHOLE_CAR_BALLOON)
+    await world.tools.set_ceiling("400")
+
+    question = await terms_question(world, "shorter")
+
+    assert question["payment_ceiling"] == "400"
+    assert len(question["rows"]) == 5
+
+
+async def test_compare_terms_of_a_whole_balloon_with_no_longest_term_reaches_the_checks(
+    world: World,
+) -> None:
+    await fixed_car_offer(world, WHOLE_CAR_BALLOON, max_term_months=None)
+
+    question = await terms_question(world, "longer")
+
+    assert [row["term_months"] for row in question["rows"]] == [12, 24, 36, 48, 60, 72, 84]
+
+
+async def test_compare_terms_refuses_a_whole_balloon_of_one_term(world: World) -> None:
+    await fixed_car_offer(world, {**WHOLE_CAR_BALLOON, "term_months": 12}, max_term_months=12)
+    await world.tools.recommend()
+    world.sink.events.clear()
+
+    with pytest.raises(ToolError, match="no other whole year up to 12 months"):
+        await world.tools.compare_terms("shorter")
+
+    assert world.events_of(QUESTION_ASKED) == []
+
+
+async def test_compare_terms_of_a_grace_offer_skips_terms_within_the_grace(world: World) -> None:
+    await fixed_car_offer(world, {**CAR_GRACE, "term_months": 24})
+
+    question = await terms_question(world, "shorter")
+
+    assert [row["term_months"] for row in question["rows"]] == [24, 18]
+    assert "balloon" not in question
+
+
+async def test_compare_terms_names_the_grace_that_leaves_no_shorter_term(world: World) -> None:
+    await fixed_car_offer(world, {**CAR_GRACE, "term_months": 18})
+    await world.tools.recommend()
+
+    with pytest.raises(ToolError, match="grace period of 12 months"):
+        await world.tools.compare_terms("shorter")
 
 
 async def test_an_offer_above_the_ceiling_only_in_the_worst_period_fits_it(
@@ -4390,6 +5155,23 @@ async def test_a_new_term_reprices_the_existing_loan_in_place(track_world: World
     assert f"offers_repriced: {before.id}" in result
     assert await world.awaiting.list(check_id) == []
     assert OFFER_AWAITING not in [event.type for event in world.sink.events]
+
+
+async def test_an_existing_loan_never_waits_on_its_grace_period(track_world: World) -> None:
+    """No lender is asked about it, so the engine's refusal of the term reaches the person."""
+    world = track_world
+    check_id, tools = await loaded_check(world, DESCRIBED_120K, MORTGAGE_FIXED_SIMULATION)
+    (loaded,) = await world.options.list(check_id)
+    held = replace(loaded, loan={"tracks": [{**only_track(loaded), "grace_months": 12}]})
+    world.options.rows[check_id] = [held]
+    world.engine.simulations = [EngineError("grace_months must be below term_months")]
+
+    with pytest.raises(ToolError, match="grace_months must be below term_months"):
+        await tools.set_term(12)
+
+    assert await world.options.list(check_id) == [held]
+    assert await world.awaiting.list(check_id) == []
+    assert TERM_SET not in [event.type for event in world.sink.events]
 
 
 @pytest.mark.parametrize("amount", ["125000", "110000"])

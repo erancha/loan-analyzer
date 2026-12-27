@@ -211,8 +211,9 @@ A status (`check/StatusBubble.tsx`) is an entry of its own kind, placed by a `st
 the agent stores when the person asks what to do now. The event holds no data: the page composes
 the status from the check's state at that point of its events (`statusOf` of `check/events.ts`) and
 words it (`statusLines` of `check/copy.ts`): the loan with its term and its count of real offers,
-the recommended option as its card names it with its first payment, once the check holds a real
-offer (before that the recommendation names an example), and one next step. The step is the term
+the recommended option as its card names it with the card's payment line (a grace option's later
+payment, then its grace payment in parentheses), once the check holds a real offer (before that
+the recommendation names an example), and one next step. The step is the term
 while the check has none, then the offer that waits on its lender, and otherwise an offer to bring,
 worded as a condition ("לכשתהיה הצעה מגורם מממן…"), since the check cannot tell whether the person
 holds one; a track loaded in a mortgage folder is invited to bring none, so its status then names
@@ -503,6 +504,17 @@ that term exactly as the term card's אישור does; a marked term stays a choi
 payment today is marked confirms its term with that payment, rounded up, as the new ceiling, as
 the note under the table says. A closed card keeps its table without the buttons.
 
+For a balloon on the whole loan the terms card compares what each term costs: one row per whole year
+up to the longest term, plus the current term when it falls between years, in ascending order, each
+with its cost over that term. The payment, the same in every row, stands once above the table: as
+"החזר היום" when the agent says it can change, on a track at prime or linked to the CPI, or whose
+fixed rate changes on a set date, and as "תשלום חודשי" otherwise. The sum due at the end stands
+there too, and the cost column is headed "ריבית לכל התקופה". On a CPI-linked track that sum grows
+with the term: each row then states its own in a column, and the cost, which holds the CPI's rise
+too, is headed "ריבית והצמדה לכל התקופה". No row is recommended or marked against the ceiling. The
+current term's row carries the same label and every other row the same button, which confirms the
+term with no new ceiling.
+
 A term outside 6 to 84 months, or 1 to 360 for a mortgage check (`termRange` of `check/copy.ts`),
 is refused in the bubble. The card's own term typed in the chat ("60" or "60 חודשים") while the card
 is open confirms it the same way; another number typed there goes to the model, which answers with a
@@ -522,9 +534,14 @@ there or described in words in the chat. The line's "לתאר במילים בצ'
 the chat box, as a chip does, with a sample offer quoted the way lenders tend to quote one, by its
 amount, period and monthly payment with no rate, each a blank for the person to fill in before
 sending ([Offers described in words](#offers-described-in-words)). It asks for the lender, up to
-four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, and the
-longest term the lender allows. It refuses what the engine does not price: a period outside the
-check's terms, a margin over prime above 20, one under prime above 1.5, or a fixed rate above 30%.
+four tracks, each a margin over or under prime or a fixed rate, linked to the CPI or not, the
+longest term the lender allows, how the loan is repaid (equal monthly payments, equal principal, or
+interest alone each month with the principal at the end) and, optionally, the months at the start
+that pay interest alone. The grace box is hidden while the last way is chosen, and takes a whole
+number of months below both the offer's longest term and the check's term, its error naming the
+check's term when that is the shorter. It refuses what the engine does not price: a period
+outside the check's terms, a margin over prime above 20, one under prime above 1.5, or a fixed rate
+above 30%.
 An empty box shows an example of what goes in it. A rate box's example follows the market, from the
 `market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a percent for
 fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down the same way, for
@@ -622,6 +639,14 @@ check the type with the lender; that reading may be one the card never offered, 
 identified the offer. A card whose `offer.dropped` arrived says "ההצעה של מקס לא מכסה את ההלוואה של
 45,000 ₪, ולכן היא לא נכנסת להשוואה." in place of its questions.
 
+An `offer.dropped` with `grace_months` takes out an offer whose grace period is at least the check's
+new term, and its card says "ההצעה של מקס יצאה מהבדיקה. בהצעה גרייס של 24 חודשים, לא פחות מתקופת
+הבדיקה של 12 חודשים, ולכן אי אפשר להשוות אותה בתקופה הזאת. אפשר להזין אותה שוב בתקופה ארוכה יותר."
+An offer that waited on a card of its own says it there. A saved offer, which has no waiting card,
+gets a card at the conversation's end, one for the tracks of an offer that leave together. So does a
+track that waited on a card with others, which goes on waiting for the rest; when the rest leave
+with it for the same reason, the card at the end states it once and the waiting card is removed.
+
 ## The card
 
 Every figure on the recommendation card comes from the check's stored engine results; none comes
@@ -633,11 +658,12 @@ from the model's text. `check/card.ts` maps the state to a model the card render
 | Decision sentence: loan amount, term and today's payment | The recommendation's loan amount; the term and today's payment from the preferred option |
 | The check line under it: unchecked, or above the ceiling with both payments | The recommendation's ceiling, or none, and the preferred option's highest payment today against the ceiling the check holds now |
 | Ceiling line: the amount and its source | The check's ceiling, from `ceiling.set` or `finances.updated`; absent while the check has none |
-| Track line and source (published average, a pension fund's published terms, or a lender and date) | The option's loan and source; an example linked to the CPI is the pension fund's |
+| Track line and source (published average, a pension fund's published terms, or a lender and date); a balloon reads "בלון (חלק מהקרן נדחה לסוף)", or "בלון (הקרן כולה נדחית לסוף)" on the whole loan | The option's loan and source; an example linked to the CPI is the pension fund's |
 | Filled chip "דוגמא", a dashed outline and one line above the options | The option is an example, so nobody can take it |
-| The payment today in red, its tooltip "מעל התקרה שלך: 1,055 ₪ מול 1,000 ₪" | The option's first payment passes the check's ceiling; its worst-case payment alone never marks it |
-| Green chip beside the lender: "תשלום חודשי שווה", or "תשלום חודשי יורד" for equal principal (with a yellow border); a pin in either when the rate is fixed and nothing is linked to the index, so every payment is known in advance, and an equals sign beside the pin when that payment is the same amount every month; each of the two icons has a tooltip that says what it alone means. The chip's words, and the method's name in the track line ("שפיצר", "קרן שווה"), open a tooltip whose one link sends the question on how the two methods differ to `POST /api/checks/{check_id}/methods-question`, which answers it in the conversation with a fixed text and no model call; the link takes no click during a turn or on an archived check | How the track's method pays month by month, whatever the prime rate or the index does; what either can add is the amber chip's subject. The track line names the method alone ("שפיצר", "קרן שווה"); in a table, which has no such chip, a method carries its meaning in brackets |
-| Amber chip: the worst-case payment and its period, the amount in bold when it is more than 10% above the payment today | The option's worst peak payment and the start and end of its worst window, and its first payment |
+| The payment in red, its tooltip "מעל התקרה שלך: 1,055 ₪ מול 1,000 ₪" | The option's first payment, or for a grace option its payment after the grace period, passes the check's ceiling; its worst-case payment alone never marks it |
+| Beside a grace option's payment, which is the one after the grace period, in the same line: "(288 ₪ ב-12 החודשים הראשונים)", never red | The option's first payment and the track's grace months; an option stored without a payment after the grace period shows its first payment alone |
+| Green chip beside the lender: "תשלום חודשי שווה", or "תשלום חודשי יורד" for equal principal (with a yellow border); in place of those words "ריבית בלבד כל חודש" for a balloon on the whole loan; a pin in it when the rate is fixed and nothing is linked to the index, so every payment is known in advance, and an equals sign beside the pin when that payment is the same amount every month, which a falling payment, a grace period and a balloon rule out; each of the two icons has a tooltip that says what it alone means. The chip's words, and the method's name in the track line ("שפיצר", "קרן שווה"), open a tooltip whose one link sends the question on how the two methods differ to `POST /api/checks/{check_id}/methods-question`, which answers it in the conversation with a fixed text and no model call; the link takes no click during a turn or on an archived check | How the track's method pays month by month, whatever the prime rate or the index does; what either can add is the amber chip's subject. The track line names the method alone ("שפיצר", "קרן שווה"); in a table, which has no such chip, a method carries its meaning in brackets |
+| Amber chip: the worst-case payment and its period, the amount in bold when it is more than 10% above the payment today, or for a grace option above its payment after the grace period | The option's worst peak payment and the start and end of its worst window, and its first payment or its payment after the grace period |
 | Balloon line | The option's balloon due |
 | A real offer's price under its payment: "ריבית: כ-13,368 ₪ על 45,000 ₪", and its rate today against the market ("10.75% היום — מעל הריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)", or "4% מעל המדד" for a linked one). The rate is dark red when the comparison is "מעל" and bright red from twice the average, a linked rate included | The option's total paid minus its principal, and its stored price: the rate today, the comparison and the average with its month; an offer stored before the engine priced rates has the interest line alone |
 | Total cost today, and the range across history | The option's total paid, and the range of its simulation's historical windows with their count |

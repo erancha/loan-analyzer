@@ -186,6 +186,46 @@ async def test_simulate_loan_reports_balloon_apart_from_peak_payment(
     assert Decimal(loan["max_base_payment"]) < Decimal(track["schedule"][-1]["payment"])
 
 
+async def test_simulate_loan_reports_the_payment_after_grace(
+    settings: Settings, history: MarketHistory
+) -> None:
+    grace = {**PRIME_TRACK, "grace_months": 3}
+    loan_of = {"loan": {"tracks": [grace, PRIME_TRACK]}}
+    async with client(settings, history) as c:
+        result = await c.call_tool("simulate_loan", loan_of)
+        scenario = await c.call_tool("simulate_scenario", {**loan_of, "scenario": {}})
+    assert not result.is_error, result.content
+    loan = result.structured_content
+    assert loan is not None and scenario.structured_content is not None
+
+    deferred, plain = loan["tracks"]
+    assert deferred["payment_after_grace"] == deferred["schedule"][3]["payment"]
+    assert plain["payment_after_grace"] is None
+    assert [track["payment_after_grace"] for track in scenario.structured_content["tracks"]] == [
+        deferred["payment_after_grace"],
+        None,
+    ]
+    (block,) = result.content
+    assert block.type == "text"
+    assert (
+        f"interest alone for the first 3 months, then {deferred['payment_after_grace']} ₪"
+    ) in block.text
+    assert block.text.count("interest alone") == 1
+
+
+async def test_a_one_month_grace_period_reads_as_the_first_month(
+    settings: Settings, history: MarketHistory
+) -> None:
+    loan_of = {"loan": {"tracks": [{**PRIME_TRACK, "grace_months": 1}]}}
+    async with client(settings, history) as c:
+        result = await c.call_tool("simulate_loan", loan_of)
+    assert not result.is_error, result.content
+
+    (block,) = result.content
+    assert block.type == "text"
+    assert "interest alone for the first month, then " in block.text
+
+
 async def test_simulate_loan_text_is_a_summary_and_schedule_is_structured(
     settings: Settings, history: MarketHistory
 ) -> None:
@@ -243,7 +283,10 @@ async def test_simulate_loan_without_history_window_is_tool_error(
 @pytest.mark.parametrize(
     ("overrides", "field"),
     [
-        ({"method": "balloon", "balloon_amount": 31000}, "balloon_amount must be below principal"),
+        (
+            {"method": "balloon", "balloon_amount": 31001},
+            "balloon_amount must be at most principal",
+        ),
         ({"one_time_fee": -1}, "one_time_fee"),
         ({"term_months": 97}, "term_months"),
         (
@@ -315,6 +358,7 @@ async def test_offer_readings_prices_each_reading_with_money_in_agorot(
             "cpi_linked": False,
             "method": "spitzer",
             "balloon_amount": "0",
+            "grace_months": 0,
             "one_time_fee": "0",
             "monthly_fee": "0",
             "mortgage": False,

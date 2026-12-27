@@ -1,5 +1,5 @@
 import { BubbleFoot } from './BubbleFoot.tsx'
-import { optionName } from './card.ts'
+import { optionName, paymentOf } from './card.ts'
 import { TO_CARD_PANE, statusLines } from './copy.ts'
 import type { CheckStatus } from './events.ts'
 
@@ -37,7 +37,12 @@ export function StatusBubble({
   const { recommended } = status
   const lines = statusLines(
     status,
-    recommended === null ? null : optionName(recommended),
+    recommended === null
+      ? null
+      : {
+          ...optionName(recommended),
+          ...paymentOf(recommended.option_id, recommended, recommended.loan.tracks[0]),
+        },
     mortgage,
     loadedTrack,
   )

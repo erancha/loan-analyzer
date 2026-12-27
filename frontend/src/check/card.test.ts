@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { CheckEvent, OptionPrice, Track } from '../api/types.ts'
+import type { CheckEvent, OptionFigures, OptionPrice, Track } from '../api/types.ts'
 import {
   ceilingSet,
   loanSet,
   optionBalloon,
   optionFixed36,
+  optionGrace,
+  optionInterestOnly,
   optionOfferFixed,
   optionPrime36,
   primeTrack,
@@ -40,7 +42,7 @@ const PRIME_CARD = {
   track: 'מסלול פריים − 0.5%, שפיצר, 36 חודשים',
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
-  paymentToday: '904 ₪',
+  payment: '904 ₪',
   aboveCeiling: null,
   worst: {
     text: 'עד ~955 ₪ אם הריבית תעלה כמו ב-2022–2025',
@@ -50,6 +52,7 @@ const PRIME_CARD = {
   noWorstCase: null,
   method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: false, exact: false },
   balloon: null,
+  graceNote: null,
   totalToday: '32,547 ₪',
   totalRange: { range: '32,432 עד 34,026 ₪', basis: 'לפי 85 תקופות מהעבר' },
   untilChange: null,
@@ -63,12 +66,13 @@ const FIXED_CARD = {
   track: 'ריבית קבועה 6.9%, שפיצר, 36 חודשים',
   lender: 'לפי ריבית ממוצעת בבנקים',
   isExample: true,
-  paymentToday: '907 ₪',
+  payment: '907 ₪',
   aboveCeiling: null,
   worst: null,
   noWorstCase: null,
   method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: true, exact: true },
   balloon: null,
+  graceNote: null,
   totalToday: '32,667 ₪',
   totalRange: null,
   untilChange: null,
@@ -162,12 +166,13 @@ test('an offer after the recommendation goes under "הצעות חדשות, עו�
       track: 'ריבית קבועה 6.9%, שפיצר, 36 חודשים',
       lender: 'הצעה מבנק הפועלים · 02.11.2026',
       isExample: false,
-      paymentToday: '890 ₪',
+      payment: '890 ₪',
       aboveCeiling: null,
       worst: null,
       noWorstCase: null,
       method: { text: 'תשלום חודשי שווה', name: 'שפיצר', falls: false, pinned: true, exact: true },
       balloon: null,
+      graceNote: null,
       totalToday: '32,040 ₪',
       totalRange: null,
       untilChange: null,
@@ -385,6 +390,108 @@ test('balloon option shows the balloon line with the amber chip', () => {
   expect(option.balloon).toBe('ובסוף התקופה תשלום אחד של 10,000 ₪')
   expect(option.worst).toMatchObject({
     text: 'עד ~688 ₪ אם הריבית תעלה כמו ב-2022–2025',
+  })
+})
+
+test('a balloon on the whole loan pays interest alone each month and keeps its end line', () => {
+  const [option] = buildCard(stateOf(optionInterestOnly)).others!.options
+  expect(option.track).toBe('ריבית קבועה 6.9%, בלון (הקרן כולה נדחית לסוף), 36 חודשים')
+  expect(option.method).toMatchObject({ pinned: true, exact: false })
+  expect(option.method.text).toBe('ריבית בלבד כל חודש')
+  expect(option.method.name).toBeNull()
+  expect(option.balloon).toBe('ובסוף התקופה תשלום אחד של 29,000 ₪')
+})
+
+test('a balloon on part of the loan keeps the level payment chip', () => {
+  const [option] = buildCard(stateOf(optionBalloon)).others!.options
+  expect(option.method.text).toBe('תשלום חודשי שווה')
+})
+
+test('a fixed balloon on part of the loan has no equals sign: its last month pays more', () => {
+  const [track] = optionInterestOnly.data.loan.tracks
+  const partial = {
+    ...optionInterestOnly,
+    data: { ...optionInterestOnly.data, loan: { tracks: [{ ...track, balloon_amount: '10000' }] } },
+  }
+  const [option] = buildCard(stateOf(partial)).others!.options
+  expect(option.method).toMatchObject({ pinned: true, exact: false })
+})
+
+describe('a grace period', () => {
+  const cardOf = (option: typeof optionGrace, ...events: CheckEvent[]) =>
+    buildCard(stateOf(option, ...events)).others!.options[0]
+
+  const ceilingOf = (payment_ceiling: string): CheckEvent => ({
+    ...ceilingSet,
+    seq: 11,
+    data: { ...ceilingSet.data, payment_ceiling },
+  })
+
+  const withFigures = (
+    figures: Partial<OptionFigures>,
+    track: Track = optionGrace.data.loan.tracks[0],
+  ) => ({
+    ...optionGrace,
+    data: {
+      ...optionGrace.data,
+      loan: { tracks: [track] },
+      figures: { ...optionGrace.data.figures, ...figures },
+    },
+  })
+
+  test('names its method on the chip, with no equals sign', () => {
+    const chipOf = (method: Track['method']) =>
+      cardOf(withFigures({}, { ...optionGrace.data.loan.tracks[0], method })).method
+
+    expect(chipOf('spitzer')).toEqual({
+      text: 'תשלום חודשי שווה',
+      name: 'שפיצר',
+      falls: false,
+      pinned: true,
+      exact: false,
+    })
+    expect(chipOf('equal_principal')).toMatchObject({ text: 'תשלום חודשי יורד', exact: false })
+  })
+
+  test('leads with the payment after the grace period, the grace payment beside it', () => {
+    const card = cardOf(optionGrace)
+    expect(card.payment).toBe('2,349 ₪')
+    expect(card.graceNote).toBe('(167 ₪ ב-12 החודשים הראשונים)')
+  })
+
+  test('words a grace period of one or two months', () => {
+    const noteOf = (grace_months: number) =>
+      cardOf(withFigures({}, { ...optionGrace.data.loan.tracks[0], grace_months })).graceNote
+
+    expect(noteOf(1)).toBe('(167 ₪ בחודש הראשון)')
+    expect(noteOf(2)).toBe('(167 ₪ בחודשיים הראשונים)')
+  })
+
+  test('no grace period: the first payment leads, the later one absent or null', () => {
+    const [absent] = buildCard(stateOf(optionFixed36)).others!.options
+    expect(absent).toMatchObject({ payment: '907 ₪', graceNote: null })
+    const none = withFigures({ payment_after_grace: null }, optionFixed36.data.loan.tracks[0])
+    expect(cardOf(none).graceNote).toBeNull()
+  })
+
+  test('is above the ceiling by its payment after the grace period', () => {
+    expect(cardOf(optionGrace, ceilingOf('1900')).aboveCeiling).toBe(
+      'מעל התקרה שלך: 2,349 ₪ מול 1,900 ₪',
+    )
+    expect(cardOf(optionGrace, ceilingOf('2400')).aboveCeiling).toBeNull()
+  })
+
+  test('measures the worst period jump from its payment after the grace period', () => {
+    const prime: Track = { ...primeTrack, grace_months: 12 }
+    const worstPeak = (worst_peak_payment: string) =>
+      cardOf(
+        withFigures(
+          { worst_peak_payment, worst_start: '2022-04-01', worst_end: '2025-03-01' },
+          prime,
+        ),
+      ).worst
+    expect(worstPeak('2500.00')?.bigJump).toBe(false)
+    expect(worstPeak('2600.00')?.bigJump).toBe(true)
   })
 })
 

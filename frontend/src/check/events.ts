@@ -45,6 +45,7 @@ import type {
   Reading,
   RecommendationPresented,
   OptionData,
+  OptionFigures,
   RefinanceShown,
   StatementRead,
   ScenarioShown,
@@ -95,12 +96,12 @@ export interface CheckStatus {
   real_offers: number
   /** Offers whose loan type or amount still waits on the lender's answer. */
   awaiting_offers: number
-  /** The recommended option, by the fields its card names it by, with its first payment; null
-   * while the check has no recommendation. */
+  /** The recommended option, by the fields its card names it by, with its first payment and,
+   * for a grace option, the payment after the grace period; null while the check has no
+   * recommendation. */
   recommended:
-    | (Pick<OptionData, 'option_id' | 'source' | 'lender' | 'offer_date' | 'loan'> & {
-        first_payment: string
-      })
+    | (Pick<OptionData, 'option_id' | 'source' | 'lender' | 'offer_date' | 'loan'> &
+        Pick<OptionFigures, 'first_payment' | 'payment_after_grace'>)
     | null
 }
 
@@ -246,7 +247,8 @@ export interface ReadingsEntry {
   offer: AwaitingOffer
   /** The reading the offer was saved by; null while it still waits. */
   settled: Reading | null
-  /** The lender's no to the loan amount of an offer quoted for less; null unless it said no. */
+  /** Why the offer left the check: its lender's no, or a grace period that reaches the check's
+   * term; null while it has not left. */
   dropped: OfferDropped | null
   /** The other tracks of the same lender's offer awaiting the same answer on the loan amount,
    * which one answer settles with this one; empty for an offer of one track. */
@@ -257,6 +259,15 @@ export interface ReadingsEntry {
    * does: kept as history under an id of its own, while the offer's newer card takes its emits
    * and answers. */
   retired: boolean
+  at?: string
+}
+
+/** An offer that left the check with a new term while no card of its own waited: the card that
+ * says why. */
+export interface DroppedEntry {
+  id: string
+  role: 'dropped'
+  dropped: OfferDropped
   at?: string
 }
 
@@ -293,6 +304,7 @@ export type ChatEntry =
   | TrackLoadedEntry
   | FolderEntry
   | ReadingsEntry
+  | DroppedEntry
   | IdentifiedEntry
   | UnrecognizedEntry
 
@@ -358,7 +370,7 @@ export interface CheckState {
   /** By option id; the last `option.saved` wins and the first save fixes the position. */
   options: Map<string, OptionSaved>
   /** By awaiting id, in arrival order; an offer leaves once it is saved by a reading, or dropped
-   * when its lender does not lend the check's loan amount. */
+   * by its lender's no or by a grace period that reaches the check's term. */
   awaiting: Map<string, AwaitingOffer>
   recommendation: RecommendationPresented | null
   /** How many settled entries the conversation held when the recommendation was presented, so
@@ -778,7 +790,9 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
         settled: event.data.reading,
       })
     case 'offer.dropped':
-      return closeAwaiting(state, event.type, event.data.awaiting_id, { dropped: event.data })
+      return event.data.grace_months === undefined
+        ? closeAwaiting(state, event.type, event.data.awaiting_id, { dropped: event.data })
+        : dropAtTerm(state, event)
     case 'offer.identified':
       return {
         ...state,
@@ -824,6 +838,70 @@ function closeAwaiting(
     }),
     awaiting,
   }
+}
+
+/**
+ * An offer whose grace period reaches the check's new term leaves the check. A card that waits on
+ * its lender for it alone says why. Otherwise a card of its own does, at the conversation's end: a
+ * saved offer has no waiting card, and one that other tracks share goes on waiting for them. The
+ * tracks of one offer leave together, for one reason that one card states, so a waiting card left
+ * with nothing to add to the card before it is removed.
+ */
+function dropAtTerm(
+  state: CheckState,
+  event: Extract<CheckEvent, { type: 'offer.dropped' }>,
+): CheckState {
+  const { data: dropped, seq, at } = event
+  const id = dropped.awaiting_id
+  const card = state.awaiting.has(id) ? waitingCardOf(state.messages, id) : null
+  const last = state.messages.at(-1)
+  const stated =
+    last?.role === 'dropped' &&
+    last.dropped.lender === dropped.lender &&
+    last.dropped.grace_months === dropped.grace_months &&
+    last.dropped.term_months === dropped.term_months
+  const alone = card !== null && card.tracks.length === 0
+  if (alone && !stated) return closeAwaiting(state, event.type, id, { dropped })
+  const awaiting = new Map(state.awaiting)
+  awaiting.delete(id)
+  if (alone) return { ...withoutEntry(state, card), awaiting }
+  const messages = state.messages.map((entry) => (entry === card ? withoutTrack(card, id) : entry))
+  return {
+    ...state,
+    messages: stated ? messages : [...messages, { id: `d-${seq}`, role: 'dropped', dropped, at }],
+    awaiting,
+  }
+}
+
+/** The state with the entry gone from the conversation, and from the count of the entries that
+ * stand before the place it resumed at. */
+function withoutEntry(state: CheckState, gone: ChatEntry): CheckState {
+  const { messages, resumed } = state
+  const before = resumed !== null && messages.filter(isSettled).indexOf(gone) < resumed.after
+  return {
+    ...state,
+    messages: messages.filter((entry) => entry !== gone),
+    resumed: before ? { ...resumed, after: resumed.after - 1 } : resumed,
+  }
+}
+
+/** The card an awaiting offer waits on, as its own or as one of its other tracks. */
+function waitingCardOf(messages: ChatEntry[], awaitingId: string): ReadingsEntry {
+  const card = messages.find(
+    (entry): entry is ReadingsEntry =>
+      entry.role === 'readings' &&
+      (entry.id === `r-${awaitingId}` || holdsTrack(entry, awaitingId)),
+  )
+  if (card === undefined) throw new Error(`no card shows the awaiting offer ${awaitingId}`)
+  return card
+}
+
+/** The card of several tracks with one of them gone; the first of those left leads it. */
+function withoutTrack(card: ReadingsEntry, awaitingId: string): ReadingsEntry {
+  const [lead, ...tracks] = [card.offer, ...card.tracks].filter(
+    (track) => track.awaiting_id !== awaitingId,
+  )
+  return { ...card, id: `r-${lead.awaiting_id}`, offer: lead, tracks }
 }
 
 /** Whether the entry is a card that holds the awaiting offer as one of its other tracks. */
@@ -1027,6 +1105,7 @@ function statusOf(state: CheckState): CheckStatus {
             offer_date: preferred.offer_date,
             loan: preferred.loan,
             first_payment: preferred.figures.first_payment,
+            payment_after_grace: preferred.figures.payment_after_grace,
           },
   }
 }

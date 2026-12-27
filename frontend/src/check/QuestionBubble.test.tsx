@@ -24,6 +24,7 @@ it('a money answer is saved and sent as a labelled line', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'net_fixed_income', text: null, choices: null })}
       live
       finances={null}
@@ -50,6 +51,7 @@ it('a money box starts from the stored amount', () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'net_fixed_income', text: null, choices: null })}
       live
       finances={finances}
@@ -73,6 +75,7 @@ it('normalises the typed amount; empty does not answer', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -105,6 +108,7 @@ it('a fixed expenses answer is saved before its line is sent', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'fixed_expenses', text: null, choices: null })}
       live
       finances={null}
@@ -133,6 +137,7 @@ it('a purpose choice sends no finances save', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'purpose', text: null, choices: null })}
       live
       finances={null}
@@ -157,6 +162,7 @@ it('a loan with no particular purpose is a choice, with no text box', async () =
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'purpose', text: null, choices: null })}
       live
       finances={null}
@@ -184,6 +190,7 @@ it('a loan amount answer is a shekel line without a finances save', async () => 
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'amount', text: null, choices: null })}
       live
       finances={finances}
@@ -209,6 +216,7 @@ it('a free question with choices renders them as buttons', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: null, text: 'חדש או משומש?', choices: ['חדש', 'משומש'] })}
       live
       finances={null}
@@ -236,6 +244,7 @@ it('a free question without choices takes typed text', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: null, text: 'מאיזו שנה הרכב?', choices: null })}
       live
       finances={null}
@@ -258,6 +267,7 @@ it('a free question with choices has no skip', () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({
         field: null,
         text: 'איזו הלוואה לקחת?',
@@ -287,6 +297,7 @@ it('skip sends the skip line', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'fixed_expenses', text: null, choices: null })}
       live
       finances={null}
@@ -314,6 +325,7 @@ it('a refused save stays on the question with its reason', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -343,6 +355,7 @@ it('text that is not a number is refused before anything is sent', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -370,6 +383,7 @@ it('an unsaved answer keeps the question open without a message', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor(amountQuestion)}
       live
       finances={null}
@@ -396,6 +410,7 @@ it('a closed bubble shows the question without controls', () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor(amountQuestion, 'כמעט סיימנו.')}
       live={false}
       finances={null}
@@ -421,6 +436,7 @@ it('a live bubble shows the lead-in, the label and its hint', () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor(amountQuestion, 'עוד דבר אחד.')}
       live
       finances={null}
@@ -446,6 +462,7 @@ it('a term question shows its proposed term and first payment', () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ kind: 'term', term_months: 60, first_payment: '812.4' })}
       live
       finances={null}
@@ -487,6 +504,7 @@ it('a live term card says it is a calculation on the Bank of Israel average, not
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({
         ...termQuestion,
         market: { rate: '7.9', month: '2026-08-01' },
@@ -517,6 +535,7 @@ it('a term card stored without its basis shows the title alone', () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ kind: 'term', term_months: 60, first_payment: '812.4' })}
       live
       finances={null}
@@ -559,6 +578,7 @@ function termCard(basis: TermBasis) {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ kind: 'term', term_months: 60, first_payment: '812.4', basis })}
       live
       finances={null}
@@ -586,6 +606,7 @@ function renderTerm(
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={range}
+      checkTerm={null}
       entry={entryFor(termQuestion)}
       live
       finances={checkFinances}
@@ -670,6 +691,7 @@ it('a near-miss card opens on its payment and confirms its term at that ceiling'
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ kind: 'term', term_months: 24, first_payment: '1804.53', basis })}
       live
       finances={null}
@@ -763,6 +785,7 @@ it('the ceiling question offers the payment planning help, תכנון ההחזר
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'payment_ceiling', text: null, choices: null })}
       live
       finances={null}
@@ -789,6 +812,7 @@ it('a ceiling question for a change above it opens on the new highest payment', 
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({
         field: 'payment_ceiling',
         text: null,
@@ -826,6 +850,7 @@ it('an income answer hands its update with its line', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'net_fixed_income', text: null, choices: null })}
       live
       finances={null}
@@ -880,12 +905,61 @@ const termsQuestion: Question = {
   ],
 }
 
-function renderTerms(live: boolean, onAnswer = vi.fn().mockResolvedValue(true)) {
+/** A balloon of 100,000 at 6% on the whole loan, whose lender allows up to 60 months, its current
+ * term. */
+const balloonTermsQuestion: Question = {
+  kind: 'terms',
+  direction: 'shorter',
+  lender: 'Bank',
+  source: 'offer',
+  payment_ceiling: '2000',
+  balloon: { current_term_months: 60, payment_changes: false },
+  rows: [12, 24, 36, 48, 60].map((term) => ({
+    term_months: term,
+    first_payment: '500.00',
+    peak_payment: '500.00',
+    worst_payment: null,
+    total_paid: `${100000 + term * 500}.00`,
+    interest: `${term * 500}.00`,
+    balloon_due: '100000.00',
+  })),
+}
+
+/** The same balloon on a CPI-linked track, whose payment moves with the index and whose sum due at
+ * the end grows with the term. */
+const linkedBalloonQuestion: Question = {
+  ...balloonTermsQuestion,
+  balloon: { current_term_months: 30, payment_changes: true },
+  rows: [
+    { ...balloonTermsQuestion.rows[0], peak_payment: '510.00', balloon_due: '102000.00' },
+    {
+      ...balloonTermsQuestion.rows[1],
+      term_months: 30,
+      peak_payment: '525.00',
+      balloon_due: '105100.00',
+    },
+  ],
+}
+
+/** The same balloon on a prime track: the payment can change though today's calculation, which
+ * holds prime flat, has it level, and the sum due at the end is one for every term. */
+const primeBalloonQuestion: Question = {
+  ...balloonTermsQuestion,
+  balloon: { current_term_months: 60, payment_changes: true },
+  rows: balloonTermsQuestion.rows.map((row) => ({ ...row, worst_payment: '708.33' })),
+}
+
+function renderTerms(
+  live: boolean,
+  onAnswer = vi.fn().mockResolvedValue(true),
+  question = termsQuestion,
+) {
   render(
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
-      entry={entryFor(termsQuestion)}
+      checkTerm={null}
+      entry={entryFor(question)}
       live={live}
       finances={null}
       ceiling="2000"
@@ -937,6 +1011,7 @@ it('choosing a near miss today confirms it with its payment as the ceiling', asy
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor(nearMiss)}
       live
       finances={null}
@@ -965,11 +1040,77 @@ it('an answered terms card keeps its table without the buttons', () => {
   expect(screen.queryByRole('button')).toBeNull()
 })
 
+const tableRows = () => screen.getAllByRole('row').map((row) => row.textContent)
+
+const renderBalloonTerms = (live: boolean, question = balloonTermsQuestion) =>
+  renderTerms(live, vi.fn().mockResolvedValue(true), question)
+
+it('a whole balloon lists what each year costs in interest, marking the current term', () => {
+  renderBalloonTerms(true)
+  expect(tableRows()).toEqual([
+    'תקופהריבית לכל התקופה',
+    'שנה6,000 ₪לבחור',
+    'שנתיים12,000 ₪לבחור',
+    '3 שנים18,000 ₪לבחור',
+    '4 שנים24,000 ₪לבחור',
+    '5 שנים30,000 ₪התקופה הנוכחית',
+  ])
+  const current = screen.getByRole('row', { name: /5 שנים/ })
+  expect(current).toHaveClass('terms-current')
+  expect(document.querySelectorAll('.terms-current')).toHaveLength(1)
+})
+
+it('a whole balloon states its monthly payment and end sum once, above the rows', () => {
+  renderBalloonTerms(true)
+  expect(
+    screen.getByText(wholeText('תשלום חודשי: 500 ₪ · ובסוף התקופה תשלום אחד של 100,000 ₪')),
+  ).toHaveClass('card-note')
+})
+
+it('an end sum that grows with the term has a column of its own', () => {
+  renderBalloonTerms(true, linkedBalloonQuestion)
+  expect(screen.getByText(wholeText('החזר היום: 500 ₪'))).toHaveClass('card-note')
+  expect(screen.queryByText(/ובסוף התקופה/)).toBeNull()
+  expect(tableRows()).toEqual([
+    'תקופהריבית והצמדה לכל התקופהתשלום בסוף התקופה',
+    'שנה6,000 ₪102,000 ₪לבחור',
+    '30 חודשים12,000 ₪105,100 ₪התקופה הנוכחית',
+  ])
+})
+
+it('a whole balloon whose payment can change states it as today’s', () => {
+  renderBalloonTerms(true, primeBalloonQuestion)
+  expect(
+    screen.getByText(wholeText('החזר היום: 500 ₪ · ובסוף התקופה תשלום אחד של 100,000 ₪')),
+  ).toHaveClass('card-note')
+  expect(screen.queryByText(/תשלום חודשי/)).toBeNull()
+  expect(tableRows()[0]).toBe('תקופהריבית לכל התקופה')
+})
+
+it('choosing a year of a whole balloon confirms no ceiling, even below its payment', async () => {
+  const onAnswer = vi.fn().mockResolvedValue(true)
+  renderTerms(true, onAnswer, { ...balloonTermsQuestion, payment_ceiling: '400' })
+  await userEvent.setup().click(screen.getAllByRole('button', { name: 'לבחור' })[1])
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith({
+    line: 'אישור: 24 חודשים',
+    term: 24,
+    ceiling: null,
+  })
+})
+
+it('an answered whole balloon card keeps its table without the buttons', () => {
+  renderBalloonTerms(false)
+  expect(screen.getAllByRole('row')).toHaveLength(6)
+  expect(screen.getByRole('row', { name: /5 שנים/ })).toHaveClass('terms-current')
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
 function renderScenarioForm(movement: 'prime' | 'cpi', onAnswer = vi.fn().mockResolvedValue(true)) {
   render(
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ kind: 'scenario', movement })}
       live
       finances={null}
@@ -1020,6 +1161,7 @@ it('a money box groups the amount by thousands as it is typed', async () => {
     <QuestionBubble
       marketRates={MARKET_RATES}
       termRange={LOAN_TERMS}
+      checkTerm={null}
       entry={entryFor({ field: 'payment_ceiling', text: null, choices: null })}
       live
       finances={null}

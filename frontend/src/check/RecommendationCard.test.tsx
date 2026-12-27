@@ -1,12 +1,14 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { CheckEvent } from '../api/types.ts'
 import { OFFER_SOURCES } from '../copy.ts'
 import {
   awaitingAvis,
   offerAwaiting,
+  ceilingSet,
   optionFixed36,
+  optionGrace,
   optionOfferFixed,
   optionPrime36,
   recommendationPrime,
@@ -148,6 +150,9 @@ test('a real offer shows its price under its payment, and an example does not', 
       wholeText('6.9% היום — מתחת לריבית הממוצעת בבנקים להלוואה צרכנית, כ-7.9% (נכון ל-08/2026)'),
     ),
   ).toHaveClass('option-price')
+  // The interest sum and both rates take the colour of interest; the loan amount stays a value.
+  const purple = Array.from(offer.querySelectorAll('.option-price .interest-value'))
+  expect(purple.map((value) => value.textContent)).toEqual(['3,040 ₪', '6.9%', '7.9%'])
   const example = screen.getByText('מועדפת').closest('article')!
   expect(example.querySelector('.option-price')).toBeNull()
 })
@@ -389,4 +394,54 @@ test('the totals take no click while the check takes no request', () => {
   render(<RecommendationCard model={reference} onShowSchedule={null} onAskMethods={null} />)
 
   for (const total of screen.getAllByTitle(TO_SCHEDULE)) expect(total).toBeDisabled()
+})
+
+describe("a grace option's payment line", () => {
+  // A prime loan of 60,000 with 12 grace months, by the figures of its two payments.
+  const option = {
+    ...optionGrace,
+    data: {
+      ...optionGrace.data,
+      figures: {
+        ...optionGrace.data.figures,
+        first_payment: '287.50',
+        payment_after_grace: '2651.70',
+      },
+    },
+  }
+
+  const paymentLine = (payment_ceiling: string) => {
+    const ceiling: CheckEvent = {
+      ...ceilingSet,
+      seq: 11,
+      data: { ...ceilingSet.data, payment_ceiling },
+    }
+    const { container } = render(
+      <RecommendationCard
+        model={modelOf(option, ceiling)}
+        onShowSchedule={null}
+        onAskMethods={null}
+      />,
+    )
+    return container.querySelector('.option-payment')!
+  }
+
+  // The values the red rule of global.css reaches.
+  const redValues = (line: Element) =>
+    line.matches('.above-ceiling')
+      ? [...line.querySelectorAll(':scope > .reply-value')].map((value) => value.textContent)
+      : []
+
+  test('reads the later payment, then the grace payment in parentheses', () => {
+    const line = paymentLine('3000')
+    expect(line.textContent).toBe('2,652 ₪ בחודש (288 ₪ ב-12 החודשים הראשונים)')
+    expect(redValues(line)).toEqual([])
+    expect(screen.queryByText(/ומהחודש/)).not.toBeInTheDocument()
+  })
+
+  test('marks the later payment alone when it is above the ceiling', () => {
+    const line = paymentLine('2000')
+    expect(redValues(line)).toEqual(['2,652 ₪'])
+    expect(line).toHaveAttribute('title', 'מעל התקרה שלך: 2,652 ₪ מול 2,000 ₪')
+  })
 })

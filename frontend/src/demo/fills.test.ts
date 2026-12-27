@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest'
 import { INPUT_LABEL, OFFER_LENDER_LABEL, OFFER_MONTHS_LABEL, OFFER_SAMPLE } from '../check/copy.ts'
 import type { Recording } from './backend.ts'
-import { fillsOf } from './fills.ts'
+import { initialState } from '../check/events.ts'
+import { awaitingMaxShort, graceDropped } from '../test/fixtures.ts'
+import { fillOf, fillsOf } from './fills.ts'
 import recording from './recording.loan.json'
 
 const fills = fillsOf((recording as Recording).events)
@@ -56,4 +58,8 @@ test('the offer form is filled with the lender, the track and the longest period
 
 test('a term confirmed as its card offers it fills nothing and is sent from the card', () => {
   expect(fills[6]).toEqual({ entries: [], emptied: false, sent: { sends: '.term-form' } })
+})
+
+test('an offer that leaves with the new term is no answer the person gave on a card', () => {
+  expect(fillOf([graceDropped(1, awaitingMaxShort, 24, 12)], [], initialState, null)).toBeNull()
 })

@@ -406,6 +406,15 @@ def test_figures_carry_the_tracks_payments_until_its_rate_changes() -> None:
     assert _figures(captured).until_change is None
 
 
+def test_figures_carry_a_grace_tracks_payment_after_it() -> None:
+    captured = _fixture("simulate_loan_unlinked_prime")
+    (track,) = captured["tracks"]
+    grace = {**captured, "tracks": [{**track, "payment_after_grace": "2100.50"}]}
+
+    assert _figures(grace).payment_after_grace == Decimal("2100.50")
+    assert _figures(captured).payment_after_grace is None
+
+
 async def test_balloon_due_parsed(engine: McpLoanEngine) -> None:
     simulation = await engine.simulate({"tracks": [BALLOON_TRACK]})
 

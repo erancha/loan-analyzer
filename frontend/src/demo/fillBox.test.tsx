@@ -63,6 +63,7 @@ test("fills the offer form: its lender, a second track's kind, rate and linkage,
       question={question}
       market={MARKET_RATES}
       termRange={{ min: 6, max: 84 }}
+      checkTerm={null}
       onAnswer={() => Promise.resolve(true)}
       onSkip={() => Promise.resolve(true)}
       onNoOffer={null}

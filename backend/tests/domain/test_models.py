@@ -34,6 +34,7 @@ from loan_agent.domain.models import (
 def figures(worst: Decimal | None) -> OptionFigures:
     return OptionFigures(
         first_payment=Decimal(1000),
+        payment_after_grace=None,
         peak_payment=Decimal(1100),
         worst_peak_payment=worst,
         worst_start=None,
@@ -182,6 +183,7 @@ def test_a_copy_is_open_and_a_tracks_copy_sits_in_no_folder() -> None:
 def test_option_figures_encode_as_json_ready_text_and_decode_back() -> None:
     worst = OptionFigures(
         first_payment=Decimal("1273.80"),
+        payment_after_grace=None,
         peak_payment=Decimal("1376.53"),
         worst_peak_payment=Decimal("1482.61"),
         worst_start=date(2021, 5, 1),
@@ -203,6 +205,7 @@ def test_option_figures_encode_as_json_ready_text_and_decode_back() -> None:
 
     assert worst.to_json() == {
         "first_payment": "1273.80",
+        "payment_after_grace": None,
         "peak_payment": "1376.53",
         "worst_peak_payment": "1482.61",
         "worst_start": "2021-05-01",
@@ -228,6 +231,21 @@ def test_option_figures_encode_as_json_ready_text_and_decode_back() -> None:
 def test_option_figures_stored_before_the_engine_priced_rates_decode_without_a_price() -> None:
     stored = {key: value for key, value in figures(None).to_json().items() if key != "price"}
     assert OptionFigures.from_json(stored).price is None
+
+
+def test_figures_stored_without_payment_after_grace_load() -> None:
+    encoded = figures(None).to_json()
+    del encoded["payment_after_grace"]
+    assert OptionFigures.from_json(encoded).payment_after_grace is None
+
+
+def test_lasting_payment_is_the_payment_after_grace() -> None:
+    plain = figures(None)
+    grace = dataclasses.replace(plain, payment_after_grace=Decimal(1500))
+
+    assert plain.lasting_payment == Decimal(1000)
+    assert grace.lasting_payment == Decimal(1500)
+    assert OptionFigures.from_json(grace.to_json()) == grace
 
 
 def test_option_figures_of_a_rate_that_changes_round_trip_until_the_change() -> None:

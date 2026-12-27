@@ -30,6 +30,10 @@ import {
   type OfferTrack,
   type TermRange,
   offerDraft,
+  OFFER_GRACE_LABEL,
+  OFFER_GRACE_INVALID,
+  offerGracePastTerm,
+  OFFER_GRACE_NONE,
   offerKindBox,
   offerLine,
   offerRateBox,
@@ -125,6 +129,18 @@ function typedMonths(text: string, range: TermRange): number | null {
   return count >= range.min && count <= range.max ? count : null
 }
 
+/**
+ * The grace months in a box, an empty one being none; null when it is no whole number of months,
+ * or is not below the limit, which is null while nothing bounds it.
+ */
+function typedGrace(text: string, limit: number | null): number | null {
+  const grace = text.trim()
+  if (grace === '') return 0
+  if (!/^\d+$/.test(grace)) return null
+  const count = Number(grace)
+  return limit === null || count < limit ? count : null
+}
+
 /** What an empty rate box shows: a rate near the market's for the row's kind of interest. */
 function rateExample(kind: OfferKind, market: MarketRates): string {
   if (kind === 'fixed') return market.fixed_example
@@ -138,6 +154,9 @@ interface Props {
   market: MarketRates
   /** The terms the check's loan may run, which bound the longest term of an offer. */
   termRange: TermRange
+  /** The check's confirmed term, which the offer is priced at when its months allow it; null
+   * before one is confirmed. */
+  checkTerm: number | null
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused send. */
   onAnswer: (answer: Answer) => Promise<boolean>
   /** Answers the form with a line nothing replies to, which closes it. */
@@ -159,7 +178,8 @@ const OPENING_METHOD: FormMethod = 'spitzer'
 /**
  * A lender's offer as a form: who the lender is, one row per track offered (its kind, its
  * percentage and, for fixed interest, whether it is linked to the index), how the loan is repaid
- * (equal payments unless the person picks equal principal), and the longest period.
+ * (equal payments unless the person picks equal principal or a balloon), an optional grace
+ * period of interest alone, which a balloon does not take, and the longest period.
  * The boxes start with what the person already said, and an empty one shows an example. Sending
  * marks every box that is empty or out of range and sends nothing; a valid form goes as one
  * worded message beside the offer's fields, which the server saves the offer from. The line above
@@ -175,6 +195,7 @@ export function OfferForm({
   question,
   market,
   termRange,
+  checkTerm,
   onAnswer,
   onSkip,
   onNoOffer,
@@ -193,6 +214,7 @@ export function OfferForm({
     question.max_term_months === null ? '' : String(question.max_term_months),
   )
   const [method, setMethod] = useState<FormMethod>(OPENING_METHOD)
+  const [grace, setGrace] = useState('')
   // The boxes are judged once the person tries to send, not while they are still typing.
   const [tried, setTried] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
@@ -202,10 +224,20 @@ export function OfferForm({
   const rates = rows.map((row) => typedRate(row.kind, row.rate))
   const repeated = rows.map((_row, index) => repeatsAnEarlierRow(rows, rates, index))
   const period = typedMonths(months, termRange)
+  // A balloon hides the grace box, so whatever the box held counts for nothing.
+  const heldGrace = method === 'balloon' ? '' : grace.trim()
+  // The offer is priced at the shorter of its months and the check's term, which the grace
+  // period must be below.
+  const termBounds = checkTerm !== null && (period === null || checkTerm < period)
+  const graceMonths = typedGrace(heldGrace, termBounds ? checkTerm : period)
   // Another track is the next step only once the last one has its percentage.
   const lastRowTyped = rows[rows.length - 1].rate.trim() !== ''
   const refused =
-    named === '' || rates.includes(null) || repeated.includes(true) || period === null
+    named === '' ||
+    rates.includes(null) ||
+    repeated.includes(true) ||
+    period === null ||
+    graceMonths === null
   const draft = offerDraft(
     named,
     rows
@@ -217,6 +249,7 @@ export function OfferForm({
       .filter((track) => track.rate !== ''),
     months.trim(),
     method === OPENING_METHOD ? null : method,
+    heldGrace,
   )
   useEffect(() => onDraft(draft), [draft, onDraft])
 
@@ -247,8 +280,14 @@ export function OfferForm({
     setBusy(true)
     try {
       await onAnswer({
-        line: offerLine(named, tracks, period, method),
-        offer: { lender: named, tracks: tracks.map(trackOf), max_term_months: period, method },
+        line: offerLine(named, tracks, period, method, graceMonths),
+        offer: {
+          lender: named,
+          tracks: tracks.map(trackOf),
+          max_term_months: period,
+          method,
+          grace_months: graceMonths,
+        },
       })
     } catch (caught) {
       setRejection(rejectionText(caught))
@@ -260,6 +299,7 @@ export function OfferForm({
   const lenderId = `${entry.id}-lender`
   const monthsId = `${entry.id}-months`
   const methodId = `${entry.id}-method`
+  const graceId = `${entry.id}-grace`
   return (
     <div className="bubble bubble-assistant bubble-question">
       <p className="question-label">{questionText(question)}</p>
@@ -359,6 +399,26 @@ export function OfferForm({
             onChange={setMethod}
           />
         </span>
+
+        {method !== 'balloon' && (
+          <span className="field-input offer-months offer-group">
+            <label htmlFor={graceId}>{OFFER_GRACE_LABEL}</label>
+            <input
+              id={graceId}
+              type="text"
+              inputMode="numeric"
+              dir="ltr"
+              placeholder={OFFER_GRACE_NONE}
+              value={grace}
+              onChange={(event) => setGrace(event.target.value)}
+            />
+          </span>
+        )}
+        {tried && graceMonths === null && (
+          <p className="field-error">
+            {termBounds ? offerGracePastTerm(checkTerm) : OFFER_GRACE_INVALID}
+          </p>
+        )}
 
         <span className="field-input offer-months offer-group">
           <label htmlFor={monthsId}>{OFFER_MONTHS_LABEL}</label>

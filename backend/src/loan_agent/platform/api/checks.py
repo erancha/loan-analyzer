@@ -382,7 +382,14 @@ async def send_message(check_id: str, body: ChatMessage, user: CurrentUser, runn
         for t in offer.tracks
     ]
     await runner.send_offer(
-        user, check_id, offer.line, offer.lender, tracks, offer.max_term_months, offer.method
+        user,
+        check_id,
+        offer.line,
+        offer.lender,
+        tracks,
+        offer.max_term_months,
+        offer.method,
+        offer.grace_months,
     )
 
 

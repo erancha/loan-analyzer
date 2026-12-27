@@ -3,6 +3,7 @@ saved offers, awaiting offers and recommendation, the finances an earlier check 
 holds, the scenarios already shown with the option each found cheapest, and what a steady
 payment's certainty costs against an option of its term whose payment moves."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -266,6 +267,28 @@ async def test_turn_state_says_an_awaiting_offer_that_does_not_cover_the_check_a
     ) in lines
 
 
+@pytest.mark.parametrize(
+    ("structure", "named"),
+    [
+        ({"grace_months": 12}, "grace period of 12 months of interest alone"),
+        ({"method": "balloon", "balloon_amount": "20000"}, "balloon of the whole loan at the end"),
+        ({"method": "balloon", "balloon_amount": "8000"}, "balloon of 8000 at the end"),
+    ],
+)
+async def test_turn_state_names_an_awaiting_offers_balloon_or_grace_period(
+    deps: ToolDeps, structure: Mapping[str, object], named: str
+) -> None:
+    await deps.checks.set_loan(CHECK, LoanRequest("רכב", Decimal(45000)))
+    offer = awaiting_offer(CHECK, "awaiting-1", "מקס", Decimal(934), Decimal(20000))
+    (plain,) = offer.readings
+    structured = replace(plain, track={**plain.track, **structure})
+    await deps.awaiting.save(replace(offer, readings=(structured,)))
+
+    state = await turn_state(PERSON, CHECK, deps)
+
+    assert f"likely none, {named}, quoted for 20000 over 60 months" in state
+
+
 async def test_turn_state_says_a_mortgage_track_has_no_worst_case(deps: ToolDeps) -> None:
     await deps.checks.set_loan(CHECK, LoanRequest(None, Decimal(80000), mortgage=True))
     await deps.options.add(
@@ -299,6 +322,37 @@ async def test_turn_state_names_the_persons_existing_loan(deps: ToolDeps) -> Non
     state = await turn_state(PERSON, CHECK, deps)
 
     assert "offers: option-1: the person's existing loan, source offer, lender לאומי" in state
+
+
+async def test_turn_state_names_a_grace_options_payment_after_grace(deps: ToolDeps) -> None:
+    figures = replace(
+        PRIME_SIMULATION.figures,
+        first_payment=Decimal(500),
+        payment_after_grace=Decimal("2350.40"),
+        peak_payment=Decimal("2350.40"),
+    )
+    plain = PRIME_SIMULATION.figures
+    for option_id, track, summary in (
+        ("option-1", {**PRIME_TRACK, "grace_months": 12}, figures),
+        ("option-2", PRIME_TRACK, plain),
+    ):
+        await deps.options.add(
+            Option(option_id, CHECK, {"tracks": [track]}, "offer", None, None, None, summary, NOW)
+        )
+
+    (offers,) = [
+        line
+        for line in (await turn_state(PERSON, CHECK, deps)).splitlines()
+        if line.startswith("offers: ")
+    ]
+    grace, other = offers.split("; option-2: ")
+
+    assert (
+        "first_payment 500 (interest only for the first 12 months), "
+        "payment_after_grace 2350, peak_payment 2350, "
+    ) in grace
+    assert "term_months 48, first_payment 1888, worst_past_payment 2039 " in other
+    assert "grace" not in other
 
 
 def _mortgage_offer(track: dict[str, object], price: OptionPrice) -> Option:

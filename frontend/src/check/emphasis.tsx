@@ -109,12 +109,21 @@ function escaped(phrase: string): string {
   return phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** The class of a value that is interest or holds it: a rate, an interest sum, a total paid. */
+export const INTEREST_VALUE = 'interest-value'
+
+/** Which values of a text are interest: every percentage, or the value at this place, from 1. */
+export type InterestValues = 'rates' | number
+
 /**
  * A reply as withBold renders it, with every amount, percentage and number of months in the
  * colour of a value, so a person skimming a long reply finds its figures.
  *
  * rateClass, when given, also marks the text's first percentage, the rate the text is about:
  * a card passes the class of a rate above the market.
+ *
+ * interest names the values that take the colour of interest instead: a card's rates, or the
+ * interest sum that opens its interest line.
  *
  * links turns the first appearance of each phrase into a link; a phrase the text lacks is left
  * out, and of two phrases that overlap the longer one is linked.
@@ -125,16 +134,21 @@ export function withValues(
   text: string,
   rateClass?: string,
   links: ReplyLink[] = [],
+  interest?: InterestValues,
 ): ReactNode[] {
   let rateMarked = rateClass === undefined
+  let valuesSeen = 0
   // split puts each captured value at an odd index, between the plain runs around it.
   const values = (run: string) =>
     run.split(VALUE).map((part, index) => {
       if (index % 2 === 0) return part
       const isRate = !rateMarked && part.endsWith('%')
       if (isRate) rateMarked = true
+      valuesSeen += 1
+      const isInterest = interest === 'rates' ? part.endsWith('%') : valuesSeen === interest
+      const classes = ['reply-value', isInterest && INTEREST_VALUE, isRate && rateClass]
       return (
-        <span key={index} className={isRate ? `reply-value ${rateClass}` : 'reply-value'}>
+        <span key={index} className={classes.filter(Boolean).join(' ')}>
           {part}
         </span>
       )

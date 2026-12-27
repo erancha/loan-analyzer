@@ -103,7 +103,9 @@ _LOAN = (
     "rate field; cpi_linked "
     "true when the balance is indexed to the consumer price index; method 'spitzer' (equal "
     "payments), 'equal_principal', or 'balloon' with balloon_amount (₪ repaid in the last month, "
-    "above 0 and below principal); one_time_fee and monthly_fee in ₪; on a fixed mortgage track, "
+    "above 0 and at most the principal); grace_months, default 0, the months at the start in "
+    "which only the interest is paid, counted within term_months and below it, 0 on a balloon "
+    "track; one_time_fee and monthly_fee in ₪; on a fixed mortgage track, "
     "rate_changes_after_months when its rate changes to one not known today after that many "
     "months, below term_months. The tracks' principal sums "
     f"to {MIN_PRINCIPAL:,}-{MAX_PRINCIPAL:,} ₪, or from {MIN_MORTGAGE_PRINCIPAL:,} ₪ when a "
@@ -186,6 +188,9 @@ class MonthRow(_Output):
     balance: Money = Field(description="Balance after this month's payment, ₪")
 
 
+_PAYMENT_AFTER_GRACE = (
+    "Payment of the first month past the grace period, ₪; null for a track with no grace period"
+)
 _BALLOON_DUE = (
     "Balloon cleared in the last month on top of that month's recurring payment, ₪; null when the "
     "track has no balloon"
@@ -241,6 +246,9 @@ class TrackSimulation(_Output):
         "loan's CPI-linked track, whose rate is not comparable with the unlinked average"
     )
     first_payment: Money = Field(description=f"Payment in month 1 on {_BASE_PATH}, ₪")
+    payment_after_grace: Money | None = Field(
+        description=f"{_PAYMENT_AFTER_GRACE}; on {_BASE_PATH}"
+    )
     max_base_payment: Money = Field(
         description=f"Highest recurring monthly payment on {_BASE_PATH}, without the balloon, ₪"
     )
@@ -279,6 +287,7 @@ class TrackSimulation(_Output):
             average_rate_month=None if average is None else average.month,
             against_average=policy.rate_against_market(track, market),
             first_payment=outcome.base.first_payment,
+            payment_after_grace=outcome.base.payment_after_grace,
             max_base_payment=outcome.base.max_payment,
             balloon_due=outcome.base.balloon_due,
             total_paid=outcome.base.total_paid,
@@ -319,6 +328,9 @@ class LoanSimulation(_Output):
 
 class ScenarioTrack(_Output):
     first_payment: Money = Field(description="Payment in month 1 on the scenario, ₪")
+    payment_after_grace: Money | None = Field(
+        description=f"{_PAYMENT_AFTER_GRACE}; on the scenario"
+    )
     max_payment: Money = Field(
         description="Highest recurring monthly payment on the scenario, without the balloon, ₪"
     )
@@ -331,6 +343,7 @@ class ScenarioTrack(_Output):
     def of(cls, priced: schedule.Schedule) -> "ScenarioTrack":
         return cls(
             first_payment=priced.first_payment,
+            payment_after_grace=priced.payment_after_grace,
             max_payment=priced.max_payment,
             balloon_due=priced.balloon_due,
             total_paid=priced.total_paid,
@@ -377,7 +390,10 @@ class OfferTerm(_Output):
 
 
 class ProposedTerm(_Output):
-    term_months: int = Field(description="The shortest term whose first payment is under the limit")
+    term_months: int = Field(
+        description="The shortest term whose first payment, past any grace period, is under the "
+        "limit"
+    )
     first_payment: Money = Field(
         description="The higher first payment of the two unlinked tracks at that term on "
         f"{_BASE_PATH}, ₪"
@@ -526,6 +542,11 @@ def _track_summary(number: int, asked: Track, track: TrackSimulation) -> str:
         f"first payment {track.first_payment} ₪",
         f"peak recurring payment {track.max_base_payment} ₪",
     ]
+    if track.payment_after_grace is not None:
+        months = "month" if asked.grace_months == 1 else f"{asked.grace_months} months"
+        parts.insert(
+            2, f"interest alone for the first {months}, then {track.payment_after_grace} ₪"
+        )
     if track.balloon_due is not None:
         parts.append(f"balloon of {track.balloon_due} ₪ due in the last month")
     if track.until_change is None:
@@ -911,8 +932,9 @@ def register_tools(
     ) -> ProposedTerm:
         """Call this when a real offer lets the person choose the term up to a maximum and wants
         to stay under a first payment: the shortest term, in steps of 6 months up to the
-        offer's maximum, at which the offer's first payment is below the limit, or the offer's
-        maximum when none is. Returns that term and the first payment at it.
+        offer's maximum and past its grace period, at which the offer's first payment past any
+        grace period is below the limit, or the offer's maximum when none is. Returns that term
+        and the payment in month 1 at it.
         """
         market = history_provider()
         term = policy.proposed_offer_term(track, payment_limit, market)

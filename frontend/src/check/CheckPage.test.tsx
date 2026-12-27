@@ -1529,6 +1529,7 @@ test("the offer form's offer goes on the message route as fields with its line",
     tracks: [{ rate_kind: 'prime', rate: '1.5', cpi_linked: false }],
     max_term_months: 84,
     method: 'spitzer',
+    grace_months: 0,
   }
   await waitFor(() =>
     expect(requests(fetchStub)).toEqual([`POST ${MESSAGES} ${JSON.stringify({ offer })}`]),

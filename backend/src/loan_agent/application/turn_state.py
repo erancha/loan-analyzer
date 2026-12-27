@@ -2,15 +2,15 @@
 model reads what the page saved even when no tool was called to fetch it.
 
 - turn_state: the loan, or for a mortgage folder, which has none, its open tracks as their own
-  checks hold them with their totals; then the check's confirmed term,
-  the payment ceiling and its source, the two caps a ceiling derived from the finances is the
-  lower of, the check's finances with what is still missing, the finances of the person's latest
-  other check, how many real offers and examples the check holds, the saved options with their
-  price, the offers awaiting their lender (one whose quote does not cover the check's loan amount
-  and term says so), whether the recommendation was checked against a ceiling and whether it
-  holds one option alone, the scenarios already shown on the current options with the option each
-  found cheapest, and what a steady payment's certainty costs against each option of its term
-  whose payment moves, as one short English block
+  checks hold them with their totals; then the check's confirmed term, the payment ceiling and its
+  source, the two caps a ceiling derived from the finances is the lower of, the check's finances
+  with what is still missing, the finances of the person's latest other check, how many real offers
+  and examples the check holds, the saved options with their price, the offers awaiting their lender
+  with any balloon or grace period (one whose quote does not cover the check's loan amount and term
+  says so), whether the recommendation was checked against a ceiling and whether it holds one option
+  alone, the scenarios already shown on the current options with the option each found cheapest, and
+  what a steady payment's certainty costs against each option of its term whose payment moves, as
+  one short English block
 """
 
 from collections.abc import Mapping
@@ -22,11 +22,13 @@ from loan_agent.application.check_tools import (
     NO_WORST_CASE,
     ToolDeps,
     finances_figures,
+    grace_note,
     is_mortgage,
     open_tracks,
     price_text,
     scenario_outcome,
     shekels,
+    structure_text,
     summary,
     track_text,
     tracks_total,
@@ -150,9 +152,14 @@ def _option_clause(option: Option) -> str:
     payments, its total and, for a payment that moves, the range of its total across the
     historical windows, all to the shekel. The payments are the first one, the highest on today's
     assumptions when the payment grows, and the highest in the worst historical window, so a
-    steady payment is never set beside a first payment alone."""
+    steady payment is never set beside a first payment alone. With a grace period, the first
+    payment is marked as interest alone and the payment after the period is named beside it."""
     figures = option.summary
     payments = f"first_payment {shekels(figures.first_payment)}"
+    if figures.payment_after_grace is not None:
+        payments += (
+            f" {grace_note(option)}, payment_after_grace {shekels(figures.payment_after_grace)}"
+        )
     if figures.peak_payment != figures.first_payment:
         payments += f", peak_payment {shekels(figures.peak_payment)}"
     if is_mortgage(option):
@@ -248,6 +255,11 @@ def _awaiting_clause(
         f"{offer.id}: lender {offer.lender}, monthly_payment {_or_none(offer.monthly_payment)}, "
         f"readings {kinds}, likely {_or_none(offer.likely)}"
     )
+    # Only a saved offer that went back to waiting has a structure, and it holds one reading.
+    for reading in offer.readings:
+        structure = structure_text(reading.track)
+        if structure is not None:
+            clause += f", {structure}"
     if loan is not None and not offer.covers(loan.amount, term_months):
         term = (
             f"{offer.term_months} months"

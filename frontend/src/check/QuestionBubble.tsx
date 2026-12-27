@@ -27,6 +27,8 @@ import {
   nearMiss,
   amountText,
   answerLine,
+  BALLOON_TERMS_HEADINGS,
+  balloonTermsLine,
   ceilingPassedLine,
   CEILING_LABEL,
   CEILING_MIN_DIGITS,
@@ -46,6 +48,7 @@ import {
   termMarketLine,
   TERM_BOX_LABEL,
   termBoxPlaceholder,
+  termInYearsText,
   termOutOfRange,
   type TermRange,
 } from './copy.ts'
@@ -115,6 +118,8 @@ interface Props {
   marketRates: MarketRates
   /** The terms the check's loan may run: a loan's, or a mortgage track's. */
   termRange: TermRange
+  /** The check's confirmed term, which bounds the offer form's grace months; null before one. */
+  checkTerm: number | null
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused save. */
   onAnswer: (answer: Answer) => Promise<boolean>
   onSkip: (line: string) => Promise<boolean>
@@ -206,6 +211,7 @@ export function QuestionBubble(props: Props) {
         question={question}
         market={props.marketRates}
         termRange={props.termRange}
+        checkTerm={props.checkTerm}
         onAnswer={props.onAnswer}
         onSkip={props.onSkip}
         onNoOffer={props.onNoOffer}
@@ -417,11 +423,17 @@ type TermsQuestion = Extract<Question, { kind: 'terms' }>
  * page like a confirmed term card; a term whose payment today is a near miss above the ceiling
  * is confirmed with that payment, rounded up, as the new ceiling, as the near-miss term card is.
  * The person may also go on in the chat.
+ *
+ * For a balloon on the whole loan the rows are its terms in years, each with its cost, under the
+ * monthly payment, called today's when it can change, and, when all terms share it, the sum due at
+ * the end; otherwise each row states its own, and the cost includes indexation. No row is preferred
+ * or marked against the ceiling, and choosing one leaves the ceiling as it is.
  */
 function TermsBubble({ entry, live, onAnswer, question }: Props & { question: TermsQuestion }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const ceiling = question.payment_ceiling
+  const { balloon, rows } = question
 
   // A shorter term passes the ceiling today only by the near miss the comparison lets in.
   function aboveToday(row: TermRow): boolean {
@@ -433,7 +445,8 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
   }
 
   async function choose(row: TermRow) {
-    const accepted = aboveToday(row) ? wholeShekelsUp(row.peak_payment) : null
+    const accepted =
+      balloon === undefined && aboveToday(row) ? wholeShekelsUp(row.peak_payment) : null
     setError(null)
     setBusy(true)
     try {
@@ -445,63 +458,119 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
     }
   }
 
+  /** The last cell of a live row: the current term's label, or the button that chooses it. */
+  function choiceCell(row: TermRow, current: boolean) {
+    return (
+      <td>
+        {current ? (
+          <span className="terms-current-label">{CURRENT_TERM}</span>
+        ) : (
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void choose(row)}
+          >
+            {CHOOSE_TERM}
+          </button>
+        )}
+      </td>
+    )
+  }
+
+  function comparedTerms() {
+    return (
+      <>
+        <table className="terms-table">
+          <thead>
+            <tr>
+              <th scope="col">{TERMS_HEADINGS.term}</th>
+              <th scope="col">{TERMS_HEADINGS.today}</th>
+              <th scope="col">{TERMS_HEADINGS.worst}</th>
+              {live && <td />}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={row.term_months} className={index === 0 ? 'terms-current' : undefined}>
+                <th scope="row">{row.term_months}</th>
+                <td>
+                  <span className={aboveToday(row) ? 'chip chip-amber' : undefined}>
+                    {formatShekels(row.first_payment)}
+                  </span>
+                </td>
+                <td>
+                  {row.worst_payment === null ? (
+                    STEADY_PAYMENT
+                  ) : (
+                    <span className={aboveInTheWorstPeriod(row) ? 'chip chip-amber' : undefined}>
+                      {formatShekels(row.worst_payment)}
+                    </span>
+                  )}
+                </td>
+                {live && choiceCell(row, index === 0)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {ceiling !== null && rows.some(aboveToday) && (
+          <p className="card-note">{withValues(termsTodayNote(ceiling))}</p>
+        )}
+        {ceiling !== null && rows.some(aboveInTheWorstPeriod) && (
+          <p className="card-note">{withValues(termsCeilingNote(ceiling))}</p>
+        )}
+      </>
+    )
+  }
+
+  // Every row of a whole balloon carries interest and balloon_due, and starts at the same payment.
+  function balloonTerms(compared: NonNullable<TermsQuestion['balloon']>) {
+    const due = rows[0].balloon_due!
+    const same = (first: string, second: string) =>
+      !exceeds(first, second) && !exceeds(second, first)
+    const sharedDue = rows.every((row) => same(row.balloon_due!, due))
+    const line = balloonTermsLine(
+      formatShekels(rows[0].first_payment),
+      compared.payment_changes,
+      sharedDue ? formatShekels(due) : null,
+    )
+    return (
+      <>
+        <p className="card-note">{withValues(line)}</p>
+        <table className="terms-table">
+          <thead>
+            <tr>
+              <th scope="col">{BALLOON_TERMS_HEADINGS.term}</th>
+              <th scope="col">
+                {BALLOON_TERMS_HEADINGS[sharedDue ? 'interest' : 'interestLinked']}
+              </th>
+              {!sharedDue && <th scope="col">{BALLOON_TERMS_HEADINGS.balloonDue}</th>}
+              {live && <td />}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const current = row.term_months === compared.current_term_months
+              return (
+                <tr key={row.term_months} className={current ? 'terms-current' : undefined}>
+                  <th scope="row">{termInYearsText(row.term_months)}</th>
+                  <td>{formatShekels(row.interest!)}</td>
+                  {!sharedDue && <td>{formatShekels(row.balloon_due!)}</td>}
+                  {live && choiceCell(row, current)}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </>
+    )
+  }
+
   return (
     <div className="bubble bubble-assistant bubble-question">
       {entry.leadIn !== null && <p className="question-lead-in">{entry.leadIn}</p>}
       <p className="question-label">{withValues(questionText(question))}</p>
-      <table className="terms-table">
-        <thead>
-          <tr>
-            <th scope="col">{TERMS_HEADINGS.term}</th>
-            <th scope="col">{TERMS_HEADINGS.today}</th>
-            <th scope="col">{TERMS_HEADINGS.worst}</th>
-            {live && <td />}
-          </tr>
-        </thead>
-        <tbody>
-          {question.rows.map((row, index) => (
-            <tr key={row.term_months} className={index === 0 ? 'terms-current' : undefined}>
-              <th scope="row">{row.term_months}</th>
-              <td>
-                <span className={aboveToday(row) ? 'chip chip-amber' : undefined}>
-                  {formatShekels(row.first_payment)}
-                </span>
-              </td>
-              <td>
-                {row.worst_payment === null ? (
-                  STEADY_PAYMENT
-                ) : (
-                  <span className={aboveInTheWorstPeriod(row) ? 'chip chip-amber' : undefined}>
-                    {formatShekels(row.worst_payment)}
-                  </span>
-                )}
-              </td>
-              {live && (
-                <td>
-                  {index === 0 ? (
-                    <span className="terms-current-label">{CURRENT_TERM}</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => void choose(row)}
-                    >
-                      {CHOOSE_TERM}
-                    </button>
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {ceiling !== null && question.rows.some(aboveToday) && (
-        <p className="card-note">{withValues(termsTodayNote(ceiling))}</p>
-      )}
-      {ceiling !== null && question.rows.some(aboveInTheWorstPeriod) && (
-        <p className="card-note">{withValues(termsCeilingNote(ceiling))}</p>
-      )}
+      {balloon === undefined ? comparedTerms() : balloonTerms(balloon)}
       {error !== null && <p className="field-error">{error}</p>}
     </div>
   )

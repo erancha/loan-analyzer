@@ -379,9 +379,17 @@ class TrackArgs(_Args):
     cpi_linked: bool = Field(description="true when the balance is linked to the consumer index")
     method: Literal["spitzer", "equal_principal", "balloon"] = Field(
         description="'spitzer' (equal payments), 'equal_principal', or 'balloon' with "
-        "balloon_amount"
+        "balloon_amount; after a grace period, how the loan is repaid from its end on"
     )
-    balloon_amount: str | None = _optional_money("Repaid in one sum in the last month, ₪")
+    balloon_amount: str | None = _optional_money(
+        "Repaid in one sum in the last month, ₪: part of the principal, or the whole principal "
+        "when each month pays the interest alone"
+    )
+    grace_months: int | None = Field(
+        default=None,
+        description="Months at the start in which only the interest is paid, counted within "
+        "term_months and fewer than it; omit when there are none, and always with 'balloon'",
+    )
     one_time_fee: str | None = _optional_money("Fee paid once when the loan is taken, ₪")
     monthly_fee: str | None = _optional_money("Fee added to every payment, ₪ per month")
 
@@ -849,10 +857,11 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             description="Show the terms card: the recommended option priced at its term and at "
             f"the next terms {TERM_STEP} months apart in the direction the person asked, each with "
             "its payment today and in the worst historical period against the ceiling, with a "
-            "button to choose each; the turn ends, and a chosen term arrives as the person's next "
-            "message. Call it when the person asks for a shorter or longer term without naming a "
-            "number. Refused, with what to tell the person, when no term in that direction is "
-            "possible.",
+            "button to choose each; for a balloon on the whole loan, one row per year up to the "
+            "longest term, whatever the direction. The turn ends, and a chosen term arrives as the "
+            "person's next message. Call it when the person asks for a shorter or longer term "
+            "without naming a number. Refused, with what to tell the person, when no term in that "
+            "direction is possible.",
             args_schema=CompareTermsArgs,
         ),
         StructuredTool.from_function(
@@ -860,11 +869,14 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             name="ask_offer",
             description="Call this when the person says they received a real offer and the "
             "message holds no monthly payment and lacks the lender, a track's interest or the "
-            "number of months; an offer that states a monthly payment goes to read_offer, which "
-            "derives the interest from it. "
+            "number of months; an offer with a balloon or a grace period goes to save_offer, and "
+            "any other that states a monthly payment to read_offer, which derives the interest "
+            "from it. "
             "Opens a form on the person's screen with what they said filled in, and the turn "
             "ends; the answer arrives as the person's next message. Do not call it for an offer "
-            "that mentions a balloon, a fee, a fixed number of months or an amount cap.",
+            "that mentions a balloon, a grace period, a fee, a fixed number of months or an "
+            "amount cap: ask for a missing detail with ask. Save no balloon or grace offer whose "
+            "interest accrues instead of being paid every month.",
             args_schema=AskOfferArgs,
         ),
         StructuredTool.from_function(
@@ -923,7 +935,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             name="read_offer",
             description="Call this for an offer the person describes in words when the "
             "description holds a monthly payment, or leaves the loan's type open: a bare number "
-            "that may be a margin over prime or the whole rate, or no rate at all. Pass only what "
+            "that may be a margin over prime or the whole rate, or no rate at all. Never for an "
+            "offer with a balloon or a grace period, which goes to save_offer: the readings "
+            "assume equal payments from the first month. Pass only what "
             "the person said: the lender, the amount and months the lender quoted, the number "
             "stated with the offer, the monthly payment, and the type words used. The screen "
             "shows the result. To add a detail to an offer that awaits its lender, pass its "

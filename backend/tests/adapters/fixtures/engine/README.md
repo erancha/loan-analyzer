@@ -17,6 +17,8 @@ Each file holds the result of one call:
   rate of month 1 in the schedule, and the consumer loan average above
 - In both simulate_loan files, each track's `until_change` was added by hand, not captured: it
   is null, as the engine of 2026-12-18 reports it for a track whose rate does not change
+- In every simulate_loan file, each track's `payment_after_grace` is added by hand, not
+  captured: it is null, as the engine reports it for a track with no grace period
 - `suggest_tracks.json`: principal 80000, 48 months; its third track, the pension fund example at
   the engine's fixed rate, and the sentence its source ends with are the engine's output of
   2026-11-17, which takes nothing from market data

@@ -1,6 +1,7 @@
 """The input models refuse a track, loan, profile or scenario outside the limits the engine prices,
 with an error that names the field."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -46,11 +47,26 @@ def test_prime_track_requires_spread_and_rejects_annual_rate() -> None:
         make_track(**{**prime, "annual_rate": Decimal("6.5")})
 
 
-def test_balloon_amount_must_be_below_principal() -> None:
+def test_balloon_may_equal_the_principal() -> None:
     balloon = {"method": "balloon", "principal": Decimal(25000)}
-    assert make_track(**balloon, balloon_amount=Decimal(24999)).balloon_amount == 24999
-    with pytest.raises(ValidationError, match="balloon_amount"):
-        make_track(**balloon, balloon_amount=Decimal(25000))
+    assert make_track(**balloon, balloon_amount=Decimal(25000)).balloon_amount == 25000
+
+
+def test_balloon_above_the_principal_is_refused() -> None:
+    with pytest.raises(ValidationError, match="balloon_amount must be at most principal"):
+        make_track(method="balloon", principal=Decimal(25000), balloon_amount=Decimal(25001))
+
+
+def test_grace_months_must_be_below_the_term() -> None:
+    assert make_track(term_months=12, grace_months=11).grace_months == 11
+    message = re.escape("grace_months is 12, must be below term_months (12)")
+    with pytest.raises(ValidationError, match=message):
+        make_track(term_months=12, grace_months=12)
+
+
+def test_grace_months_are_refused_on_a_balloon_track() -> None:
+    with pytest.raises(ValidationError, match="grace_months must be 0 when method is 'balloon'"):
+        make_track(method="balloon", balloon_amount=Decimal(1000), grace_months=3)
 
 
 def test_balloon_method_requires_balloon_amount() -> None:

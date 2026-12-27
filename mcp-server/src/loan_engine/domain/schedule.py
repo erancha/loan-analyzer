@@ -1,8 +1,8 @@
 """Month-by-month repayment schedule of one track under a given path of rates and inflation.
 
 - MonthRow: one month's payment split into interest and principal, with the closing balance
-- Schedule: the rows of a track plus first payment, peak recurring payment, balloon due and total
-  paid
+- Schedule: the rows of a track plus first payment, payment after a grace period, peak recurring
+  payment, balloon due and total paid
 - schedule(): the calculation; takes the per-month rates explicitly and never rounds
 """
 
@@ -31,15 +31,25 @@ class Schedule:
 
     balloon_due is the part of the last row's payment that clears the balloon (indexed, for a
     linked track) beyond that month's recurring payment; None when the track has no balloon.
+    payment_after_grace is the payment of the first month past the grace period; None when the
+    track has no grace period.
     """
 
     rows: tuple[MonthRow, ...]
     one_time_fee: Decimal
     balloon_due: Decimal | None
+    payment_after_grace: Decimal | None
 
     @property
     def first_payment(self) -> Decimal:
         return self.rows[0].payment
+
+    @property
+    def lasting_payment(self) -> Decimal:
+        """The first payment that repays by the track's method, past any grace period."""
+        if self.payment_after_grace is not None:
+            return self.payment_after_grace
+        return self.first_payment
 
     @property
     def recurring_payments(self) -> tuple[Decimal, ...]:
@@ -65,7 +75,8 @@ def schedule(
 
     The payment is recomputed every month from the remaining balance, remaining months and that
     month's rate. For a linked track the balance and the balloon are first indexed by that
-    month's inflation fraction. The last month also clears whatever remains (the balloon and
+    month's inflation fraction. In a grace month the payment is the interest alone, so none of the
+    balance is repaid. The last month also clears whatever remains (the balloon and
     rounding residue), so the final balance is exactly 0; for a balloon track that clearance is
     the balloon due.
     """
@@ -89,7 +100,9 @@ def schedule(
         remaining = n - month + 1
         r = annual_rates[month - 1] / _MONTHS_PER_YEAR_PERCENT
         interest = balance * r
-        if track.method == "equal_principal":
+        if month <= track.grace_months:
+            payment = interest
+        elif track.method == "equal_principal":
             payment = balance / remaining + interest
         elif r == 0:
             payment = (balance - balloon) / remaining
@@ -114,4 +127,5 @@ def schedule(
             )
         )
     balloon_due = cleared if track.method == "balloon" else None
-    return Schedule(tuple(rows), track.one_time_fee, balloon_due)
+    payment_after_grace = rows[track.grace_months].payment if track.grace_months else None
+    return Schedule(tuple(rows), track.one_time_fee, balloon_due, payment_after_grace)

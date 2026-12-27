@@ -3,6 +3,7 @@ from the engine's rows of the simulation the option's total was saved with, with
 
 - schedule_table: a row per month (payment, interest, principal, balance), the fees and the
   totals, every amount a decimal string
+- interest_total: what a track costs over its principal, its fees left out
 
 A row's principal is how far the balance fell that month, and its interest is the rest of what
 the engine split into interest and principal, so the principals sum to the loan exactly. For an
@@ -51,18 +52,24 @@ def schedule_table(option: Option, simulation: Mapping[str, Any]) -> dict[str, A
         opening = balance
     if opening != 0:
         raise ValueError(f"option {option.id}'s schedule ends on a balance of {opening}")
-    one_time_fee, monthly_fee = _fee(track, "one_time_fee"), _fee(track, "monthly_fee")
     total = option.summary.total_paid
     return {
         "rows": rows,
-        "one_time_fee": str(one_time_fee),
-        "monthly_fee": str(monthly_fee),
+        "one_time_fee": str(_fee(track, "one_time_fee")),
+        "monthly_fee": str(_fee(track, "monthly_fee")),
         "totals": {
             "payment": str(total),
-            "interest": str(total - option.principal - one_time_fee - monthly_fee * len(rows)),
+            "interest": str(interest_total(track, total, len(rows))),
             "principal": str(option.principal),
         },
     }
+
+
+def interest_total(track: Mapping[str, object], total_paid: Decimal, term_months: int) -> Decimal:
+    """What total_paid over term_months holds beyond the track's principal and its fees. For a
+    linked track the CPI's rise is in it."""
+    fees = _fee(track, "one_time_fee") + _fee(track, "monthly_fee") * term_months
+    return total_paid - Decimal(str(track["principal"])) - fees
 
 
 def _fee(track: Mapping[str, object], key: str) -> Decimal:

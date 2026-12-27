@@ -7,11 +7,19 @@
  * against the market.
  *
  * - buildCard: the card's model from the check's state
+ * - lastingPayment: the payment an option is tested and compared by
+ * - paymentOf: an option's lasting payment and, for a grace option, its grace payment
  * - optionName: an option's track and lender, as its card and the conversation's tables name it
  * - comparesOptions: whether the card ranks more than one option, the rule behind the card's
  *   labels; the demo answers the checks list's chip by it, where the server applies its own
  */
-import type { OptionData, OptionSaved, RecommendationPresented, Track } from '../api/types.ts'
+import type {
+  OptionData,
+  OptionFigures,
+  OptionSaved,
+  RecommendationPresented,
+  Track,
+} from '../api/types.ts'
 import {
   decimalText,
   exceeds,
@@ -30,6 +38,7 @@ import {
   CEILING_LABEL,
   CEILING_NOT_SET,
   CEILING_SOURCE,
+  CHIP_INTEREST_ONLY,
   CHIP_METHOD,
   NO_WORST_CASE_FOR_MORTGAGE,
   CPI_LINKED,
@@ -38,6 +47,7 @@ import {
   LABEL_PREFERRED,
   METHOD,
   METHOD_BESIDE_CHIP,
+  METHOD_WHOLE_BALLOON,
   OTHERS_TITLE,
   PUBLISHED_RATE_LINE,
   RATE_KIND,
@@ -50,6 +60,7 @@ import {
   chipText,
   dataDatesLine,
   gapAwaitingNote,
+  graceNoteText,
   decisionText,
   historyBasis,
   interestLine,
@@ -75,13 +86,17 @@ export interface OptionCard {
   /** A real offer's lender with its offer date; an example's generic lender. */
   lender: string
   isExample: boolean
-  paymentToday: string
-  /** When the payment today, the one the card shows, passes the check's ceiling: the line that
-   * says so with both amounts. */
+  /** The option's lasting payment (lastingPayment). */
+  payment: string
+  /** A grace option's payment during its grace period, in parentheses beside `payment`;
+   * null for any other option. */
+  graceNote: string | null
+  /** When the option's lasting payment (lastingPayment) passes the check's ceiling: the line
+   * that says so with both amounts. */
   aboveCeiling: string | null
   /** The amber chip of the payment's worst period; null for a payment neither the prime rate nor
    * the index moves. bigJump: the worst period's payment is more than BIG_JUMP_PERCENT above
-   * today's, so the card shows its amount in bold. */
+   * the lasting one, so the card shows its amount in bold. */
   worst: { text: string; amount: string; bigJump: boolean } | null
   /** The line that stands in for `worst` on a mortgage track whose payment can move, which is
    * priced with no worst period; null on every other card. */
@@ -170,6 +185,7 @@ function trackText(track: Track, besideChip = false): string {
   if (!besideChip && track.method === 'spitzer' && (prime || track.cpi_linked)) {
     method = SPITZER_MOVING[prime && track.cpi_linked ? 'both' : prime ? 'rate' : 'index']
   }
+  if (isInterestOnly(track)) method = METHOD_WHOLE_BALLOON
   const parts = [rate, method, termText(track.term_months)]
   if (track.cpi_linked) parts.push(CPI_LINKED)
   return parts.join(', ')
@@ -178,15 +194,50 @@ function trackText(track: Track, besideChip = false): string {
 /** A worst-period payment more than this share above today's payment is a big jump. */
 const BIG_JUMP_PERCENT = 10
 
+/** Whether the balloon is the whole loan, so that each month pays the interest alone. */
+function isInterestOnly(track: Track): boolean {
+  if (track.method !== 'balloon') return false
+  if (track.balloon_amount === undefined) throw new Error('a balloon track has no balloon_amount')
+  return !exceeds(decimalText(track.principal), decimalText(track.balloon_amount))
+}
+
+type PaymentFigures = Pick<OptionFigures, 'first_payment' | 'payment_after_grace'>
+
+/** The payment an option stands by wherever it is tested or compared: the one after its grace
+ * period, or its first payment where it has none. */
+export function lastingPayment(figures: PaymentFigures): string {
+  const { first_payment: first, payment_after_grace: later } = figures
+  return later === undefined || later === null ? first : later
+}
+
+/** An option's payment as its card and a status word it: the lasting one and, for a grace
+ * option, the one during its grace period in parentheses. */
+export function paymentOf(
+  optionId: string,
+  figures: PaymentFigures,
+  track: Track,
+): Pick<OptionCard, 'payment' | 'graceNote'> {
+  const payment = formatShekels(lastingPayment(figures))
+  const later = figures.payment_after_grace
+  if (later === undefined || later === null) return { payment, graceNote: null }
+  if (track.grace_months === undefined) {
+    throw new Error(`option ${optionId} pays after a grace period it does not have`)
+  }
+  const during = formatShekels(figures.first_payment)
+  return { payment, graceNote: graceNoteText(during, track.grace_months) }
+}
+
 function methodChip(track: Track): OptionCard['method'] {
   const falls = track.method === 'equal_principal'
   const pinned = track.rate_kind !== 'prime' && !track.cpi_linked
+  const grace = track.grace_months !== undefined && track.grace_months > 0
   return {
-    text: CHIP_METHOD[track.method],
+    text: isInterestOnly(track) ? CHIP_INTEREST_ONLY : CHIP_METHOD[track.method],
     name: track.method === 'balloon' ? null : METHOD_BESIDE_CHIP[track.method],
     falls,
     pinned,
-    exact: pinned && !falls,
+    // A grace period's end raises the payment, and a balloon's last month adds its sum.
+    exact: pinned && !falls && !grace && track.method !== 'balloon',
   }
 }
 
@@ -204,7 +255,7 @@ function worstOf(option: OptionSaved, track: Track): OptionCard['worst'] {
     prime: track.rate_kind === 'prime',
     cpiLinked: track.cpi_linked,
   })
-  const bigJump = exceedsByPercent(peak, option.figures.first_payment, BIG_JUMP_PERCENT)
+  const bigJump = exceedsByPercent(peak, lastingPayment(option.figures), BIG_JUMP_PERCENT)
   return { text, amount, bigJump }
 }
 
@@ -273,7 +324,7 @@ function optionCard(
   ceiling: string | null,
 ): OptionCard {
   const track = option.loan.tracks[0]
-  const payment = option.figures.first_payment
+  const lasting = lastingPayment(option.figures)
   const change = option.figures.until_change
   // A total that assumes today's rate past a change to an unknown one is no forecast to show.
   const total = hasTotal(option)
@@ -288,9 +339,9 @@ function optionCard(
     track: trackText(track, true),
     lender: lenderOf(option),
     isExample: option.source === 'example',
-    paymentToday: formatShekels(payment),
+    ...paymentOf(option.option_id, option.figures, track),
     aboveCeiling:
-      ceiling !== null && exceeds(payment, ceiling) ? aboveCeilingText(payment, ceiling) : null,
+      ceiling !== null && exceeds(lasting, ceiling) ? aboveCeilingText(lasting, ceiling) : null,
     worst: worstOf(option, track),
     noWorstCase:
       track.mortgage === true && (track.rate_kind === 'prime' || track.cpi_linked)

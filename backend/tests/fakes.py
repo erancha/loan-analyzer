@@ -129,6 +129,7 @@ ASSESSED_BOUNDS = Bounds(
 PRIME_SIMULATION = Simulation(
     figures=OptionFigures(
         first_payment=Decimal("1887.99"),
+        payment_after_grace=None,
         peak_payment=Decimal("1887.99"),
         worst_peak_payment=Decimal("2038.63"),
         worst_start=date(2022, 4, 1),
@@ -152,6 +153,7 @@ PRIME_SIMULATION = Simulation(
 BALLOON_SIMULATION = Simulation(
     figures=OptionFigures(
         first_payment=Decimal("1273.80"),
+        payment_after_grace=None,
         peak_payment=Decimal("1376.53"),
         worst_peak_payment=Decimal("1482.61"),
         worst_start=date(2021, 5, 1),
@@ -654,7 +656,8 @@ def _kind(mortgage: bool) -> dict[str, bool]:
 class FakeLoanEngine:
     """Answers in place of the loan engine and records every call in calls.
 
-    simulations are answered in order, an EngineError among them raised in its turn;
+    simulations are answered in order, an EngineError among them raised in its turn; pricing, when
+    set, answers every simulation from its loan instead;
     simulate_error, suggest_error, assess_error and market_error, when set, are raised instead;
     scenarios are answered in order, or scenario_error raised when set; suggest answers the
     captured tracks at the principal and term asked for; market_series answers from the captured
@@ -667,6 +670,7 @@ class FakeLoanEngine:
 
     bounds: Bounds = ASSESSED_BOUNDS
     simulations: list[Simulation | EngineError] = field(default_factory=list)
+    pricing: Callable[[Mapping[str, object]], Simulation] | None = None
     simulate_error: EngineError | None = None
     suggest_error: EngineError | None = None
     assess_error: EngineError | None = None
@@ -700,6 +704,8 @@ class FakeLoanEngine:
         self.calls.append(("simulate", loan))
         if self.simulate_error is not None:
             raise self.simulate_error
+        if self.pricing is not None:
+            return self.pricing(loan)
         answer = self.simulations.pop(0)
         if isinstance(answer, EngineError):
             raise answer

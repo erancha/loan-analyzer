@@ -442,7 +442,7 @@ class Message(BaseModel):
         return text
 
 
-FormMethod = Literal["spitzer", "equal_principal"]
+FormMethod = Literal["spitzer", "equal_principal", "balloon"]
 
 
 class FormTrack(BaseModel):
@@ -456,12 +456,15 @@ class FormTrack(BaseModel):
 
 class FormOffer(BaseModel):
     """An offer the page's form filled in, with the line the chat shows for it. Every track is
-    repaid by the one method the form asks for: equal payments, or equal principal."""
+    repaid by the one method the form asks for: equal payments, equal principal, or a balloon on
+    the whole loan, the interest alone each month and the principal at the end. grace_months are
+    the months at the start in which only the interest is paid, within the offer's term."""
 
     line: str = Field(min_length=1)
     lender: str = Field(min_length=1)
     tracks: list[FormTrack] = Field(min_length=1)
     method: FormMethod
+    grace_months: int = Field(default=0, ge=0)
     max_term_months: int = Field(ge=MIN_TERM, le=MAX_MORTGAGE_TERM)
     """Within the longest term of any check; the check's own longest term is the tools' to hold."""
 

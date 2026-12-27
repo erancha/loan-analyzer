@@ -108,6 +108,7 @@ def make_check(check_id: str, user_id: str = PERSON, created_at: datetime = T0) 
 def make_figures() -> OptionFigures:
     return OptionFigures(
         first_payment=Decimal("1550.00"),
+        payment_after_grace=None,
         peak_payment=Decimal("1720.35"),
         worst_peak_payment=Decimal("1990.10"),
         worst_start=date(2029, 3, 1),

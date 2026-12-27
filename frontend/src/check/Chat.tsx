@@ -53,6 +53,7 @@ import type {
   CheckState,
   ReturnStatus,
   CeilingAlert,
+  DroppedEntry,
   IdentifiedEntry,
   QuestionEntry,
   ReadingsEntry,
@@ -74,7 +75,7 @@ import { StatusBubble } from './StatusBubble.tsx'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
 import { QuestionBubble } from './QuestionBubble.tsx'
 import type { Answer } from './QuestionBubble.tsx'
-import { ReadingsCard } from './ReadingsCard.tsx'
+import { DroppedCard, ReadingsCard } from './ReadingsCard.tsx'
 import { spokenLine } from './spokenLine.ts'
 import { ThinkingBubble } from './ThinkingBubble.tsx'
 
@@ -231,10 +232,15 @@ function askedBefore(entries: ChatEntry[], index: number): Question | null {
   return asked === undefined ? null : asked.question
 }
 
-type OfferReply = ReadingsEntry | IdentifiedEntry | UnrecognizedEntry
+type OfferReply = ReadingsEntry | DroppedEntry | IdentifiedEntry | UnrecognizedEntry
 
 function isOfferReply(entry: ChatEntry): entry is OfferReply {
-  return entry.role === 'readings' || entry.role === 'identified' || entry.role === 'unrecognized'
+  return (
+    entry.role === 'readings' ||
+    entry.role === 'dropped' ||
+    entry.role === 'identified' ||
+    entry.role === 'unrecognized'
+  )
 }
 
 /** The chips a phone's width holds on one line; the row never wraps to a second. */
@@ -594,6 +600,7 @@ export function Chat({
             ceilingFormula={ceilingFormula}
             marketRates={marketRates}
             termRange={termRange(mortgage)}
+            checkTerm={termMonths}
             onAnswer={onAnswer}
             onSkip={onSkip}
             onNoOffer={samplesOffered ? declineOfferForm : null}
@@ -678,6 +685,8 @@ export function Chat({
               )
             }
           />
+        ) : entry.role === 'dropped' ? (
+          <DroppedCard dropped={entry.dropped} />
         ) : entry.role === 'identified' ? (
           <IdentifiedBubble
             offer={entry.offer}

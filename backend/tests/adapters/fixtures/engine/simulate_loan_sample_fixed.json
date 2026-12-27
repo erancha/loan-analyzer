@@ -8,6 +8,7 @@
       "first_payment": "1970.75",
       "max_base_payment": "1970.75",
       "balloon_due": null,
+      "payment_after_grace": null,
       "total_paid": "331086.72",
       "until_change": null,
       "worst": null,

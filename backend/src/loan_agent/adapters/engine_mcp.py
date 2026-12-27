@@ -304,7 +304,8 @@ def _optional_money(data: Mapping[str, Any], key: str) -> Decimal | None:
 
 def _figures(simulation: Mapping[str, Any]) -> OptionFigures:
     """The loan's totals with its single track's worst window, range of totals across the
-    windows, balloon, price and figures up to a change of its rate."""
+    windows, balloon, payment after a grace period, price and figures up to a change of its
+    rate."""
     tracks = simulation["tracks"]
     if len(tracks) != 1:
         raise EngineError("multi-track loans are not supported in phase 1")
@@ -314,6 +315,7 @@ def _figures(simulation: Mapping[str, Any]) -> OptionFigures:
     change = track["until_change"]
     return OptionFigures(
         first_payment=_money(simulation, "first_payment"),
+        payment_after_grace=_optional_money(track, "payment_after_grace"),
         peak_payment=_money(simulation, "max_base_payment"),
         worst_peak_payment=None if worst is None else _money(worst, "max_payment"),
         worst_start=None if worst is None else date.fromisoformat(worst["start"]),

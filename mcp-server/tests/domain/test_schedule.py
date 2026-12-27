@@ -30,6 +30,10 @@ def make_track(**overrides: object) -> Track:
     return Track(**{**fields, **overrides})  # type: ignore[arg-type]
 
 
+def shekels(value: Decimal) -> Decimal:
+    return value.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+
+
 def flat(rate: str, months: int) -> list[Decimal]:
     return [Decimal(rate)] * months
 
@@ -66,6 +70,112 @@ def test_track_without_balloon_has_no_balloon_due() -> None:
         result = schedule(make_track(method=method), flat("7.75", 48), ZEROS[:48])
         assert result.balloon_due is None
         assert result.max_payment == max(row.payment for row in result.rows)
+
+
+def test_whole_balloon_pays_interest_then_the_principal() -> None:
+    track = make_track(
+        principal=Decimal(100000),
+        term_months=60,
+        annual_rate=Decimal(6),
+        method="balloon",
+        balloon_amount=Decimal(100000),
+    )
+    result = schedule(track, flat("6", 60), [])
+    assert {cents(payment) for payment in result.recurring_payments} == {Decimal(500)}
+    assert result.balloon_due == 100_000
+    assert result.total_paid == 130_000
+    assert result.rows[-1].balance == 0
+
+
+def test_whole_balloon_at_zero_rate_pays_nothing_until_the_end() -> None:
+    track = make_track(annual_rate=Decimal(0), method="balloon", balloon_amount=Decimal(25000))
+    result = schedule(track, flat("0", 48), [])
+    assert set(result.recurring_payments) == {Decimal(0)}
+    assert result.balloon_due == 25000
+    assert result.total_paid == 25000
+
+
+@pytest.mark.parametrize(
+    ("principal", "term", "in_grace", "after", "plain"),
+    [(500_000, 180, 2083, 3999, 3954), (300_000, 120, 1250, 3245, 3182)],
+)
+def test_grace_matches_leumi_published_figures(
+    principal: int, term: int, in_grace: int, after: int, plain: int
+) -> None:
+    # Leumi's deferral table: fixed, unlinked, 5% a year, three months of interest alone.
+    track = make_track(
+        principal=Decimal(principal),
+        term_months=term,
+        annual_rate=Decimal(5),
+        mortgage=True,
+        grace_months=3,
+    )
+    priced = schedule(track, flat("5", term), [])
+    assert [shekels(row.payment) for row in priced.rows[:3]] == [in_grace] * 3
+    assert [row.principal for row in priced.rows[:3]] == [0, 0, 0]
+    assert priced.payment_after_grace is not None
+    assert shekels(priced.payment_after_grace) == after
+    assert priced.lasting_payment == priced.payment_after_grace
+    assert shekels(priced.max_payment) == after
+    assert priced.rows[-1].balance == 0
+    no_grace = track.model_copy(update={"grace_months": 0})
+    assert shekels(schedule(no_grace, flat("5", term), []).first_payment) == plain
+
+
+def test_grace_with_equal_principal() -> None:
+    track = make_track(method="equal_principal", grace_months=6)
+    result = schedule(track, flat("7.75", 48), [])
+    for row in result.rows[:6]:
+        assert row.principal == 0
+        assert row.payment == row.interest
+        assert row.balance == 25000
+    after = result.rows[6]
+    assert cents(after.principal) == cents(Decimal(25000) / 42)
+    assert cents(after.payment) == cents(Decimal(25000) / 42 + after.interest)
+    assert result.payment_after_grace == after.payment
+    assert result.rows[-1].balance == 0
+
+
+def test_linked_grace_indexes_the_balance_every_month() -> None:
+    track = make_track(cpi_linked=True, grace_months=12)
+    result = schedule(track, flat("7.75", 48), [Decimal("0.01")] * 48)
+    for k, row in enumerate(result.rows[:12], start=1):
+        indexed = 25000 * Decimal("1.01") ** k
+        assert cents(row.balance) == cents(indexed)
+        assert row.principal == 0
+        assert cents(row.payment) == cents(indexed * Decimal("7.75") / 1200)
+    assert result.rows[-1].balance == 0
+
+
+@pytest.mark.parametrize("method", ["spitzer", "equal_principal"])
+def test_linked_grace_repays_the_indexed_balance_over_the_remaining_months(method: str) -> None:
+    track = make_track(cpi_linked=True, method=method, grace_months=12)
+    result = schedule(track, flat("7.75", 48), [Decimal("0.01")] * 48)
+    balance = 25000 * Decimal("1.01") ** 13
+    r = Decimal("7.75") / 1200
+    if method == "spitzer":
+        expected = balance * r / (1 - (1 + r) ** -36)
+    else:
+        expected = balance / 36 + balance * r
+    assert result.payment_after_grace is not None
+    assert cents(result.payment_after_grace) == cents(expected)
+
+
+def test_linked_whole_balloon_pays_interest_on_the_indexed_balance() -> None:
+    track = make_track(cpi_linked=True, method="balloon", balloon_amount=Decimal(25000))
+    result = schedule(track, flat("7.75", 48), [Decimal("0.005")] * 48)
+    for k, payment in enumerate(result.recurring_payments, start=1):
+        indexed = 25000 * Decimal("1.005") ** k
+        assert cents(payment) == cents(indexed * Decimal("7.75") / 1200)
+    assert result.balloon_due is not None
+    assert cents(result.balloon_due) == cents(25000 * Decimal("1.005") ** 48)
+    assert result.rows[-1].balance == 0
+
+
+def test_no_grace_has_no_payment_after_grace() -> None:
+    result = schedule(make_track(), flat("7.75", 48), [])
+    assert result.payment_after_grace is None
+    assert result.lasting_payment == result.first_payment
 
 
 def test_zero_rate() -> None:

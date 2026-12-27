@@ -390,7 +390,9 @@ def _term_card_terms(events: Sequence[StoredEvent]) -> set[int]:
 
 
 def _longer_terms_cards(events: Sequence[StoredEvent]) -> set[tuple[str | None, int]]:
-    """The lender and first term of each terms card the check showed in the longer direction."""
+    """The lender and current term of each terms card the check showed in the longer direction.
+    The card of a balloon on the whole loan is left out: its first row is its shortest year, not
+    its current term."""
     questions = [
         cast(Mapping[str, object], event.data["question"])
         for event in events
@@ -402,7 +404,7 @@ def _longer_terms_cards(events: Sequence[StoredEvent]) -> set[tuple[str | None, 
             cast(int, cast(Sequence[Mapping[str, object]], q["rows"])[0]["term_months"]),
         )
         for q in questions
-        if q.get("kind") == "terms" and q["direction"] == "longer"
+        if q.get("kind") == "terms" and q["direction"] == "longer" and "balloon" not in q
     }
 
 
@@ -843,6 +845,7 @@ class CheckRunner:
         tracks: Sequence[Mapping[str, object]],
         max_term_months: int,
         method: str,
+        grace_months: int,
     ) -> None:
         """An offer the page's form sent as fields beside its line: the offer is saved before the
         line is stored, so the model never reads it back from the line, and code recommends before
@@ -858,7 +861,9 @@ class CheckRunner:
 
         async def save() -> None:
             await self._refuse_a_track(user, check_id)
-            arguments, result = await tools.save_form_offer(lender, tracks, max_term_months, method)
+            arguments, result = await tools.save_form_offer(
+                lender, tracks, max_term_months, method, grace_months
+            )
             recorded.extend(code_call(SAVE_OFFER, arguments, result))
 
         async def answer(user_id: str, check_id: str, text: str) -> None:

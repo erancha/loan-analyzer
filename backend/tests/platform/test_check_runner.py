@@ -1191,7 +1191,7 @@ async def test_a_track_s_term_ceiling_and_offer_are_refused_outside_its_folder(
     with pytest.raises(TrackChangesInFolderError):
         await checks.send_term_ceiling(PERSON, track, "עד 3,000", Decimal(3000))
     with pytest.raises(TrackChangesInFolderError):
-        await checks.send_offer(PERSON, track, "הצעה", "בנק א'", [], 120, "spitzer")
+        await checks.send_offer(PERSON, track, "הצעה", "בנק א'", [], 120, "spitzer", 0)
 
     held = await world.checks.get(PERSON.id, track)
     assert isinstance(held, TrackCheck)
@@ -1881,6 +1881,34 @@ async def test_a_recommended_offer_above_the_ceiling_ends_with_its_longer_terms_
     assert LONGER_TERMS_OFFERED in [m.content for m in said]
 
 
+async def test_a_whole_balloons_terms_card_leaves_the_longer_terms_of_another_offer_due(
+    world: World,
+) -> None:
+    """Its first row is its shortest year, so it says nothing of an offer at that term."""
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage(REPLY)]))
+    check = await open_offer_under_the_ceiling(world, checks)
+    await CheckTools(PERSON.id, check.id, world.deps).set_ceiling("1500")
+    world.engine.offer_terms = OfferTerm(term_months=54, comfortable=True)
+    balloon_card = {
+        "kind": "terms",
+        "direction": "longer",
+        "lender": "בנק",
+        "balloon": {"current_term_months": 60},
+        "rows": [{"term_months": 48}, {"term_months": 60}],
+    }
+    await world.store.append(
+        check.id, "question.asked", {"question": balloon_card, "lead_in": None}
+    )
+
+    await checks.send(PERSON, check.id, "מה כדאי?")
+    await checks.drain()
+
+    (*_, last) = [
+        data["question"] for type, data in await stored(world, check.id) if type == "question.asked"
+    ]
+    assert [row["term_months"] for row in last["rows"]] == [48, 54, 60]
+
+
 async def test_a_term_a_card_already_offered_is_not_offered_again(world: World) -> None:
     model = ScriptedChatModel(replies=[AIMessage(REPLY), AIMessage(REPLY)])
     checks = runner(world, model)
@@ -2014,6 +2042,30 @@ async def test_a_ceiling_on_the_term_card_of_a_check_with_options_runs_a_model_t
     assert (saved.payment_ceiling, saved.term_months) == (Decimal(2000), 72)
     said = [m for m in model.received[0] if isinstance(m, HumanMessage)]
     assert str(said[-1].content) == "החזר חודשי מרבי: 2,000 ₪"
+
+
+async def test_a_ceiling_on_the_term_card_that_drops_the_last_offer_runs_a_model_turn(
+    world: World,
+) -> None:
+    """The offer is held as the ceiling is sent, and its grace period reaches the ceiling's term."""
+    model = ScriptedChatModel(replies=[AIMessage(REPLY)])
+    checks = runner(world, model)
+    check = await checks.create(PERSON)
+    world.engine.pricing = lambda loan: PRIME_SIMULATION
+    tools = CheckTools(PERSON.id, check.id, world.deps)
+    await tools.set_loan("רכב", "80000")
+    await tools.set_term(48)
+    await tools.save_offer([{**PRIME_TRACK, "grace_months": 12}], "Bank", max_term_months=60)
+    world.engine.comfortable_terms = 12
+
+    await checks.send_term_ceiling(PERSON, check.id, "החזר חודשי מרבי: 9,000 ₪", Decimal(9000))
+    await checks.drain()
+
+    (dropped,) = [data for type, data in await stored(world, check.id) if type == "offer.dropped"]
+    assert (dropped["lender"], dropped["grace_months"], dropped["term_months"]) == ("Bank", 12, 12)
+    state = "\n".join(str(m.content) for m in model.received[0] if isinstance(m, SystemMessage))
+    assert "\noffers: none\n" in state
+    assert "\nawaiting_offers: none\n" in state
 
 
 async def test_the_opening_card_saves_the_loan_and_shows_the_term_card_with_no_model_call(
@@ -2178,7 +2230,7 @@ async def test_an_offer_from_the_form_is_saved_before_the_turn_and_never_read_by
     await tools.set_term(48)
     world.engine.simulations = [PRIME_SIMULATION] * 6
 
-    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "spitzer")
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "spitzer", 0)
     await checks.drain()
 
     (option,) = await world.options.list(check.id)
@@ -2215,7 +2267,7 @@ async def test_the_card_of_a_form_offer_that_waits_for_its_lender_follows_the_pe
     await tools.set_term(84)
     world.engine.simulations = [PRIME_SIMULATION] * 6
 
-    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 60, "spitzer")
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 60, "spitzer", 0)
     await checks.drain()
 
     types = [type for type, _ in await stored(world, check.id)]
@@ -2233,7 +2285,7 @@ async def test_an_offer_from_the_form_is_saved_with_the_repayment_method_the_for
     world.engine.simulations = [PRIME_SIMULATION] * 6
 
     await checks.send_offer(
-        PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "equal_principal"
+        PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "equal_principal", 0
     )
     await checks.drain()
 
@@ -2250,7 +2302,7 @@ async def test_an_offer_from_the_form_before_a_term_is_refused_and_records_nothi
     before = await stored(world, check.id)
 
     with pytest.raises(ToolError, match="term"):
-        await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "spitzer")
+        await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "spitzer", 0)
 
     assert await world.options.list(check.id) == []
     assert await stored(world, check.id) == before

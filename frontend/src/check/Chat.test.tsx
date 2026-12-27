@@ -21,10 +21,13 @@ import {
 } from './copy.ts'
 import {
   awaitingAvis,
+  awaitingMaxShort,
   checkArchived,
   cpiChart,
+  graceDropped,
   scheduleOf,
   identifiedMax,
+  optionGrace,
   refinanceThree,
   scenarioCpi5,
   statusPrime,
@@ -301,6 +304,26 @@ test('a status names the recommendation only once the check holds a real offer',
   const bubble = screen.getByText(/עם הצעה אמיתית אחת/).closest('.bubble')
   expect(bubble).toHaveTextContent('ההמלצה כרגע:')
   expect(bubble).toHaveTextContent('904 ₪ בחודש')
+})
+
+test('a status gives a grace option its later payment, then the grace payment beside it', () => {
+  const idle = { turn: 'idle' as const, failure: null, notice: null }
+  const props = { ...noQuestion, ...idle, onSend: vi.fn() }
+  const { option_id, source, lender, offer_date, loan, figures } = optionGrace.data
+  const recommended = {
+    option_id,
+    source,
+    lender,
+    offer_date,
+    loan,
+    first_payment: figures.first_payment,
+    payment_after_grace: figures.payment_after_grace,
+  }
+  const status = { ...statusPrime, real_offers: 1, recommended }
+  render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
+
+  const bubble = screen.getByText(/עם הצעה אמיתית אחת/).closest('.bubble')
+  expect(bubble).toHaveTextContent('2,349 ₪ בחודש (167 ₪ ב-12 החודשים הראשונים).')
 })
 
 test('a status counts an offer waiting on its lender as an offer the check holds', () => {
@@ -1220,6 +1243,14 @@ test('an unrecognized offer shows what to ask the lender', () => {
         ' למדד?',
     ),
   ).toHaveClass('bubble-assistant')
+})
+
+test('an offer that left with the new term shows its card, with nothing to answer', () => {
+  const dropped = graceDropped(3, awaitingMaxShort, 24, 12).data
+  renderChat({ messages: [{ id: 'd-3', role: 'dropped', dropped }] })
+  const card = screen.getByText(/ההצעה של מקס יצאה מהבדיקה/).closest('.bubble')!
+  expect(card).toHaveClass('bubble-assistant')
+  expect(within(card as HTMLElement).queryAllByRole('button')).toEqual([])
 })
 
 describe('a card the checks list asks to focus', () => {

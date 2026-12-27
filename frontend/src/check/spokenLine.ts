@@ -33,6 +33,7 @@ import {
   STAY_CHOICE,
   termText,
   updateLine,
+  WORDED_MONTH_COUNTS,
 } from './copy.ts'
 
 // Sample values whose written forms stand for a hole; none occurs in a composer's own words.
@@ -42,6 +43,7 @@ const AMOUNT = '987654'
 const SHEKELS = amountText(AMOUNT)
 const MONTHS = 77
 const RISE = '9.87'
+const GRACE = '66'
 
 // What a hole may match: any text, a whole number of shekels, a count of months, a percentage.
 const ANY = '.+?'
@@ -98,6 +100,10 @@ const FIELD_SENTENCE: Partial<Record<QuestionField, (value: string) => string>> 
 
 // The track numbers the offer line puts before each track, "(1) ", "(2) " and so on.
 const TRACK_NUMBER = /\s*\(\d+\)\s*/
+
+// The grace periods an offer line words differently: none, each count worded without its digits,
+// and any other count, whose sample stands for a hole.
+const GRACE_WORDINGS = ['0', ...WORDED_MONTH_COUNTS, GRACE]
 
 // Ordered so that a line two shapes could take meets the narrower one first: a term or an amount
 // confirmation before a reading's, whose hole takes anything after "אישור:".
@@ -170,20 +176,24 @@ const FORMS: Form[] = [
       return field === undefined ? null : SPOKEN.updated(field, amount)
     },
   },
-  ...FORM_METHODS.map((method) => ({
-    shape: shapeOf(offerLineOf(LENDER, TEXT, String(MONTHS), method), {
-      lender: [LENDER, ANY],
-      tracks: [TEXT, '.+'],
-      months: [String(MONTHS), DIGITS],
-    }),
-    say: ({ lender, tracks, months }: Record<string, string>) =>
-      SPOKEN.offer(
-        lender,
-        tracks.split(TRACK_NUMBER).filter(Boolean).map(SPOKEN.track),
-        months,
-        method,
-      ),
-  })),
+  ...FORM_METHODS.flatMap((method) =>
+    GRACE_WORDINGS.map((grace) => ({
+      shape: shapeOf(offerLineOf(LENDER, TEXT, String(MONTHS), method, grace), {
+        lender: [LENDER, ANY],
+        tracks: [TEXT, '.+'],
+        months: [String(MONTHS), DIGITS],
+        ...(grace === GRACE ? { grace: [GRACE, DIGITS] } : {}),
+      }),
+      say: (holes: Record<string, string>) =>
+        SPOKEN.offer(
+          holes.lender,
+          holes.tracks.split(TRACK_NUMBER).filter(Boolean).map(SPOKEN.track),
+          holes.months,
+          method,
+          grace === GRACE ? holes.grace : grace,
+        ),
+    })),
+  ),
   {
     shape: shapeOf(cloneLine(TEXT), { request: [TEXT, '.+'] }),
     say: ({ request }) => SPOKEN.clone(request),

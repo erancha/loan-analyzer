@@ -48,6 +48,8 @@ export interface Track {
   cpi_linked: boolean
   method: 'spitzer' | 'equal_principal' | 'balloon'
   balloon_amount?: string | number
+  /** Months at the start in which only the interest is paid. */
+  grace_months?: number
   one_time_fee?: string | number
   monthly_fee?: string | number
   /** True on a track of a mortgage check; absent on a loan's track the agent left unmarked. */
@@ -93,6 +95,9 @@ export interface OptionFigures {
    * null for any other track, and absent from an option.saved event stored before the engine
    * reported them. */
   until_change?: UntilChange | null
+  /** The payment of the month after the grace period; null for an option with none, and absent
+   * from an option.saved event stored before the engine reported it. */
+  payment_after_grace?: string | null
 }
 
 /** What a track pays at today's rate up to its rate change: the months, their payments' total
@@ -368,6 +373,10 @@ export interface TermRow {
   peak_payment: string
   worst_payment: string | null
   total_paid: string
+  /** Of a balloon on the whole loan: the interest paid over the term, fees excluded. */
+  interest?: string
+  /** Of a balloon on the whole loan: the sum due at the term's end. */
+  balloon_due?: string
 }
 
 /**
@@ -410,8 +419,11 @@ export type Question =
       lender: string | null
       source: OptionData['source']
       payment_ceiling: string | null
-      /** The option's own term first, then the terms in the direction asked. */
+      /** The option's own term first, then the terms in the direction asked; with balloon, in
+       * ascending order of term. */
       rows: TermRow[]
+      /** Present when the option is a balloon on the whole loan, whose rows are its years. */
+      balloon?: { current_term_months: number; payment_changes: boolean }
     }
   | {
       kind: 'offer'
@@ -446,16 +458,18 @@ export interface OfferTrackDraft {
   cpi_linked: boolean
 }
 
-/** The repayment methods the offer form offers: equal payments, or equal principal. */
-export type FormMethod = Extract<Track['method'], 'spitzer' | 'equal_principal'>
+/** The repayment methods the offer form offers: equal payments, equal principal, or a balloon
+ * on the whole loan. */
+export type FormMethod = Track['method']
 
 /** An offer the person filled in on the offer form, every rate given; `method` repays every
- * track. */
+ * track, and `grace_months` is each one's interest-only start, 0 for none. */
 export interface FormOffer {
   lender: string
   tracks: (OfferTrackDraft & { rate: string })[]
   max_term_months: number
   method: FormMethod
+  grace_months: number
 }
 
 /** A track of an existing mortgage loaded into a check of its own; position is its 1-based place
@@ -733,8 +747,9 @@ export interface OfferSettled {
   reading: Reading
 }
 
-/** An awaiting offer whose quote does not cover the check left it: its lender does not lend the
- * loan amount for the check's term on the same terms. */
+/** An offer left the check: one awaiting its lender, who does not lend the loan amount for the
+ * check's term on the same terms, or one, saved or awaiting, whose grace period is at least the
+ * check's new term. */
 export interface OfferDropped {
   awaiting_id: string
   lender: string
@@ -743,6 +758,8 @@ export interface OfferDropped {
   /** The check's term; null on a check with no term. Optional because stored events of
    * questions on the loan amount alone do not hold it. */
   term_months?: number | null
+  /** The offer's grace period, only when it is the reason the offer left. */
+  grace_months?: number
 }
 
 export type TurnStatus = 'running' | 'idle'

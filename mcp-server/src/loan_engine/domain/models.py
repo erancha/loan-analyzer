@@ -1,7 +1,8 @@
 """Input models of the loan engine, which double as the MCP tool schemas.
 
-- Track: one slice of a loan with its own rate, term and repayment method; a track of a mortgage
-  is marked as one, and a fixed one may name the month its rate changes
+- Track: one slice of a loan with its own rate, term and repayment method, which may open with
+  months of interest alone; a track of a mortgage is marked as one, and a fixed one may name the
+  month its rate changes
 - min_principal(), min_term(), max_term(): the smallest loan and the shortest and longest term
   of a consumer loan or of a mortgage
 - PlanRates: a bank's offered rate per track of a planned mortgage
@@ -75,6 +76,12 @@ class Track(_Model):
     cpi_linked: bool
     method: Method
     balloon_amount: Decimal = Field(default=Decimal(0), ge=0)
+    grace_months: int = Field(
+        default=0,
+        ge=0,
+        description="Months at the start in which only the interest is paid, counted within "
+        "term_months and below it; 0 on a balloon track",
+    )
     one_time_fee: Decimal = Field(default=Decimal(0), ge=0)
     monthly_fee: Decimal = Field(default=Decimal(0), ge=0)
     mortgage: bool = Field(
@@ -137,8 +144,19 @@ class Track(_Model):
             raise ValueError("balloon_amount must be above 0 when method is 'balloon'")
         if self.method != "balloon" and self.balloon_amount != 0:
             raise ValueError("balloon_amount must be 0 unless method is 'balloon'")
-        if self.balloon_amount >= self.principal:
-            raise ValueError("balloon_amount must be below principal")
+        if self.balloon_amount > self.principal:
+            raise ValueError("balloon_amount must be at most principal")
+        return self
+
+    @model_validator(mode="after")
+    def _check_grace(self) -> Self:
+        if self.method == "balloon" and self.grace_months != 0:
+            raise ValueError("grace_months must be 0 when method is 'balloon'")
+        if self.grace_months >= self.term_months:
+            raise ValueError(
+                f"grace_months is {self.grace_months}, must be below term_months "
+                f"({self.term_months})"
+            )
         return self
 
 

@@ -7,7 +7,7 @@ database."""
 
 import asyncio
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -342,6 +342,7 @@ def test_get_shows_the_loan_figures_options_and_the_recommendation(
             "loan": {"tracks": [PRIME_TRACK]},
             "figures": {
                 "first_payment": "1887.99",
+                "payment_after_grace": None,
                 "peak_payment": "1887.99",
                 "worst_peak_payment": "2038.63",
                 "worst_start": "2022-04-01",
@@ -594,6 +595,47 @@ def test_an_offer_from_the_form_is_accepted_with_202_and_saved(
     texts = [e.data.get("text") for e in world.events.rows[check_id] if e.type == "message.user"]
     assert texts[-1] == FORM_OFFER["line"]
     assert "option.saved" in [event.type for event in world.events.rows[check_id]]
+
+
+def refused_form_offer(
+    world: World, client: TestClient, offer: Mapping[str, object], reason: str
+) -> Mapping[str, object]:
+    """Posts the offer to a check of 48 months whose engine refuses it for the reason, asserts
+    that the answer is 422 with it and that nothing is saved, and returns the track priced."""
+    check_id = client.post("/api/checks").json()["id"]
+    client.post(f"/api/checks/{check_id}/opening", json=OPENING)
+    world.drain(client)
+    client.put(f"/api/checks/{check_id}/term", json={"term_months": 48})
+    world.engine.simulations = [EngineError(reason)]
+    before = list(world.events.rows[check_id])
+
+    response = client.post(f"/api/checks/{check_id}/messages", json={"offer": offer})
+
+    assert response.status_code == 422
+    assert reason in response.json()["detail"]
+    assert client.get(f"/api/checks/{check_id}").json()["options"] == []
+    assert world.events.rows[check_id] == before
+    (track,) = world.engine.calls[-1][1]["tracks"]
+    return track
+
+
+def test_form_offer_whose_grace_reaches_the_term_is_refused(
+    world: World, client: TestClient
+) -> None:
+    reason = "grace_months is 48, must be below term_months 48"
+
+    track = refused_form_offer(world, client, {**FORM_OFFER, "grace_months": 48}, reason)
+
+    assert (track["grace_months"], track["term_months"]) == (48, 48)
+
+
+def test_form_offer_with_grace_on_a_balloon_is_refused(world: World, client: TestClient) -> None:
+    reason = "grace_months must be 0 when method is 'balloon'"
+    offer = {**FORM_OFFER, "method": "balloon", "grace_months": 12}
+
+    track = refused_form_offer(world, client, offer, reason)
+
+    assert (track["method"], track["grace_months"]) == ("balloon", 12)
 
 
 def test_a_schedule_is_accepted_with_202_and_shown_for_an_option_the_check_holds(

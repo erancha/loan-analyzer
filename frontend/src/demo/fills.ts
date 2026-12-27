@@ -244,7 +244,8 @@ export function fillOf(
     return { entries, emptied: false, sent: { sends: `#awaiting-${id}` } }
   }
   const dropped = batch.find((event) => event.type === 'offer.dropped')
-  if (dropped !== undefined) {
+  // A grace period that reaches the term drops an offer with no answer of the person's on a card.
+  if (dropped !== undefined && dropped.data.grace_months === undefined) {
     const offer = awaitingOf(state, dropped.data.awaiting_id)
     return { entries: openAwaitingEntries(state, offer), emptied: false, sent: null }
   }

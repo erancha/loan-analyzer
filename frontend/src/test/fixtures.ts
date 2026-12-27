@@ -134,6 +134,7 @@ interface OptionSpec {
     balloon_due?: string | null
   }
   price?: OptionPrice
+  payment_after_grace?: string
   seq: number
 }
 
@@ -169,6 +170,9 @@ function savedOption(spec: OptionSpec): EventOf<'option.saved'> {
       rate_as_of: RATES_AS_OF,
       cpi_as_of: CPI_AS_OF,
       price: spec.price ?? null,
+      ...(spec.payment_after_grace === undefined
+        ? {}
+        : { payment_after_grace: spec.payment_after_grace }),
     },
     result,
   }
@@ -283,6 +287,46 @@ export const optionBalloon = savedOption({
     max_payment_range: { low: '610.40', high: '688.30' },
     total_paid_range: { low: '32910.00', high: '34780.00' },
     windows: 85,
+  },
+})
+
+/** A balloon on the whole loan: each month pays the interest alone. Figures are hand-made. */
+export const optionInterestOnly = savedOption({
+  option_id: 'interest-only-36',
+  source: 'example',
+  lender: null,
+  offer_date: null,
+  track: { ...fixedTrack, method: 'balloon', balloon_amount: '29000' },
+  seq: 9,
+  simulation: {
+    first_payment: '102.71',
+    max_base_payment: '102.71',
+    balloon_due: '29000.00',
+    total_paid: '32697.56',
+    worst: null,
+    max_payment_range: null,
+    total_paid_range: null,
+    windows: 0,
+  },
+})
+
+/** A fixed loan that pays interest alone for its first 12 months. Figures are hand-made. */
+export const optionGrace = savedOption({
+  option_id: 'grace-36',
+  source: 'example',
+  lender: null,
+  offer_date: null,
+  track: { ...fixedTrack, grace_months: 12 },
+  seq: 10,
+  payment_after_grace: '2348.50',
+  simulation: {
+    first_payment: '166.75',
+    max_base_payment: '2348.50',
+    total_paid: '33300.00',
+    worst: null,
+    max_payment_range: null,
+    total_paid_range: null,
+    windows: 0,
   },
 })
 
@@ -419,6 +463,20 @@ export function offerDropped(
       loan_amount: loanAmount,
     },
     seq,
+  }
+}
+
+/** The offer leaves the check whose new term, termMonths, its grace period reaches. */
+export function graceDropped(
+  seq: number,
+  offer: AwaitingOffer,
+  graceMonths: number,
+  termMonths: number,
+): EventOf<'offer.dropped'> {
+  const dropped = offerDropped(seq, offer, offer.amount)
+  return {
+    ...dropped,
+    data: { ...dropped.data, term_months: termMonths, grace_months: graceMonths },
   }
 }
 

@@ -91,20 +91,21 @@ puts each real offer to its lender under the same id, saved only by the lender's
 smaller amount saves each offer again at it; for a new term, that the recommendation goes, that the
 offers whose lender allows it are priced again and the others await their lenders; that an offer
 quoted for another term awaits its lender and is saved at the check's term by a yes, that a
-fixed-term offer of another term is sent to `read_offer`, and that an open offer whose longest term
-is below the check's awaits; that a recommended offer above the ceiling which fits on the terms card
-is left to that card; and each case in which a recommendation is due. The ceiling and finances tools
-prove a stated ceiling, a derived one that replaces it, a bad figure or an engine refusal that saves
-nothing, and the note that code recommends again after a ceiling change. The recommendation's tests
-prove the rule: the cheapest in total with the next as the alternative, an unchecked recommendation
-without a ceiling and a checked one within it, the option that fits over a cheaper one above the
-ceiling, the card's sentence for each case, the person's choice kept while it fits and given up once
-it does not, `choose_option` refusing an option of another amount or term, an unknown one with the
-options it can choose, an option above the ceiling and empty words, and each answer when nothing
-fits: a recommendation presented above the ceiling with its remedy, a longer term, the largest loan
-when 84 months do not fit, and none for a ceiling too low for any loan; for a check with offers, the
-longer term an open offer allows or the turn to the lenders, with no example search; an offer that
-fits today and passes the ceiling only in the worst window fits it; and a balloon is judged on its
+fixed-term offer of another term is sent to `read_offer`, or with a balloon or a grace period to a
+question for its lender, and that an open offer whose longest term is below the check's awaits; that
+a recommended offer above the ceiling which fits on the terms card is left to that card; and each
+case in which a recommendation is due. The ceiling and finances tools prove a stated ceiling, a
+derived one that replaces it, a bad figure or an engine refusal that saves nothing, and the note
+that code recommends again after a ceiling change. The recommendation's tests prove the rule: the
+cheapest in total with the next as the alternative, an unchecked recommendation without a ceiling
+and a checked one within it, the option that fits over a cheaper one above the ceiling, the card's
+sentence for each case, the person's choice kept while it fits and given up once it does not,
+`choose_option` refusing an option of another amount or term, an unknown one with the options it can
+choose, an option above the ceiling and empty words, and each answer when nothing fits: a
+recommendation presented above the ceiling with its remedy, a longer term, the largest loan when 84
+months do not fit, and none for a ceiling too low for any loan; for a check with offers, the longer
+term an open offer allows or the turn to the lenders, with no example search; an offer that fits
+today and passes the ceiling only in the worst window fits it; and a balloon is judged on its
 recurring payment. An explanation quoting a shekel amount no tool result gave is refused, naming the
 amounts it may quote, while the tools' amounts rounded to the shekel pass. The terms comparison
 prices the recommended offer at the next two shorter or longer terms in whole 6-month steps, leaves
@@ -138,9 +139,10 @@ prime + 6.45% (11.2%) on its own 20,000 ₪ and 24 months, saved on the check's 
 ₪ not taken as a ceiling; Avis awaiting with three readings, and a later "קבוע" moving the likely
 reading without confirming it. They also prove that an awaiting offer removes the examples and
 refuses a new one, that a number fitting nothing saves nothing and leaves an awaiting offer as it
-is, that an awaiting offer is identified once its number is known, that the same offer described
-again is refused with the awaiting offer's id, each refusal with what to do, and that confirming a
-reading saves it as the offer while an unknown offer or kind is refused.
+is, that an awaiting offer is identified once its number is known, that an awaiting offer with a
+balloon or a grace period is never read again, that the same offer described again is refused with
+the awaiting offer's id, each refusal with what to do, and that confirming a reading saves it as the
+offer while an unknown offer or kind is refused.
 
 The agent graph runs against a scripted fake chat model, which proves tool wiring, that every tool
 the system prompt names is bound, ask among them, that it lists the same loan sources as the page,

@@ -11,7 +11,7 @@ import {
   scheduleTitle,
   scheduleTotal,
 } from './copy.ts'
-import { withValues } from './emphasis.tsx'
+import { INTEREST_VALUE, withValues } from './emphasis.tsx'
 import { highlight } from './highlight.ts'
 import { ExampleChip, OptionLender } from './OptionCardView.tsx'
 
@@ -40,8 +40,12 @@ interface Props {
   onShowOption: (optionId: string) => void
 }
 
-function Amount({ value }: { value: string }) {
-  return <td dir="ltr">{formatAgorot(value)}</td>
+function Amount({ value, className }: { value: string; className?: string }) {
+  return (
+    <td dir="ltr" className={className}>
+      {formatAgorot(value)}
+    </td>
+  )
 }
 
 /**
@@ -113,10 +117,10 @@ export function ScheduleTable({ entryId, schedule, onShowOption }: Props) {
               </tr>
             )}
             <tr>
-              <th scope="row">{scheduleTotal(schedule.rows.length)}</th>
-              <Amount value={schedule.totals.payment} />
-              <Amount value={schedule.totals.interest} />
-              <Amount value={schedule.totals.principal} />
+              <th scope="row">{withValues(scheduleTotal(schedule.rows.length))}</th>
+              <Amount value={schedule.totals.payment} className={INTEREST_VALUE} />
+              <Amount value={schedule.totals.interest} className={INTEREST_VALUE} />
+              <Amount value={schedule.totals.principal} className="reply-value" />
               <td />
             </tr>
           </tfoot>

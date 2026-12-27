@@ -1,5 +1,11 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
-import type { AwaitingOffer, MarketRates, Reading, ReadingKind } from '../api/types.ts'
+import type {
+  AwaitingOffer,
+  MarketRates,
+  OfferDropped,
+  Reading,
+  ReadingKind,
+} from '../api/types.ts'
 import {
   ANSWER,
   COPY_QUESTION,
@@ -95,6 +101,19 @@ function rateFlag(offer: AwaitingOffer, market: MarketRates): ReactNode {
   return <span className={`rate-flag ${RATE_CLASS[level]}`}> {flag}.</span>
 }
 
+function DroppedLine({ dropped }: { dropped: OfferDropped }) {
+  return <p className="readings-settled">{withValues(droppedText(dropped))}</p>
+}
+
+/** The card of an offer that left the check with no waiting card of its own, saying why. */
+export function DroppedCard({ dropped }: { dropped: OfferDropped }) {
+  return (
+    <div className="bubble bubble-assistant readings-card">
+      <DroppedLine dropped={dropped} />
+    </div>
+  )
+}
+
 /**
  * The card of an offer that waits on its lender: what its payment is worth as a rate, each rate
  * above the bank average in that level's colour with one flag saying so in words, what the
@@ -103,7 +122,7 @@ function rateFlag(offer: AwaitingOffer, market: MarketRates): ReactNode {
  * term also asks the lender to cover it on the same terms, answered yes or no; one whose reading
  * is identified shows that reading in place of the choices. Answering hands the chosen reading
  * to the page; a settled card shows the reading the offer was saved by, which may be one it
- * never offered, and a dropped card says the offer does not cover the loan, each in place of the
+ * never offered, and a dropped card says why the offer left the check, each in place of the
  * questions. The other tracks of the same offer, awaiting the same answer, show on the same
  * card, and its answer settles them all. On a phone the question shows folded to two lines, with
  * a button that opens it and folds it back.
@@ -140,7 +159,7 @@ export function ReadingsCard({
   if (dropped !== null) {
     return (
       <div id={anchor} className="bubble bubble-assistant readings-card">
-        <p className="readings-settled">{withValues(droppedText(dropped))}</p>
+        <DroppedLine dropped={dropped} />
       </div>
     )
   }

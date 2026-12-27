@@ -120,6 +120,35 @@ test('an offer from the form reads as one sentence naming its lender and its tra
   )
 })
 
+test('an offer with a balloon or a grace period reads as one sentence', () => {
+  const fixed = [{ kind: 'fixed' as const, rate: '4', linked: false }]
+  const offer = 'קיבלתי הצעה מ-Max: ריבית קבועה 4%, לא צמודה למדד, לעד 60 חודשים '
+  expect(said(offerLine('Max', fixed, 60, 'balloon'))).toBe(
+    `${offer}בבלון חלקי, כשמשלמים כל חודש ריבית בלבד ואת הקרן בסוף.`,
+  )
+  expect(said(offerLine('Max', fixed, 60, 'spitzer', 12))).toBe(
+    `${offer}בתשלומים חודשיים שווים, עם גרייס חלקי ב-12 החודשים הראשונים.`,
+  )
+  expect(said(offerLine('Max', fixed, 60, 'equal_principal', 1))).toBe(
+    `${offer}בקרן שווה, כשהתשלום יורד עם הזמן, עם גרייס חלקי בחודש הראשון.`,
+  )
+})
+
+test('a grace period of one, two or three months reads as one sentence', () => {
+  const fixed = [{ kind: 'fixed' as const, rate: '4', linked: false }]
+  const offer =
+    'קיבלתי הצעה מ-Max: ריבית קבועה 4%, לא צמודה למדד, לעד 60 חודשים בתשלומים חודשיים שווים, '
+  for (const [months, words] of [
+    [1, 'בחודש הראשון'],
+    [2, 'בחודשיים הראשונים'],
+    [3, 'ב-3 החודשים הראשונים'],
+  ] as const) {
+    expect(said(offerLine('Max', fixed, 60, 'spitzer', months))).toBe(
+      `${offer}עם גרייס חלקי ${words}.`,
+    )
+  }
+})
+
 test('the buttons that send a fixed line read as a sentence', () => {
   expect(said(PAYMENT_PLANNING)).toBe('אשמח לעזרה בתכנון ההחזר החודשי.')
   expect(said(CONTINUE_TO_ANOTHER_OFFER)).toBe('בינתיים אזין הצעה נוספת, עד שתגיע תשובה.')

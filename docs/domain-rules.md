@@ -28,14 +28,23 @@ rate change takes effect in the next payment and the schedule still ends at zero
 - Equal principal (`equal_principal`): `payment = B / m + B * r`; payments fall every month.
 - Balloon (`balloon`): `payment = (B - L / (1 + r)^m) * r / (1 - (1 + r)^-m)`, where L is the
   balloon still owed at the end; at `r = 0` it is `(B - L) / m`. The monthly payments leave L
-  outstanding, and the last month's payment also clears it.
+  outstanding, and the last month's payment also clears it. L may be the whole principal: the
+  monthly payment is then the interest alone, `B * r`, and the principal is repaid at the end.
+
+### Grace period
+
+A track may open with a grace period of `grace_months` months in which only the interest is paid:
+`payment = B * r`, the principal part is 0 and the balance is not repaid. The term includes these
+months: 60 months with 12 of grace is 12 interest-only payments, then 48 by the track's method,
+which works from the remaining balance and months. The grace period is below the term, and a
+balloon track has none.
 
 ### CPI linkage
 
 For a linked track, in month k the balance is multiplied by `1 + inflation[k-1]` before the
-payment is computed, and the balloon L is multiplied by the same factor. L therefore equals the
-original balloon times the cumulative index to month k, and the final payment repays the indexed
-balloon. With zero inflation the schedule equals the unlinked one.
+payment is computed, grace months included, and the balloon L is multiplied by the same factor.
+L therefore equals the original balloon times the cumulative index to month k, and the final
+payment repays the indexed balloon. With zero inflation the schedule equals the unlinked one.
 
 ### Fees and the last month
 
@@ -52,6 +61,7 @@ balloon on top of that month's recurring payment: the original balloon for an un
 indexed one for a linked track. `max_payment` is the largest recurring payment, the last one
 counted without `balloon_due`, since the balloon is a planned one-off sum rather than a monthly
 burden. For other tracks `balloon_due` is absent and `max_payment` is the largest payment.
+`payment_after_grace` is the payment of month `grace_months + 1`, absent with no grace period.
 
 ### The schedule a person reads
 
@@ -209,7 +219,9 @@ call, and the first recommendation's message shows the person the calculation.
 An option fits a ceiling when its highest recurring payment in today's calculation is at or below
 the ceiling itself: there is no safety margin. Today's calculation is at today's rates, with the
 inflation it assumes for a linked track, whose payment therefore rises in it. A balloon is paid
-once at the end, so it is not counted. Each option is judged on its own.
+once at the end, so it is not counted: a balloon on the whole principal fits by its interest
+payment. A grace option fits by its highest recurring payment too, which falls after the grace
+period. Each option is judged on its own.
 
 The worst historical window informs the person and decides nothing: the card shows its payment
 beside every option whose payment can move, in bold when it is more than 10% above the payment
@@ -481,6 +493,19 @@ card, the open offers are priced at it, and the recommendation is made again. A 
 today is a near miss saves that payment, rounded up to the shekel, as the ceiling too, and the
 note under the table says so.
 
+A term at or below an offer's grace period is never priced, since the period is part of the term.
+
+A balloon on the whole loan has a terms card of its own. Its first monthly payment is the same at
+every term, so the payment says nothing about which term to choose: a shorter one costs less
+interest and brings the repayment of the whole loan closer. The card therefore has one row per whole
+year, from 12 months to the longest term the lender allows (the check's longest when the lender
+named none), in either direction asked, with a row for the current term when it falls between years.
+Each row states the interest paid over the term, which is the total paid minus the loan amount and
+the fees, and the sum due at its end, which grows with the term on a linked track. No row is left
+out for the ceiling, and no term is preferred. For the same reason the recommendation never suggests
+a shorter term for such an offer, nor names one as a remedy above the ceiling, nor ends its turn
+with a card of longer ones.
+
 ### Remedies above the ceiling
 
 When the recommended options do not fit the ceiling and no saved option for the term does, the
@@ -491,14 +516,16 @@ the ceiling, the turn also ends with the ceiling question, its box filled with t
 payment rounded up to the shekel, once per change. A check with real offers is measured by its
 offers alone: the remedy is the shortest term, within what each lender allows, at which an offer
 that leaves its term open fits (`shortest_comfortable_offer_term`), else asking the lenders for a
-longer term or borrowing less. When the recommended offer itself fits at one of the two longer terms
-the terms card prices, the turn ends with that card (see [comparing terms](#comparing-terms)), put
-up by code, so the person always has a next step on the screen; the agent's reply then offers no
-term. A recommended option repaid by equal principal has a payment that falls every month, so it
-passes the ceiling only in its first months: the reply also gives its first and last payments and
-the month from which every payment is within the ceiling, and says the person may instead raise the
-ceiling to its highest payment, rounded up to the shekel. A check with examples only gets two
-searches that give the person something concrete:
+longer term or borrowing less. A balloon on the whole loan is left out of that search, since a
+longer term never lowers its payment and a shorter one repays the whole loan sooner; when every
+offer is such a balloon, the remedy is borrowing less. When the recommended offer itself fits at one
+of the two longer terms the terms card prices, the turn ends with that card (see
+[comparing terms](#comparing-terms)), put up by code, so the person always has a next step on the
+screen; the agent's reply then offers no term. A recommended option repaid by equal principal has a
+payment that falls every month, so it passes the ceiling only in its first months: the reply also
+gives its first and last payments and the month from which every payment is within the ceiling, and
+says the person may instead raise the ceiling to its highest payment, rounded up to the shekel. A
+check with examples only gets two searches that give the person something concrete:
 
 - The shortest term up to 84 months at which at least one typical track fits
   (`shortest_comfortable_term` with `any_track`).
@@ -511,12 +538,15 @@ searches that give the person something concrete:
 
 ### Offers with an open term
 
-An offer that leaves the term open ("up to 84 months") goes through the same searches with its
-own rate: 6-month steps below its maximum, then the maximum itself. Without a ceiling it is the
-first term whose first payment is under 1,000 ₪ (`propose_offer_term`); with one, the first that
-fits it (`shortest_comfortable_offer_term`); in either case the maximum when none does. A longer
-term only adds interest, so the offer is kept at that term, and `save_offer` refuses it at any
-other. Each track of an offer is searched on its own, since each is saved as an option of its own.
+An offer that leaves the term open ("up to 84 months") goes through the same searches with its own
+rate: 6-month steps below its maximum, then the maximum itself. Without a ceiling it is the first
+term whose first payment is under 1,000 ₪ (`propose_offer_term`); with one, the first that fits it
+(`shortest_comfortable_offer_term`); in either case the maximum when none does. An offer with a
+grace period is searched only at terms longer than it, and the 1,000 ₪ is held against its first
+payment past that period. A balloon on the whole loan is not searched: it takes the longest term its
+lender allows. A longer term only adds interest, so the offer is kept at that term, and `save_offer`
+refuses it at any other. Each track of an offer is searched on its own, since each is saved as an
+option of its own.
 
 ### Reading an offer
 
@@ -554,34 +584,38 @@ first payment is within 1% of the quoted payment, the edge included.
 - **Several fit**: the person sees those readings on a card and the offer awaits its lender.
 - **None fits**: the type is not recognized and nothing is saved.
 
-The analyzer compares single loans of the check's amount over the check's term, and never
-combines lenders or tracks: payments over different terms do not compare, since a longer term
-always pays less a month and more in total. A quote covers the check when its amount is the
-loan amount or more and its term reaches the check's: a fixed term covers only itself, and an
-open one ("up to 60 months") every term up to its longest. An offer whose quote does not cover
-the check is never saved by its reading, identified or not: it awaits its lender's answer on
-lending the loan amount for the check's term on the same terms, and the card asks for whichever
-of the two the quote lacks. A yes saves its reading, the identified one or the one chosen on the
-card, on the check's loan amount at the check's term, as an offer whose lender allows terms up
-to the longer of the two; a no removes the offer, which stays out of the comparison. An offer
-that covers the check is saved on the check's amount and term as above. A check with no term
-yet takes an offer at its own, and the first real offer saved makes that term the check's
-confirmed one, so the offer form, which prices at the check's term, can add the next offer.
+The analyzer compares single loans of the check's amount over the check's term, and never combines
+lenders or tracks: payments over different terms do not compare, since a longer term always pays
+less a month and more in total. A quote covers the check when its amount is the loan amount or more
+and its term reaches the check's: a fixed term covers only itself, and an open one ("up to 60
+months") every term up to its longest. An offer whose quote does not cover the check is never saved
+by its reading, identified or not: it awaits its lender's answer on lending the loan amount for the
+check's term on the same terms, and the card asks for whichever of the two the quote lacks. A yes
+saves its reading, the identified one or the one chosen on the card, on the check's loan amount at
+the check's term, as an offer whose lender allows terms up to the longer of the two; a no removes
+the offer, which stays out of the comparison. An offer that covers the check is saved on the check's
+amount and term as above. A check with no term yet takes an offer at its own, and the first real
+offer saved makes that term the check's confirmed one, so the offer form, which prices at the
+check's term, can add the next offer.
 
-The same holds when the check's loan amount changes. A recommendation and every option belong to
-the amount they were made for, so a new amount withdraws the recommendation of another amount and
-removes every option of another amount. The examples go, and are saved anew for the new amount
-when the person asks for them again. A real offer of a smaller amount than the new one awaits
-its lender's answer on the new amount, with the reading it was saved by as its one reading. A real
-offer of a larger amount is saved again on the new amount at the same terms. The tracks of one
-lender's offer await one answer: the lender answers for its whole offer, so a yes or a no on one
-of them settles every awaiting track of the same lender, quoted amount and quoted term whose
-reading is known, and the page shows them on one card. An offer keeps one id through all of
-this, awaiting or saved, so the id the agent learned for it stays valid. A recommendation is
-made for a term too, so a new term withdraws it. An offer whose lender allows
-the new term is priced again at it; any other offer (a fixed term, a longest term below the new
-one) leaves the options and awaits its lender's answer on the new term, as an offer of a smaller
-amount does; and an example of another term is not recommended.
+The same holds when the check's loan amount changes. A recommendation and every option belong to the
+amount they were made for, so a new amount withdraws the recommendation of another amount and
+removes every option of another amount. The examples go, and are saved anew for the new amount when
+the person asks for them again. A real offer of a smaller amount than the new one awaits its
+lender's answer on the new amount, with the reading it was saved by as its one reading. A real offer
+of a larger amount is saved again on the new amount at the same terms. A balloon equal to the
+principal follows the loan amount, in an offer saved again and in one saved by its lender's yes; a
+balloon on part of the loan keeps its sum. The tracks of one lender's offer await one answer: the
+lender answers for its whole offer, so a yes or a no on one of them settles every awaiting track of
+the same lender, quoted amount and quoted term whose reading is known, and the page shows them on
+one card. An offer keeps one id through all of this, awaiting or saved, so the id the agent learned
+for it stays valid. A recommendation is made for a term too, so a new term withdraws it. An offer
+whose lender allows the new term is priced again at it; any other offer (a fixed term, a longest
+term below the new one) leaves the options and awaits its lender's answer on the new term, as an
+offer of a smaller amount does; and an example of another term is not recommended. An offer whose
+grace period is at least the new term, saved or awaiting its lender, leaves the check: no month
+would repay the loan, so there is no question to ask its lender. A longer term does not bring it
+back; the person enters it again.
 
 An offer with only a number or only a payment goes to the card with every reading: a number alone
 has no payment to fit against, and readings priced from a payment all match it. A payment that no

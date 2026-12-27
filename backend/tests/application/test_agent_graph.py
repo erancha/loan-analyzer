@@ -3,6 +3,7 @@ conversation in checkpoints keyed by that check, and shows the model tool summar
 
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
@@ -705,6 +706,7 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "preferred_ceiling_margin",
         "alternative_ceiling_margin",
         "payment_changes",
+        "payment_after_grace",
         "worst_case",
         "preferred_figures",
         "alternative_figures",
@@ -1678,6 +1680,81 @@ async def test_harels_offer_from_the_form_is_saved_directly(world: World) -> Non
     assert [(option.source, option.lender) for option in saved] == [("offer", "הראל פנסיה")] * 2
     assert [event.type for event in world.sink.events if event.type == QUESTION_ASKED] == []
     assert not [event for event in world.sink.events if event.type.startswith("offer.")]
+
+
+@pytest.mark.parametrize(
+    "structure",
+    [
+        {"method": "balloon", "balloon_amount": "45000"},
+        {"method": "spitzer", "grace_months": 12},
+    ],
+)
+async def test_save_offer_hands_a_whole_balloon_and_a_grace_period_to_the_engine(
+    world: World, structure: Mapping[str, object]
+) -> None:
+    await car_loan_of_60_months(world)
+    world.engine.simulations = [PRIME_SIMULATION]
+    track = {
+        "principal": "45000",
+        "term_months": 60,
+        "rate_kind": "fixed",
+        "annual_rate": "6",
+        "cpi_linked": False,
+        **structure,
+    }
+    model = ScriptedChatModel(
+        replies=[
+            calls(("save_offer", {"tracks": [track], "lender": "בנק"})),
+            AIMessage("ההמלצה מוכנה"),
+        ]
+    )
+
+    await run(world, model).ainvoke(said("הצעה עם גרייס או בלון"), check_config(PERSON, CHECK))
+
+    assert ("simulate", {"tracks": [track]}) in world.engine.calls
+    (option,) = await world.options.list(CHECK)
+    assert option.loan == {"tracks": [track]}
+
+
+def test_the_prompt_keeps_balloon_and_grace_offers_away_from_the_equal_payments_reading() -> None:
+    flat = " ".join(SYSTEM_PROMPT.split())
+    (_, _, offers) = flat.partition("6. השוואה והצעות אמיתיות: ")
+    first_rule = offers[: offers.index("- הצעה בלי בלון ובלי גרייס שהאדם מתאר במילים")]
+    assert first_rule.startswith("- הצעה עם בלון או גרייס")
+    for words in (
+        "עוברת ל-save_offer, ולעולם לא ל-read_offer, גם כשיש בה החזר חודשי",
+        '"האם משלמים את הריבית כל חודש?"',
+        "עוד אי אפשר לחשב כאן, ואל תשמור כלום",
+        "balloon_amount הוא סכום ההלוואה כולו, בלי לשאול על הסכום",
+    ):
+        assert words in first_rule, words
+    assert "הצעה שמחכה ויש בה בלון או גרייס לא עוברת ל-read_offer" in offers
+
+
+def test_the_prompt_gives_a_grace_options_recommendation_both_payments() -> None:
+    flat = " ".join(SYSTEM_PROMPT.split())
+    (_, _, message) = flat.partition("## הודעת ההמלצה")
+    rule = message[: message.index("- השורה השנייה היא הסיבה")]
+    for words in (
+        "payment_after_grace",
+        "את שני ההחזרים",
+        "ולעולם לא סכום אחד כהחזר החודשי",
+        "500 ₪ בחודש ב-12 החודשים הראשונים, ואחריהם 2,349 ₪ בחודש",
+    ):
+        assert words in rule, words
+
+
+async def test_the_offer_tools_descriptions_send_a_balloon_or_grace_offer_to_save_offer(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    run(world, model)
+    described = {tool.name: tool.description for tool in model.tools}
+
+    never_read = "Never for an offer with a balloon or a grace period, which goes to save_offer"
+    assert never_read in described["read_offer"]
+    first_sentence = described["ask_offer"].split(". ")[0]
+    assert "a balloon or a grace period goes to save_offer" in first_sentence
 
 
 def test_the_prompt_takes_recent_years_from_the_engine_and_asks_how_many() -> None:

@@ -8,6 +8,7 @@ import {
   awaitingAvis,
   awaitingMaxShort,
   identifiedMax,
+  graceDropped,
   offerDropped,
 } from '../test/fixtures.ts'
 import type { ReadingsEntry } from './events.ts'
@@ -413,6 +414,19 @@ test('a dropped card says the offer does not cover the loan and shows no buttons
     'ההצעה של מקס לא מכסה את ההלוואה של 45,000 ₪, ולכן היא לא נכנסת להשוואה.',
   )
   expect(maxCard()).not.toHaveTextContent('האם תוכלו')
+  expect(screen.queryAllByRole('button')).toEqual([])
+})
+
+test('a card dropped for its grace period says why and when to enter the offer again', () => {
+  renderCard({
+    offer: awaitingMaxShort,
+    dropped: graceDropped(5, awaitingMaxShort, 24, 12).data,
+  })
+  expect(maxCard()).toHaveTextContent(
+    'ההצעה של מקס יצאה מהבדיקה. בהצעה גרייס של 24 חודשים, לא פחות מתקופת הבדיקה של 12 חודשים,' +
+      ' ולכן אי אפשר להשוות אותה בתקופה הזאת. אפשר להזין אותה שוב בתקופה ארוכה יותר.',
+  )
+  expect(maxCard()).not.toHaveTextContent('לא מכסה')
   expect(screen.queryAllByRole('button')).toEqual([])
 })
 

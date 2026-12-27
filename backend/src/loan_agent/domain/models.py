@@ -332,6 +332,9 @@ class UntilChange:
 @dataclass(frozen=True)
 class OptionFigures:
     first_payment: Decimal
+    payment_after_grace: Decimal | None
+    """The payment of the first month past the grace period; None for a track with no grace
+    period, and in figures stored by a release whose engine reported no such payment."""
     peak_payment: Decimal
     worst_peak_payment: Decimal | None
     worst_start: date | None
@@ -351,11 +354,19 @@ class OptionFigures:
     """None for a track whose rate never changes to an unknown one, and in figures stored by a
     release whose engine reported no rate change."""
 
+    @property
+    def lasting_payment(self) -> Decimal:
+        """The first payment that repays by the track's method, past any grace period."""
+        if self.payment_after_grace is not None:
+            return self.payment_after_grace
+        return self.first_payment
+
     def to_json(self) -> dict[str, object]:
         """The one encoding of the figures, stored and sent to the page alike: money as decimal
         strings, dates as ISO strings."""
         return {
             "first_payment": str(self.first_payment),
+            "payment_after_grace": _text_or_none(self.payment_after_grace),
             "peak_payment": str(self.peak_payment),
             "worst_peak_payment": _text_or_none(self.worst_peak_payment),
             "worst_start": _iso_or_none(self.worst_start),
@@ -372,11 +383,13 @@ class OptionFigures:
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "OptionFigures":
-        # price and until_change are the keys stored figures may lack.
+        # payment_after_grace, price and until_change are the keys stored figures may lack.
+        after_grace = data.get("payment_after_grace")
         price = data.get("price")
         until_change = data.get("until_change")
         return cls(
             first_payment=Decimal(data["first_payment"]),
+            payment_after_grace=_decimal_or_none(after_grace),
             peak_payment=Decimal(data["peak_payment"]),
             worst_peak_payment=_decimal_or_none(data["worst_peak_payment"]),
             worst_start=_date_or_none(data["worst_start"]),
@@ -553,6 +566,12 @@ class Reading:
             total_rate=Decimal(data["total_rate"]),
             approximate=data["approximate"],
         )
+
+
+def grace_months_of(track: Mapping[str, object]) -> int:
+    """The months at the track's start that pay the interest alone. A track with no grace period
+    may leave grace_months out."""
+    return cast(int, track.get("grace_months", 0))
 
 
 @dataclass(frozen=True)

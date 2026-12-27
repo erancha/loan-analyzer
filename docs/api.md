@@ -99,13 +99,15 @@ arrives on the event stream. Only a message, and a term confirmation or a term c
 that holds an option or an awaiting offer, reach the model, and only those count under the cap;
 [Tools](architecture/agent.md#tools) has what each does.
 
-- `POST /api/checks/{check_id}/messages` — a message the model answers: `text` the person typed,
-  or `offer` from the offer form (`line`, `lender`, `tracks` of `rate_kind`, `rate` and
-  `cpi_linked`, `max_term_months`, and `method`, `spitzer` or `equal_principal`, which repays
-  every track), never both. An offer is saved before its line is stored, so the model starts
-  from presenting the recommendation, and the save's events follow the line in the check's
-  events, so the card of an offer that waits for its lender shows under the person's message; 422
-  with the reason when it cannot be saved.
+- `POST /api/checks/{check_id}/messages` — a message the model answers: `text` the person typed, or
+  `offer` from the offer form (`line`, `lender`, `tracks` of `rate_kind`, `rate` and `cpi_linked`,
+  `max_term_months`, `method`, which repays every track: `spitzer`, `equal_principal`, or `balloon`,
+  the interest alone each month and the whole loan at the end; and optionally `grace_months`, 0 by
+  default, the months at the start that pay the interest alone, fewer than the term the offer is
+  priced at and 0 with `balloon`), never both. An offer is saved before its line is stored, so the
+  model starts from presenting the recommendation, and the save's events follow the line in the
+  check's events, so the card of an offer that waits for its lender shows under the person's
+  message; 422 with the reason when it cannot be saved.
 - `POST /api/checks/{check_id}/opening` — the opening card's `purpose`, `amount` and `mortgage`
   (whether the loan is a track of a mortgage), saved as the loan before the line is stored; a
   mortgage folder refuses it.

@@ -30,6 +30,7 @@ import {
   offerSettled,
   offerDropped,
   awaitingMaxShort,
+  graceDropped,
   offerUnrecognized,
   questionAsked,
   statusShown,
@@ -648,6 +649,79 @@ test('an offer dropped with no card is a broken stream', () => {
   expect(() => play([offerDropped(1, awaitingMaxShort, '45000')])).toThrow(
     'offer.dropped for a-max, which no offer.awaiting showed',
   )
+})
+
+const GRACE_DROP = graceDropped(3, awaitingMaxShort, 24, 12)
+
+test('a saved offer dropped for its grace period gets a card at the end', () => {
+  const state = play([userMessage(1, 'א'), GRACE_DROP])
+  expect(state.messages).toHaveLength(2)
+  expect(state.messages[1]).toMatchObject({ id: 'd-3', role: 'dropped', dropped: GRACE_DROP.data })
+})
+
+test('a waiting offer dropped for its grace period says so on its own card', () => {
+  const state = play([offerAwaiting(1, awaitingMaxShort), GRACE_DROP])
+  expect(state.messages).toHaveLength(1)
+  expect(state.messages[0]).toMatchObject({ id: 'r-a-max', dropped: GRACE_DROP.data })
+  expect(state.awaiting.size).toBe(0)
+})
+
+test('an offer dropped after its answered card keeps that card as history', () => {
+  const reading = awaitingMaxShort.readings[0]
+  const state = play([
+    offerAwaiting(1, awaitingMaxShort),
+    offerSettled(2, 'a-max', reading),
+    GRACE_DROP,
+  ])
+  expect(state.messages[0]).toMatchObject({ id: 'r-a-max', settled: reading, dropped: null })
+  expect(state.messages[1]).toMatchObject({ id: 'd-3', dropped: GRACE_DROP.data })
+})
+
+test('a track dropped for its grace period leaves its card to the tracks still waiting', () => {
+  const other = { ...awaitingMaxShort, awaiting_id: 'a-max-2' }
+  const waiting = [offerAwaiting(1, awaitingMaxShort), offerAwaiting(2, other)]
+
+  const first = play([...waiting, GRACE_DROP])
+  expect(first.messages[0]).toMatchObject({
+    id: 'r-a-max-2',
+    offer: other,
+    tracks: [],
+    dropped: null,
+  })
+  expect(first.messages[1]).toMatchObject({ id: 'd-3', dropped: GRACE_DROP.data })
+  expect([...first.awaiting.keys()]).toEqual(['a-max-2'])
+
+  const second = play([...waiting, graceDropped(3, other, 24, 12)])
+  expect(second.messages[0]).toMatchObject({ id: 'r-a-max', offer: awaitingMaxShort, tracks: [] })
+  expect(second.messages[1]).toMatchObject({ id: 'd-3', role: 'dropped' })
+  expect([...second.awaiting.keys()]).toEqual(['a-max'])
+})
+
+test('the tracks of a shared card that leave together state the reason once', () => {
+  const at = '2026-12-01T10:00:00Z'
+  const back = '2026-12-01T18:00:00Z'
+  const other = { ...awaitingMaxShort, awaiting_id: 'a-max-2' }
+  const state = play([
+    { ...loanSet, seq: 1, at },
+    { ...userMessage(2, 'א'), at },
+    { ...offerAwaiting(3, awaitingMaxShort), at },
+    { ...offerAwaiting(4, other), at },
+    { type: 'term.set', data: { term_months: 12 }, seq: 5, at: back },
+    { ...graceDropped(6, awaitingMaxShort, 24, 12), at: back },
+    { ...graceDropped(7, other, 24, 12), at: back },
+  ])
+  expect(state.messages.map((entry) => entry.id)).toEqual(['u-2', 'd-6'])
+  expect(state.awaiting.size).toBe(0)
+  // The status of the return stays above the reason, with the waiting card gone from before it.
+  expect(returnStatus(state, new Date(back))?.afterId).toBe('u-2')
+})
+
+test("the tracks of one offer dropped for the same grace period share a card", () => {
+  const other = { ...awaitingMaxShort, awaiting_id: 'a-max-2' }
+  const state = play([GRACE_DROP, graceDropped(4, other, 24, 12)])
+  expect(state.messages.map((entry) => entry.id)).toEqual(['d-3'])
+  const apart = play([GRACE_DROP, graceDropped(4, other, 18, 12)])
+  expect(apart.messages.map((entry) => entry.id)).toEqual(['d-3', 'd-4'])
 })
 
 test('an offer quoted for less than the loan awaits the amount', () => {

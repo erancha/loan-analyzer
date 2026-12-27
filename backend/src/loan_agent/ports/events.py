@@ -34,10 +34,10 @@ OPTION_SAVED = "option.saved"
 # recommendation that names one.
 EXAMPLES_REMOVED = "examples.removed"
 # What no longer holds left the check's options: on a new loan amount the options of another
-# amount, on a new term the offers held for their lenders' answer on it, and with either the
-# recommendation made for the previous one. A corrected offer also sends it for the offer it
-# replaces, and an offer saved with a longest term below the check's for itself, each with a
-# recommendation that names it.
+# amount, on a new term the offers held for their lenders' answer on it and those whose grace
+# period reaches it, and with either the recommendation made for the previous one. A corrected
+# offer also sends it for the offer it replaces, and an offer saved with a longest term below the
+# check's for itself, each with a recommendation that names it.
 OPTIONS_REMOVED = "options.removed"
 RECOMMENDATION_PRESENTED = "recommendation.presented"
 # An offer that awaits its lender's answer, on its type or, when its quote does not cover the
@@ -49,8 +49,9 @@ OFFER_UNRECOGNIZED = "offer.unrecognized"
 # confirmed on its card, the one its lender agreed to lend at the loan amount, or the one a later
 # detail identified, which its card may not hold.
 OFFER_SETTLED = "offer.settled"
-# An awaiting offer whose quote does not cover the check left it: its lender does not lend the
-# loan amount for the check's term on the same terms.
+# An offer left the check: one awaiting its lender, who does not lend the loan amount for the
+# check's term on the same terms, or one, saved or awaiting, whose grace period reaches the check's
+# new term, whose event alone holds grace_months.
 OFFER_DROPPED = "offer.dropped"
 QUESTION_ASKED = "question.asked"
 CHART_SHOWN = "chart.shown"

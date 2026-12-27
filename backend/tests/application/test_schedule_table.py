@@ -87,6 +87,35 @@ def test_the_principals_sum_to_the_loan_and_each_one_is_the_balances_fall(
         opening = Decimal(row["balance"])
 
 
+def test_grace_months_are_rows_with_no_principal() -> None:
+    interest_only = [
+        {
+            "month": month,
+            "payment": "416.67",
+            "interest": "416.67",
+            "principal": "0.00",
+            "balance": "80000.00",
+        }
+        for month in (1, 2, 3)
+    ]
+    repaying = [
+        {**row, "month": row["month"] + 3} for row in rows_of("simulate_loan_unlinked_prime")
+    ]
+    total = Decimal("90623.31") + 3 * Decimal("416.67")
+    simulation = {
+        "total_paid": str(total),
+        "tracks": [{"schedule": interest_only + repaying}],
+    }
+    option = option_of({**PRIME_TRACK, "grace_months": 3}, PRIME_SIMULATION)
+    option = replace(option, summary=replace(option.summary, total_paid=total))
+
+    rows = schedule_table(option, simulation)["rows"]
+
+    assert [Decimal(row["principal"]) for row in rows[:3]] == [0, 0, 0]
+    assert Decimal(rows[3]["principal"]) > 0
+    assert sum(Decimal(row["principal"]) for row in rows) == Decimal(80000)
+
+
 def test_the_totals_are_the_options_figures_with_the_interest_their_remainder() -> None:
     table = schedule_table(option_of(PRIME_TRACK, PRIME_SIMULATION), PRIME_SIMULATION.structured)
 

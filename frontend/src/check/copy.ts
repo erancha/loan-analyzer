@@ -57,6 +57,8 @@ export const METHOD = {
   equal_principal: `${EQUAL_PRINCIPAL} (התשלום יורד עם הזמן)`,
   balloon: 'בלון (חלק מהקרן נדחה לסוף)',
 } as const satisfies Record<Track['method'], string>
+/** A balloon of the whole loan, in a track's line. */
+export const METHOD_WHOLE_BALLOON = 'בלון (הקרן כולה נדחית לסוף)'
 
 /** A method on an option's card, where a chip says how the payment behaves, so the method goes
  * by its name alone. */
@@ -110,6 +112,26 @@ export const CHIP_METHOD = {
   equal_principal: 'תשלום חודשי יורד',
   balloon: 'תשלום חודשי שווה',
 } as const satisfies Record<Track['method'], string>
+/** That chip on a balloon of the whole loan, whose months pay the interest alone. */
+export const CHIP_INTEREST_ONLY = 'ריבית בלבד כל חודש'
+/** Key: a count of months at a loan's start that Hebrew words without its digits. */
+const FIRST_MONTHS_WORDED: Record<string, string> = {
+  '1': 'בחודש הראשון',
+  '2': 'בחודשיים הראשונים',
+}
+/** Those counts, each as written. */
+export const WORDED_MONTH_COUNTS = Object.keys(FIRST_MONTHS_WORDED)
+/** The months at a loan's start, in words. */
+function firstMonthsText(months: number | string): string {
+  const count = String(months)
+  return count in FIRST_MONTHS_WORDED
+    ? FIRST_MONTHS_WORDED[count]
+    : `ב-${count} החודשים הראשונים`
+}
+/** Beside a grace option's payment: what it pays during the grace period. */
+export function graceNoteText(amount: string, graceMonths: number): string {
+  return `(${amount} ${firstMonthsText(graceMonths)})`
+}
 /** What the pin on that chip says: the rate is fixed and nothing is linked to the index, so
  * every payment of the loan is known in advance. */
 export const CHIP_PIN =
@@ -825,7 +847,7 @@ function termsListText(terms: number[]): string {
   return head === '' ? termText(last) : `${head} ו-${termText(last)}`
 }
 
-/** The terms card's title: the terms it priced, the option's own first. */
+/** The terms card's title: the terms it priced, in the order of its rows. */
 export function termsTitle(terms: number[]): string {
   return `חישבתי את ההמלצה ל-${termsListText(terms)}`
 }
@@ -835,6 +857,35 @@ export const TERMS_HEADINGS = {
   today: 'החזר היום',
   worst: 'בתקופה הגרועה בעבר',
 } as const
+
+/** The headings of the terms card of a balloon on the whole loan. An end sum that differs between
+ * the terms, as on a linked track, has the balloonDue column, and the cost column, which then holds
+ * the CPI's rise too, is headed interestLinked. */
+export const BALLOON_TERMS_HEADINGS = {
+  term: 'תקופה',
+  interest: 'ריבית לכל התקופה',
+  interestLinked: `${SCHEDULE_HEADINGS.interestLinked} לכל התקופה`,
+  balloonDue: 'תשלום בסוף התקופה',
+} as const
+
+/** A term as that card names it: in years when it is a whole number of them. */
+export function termInYearsText(months: number): string {
+  if (months % 12 !== 0) return termText(months)
+  const years = months / 12
+  if (years === 1) return 'שנה'
+  return years === 2 ? 'שנתיים' : `${years} שנים`
+}
+
+/** Above that card's rows: the payment of every term, called today's when it can change, and the
+ * end sum when it is the same for all of them, null when each row states its own. */
+export function balloonTermsLine(
+  payment: string,
+  canChange: boolean,
+  balloonDue: string | null,
+): string {
+  const monthly = `${canChange ? TERMS_HEADINGS.today : 'תשלום חודשי'}: ${payment}`
+  return balloonDue === null ? monthly : `${monthly} · ${balloonLine(balloonDue)}`
+}
 
 /** The worst-period cell of a payment that never changes. */
 export const STEADY_PAYMENT = 'קבוע'
@@ -969,13 +1020,19 @@ function statusNextStep(status: CheckStatus, loadedTrack: boolean): string | nul
 
 /**
  * A status's lines: what the check held, the option it recommended, named as its card names it,
- * with its first payment, and the next step. A check with no term says so in place of its
- * offers. The recommendation has a line only once the check holds a real offer: before that it
- * names an example, which the person did not bring.
+ * with its payment (a grace option's grace payment in parentheses after it), and the
+ * next step. A check with no term says so in place of its offers. The recommendation has a line
+ * only once the check holds a real offer: before that it names an example, which the person did
+ * not bring.
  */
 export function statusLines(
   status: CheckStatus,
-  recommended: { track: string; lender: string } | null,
+  recommended: {
+    track: string
+    lender: string
+    payment: string
+    graceNote: string | null
+  } | null,
   mortgage: boolean,
   loadedTrack: boolean,
 ): string[] {
@@ -987,9 +1044,11 @@ export function statusLines(
       ? `${loan}, עדיין בלי מספר חודשים.`
       : `${loan} ל-${termText(status.term_months)}, ${offers}.`
   const lines = [held]
-  if (status.recommended !== null && recommended !== null && status.real_offers > 0) {
-    const payment = formatShekels(status.recommended.first_payment)
-    lines.push(`ההמלצה כרגע: ${recommended.track}, ${recommended.lender}, ${payment} בחודש.`)
+  if (recommended !== null && status.real_offers > 0) {
+    const { track, lender, payment, graceNote } = recommended
+    const paid = monthlyPayment(payment)
+    const line = graceNote === null ? paid : `${paid} ${graceNote}`
+    lines.push(`ההמלצה כרגע: ${track}, ${lender}, ${line}.`)
   }
   const next = statusNextStep(status, loadedTrack)
   return next === null ? lines : [...lines, next]
@@ -1019,12 +1078,31 @@ export const OFFER_METHOD_LABEL = 'איך מחזירים?'
 export const OFFER_METHOD_CHOICE: Record<FormMethod, string> = {
   spitzer: 'תשלום חודשי שווה (שפיצר)',
   equal_principal: 'תשלום חודשי יורד (קרן שווה/קבועה)',
+  balloon: 'ריבית בלבד כל חודש, הקרן בסוף (בלון חלקי)',
 }
 export const FORM_METHODS = Object.keys(OFFER_METHOD_CHOICE) as FormMethod[]
 /** How the form's line and its sentence say each method, after the period. */
 const OFFER_METHOD_SAID: Record<FormMethod, string> = {
   spitzer: 'בתשלומים חודשיים שווים',
   equal_principal: 'בקרן שווה, כשהתשלום יורד עם הזמן',
+  balloon: 'בבלון חלקי, כשמשלמים כל חודש ריבית בלבד ואת הקרן בסוף',
+}
+export const OFFER_GRACE_LABEL = 'כמה חודשי גרייס חלקי? (משלמים רק ריבית)'
+/** What the empty grace box shows: an offer has no grace period unless one is typed. */
+export const OFFER_GRACE_NONE = 'אין'
+export const OFFER_GRACE_INVALID = 'צריך מספר חודשים שלם, קטן ממספר חודשי ההצעה'
+/** The grace box's error when the check's term, shorter than the offer's months, bounds it. */
+export const offerGracePastTerm = (termMonths: number) =>
+  `צריך מספר חודשים שלם, קטן מתקופת ההלוואה של ${termText(termMonths)}`
+
+/** The method and the grace period as the line and its sentence say them; `grace` is the months
+ * as written, empty or zero for none. A part not given is left out, and null is neither. */
+function repaidSaid(method: FormMethod | null, grace: string): string | null {
+  const parts = method === null ? [] : [OFFER_METHOD_SAID[method]]
+  if (Number(grace) !== 0) {
+    parts.push(`עם גרייס חלקי ${firstMonthsText(grace)}`)
+  }
+  return parts.length === 0 ? null : parts.join(', ')
 }
 export const OFFER_LINKED = 'צמוד למדד'
 /** The same, said of a rate (ריבית), which Hebrew makes feminine. */
@@ -1071,8 +1149,9 @@ export function offerLine(
   tracks: OfferTrack[],
   months: number,
   method: FormMethod,
+  graceMonths = 0,
 ): string {
-  return offerLineOf(lender, tracksListed(tracks), String(months), method)
+  return offerLineOf(lender, tracksListed(tracks), String(months), method, String(graceMonths))
 }
 
 function tracksListed(tracks: OfferTrack[]): string {
@@ -1091,20 +1170,22 @@ export function offerLineOf(
   tracks: string,
   months: string,
   method: FormMethod,
+  grace: string,
 ): string {
-  return offerWords(lender, tracks, months, method)
+  return offerWords(lender, tracks, months, method, grace)
 }
 
-/** An offer in the form's words, from the parts known; null is a part not given. The method
- * follows the period, and with no period it is said on its own. */
+/** An offer in the form's words, from the parts known; null is a part not given. The method and
+ * the grace period follow the period, and with no period they are said on their own. */
 function offerWords(
   lender: string | null,
   tracks: string | null,
   months: string | null,
   method: FormMethod | null,
+  grace: string,
 ): string {
   const period = months === null ? null : `לתקופה של עד ${months} ${OFFER_MONTHS_UNIT}`
-  const repaid = method === null ? null : OFFER_METHOD_SAID[method]
+  const repaid = repaidSaid(method, grace)
   return [
     'קיבלתי הצעה.',
     ...(lender === null ? [] : [`הגורם המממן: ${lender}.`]),
@@ -1120,21 +1201,25 @@ function offerWords(
 /**
  * What an offer form holds before it is sent, as an offer in words for the person to paste in
  * the chat box: the parts typed so far, each as typed, since nothing has judged them yet. The
- * repayment method is null while it is the one the form opens with, which nobody chose. Null
- * when the form holds no lender, no percentage, no period and no chosen method.
+ * repayment method is null while it is the one the form opens with, which nobody chose, and
+ * `grace` is empty while the form holds no grace period. Null when the form holds no lender, no
+ * percentage, no period, no chosen method and no grace period.
  */
 export function offerDraft(
   lender: string,
   tracks: OfferTrack[],
   months: string,
   method: FormMethod | null,
+  grace: string,
 ): string | null {
-  if (lender === '' && tracks.length === 0 && months === '' && method === null) return null
+  const unrepaid = repaidSaid(method, grace) === null
+  if (lender === '' && tracks.length === 0 && months === '' && unrepaid) return null
   return offerWords(
     lender === '' ? null : lender,
     tracks.length === 0 ? null : tracksListed(tracks),
     months === '' ? null : months,
     method,
+    grace,
   )
 }
 
@@ -1804,7 +1889,7 @@ export function askedText(gap: LenderGap, loan: string, termMonths: number | nul
   return gap.amount ? `${formatShekels(loan)} ל-${term}` : term
 }
 
-/** Why an offer whose quote does not cover the check waits on its lender, naming only what
+/** How the amount or the term an offer quotes differs from the check's, naming only what
  * differs; an open-term quote states its longest term. */
 export function gapText(
   gap: LenderGap,
@@ -1841,10 +1926,22 @@ export const coveredLineOf = (lender: string, asked: string, reading: string) =>
 export const declinedLine = (lender: string, asked: string) =>
   `לא: אין הצעה של ${lender} על ${asked}`
 
-/** A readings card's line once its lender does not cover the check; an event that holds no
- * term names the loan amount alone. */
+/** Why an offer whose grace period lasts the whole term cannot stay in the check. */
+const graceReachesTermText = (graceMonths: number, termMonths: number) =>
+  `בהצעה גרייס של ${termText(graceMonths)}, לא פחות מתקופת הבדיקה של ${termText(termMonths)},` +
+  ' ולכן אי אפשר להשוות אותה בתקופה הזאת.'
+
+/** The card's line on an offer that left the check: its grace period reaches the check's term, or
+ * its lender does not cover the check; an event that holds no term names the loan amount alone. */
 export function droppedText(dropped: OfferDropped): string {
   const term = dropped.term_months
+  if (dropped.grace_months !== undefined) {
+    if (term == null) throw new Error('a grace period reaches the term of a check with no term')
+    return (
+      `ההצעה של ${dropped.lender} יצאה מהבדיקה. ` +
+      `${graceReachesTermText(dropped.grace_months, term)} אפשר להזין אותה שוב בתקופה ארוכה יותר.`
+    )
+  }
   const loan =
     formatShekels(dropped.loan_amount) + (term == null ? '' : ` ל-${termText(term)}`)
   return `ההצעה של ${dropped.lender} לא מכסה את ההלוואה של ${loan}, ולכן היא לא נכנסת להשוואה.`
@@ -1893,8 +1990,14 @@ export const SPOKEN = {
   /** A fixed rate's linkage in the feminine its noun takes; a prime track keeps the form's own. */
   track: (track: string) =>
     track.startsWith(OFFER_KIND_LABEL.fixed) ? track.replace(OFFER_LINKED, LINKED_RATE) : track,
-  offer: (lender: string, tracks: string[], months: string, method: FormMethod) => {
-    const period = `לעד ${months} ${OFFER_MONTHS_UNIT} ${OFFER_METHOD_SAID[method]}`
+  offer: (
+    lender: string,
+    tracks: string[],
+    months: string,
+    method: FormMethod,
+    grace: string,
+  ) => {
+    const period = `לעד ${months} ${OFFER_MONTHS_UNIT} ${repaidSaid(method, grace)}`
     if (tracks.length === 1) return `קיבלתי הצעה ${fromLender(lender)}: ${tracks[0]}, ${period}.`
     const count = TRACK_COUNT[tracks.length]
     if (count === undefined) throw new Error(`an offer of ${tracks.length} tracks has no wording`)

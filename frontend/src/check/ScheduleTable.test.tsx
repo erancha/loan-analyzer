@@ -28,6 +28,15 @@ test('a row per month to the agora, then the totals the option holds', () => {
   ])
 })
 
+test('the totals row colours what holds interest apart from its months and principal', () => {
+  renderTable()
+
+  expect(screen.getByText('3', { selector: 'tfoot .reply-value' })).toBeInTheDocument()
+  expect(screen.getByText('29,000.00')).toHaveClass('reply-value')
+  expect(screen.getByText('32,546.86')).toHaveClass('interest-value')
+  expect(screen.getByText('3,546.86')).toHaveClass('interest-value')
+})
+
 test('a linked track names the indexation in its interest heading', () => {
   const unlinked = scheduleOf()
   const [track] = unlinked.loan.tracks
