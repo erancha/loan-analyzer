@@ -808,11 +808,14 @@ and holds no finances, has neither, since it has nothing to copy or keep; it has
 ("ביטול הבדיקה החדשה") that deletes it at once through `DELETE /api/checks/<id>`, unless it is the
 person's only check, and while one exists the plus icon at the far end of the heading's row, which
 opens a new check, is disabled, since that check is already a new one, so unused checks do not pile
-up. An entry shows its loan as its title and, once confirmed, its term on a second line. A clone,
-from the icon or the clone offer, adds a handoff note to the source's conversation ("הבדיקה שוכפלה
-לבדיקה נפרדת.") with a button to the copy; the source stays open. The clone offer's choice sends the
-copy its first line with the request that brought the offer ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so
-the copy carries out that request rather than reading it back from the copied conversation.
+up. The list does not wait for its next load to show either change: a new check is listed and opened
+when its creation answers, and a cancelled one leaves the list at the click. One creation runs at a
+time, and the plus icon is disabled until the one it started is listed. An entry shows its loan as
+its title and, once confirmed, its term on a second line. A clone, from the icon or the clone offer,
+adds a handoff note to the source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to
+the copy; the source stays open. The clone offer's choice sends the copy its first line with the
+request that brought the offer ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that
+request rather than reading it back from the copied conversation.
 
 A mortgage folder lists the checks of the tracks loaded in it under it (the `folder_id` the checks
 list gives each), set in from it and joined by a line, in the order of their `position`, which the

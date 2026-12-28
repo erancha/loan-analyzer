@@ -14,6 +14,7 @@ import { ApiException, errorText } from '../api/client.ts'
 import type { CheckSummary, Finances, MarketRatesByKind, User } from '../api/types.ts'
 import type { AwaitingFocus } from '../check/Chat.tsx'
 import { CheckPage } from '../check/CheckPage.tsx'
+import { hasFinances } from '../check/FinancesPanel.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
 import { ChecksList, isUnused, pinnedChecks, tracksOf } from './ChecksList.tsx'
 import { APP_HEADER } from '../copy.ts'
@@ -47,6 +48,20 @@ function lastMovedAt(check: CheckSummary): number {
 
 function newestFirst(checks: CheckSummary[]): CheckSummary[] {
   return [...checks].sort((a, b) => lastMovedAt(b) - lastMovedAt(a))
+}
+
+/** A check as the list holds it between its creation's answer and the next load of the list.
+ * The server gives a new check no payment ceiling, so it has finances only when the person told a
+ * figure. */
+function createdCheck(id: string, personHasFinances: boolean): CheckSummary {
+  return {
+    kind: 'new',
+    id,
+    created_at: new Date().toISOString(),
+    archived: false,
+    messages: null,
+    has_finances: personHasFinances,
+  }
 }
 
 interface Props {
@@ -101,6 +116,11 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   // Whether the open check's term card takes an answer; its finances link is hidden meanwhile.
   const [termCardLive, setTermCardLive] = useState(false)
   const listedOnce = useRef(false)
+  // Whether a check is being created: one creation runs at a time, so clicks that come before
+  // its answer add no other check. The ref refuses them; the state disables the button during a
+  // creation the button started.
+  const creating = useRef(false)
+  const [createPending, setCreatePending] = useState(false)
 
   const latest = useLatest()
   const refresh = useCallback(() => {
@@ -154,21 +174,48 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         checks[0] ??
         null)
 
+  const select = useCallback((id: string, opening: Pane) => {
+    wantedRef.current = id
+    setWantedId(id)
+    setCreateError(null)
+    setPane(opening)
+    setFocusAwaiting(null)
+    setShowFinances(false)
+  }, [])
+
+  // Null until the list arrives, which brings the person's finances with the checks.
+  const personHasFinances = finances === null ? null : hasFinances(finances)
+  // The new check is listed and opened as soon as its creation answers, ahead of the list's next
+  // load, whose answer then replaces it. A load sent before the creation would list the checks
+  // without it, so its answer is dropped.
+  const createAndOpen = useCallback(() => {
+    if (personHasFinances === null) throw new Error('a check is created once the list arrived')
+    if (creating.current) return Promise.resolve()
+    creating.current = true
+    return createCheck().then(
+      ({ id }) => {
+        creating.current = false
+        latest.accept(latest.begin())
+        setChecks((listed) => {
+          if (listed === null) throw new Error('a check is created once the list arrived')
+          return newestFirst([createdCheck(id, personHasFinances), ...listed])
+        })
+        select(id, 'chat')
+        return refresh()
+      },
+      (error: unknown) => {
+        creating.current = false
+        setCreateError(createFailed(errorText(error)))
+      },
+    )
+  }, [latest, personHasFinances, refresh, select])
+
   // A person with no check starts in a new one, whose opening card says what a check does; the
   // page has nothing else to show them. A failed creation leaves the button to try again.
   const noChecks = checks?.length === 0
   useEffect(() => {
-    if (!noChecks) return
-    void createCheck().then(
-      ({ id }) => {
-        wantedRef.current = id
-        setWantedId(id)
-        setPane('chat')
-        return refresh()
-      },
-      (error: unknown) => setCreateError(createFailed(errorText(error))),
-    )
-  }, [noChecks, refresh])
+    if (noChecks) void createAndOpen()
+  }, [noChecks, createAndOpen])
   const selectedId = selected?.id ?? null
 
   useEffect(() => {
@@ -176,15 +223,6 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
       history.replaceState(null, '', `${HASH_PREFIX}${selectedId}`)
     }
   }, [selectedId])
-
-  function select(id: string, opening: Pane) {
-    wantedRef.current = id
-    setWantedId(id)
-    setCreateError(null)
-    setPane(opening)
-    setFocusAwaiting(null)
-    setShowFinances(false)
-  }
 
   // A check with a recommendation opens on its card, the answer the person comes back for; any
   // other check opens on its conversation.
@@ -263,13 +301,11 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
       select(unused.id, 'chat')
       return
     }
+    setCreatePending(true)
     try {
-      const { id } = await createCheck()
-      wantedRef.current = id
-      await refresh()
-      select(id, 'chat')
-    } catch (error) {
-      setCreateError(createFailed(errorText(error)))
+      await createAndOpen()
+    } finally {
+      setCreatePending(false)
     }
   }
 
@@ -333,21 +369,26 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
   }
 
-  // The cancel icon of an unused check: with the check gone, the newest live check opens. A
-  // deleted check stops being the wanted one, so the refresh does not look for it among the
-  // archived.
+  // The cancel icon of an unused check: the check leaves the list at the click, ahead of the
+  // server's answer, and the newest live check opens. A load sent before the click would list the
+  // check again, so its answer is dropped; the load after the server's answer lists what the
+  // server holds, the check included when its deletion failed. A deleted check stops being the
+  // wanted one, so that load does not look for it among the archived.
   async function cancel(id: string) {
+    if (checks === null) throw new Error(`check ${id} cancelled before the list arrived`)
     setCreateError(null)
+    latest.accept(latest.begin())
+    setChecks(checks.filter((check) => check.id !== id))
+    if (wantedRef.current === id) {
+      wantedRef.current = null
+      setWantedId(null)
+    }
     try {
       await deleteCheck(id)
-      if (wantedRef.current === id) {
-        wantedRef.current = null
-        setWantedId(null)
-      }
-      await refresh()
     } catch (error) {
       setCreateError(cancelFailed(errorText(error)))
     }
+    await refresh()
   }
 
   async function restore(id: string) {
@@ -377,6 +418,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
         selectedId={selectedId}
         onSelect={open}
         onCreate={() => void create()}
+        createPending={createPending}
         moreOpen={moreOpen}
         onMoreToggle={toggleMore}
         onCancel={(id) => void cancel(id)}

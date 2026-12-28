@@ -150,6 +150,8 @@ interface Props {
    * the archived group, across a switch of checks. */
   moreOpen: boolean
   onMoreToggle: (open: boolean) => void
+  /** A check is being created, so the button that creates one waits. */
+  createPending: boolean
   /** Removes an unused check. */
   onCancel: (id: string) => void
   /** Whether the archived group is unfolded. */
@@ -225,6 +227,7 @@ export function ChecksList({
   selectedId,
   onSelect,
   onCreate,
+  createPending,
   moreOpen,
   onMoreToggle,
   onCancel,
@@ -577,7 +580,7 @@ export function ChecksList({
           aria-label={NEW_CHECK}
           title={NEW_CHECK}
           onClick={onCreate}
-          disabled={live.some(isUnused)}
+          disabled={createPending || live.some(isUnused)}
         >
           <Icon name="plus" />
         </button>

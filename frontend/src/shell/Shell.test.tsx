@@ -539,7 +539,8 @@ test('a refresh answered late does not overwrite a newer list', async () => {
   const create = await screen.findByRole('button', { name: 'פתיחת בדיקה חדשה' })
   await user.click(create)
   await waitFor(() => expect(listAnswers).toHaveLength(2))
-  await user.click(create)
+  // Any change of a check asks for the list again; archiving one is such a change.
+  await user.click(screen.getByRole('button', { name: /^העברה לארכיון/ }))
   await waitFor(() => expect(listAnswers).toHaveLength(3))
 
   listAnswers[2](listed([summary('n', '2026-02-01T00:00:00Z'), a]))
@@ -708,6 +709,101 @@ test('the cancel icon deletes a new check and opens the newest check left', asyn
     expect.objectContaining({ method: 'DELETE' }),
   )
   expect(screen.queryByRole('button', { name: 'ביטול הבדיקה החדשה' })).not.toBeInTheDocument()
+})
+
+/** Holds back the requests held picks, each until the returned function answers them all. */
+function holdBack(
+  fetchStub: ReturnType<typeof stubApi>,
+  held: (path: string, method: string) => boolean,
+): () => void {
+  const answer = fetchStub.getMockImplementation()
+  if (answer === undefined) throw new Error('the stub answers requests')
+  const waiting: Array<() => void> = []
+  fetchStub.mockImplementation((path: string, init?: RequestInit) => {
+    if (!held(path, init?.method ?? 'GET')) return answer(path, init)
+    return new Promise<Response>((resolve) => waiting.push(() => resolve(answer(path, init))))
+  })
+  return () => waiting.splice(0).forEach((release) => release())
+}
+
+const NEW_CHECK_BUTTON = { name: 'פתיחת בדיקה חדשה' }
+const CANCEL_BUTTON = { name: 'ביטול הבדיקה החדשה' }
+
+test('a second click on the new-check button while a check is created adds no other', async () => {
+  const used = summary('used', '2026-02-01T00:00:00Z', { loan })
+  const fetchStub = stubApi([
+    [used],
+    [summary('new', '2026-03-01T00:00:00Z', { messages: null }), used],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  await waitFor(() => expect(window.location.hash).toBe('#check=used'))
+  const release = holdBack(fetchStub, (path, method) => path === '/api/checks' && method === 'POST')
+
+  await user.click(screen.getByRole('button', NEW_CHECK_BUTTON))
+  expect(screen.getByRole('button', NEW_CHECK_BUTTON)).toBeDisabled()
+  await user.click(screen.getByRole('button', NEW_CHECK_BUTTON))
+  release()
+
+  await waitFor(() => expect(window.location.hash).toBe('#check=new'))
+  const posts = fetchStub.mock.calls.filter(([p, i]) => p === '/api/checks' && i?.method === 'POST')
+  expect(posts).toHaveLength(1)
+})
+
+test('a new check is listed and opened before the list is loaded again', async () => {
+  const used = summary('used', '2026-02-01T00:00:00Z', { loan })
+  const fetchStub = stubApi([
+    [used],
+    [summary('new', '2026-03-01T00:00:00Z', { messages: null }), used],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  await waitFor(() => expect(window.location.hash).toBe('#check=used'))
+  const release = holdBack(fetchStub, (path) => path === '/api/account-data')
+
+  await user.click(screen.getByRole('button', NEW_CHECK_BUTTON))
+
+  await waitFor(() => expect(window.location.hash).toBe('#check=new'))
+  expect(screen.getByRole('button', CANCEL_BUTTON)).toBeInTheDocument()
+  expect(screen.getByRole('button', NEW_CHECK_BUTTON)).toBeDisabled()
+  release()
+})
+
+test('the cancel icon takes the new check off the list before the server answers', async () => {
+  const used = summary('used', '2026-02-01T00:00:00Z', { loan })
+  const fetchStub = stubApi([
+    [summary('empty', '2026-03-01T00:00:00Z', { messages: null }), used],
+    [used],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  const cancel = await screen.findByRole('button', CANCEL_BUTTON)
+  const release = holdBack(fetchStub, (_path, method) => method === 'DELETE')
+
+  await user.click(cancel)
+
+  expect(screen.queryByRole('button', CANCEL_BUTTON)).not.toBeInTheDocument()
+  await waitFor(() => expect(window.location.hash).toBe('#check=used'))
+  release()
+})
+
+test('a cancel the server refuses is reported, and the check is listed again', async () => {
+  const empty = summary('empty', '2026-03-01T00:00:00Z', { messages: null })
+  const fetchStub = stubApi([[empty, summary('used', '2026-02-01T00:00:00Z', { loan })]])
+  const answer = fetchStub.getMockImplementation()
+  if (answer === undefined) throw new Error('the stub answers requests')
+  fetchStub.mockImplementation((path: string, init?: RequestInit) =>
+    init?.method === 'DELETE'
+      ? Promise.resolve(jsonResponse(500, { detail: 'db down' }))
+      : answer(path, init),
+  )
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  await user.click(await screen.findByRole('button', CANCEL_BUTTON))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('db down')
+  expect(await screen.findByRole('button', CANCEL_BUTTON)).toBeInTheDocument()
 })
 
 test('a new check that is the only check has no cancel icon', async () => {

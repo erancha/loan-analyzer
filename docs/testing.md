@@ -417,6 +417,9 @@ list, the archive icon of a live check, the absence of both the duplicate and ar
 check not yet started, that no check has a delete icon, the cancel icon that deletes a check not yet
 started (absent on a person's only check), the chevron that folds the live checks down to the pinned
 ones, that the new-check button opens a check not yet started rather than creating another, that
+a second click while a check is created adds no other, that a new check is listed before the list's
+next load and a cancelled one leaves it before the server answers (and is listed again when the
+server refuses), that
 archiving the open check opens the newest live one or a new check, the restore icon of an archived
 one, the side tab named "בדיקות", selection by hash and the fallback to the newest live check, the
 tab bar, the swipe between panes with the moves it leaves to scrolling, and that a late list answer

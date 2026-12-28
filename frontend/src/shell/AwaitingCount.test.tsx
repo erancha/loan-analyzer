@@ -47,6 +47,7 @@ test('the open list closes with its title when the last awaiting offer is answer
       selectedId="c"
       onSelect={() => {}}
       onCreate={() => {}}
+      createPending={false}
       moreOpen
       onMoreToggle={() => {}}
       onCancel={() => {}}
