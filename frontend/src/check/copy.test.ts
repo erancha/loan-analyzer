@@ -24,6 +24,7 @@ import {
   termRange,
   withLastMonth,
   termMarketLine,
+  termMarketShortLine,
   loadedTrackText,
   paymentDiffers,
   skipReasonText,
@@ -370,6 +371,7 @@ test('a term card names the average it was worked out at, by the kind of loan', 
   expect(termMarketLine({ ...market, mortgage: true })).toBe(
     'חישוב לפי הריבית הממוצעת למשכנתאות בריבית קבועה לא צמודה, 4.62% (בנק ישראל, 08/2026)',
   )
+  expect(termMarketShortLine(market)).toBe('חושב לפי\nממוצע בנק ישראל, 4.62%')
 })
 
 test("a loaded track's line names its figures, as the person's bank report shows them", () => {

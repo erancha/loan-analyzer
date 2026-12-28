@@ -566,6 +566,33 @@ fieldset.field.changed {
   align-self: center;
 }
 
+/* The note's text comes in two lengths, and the window's width shows one. A phone's confirm row
+   leaves little beside its buttons, so there the short one stands in smaller letters on the two
+   lines its text names. The note is then exactly as wide as its longer line: it keeps the row's
+   far end, as far from the buttons as the row allows, with its lines starting together at its
+   near edge, and moves under the buttons on a row too narrow for it. */
+.term-market-short {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .term-market {
+    flex: 0 0 auto;
+    max-width: none;
+    font-size: calc(var(--fine-print) - 1.5px);
+    text-align: start;
+    white-space: pre;
+  }
+
+  .term-market-full {
+    display: none;
+  }
+
+  .term-market-short {
+    display: inline;
+  }
+}
+
 /* A button's label stays on one line; a row too narrow for every button moves the last ones
    below the others instead. */
 .question-actions button {

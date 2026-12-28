@@ -1611,6 +1611,11 @@ export function termMarketLine(market: TermMarket): string {
     `(בנק ישראל, ${formatMonth(market.month)})`
   )
 }
+/** The same note on a phone, where the confirm row leaves little beside its buttons: the source
+ * and the rate alone, on the two lines the note stands in there, the first after NOT_AN_OFFER. */
+export function termMarketShortLine(market: TermMarket): string {
+  return `חושב לפי\nממוצע בנק ישראל, ${market.rate}%`
+}
 
 /** The control for a person who cannot name a comfortable payment, a button on the ceiling
  * question; sent as their message, as it is, it starts the help with the ceiling. */

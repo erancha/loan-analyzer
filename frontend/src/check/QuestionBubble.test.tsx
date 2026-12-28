@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
@@ -529,9 +529,18 @@ it('a live term card says it is a calculation on the Bank of Israel average, not
       onClone={vi.fn()}
     />,
   )
-  const line = screen.getByText(
-    wholeText('לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9% (בנק ישראל, 08/2026)'),
+  const full = screen.getByText(
+    wholeText('חישוב לפי הריבית הממוצעת להלוואות, 7.9% (בנק ישראל, 08/2026)'),
   )
+  const line = full.closest('.term-market')
+  if (line === null) throw new Error('the note holds its full text')
+  expect(line).toHaveTextContent(/^לא הצעה: /)
+  // The stylesheet shows one of the two lengths, by the window's width.
+  expect(full).toHaveClass('term-market-full')
+  const short = within(line as HTMLElement).getByText(
+    wholeText('חושב לפי\nממוצע בנק ישראל, 7.9%'),
+  )
+  expect(short).toHaveClass('term-market-short')
   expect(line.closest('.question-actions')).toContainElement(
     screen.getByRole('button', { name: 'אישור' }),
   )

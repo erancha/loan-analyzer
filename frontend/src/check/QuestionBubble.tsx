@@ -48,6 +48,7 @@ import {
   STAY_CHOICE,
   termBasisLine,
   termMarketLine,
+  termMarketShortLine,
   TERM_BOX_LABEL,
   termBoxPlaceholder,
   termInYearsText,
@@ -425,7 +426,10 @@ function TermBubble({
             {market !== undefined && (
               <p className="term-market">
                 <strong>{NOT_AN_OFFER}</strong>{' '}
-                {withValues(termMarketLine(market))}
+                <span className="term-market-full">{withValues(termMarketLine(market))}</span>
+                <span className="term-market-short">
+                  {withValues(termMarketShortLine(market))}
+                </span>
               </p>
             )}
           </div>

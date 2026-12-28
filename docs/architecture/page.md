@@ -465,11 +465,13 @@ the longest term and gives the payment it starts at. A card stored before the ba
 the title alone. Beside its אישור button, where the person looks before confirming, a short note
 says the figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9%
 (בנק ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's
-market data. A button beside אישור, "עדיין לא החלטתי" on two lines of smaller letters, closes the
-card with the term unset: its line, "אקבע החזר חודשי מרבי בהמשך.", goes to
-`POST /api/checks/<id>/unanswered`, which stores it and answers nothing, and the person goes on in
-the chat. An arc then sweeps the edge of the "החזר חודשי" chip for 2 seconds, when the check shows
-it, since that chip sets the maximum payment the line speaks of.
+market data; a window narrower than 600px shows a short form in smaller letters, "לא הצעה: חושב
+לפי" over "ממוצע בנק ישראל, 7.9%", at the far end of the buttons' row. A button beside אישור,
+"עדיין לא החלטתי" on two lines of smaller letters, closes the card with the term unset: its line,
+"אקבע החזר חודשי מרבי בהמשך.", goes to `POST /api/checks/<id>/unanswered`, which stores it and
+answers nothing, and the person goes on in the chat. An arc then sweeps the edge of the "החזר
+חודשי" chip for 2 seconds, when the check shows it, since that chip sets the maximum payment the
+line speaks of.
 
 The form asks "לפי מה לחשב בפועל?" with two choices, the opening card's choice buttons, and shows
 only the field of the chosen one, so the person never gives two figures that disagree. The maximum
