@@ -477,7 +477,15 @@ it('a term question shows its proposed term and first payment', () => {
     />,
   )
   expect(screen.getByText(wholeText(TERM_LINE))).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'דילוג' })).not.toBeInTheDocument()
+})
+
+it("the term card's skip sends its own line, leaving the term for later", async () => {
+  const onAnswer = vi.fn().mockResolvedValue(true)
+  const onSkip = vi.fn().mockResolvedValue(true)
+  renderTerm(null, onAnswer, onSkip)
+  await userEvent.click(screen.getByRole('button', { name: 'עדיין לא החלטתי' }))
+  expect(onSkip).toHaveBeenCalledExactlyOnceWith('אקבע החזר חודשי מרבי בהמשך.')
+  expect(onAnswer).not.toHaveBeenCalled()
 })
 
 it('the first calculation leads with the payment it assumed, which needs no line under it', () => {
@@ -492,11 +500,11 @@ it('the term card colours its values as a reply does', () => {
   expect(values.map((value) => value.textContent)).toEqual(['1,000 ₪', '60'])
 })
 
-it('only the card of the assumed payment is titled a first calculation', () => {
+it('a typed term leads with the term, a term worked out from a payment with the payment', () => {
   const { rerender } = render(termCard({ kind: 'typed' }))
   expect(screen.getByText(wholeText('60 חודשים · החזר (הנחת עבודה) 812 ₪'))).toBeInTheDocument()
   rerender(termCard({ kind: 'ceiling', amount: '2000', fits: true }))
-  expect(screen.getByText(wholeText('החזר עד 2,000 ₪ · 60 חודשים'))).toBeInTheDocument()
+  expect(screen.getByText(wholeText('החזר חודשי עד 2,000 ₪ · 60 חודשים'))).toBeInTheDocument()
 })
 
 it('a live term card says it is a calculation on the Bank of Israel average, not an offer', () => {
@@ -565,7 +573,7 @@ it('the term card shows how a derived ceiling was reached beside its box', async
 
 const termBasis = { kind: 'first_payment_target', amount: '1000', fits: true } as const
 const TERM_LINE = '60 חודשים · החזר מ-812 ₪'
-const TERM_TITLE = 'הנחת עבודה ראשונית: החזר עד 1,000 ₪ · 60 חודשים'
+const TERM_TITLE = 'החזר חודשי עד 1,000 ₪ · 60 חודשים'
 const termQuestion: Question = {
   kind: 'term',
   term_months: 60,
@@ -771,11 +779,6 @@ it('a mortgage track\'s term card confirms 3 months, which a loan\'s refuses', a
   await confirm(user)
   expect(screen.getByText('אפשר להקליד מספר חודשים שלם בין 6 ל-84')).toBeInTheDocument()
   expect(refused).not.toHaveBeenCalled()
-})
-
-it('the term card offers no skip', () => {
-  renderTerm()
-  expect(screen.queryByRole('button', { name: 'דילוג' })).not.toBeInTheDocument()
 })
 
 it('the ceiling question offers the payment planning help, תכנון ההחזר', async () => {

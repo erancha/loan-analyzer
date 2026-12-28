@@ -358,15 +358,13 @@ is, and that the next steps compare real offers or learn from sample ones; a per
 check has read it. The card has two panels, one per thing the person decides. The first asks for the
 goal, one tap among רכב, אחר (whose hover tooltip names what it covers) and משכנתא (whose hover
 tooltip offers planning a new mortgage or checking the tracks of one already held). The second, with
-המשך under it, shows once a goal is chosen and stays. It asks for the amount, through a switch
-between "סכום ההלוואה" (one box) and "מחיר והון עצמי" (two boxes, with the loan they leave shown
-under them), with the boxes under the switch they belong to. Each choice is a button as wide as its
-share of the row, filled when chosen; its radio input stays in the page, out of sight, for the
-keyboard and screen readers. An amount box groups its digits by thousands as the person types
-(`check/GroupedAmountInput.tsx`), keeping the caret after the digit it followed. The card is as wide
-as the chat allows, up to 26rem. המשך is enabled only while the amount is valid: own capital that
-covers the price is marked as it is typed, and an amount outside 10,000 to 10,000,000 ₪ once the
-person leaves its boxes. A valid card goes once to `POST /api/checks/<id>/opening` with the goal,
+המשך under it, shows once a goal is chosen and stays. It asks for the amount in one box, "סכום
+ההלוואה". Each goal is a button as wide as its share of the row, filled when chosen; its radio input
+stays in the page, out of sight, for the keyboard and screen readers. An amount box groups its
+digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the caret after
+the digit it followed. The card is as wide as the chat allows, up to 26rem. המשך is enabled only
+while the amount is valid: an amount outside 10,000 to 10,000,000 ₪ is marked once the person
+leaves its box. A valid card goes once to `POST /api/checks/<id>/opening` with the goal,
 the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and
 answers with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any
 other failure shows the page's notice. With the משכנתא goal chosen the card asks for no amount,
@@ -448,12 +446,11 @@ chat box takes any other answer and a skip only gets the question asked again. A
 shows only the text.
 
 The term card is a question of its own kind, a calculation the person tunes. Its title leads with
-the payment a term was worked out from, the figure most people come with, then the term ("החזר עד
-1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at 84
+the payment a term was worked out from, the figure most people come with, then the term ("החזר חודשי
+עד 1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at 84
 months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). On the card of a
 term the person typed, and of a suggested shorter term, the payment is marked a working assumption,
 since the person chose no payment there ("60 חודשים · החזר (הנחת עבודה) 2,023 ₪"). It is titled
-"הנחת עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and
 "אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
 term was worked out from, and a line under the title adds what the title does not say: none for the
 first calculation, that the term is the shortest that fits the person's ceiling, that even 84 months
@@ -468,7 +465,11 @@ the longest term and gives the payment it starts at. A card stored before the ba
 the title alone. Beside its אישור button, where the person looks before confirming, a short note
 says the figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9%
 (בנק ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's
-market data.
+market data. A button beside אישור, "עדיין לא החלטתי" on two lines of smaller letters, closes the
+card with the term unset: its line, "אקבע החזר חודשי מרבי בהמשך.", goes to
+`POST /api/checks/<id>/unanswered`, which stores it and answers nothing, and the person goes on in
+the chat. An arc then sweeps the edge of the "החזר חודשי" chip for 2 seconds, when the check shows
+it, since that chip sets the maximum payment the line speaks of.
 
 The form asks "לפי מה לחשב בפועל?" with two choices, the opening card's choice buttons, and shows
 only the field of the chosen one, so the person never gives two figures that disagree. The maximum
@@ -552,7 +553,7 @@ the fields with no model call, so the model reads the line only as part of the c
 line, the lender's name follows its own label ("הגורם המממן: מקס"), and the agent refuses "גורם
 מממן" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה" button answers the form
 with that line, which `POST /api/checks/<id>/unanswered` stores with no reply. The line closes the
-form, the chips return, and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 4
+form, the chips return, and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 2
 seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered,
 and while it shows, a tap on the "קיבלתי הצעה" chip does the same. Where "דוגמאות" is not offered, a
 "ביטול" button stands in its place: it answers the form with that line, stored the same way, so a

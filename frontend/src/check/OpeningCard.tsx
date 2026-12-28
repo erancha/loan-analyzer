@@ -1,28 +1,21 @@
 import { type FormEvent, useId, useState } from 'react'
-import { exceeds, normaliseMoneyInput, subtractAmounts } from '../money.ts'
+import { exceeds, normaliseMoneyInput } from '../money.ts'
 import {
   CONTINUE,
   LOAN_MAX_AMOUNT,
   LOAN_MIN_AMOUNT,
   OPENING_AMOUNT_INVALID,
-  OPENING_CAPITAL_COVERS,
-  OPENING_CAPITAL_LABEL,
+  OPENING_AMOUNT_LABEL,
   OPENING_EXPLANATION,
-  OPENING_MODE,
-  OPENING_MODE_LABEL,
   MORTGAGE_PURPOSE,
-  OPENING_PRICE_LABEL,
   OPENING_PURPOSE_LABEL,
   OPENING_TITLE,
-  openingLoanLine,
   OPENING_PURPOSE_CHOICES,
   OPENING_PURPOSE_HINTS,
 } from './copy.ts'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 import { ApiException } from '../api/client.ts'
 import { isRefusal } from './rejection.ts'
-
-type Mode = keyof typeof OPENING_MODE
 
 /** The decimal a box holds; null when it is empty or no number. */
 export function typedAmount(text: string): string | null {
@@ -58,34 +51,26 @@ interface Props {
 
 /**
  * The card a new check opens with, in two panels: the loan's goal, one of which is a mortgage and
- * some of which explain themselves in a hover tooltip, and its amount, typed directly or worked out
- * from the purchase price less the person's own capital. The amount panel and the button show
- * once a goal is chosen, and stay, since a chosen goal can change but not be unset.
+ * some of which explain themselves in a hover tooltip, and its amount, typed in one box. The amount
+ * panel and the button show once a goal is chosen, and stay, since a chosen goal can change but
+ * not be unset.
  * A mortgage goal has no amount panel: its button makes the check a mortgage folder, where the
  * person loads the mortgage they hold from its payoff statement or plans a new one, and a held
  * mortgage has no amount to ask for.
- * For any other goal the button is enabled only while the amount is valid: own capital that
- * covers the price is marked as it is typed, and an amount out of range once the person leaves
- * its boxes. A valid card is sent once, with the amount as a decimal string.
+ * For any other goal the button is enabled only while the amount is valid: an amount out of range
+ * is marked once the person leaves its box. A valid card is sent once, with the amount as a
+ * decimal string.
  */
 export function OpeningCard({ onSubmit, onFolder, explained }: Props) {
   const id = useId()
   const [purpose, setPurpose] = useState<string | null>(null)
-  const [mode, setMode] = useState<Mode>('loan')
   const mortgage = purpose === MORTGAGE_PURPOSE
   const [loanText, setLoanText] = useState('')
-  const [priceText, setPriceText] = useState('')
-  const [capitalText, setCapitalText] = useState('')
-  // An amount out of range is marked once the person leaves its boxes, not while they type it.
+  // An amount out of range is marked once the person leaves its box, not while they type it.
   const [left, setLeft] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const price = typedAmount(priceText)
-  const capital = typedAmount(capitalText)
-  const covers = mode === 'price' && price !== null && capital !== null && !exceeds(price, capital)
-  const priced = mode === 'price' && price !== null && capital !== null && !covers
-  const amount =
-    mode === 'loan' ? typedAmount(loanText) : priced ? subtractAmounts(price, capital) : null
+  const amount = typedAmount(loanText)
   const amountValid = amount !== null && inLoanRange(amount)
   const outOfRange = amount !== null && !amountValid
 
@@ -123,8 +108,6 @@ export function OpeningCard({ onSubmit, onFolder, explained }: Props) {
   }
 
   const loanId = `${id}-loan`
-  const priceId = `${id}-price`
-  const capitalId = `${id}-capital`
   return (
     <form
       className="bubble bubble-assistant bubble-question opening-card"
@@ -161,55 +144,13 @@ export function OpeningCard({ onSubmit, onFolder, explained }: Props) {
         <>
           {!mortgage && (
             <div className="opening-panel" onBlur={() => setLeft(true)}>
-              <fieldset className="opening-row">
-                <legend>{OPENING_MODE_LABEL}</legend>
-                <span className="opening-choices">
-                  {(Object.keys(OPENING_MODE) as Mode[]).map((choice) => (
-                    <label key={choice} className="opening-choice">
-                      <input
-                        type="radio"
-                        name={`${id}-mode`}
-                        checked={mode === choice}
-                        onChange={() => setMode(choice)}
-                      />
-                      {OPENING_MODE[choice]}
-                    </label>
-                  ))}
+              <div className="opening-row">
+                <label htmlFor={loanId}>{OPENING_AMOUNT_LABEL}</label>
+                <span className="field-input">
+                  <GroupedAmountInput id={loanId} value={loanText} onChange={setLoanText} />
+                  <span className="unit">₪</span>
                 </span>
-              </fieldset>
-
-              {mode === 'loan' ? (
-                <div className="opening-row">
-                  <label htmlFor={loanId}>{OPENING_MODE.loan}</label>
-                  <span className="field-input">
-                    <GroupedAmountInput id={loanId} value={loanText} onChange={setLoanText} />
-                    <span className="unit">₪</span>
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <div className="opening-row">
-                    <label htmlFor={priceId}>{OPENING_PRICE_LABEL}</label>
-                    <span className="field-input">
-                      <GroupedAmountInput id={priceId} value={priceText} onChange={setPriceText} />
-                      <span className="unit">₪</span>
-                    </span>
-                  </div>
-                  <div className="opening-row">
-                    <label htmlFor={capitalId}>{OPENING_CAPITAL_LABEL}</label>
-                    <span className="field-input">
-                      <GroupedAmountInput
-                        id={capitalId}
-                        value={capitalText}
-                        onChange={setCapitalText}
-                      />
-                      <span className="unit">₪</span>
-                    </span>
-                  </div>
-                  {amount !== null && <p className="opening-hint">{openingLoanLine(amount)}</p>}
-                </>
-              )}
-              {covers && <p className="field-error">{OPENING_CAPITAL_COVERS}</p>}
+              </div>
               {left && outOfRange && <p className="field-error">{OPENING_AMOUNT_INVALID}</p>}
               {rejection !== null && <p className="field-error">{rejection}</p>}
             </div>

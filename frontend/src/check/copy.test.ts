@@ -71,7 +71,7 @@ test('a question is labelled from the field copy, the term card or the model', (
       first_payment: '812.4',
       basis: { kind: 'first_payment_target', amount: '1000', fits: true },
     }),
-  ).toBe('הנחת עבודה ראשונית: החזר עד 1,000 ₪ · 60 חודשים')
+  ).toBe('החזר חודשי עד 1,000 ₪ · 60 חודשים')
 })
 
 test('a term worked out from a payment leads with the payment, which its title gives', () => {
@@ -79,7 +79,7 @@ test('a term worked out from a payment leads with the payment, which its title g
   const assumed = { kind: 'first_payment_target', amount: '1000', fits: true } as const
   expect(
     questionLabel({ kind: 'term', term_months: 48, first_payment: '1096.4', basis: ceiling }),
-  ).toBe('החזר עד 1,750 ₪ · 48 חודשים')
+  ).toBe('החזר חודשי עד 1,750 ₪ · 48 חודשים')
   expect(termBasisLine(assumed, '992.9', 84)).toBeNull()
   expect(termBasisLine(ceiling, '1096.4', 84)).toBe(
     'לפי ההחזר המרבי שלך, זה מספר החודשים הקצר ביותר שמתאים.',
@@ -122,7 +122,7 @@ test('with no payment from the person, the longest term states the lowest paymen
       first_payment: '1553.64',
       basis: { kind: 'first_payment_target', amount: '1000', fits: false },
     }),
-  ).toBe('הנחת עבודה ראשונית: 84 חודשים · החזר מ-1,554 ₪')
+  ).toBe('84 חודשים · החזר מ-1,554 ₪')
 })
 
 test('a suggested shorter term is titled as one and states what it saves', () => {
@@ -135,7 +135,7 @@ test('a suggested shorter term is titled as one and states what it saves', () =>
   } as const
   expect(
     questionLabel({ kind: 'term', term_months: 66, first_payment: '1872.99', basis }),
-  ).toBe('אפשר לקצר: החזר עד 2,000 ₪ · 66 חודשים')
+  ).toBe('אפשר לקצר: החזר חודשי עד 2,000 ₪ · 66 חודשים')
   expect(termBasisLine(basis, '1872.99', 84)).toBe(
     'במקום 72 חודשים. ההחזר יהיה כ-1,936 ₪ בחודש לפי החישוב היום, והסכום הכולל' +
       ' להחזר יקטן ב-1,595 ₪.',

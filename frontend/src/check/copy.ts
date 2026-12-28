@@ -640,6 +640,10 @@ export function termRange(mortgage: boolean): TermRange {
  * steps of 6 months. */
 export const COMPARED_TERM_MIN_MONTHS = LOAN_TERMS.min
 export const TERM_BOX_LABEL = 'מספר חודשים'
+/** The person's message for a skipped term card, which nothing answers: the term stays unset and
+ * the person goes on in the chat, where the ceiling chip sets a maximum payment. */
+export const TERM_CARD_SKIP = 'אקבע החזר חודשי מרבי בהמשך.'
+export const TERM_CARD_SKIP_LABEL = 'עדיין לא החלטתי'
 export const termBoxPlaceholder = (range: TermRange) => `${range.min}–${range.max}`
 /** The term card's choice of what to work the term out from, a maximum payment or a term. */
 export const CALCULATE_BY = 'לפי מה לחשב בפועל?'
@@ -746,7 +750,6 @@ export const CLONE_CHOICE = 'לשכפל ולבדוק בנפרד'
 export const cloneLine = (request: string) => `${CLONE_CHOICE}: ${request}`
 export const STAY_CHOICE = 'לעדכן את הבדיקה הזאת'
 
-const INITIAL_CALCULATION = 'הנחת עבודה ראשונית: '
 const SHORTER_TERM = 'אפשר לקצר: '
 const ASSUMED_PAYMENT = 'החזר (הנחת עבודה)'
 
@@ -755,10 +758,8 @@ const ASSUMED_PAYMENT = 'החזר (הנחת עבודה)'
  * one figure most people come with, then the term; a term the person typed, or one that cannot
  * keep to the payment, leads with the term and its first payment. That payment is marked a
  * working assumption on the card of a typed term and of a suggested shorter one, where the
- * person chose no payment; the first card's title says it of the whole line. The card worked
- * out from the analyzer's own assumed payment is titled an initial calculation, and the card of
- * a shorter term the recommendation suggests is titled a possible shortening, so a card the
- * person did not ask for says what it is.
+ * person chose no payment. The card of a shorter term the recommendation suggests is titled a
+ * possible shortening, so a card the person did not ask for says what it is.
  */
 export function termLine(termMonths: number, firstPayment: string, basis?: TermBasis): string {
   const term = termText(termMonths)
@@ -766,11 +767,10 @@ export function termLine(termMonths: number, firstPayment: string, basis?: TermB
     basis !== undefined &&
     basis.kind !== 'typed' &&
     (basis.kind === 'shorter' ? !nearMiss(basis) : basis.fits)
-      ? `החזר עד ${formatShekels(basis.amount)} · ${term}`
+      ? `החזר חודשי עד ${formatShekels(basis.amount)} · ${term}`
       : basis?.kind === 'typed' || basis?.kind === 'shorter'
         ? `${term} · ${ASSUMED_PAYMENT} ${formatShekels(firstPayment)}`
         : `${term} · החזר מ-${formatShekels(firstPayment)}`
-  if (basis?.kind === 'first_payment_target') return `${INITIAL_CALCULATION}${line}`
   return basis?.kind === 'shorter' ? `${SHORTER_TERM}${line}` : line
 }
 
@@ -1585,10 +1585,7 @@ export const OPENING_EXPLANATION =
   'קודם נגדיר מה רוצים לממן ובאיזה סכום. בשלבים הבאים נשווה הצעות אמיתיות מגורמים מממנים, או' +
   ' נלמד מהצעות לדוגמא.'
 export const OPENING_PURPOSE_LABEL = 'מטרה'
-export const OPENING_MODE_LABEL = 'איך נחשב את הסכום?'
-export const OPENING_MODE = { loan: 'סכום ההלוואה', price: 'מחיר והון עצמי' } as const
-export const OPENING_PRICE_LABEL = 'מחיר הקנייה'
-export const OPENING_CAPITAL_LABEL = 'הון עצמי'
+export const OPENING_AMOUNT_LABEL = 'סכום ההלוואה'
 
 // The engine's MIN_PRINCIPAL and MAX_PRINCIPAL, in
 // mcp-server/src/loan_engine/domain/limits.py.
@@ -1597,12 +1594,6 @@ export const LOAN_MAX_AMOUNT = '10000000'
 
 export const OPENING_AMOUNT_INVALID =
   `צריך סכום הלוואה בין ${formatAmount(LOAN_MIN_AMOUNT)} ל-${formatShekels(LOAN_MAX_AMOUNT)}`
-export const OPENING_CAPITAL_COVERS = 'ההון העצמי מכסה את כל המחיר, אז אין צורך בהלוואה'
-
-/** Under the opening card's price and capital boxes: the loan they leave. */
-export function openingLoanLine(amount: string): string {
-  return `${OPENING_MODE.loan}: ${formatShekels(amount)}`
-}
 
 /** The person's message for the opening card; the agent's prompt quotes this form. */
 export function openingLine(purpose: string, amount: string, mortgage: boolean): string {

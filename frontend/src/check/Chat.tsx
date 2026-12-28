@@ -14,6 +14,7 @@ import {
   FEW_MESSAGES_LEFT, INPUT_LABEL, INPUT_PLACEHOLDER,
   questionText,
   CEILING_CHIP,
+  TERM_CARD_SKIP,
   LONGER_TERMS_CHIP,
   MARKET_SAMPLE,
   CLEAR_INPUT,
@@ -385,6 +386,7 @@ export function Chat({
   const input = useRef<HTMLTextAreaElement>(null)
   const samplesChip = useRef<HTMLButtonElement>(null)
   const offerChip = useRef<HTMLButtonElement>(null)
+  const ceilingChip = useRef<HTMLButtonElement>(null)
   // The chat box grows with its text, from its one row up to the stylesheet's cap of six. Its
   // height resets first, so a shorter text shrinks it back; the borders are its offset height
   // beyond its client height. Before paint, so the box never shows at the wrong size. A narrow
@@ -487,6 +489,16 @@ export function Chat({
     void onSkip(NO_OFFER_YET).then((sent) => {
       if (!sent) pointing.current = false
     })
+  }
+
+  /** A question's skip. A skipped term card leaves the payment unset, so an arc sweeps the edge
+   * of the chip that sets a maximum payment, when the check offers it. */
+  async function skipQuestion(line: string): Promise<boolean> {
+    const sent = await onSkip(line)
+    if (sent && line === TERM_CARD_SKIP && ceilingChip.current !== null) {
+      drawAttention(ceilingChip.current)
+    }
+    return sent
   }
 
   // Once the declined form has closed and the chips are back, an arc sweeps the edges of the two
@@ -602,7 +614,7 @@ export function Chat({
             termRange={termRange(mortgage)}
             checkTerm={termMonths}
             onAnswer={onAnswer}
-            onSkip={onSkip}
+            onSkip={skipQuestion}
             onNoOffer={samplesOffered ? declineOfferForm : null}
             onDescribeOffer={() => fillInput(OFFER_IN_WORDS_SAMPLE)}
             onOfferDraft={onOfferDraft}
@@ -810,7 +822,9 @@ export function Chat({
                   ? samplesChip
                   : sample === OFFER_SAMPLE
                     ? offerChip
-                    : undefined
+                    : sample === CEILING_CHIP
+                      ? ceilingChip
+                      : undefined
               }
               type="button"
               className="sample-chip"

@@ -26,7 +26,7 @@ import {
   OFFER_LENDER_LABEL,
   OFFER_MONTHS_LABEL,
   offerRateBox,
-  OPENING_MODE,
+  OPENING_AMOUNT_LABEL,
 } from '../check/copy.ts'
 import loan from './recording.loan.json'
 import { REPLY_HEADINGS } from '../check/copy.ts'
@@ -677,12 +677,12 @@ test('driving, a box types its whole value at the fast pace after its gesture', 
     await vi.runAllTimersAsync()
     await makeAll(0)
     const amount = asked[1]
-    expect(amount.target).toEqual({ box: OPENING_MODE.loan, value: '150000' })
+    expect(amount.target).toEqual({ box: OPENING_AMOUNT_LABEL, value: '150000' })
     expect(shown.filter((entry) => 'box' in entry)).toEqual([])
     const started = Date.now()
     amount.make()
     await vi.advanceTimersByTimeAsync(5 * FAST_KEY_MS)
-    expect(shown.at(-1)).toEqual({ box: OPENING_MODE.loan, value: '150000' })
+    expect(shown.at(-1)).toEqual({ box: OPENING_AMOUNT_LABEL, value: '150000' })
     expect(Date.now() - started).toBe(5 * FAST_KEY_MS)
   } finally {
     vi.useRealTimers()

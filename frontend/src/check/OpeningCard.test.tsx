@@ -5,15 +5,11 @@ import { ApiException } from '../api/client.ts'
 import {
   CONTINUE,
   OPENING_AMOUNT_INVALID,
-  OPENING_CAPITAL_COVERS,
-  OPENING_CAPITAL_LABEL,
-  OPENING_MODE,
-  OPENING_MODE_LABEL,
-  OPENING_PRICE_LABEL,
+  OPENING_AMOUNT_LABEL,
   OPENING_PURPOSE_LABEL,
   OPENING_TITLE,
   OPENING_EXPLANATION,
-  openingLoanLine,
+  OPENING_PURPOSE_CHOICES,
   PURPOSE_CHOICES,
 } from './copy.ts'
 import { OpeningCard } from './OpeningCard.tsx'
@@ -33,7 +29,7 @@ function cardMakingFolder(onFolder: () => Promise<boolean>) {
 }
 
 const goal = (name: string) => screen.getByRole('radio', { name })
-const loanBox = () => screen.getByRole('textbox', { name: OPENING_MODE.loan })
+const loanBox = () => screen.getByRole('textbox', { name: OPENING_AMOUNT_LABEL })
 const proceed = () => screen.getByRole('button', { name: CONTINUE })
 
 test('only the first check card explains what it settles and what comes next', () => {
@@ -49,7 +45,6 @@ test('the card opens on its goals; a goal shows the amount panel for good', asyn
   expect(screen.getByText(OPENING_TITLE)).toBeTruthy()
   expect(screen.getByRole('group', { name: OPENING_PURPOSE_LABEL })).toBeTruthy()
   for (const purpose of PURPOSE_CHOICES) expect(goal(purpose)).toBeTruthy()
-  expect(screen.queryByRole('group', { name: OPENING_MODE_LABEL })).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.queryByRole('button', { name: CONTINUE })).toBeNull()
 
@@ -58,11 +53,14 @@ test('the card opens on its goals; a goal shows the amount panel for good', asyn
   await userEvent.click(goal('אחר'))
   expect(loanBox()).toHaveValue('45,000')
   expect(proceed()).toBeTruthy()
-  expect(screen.getByRole('group', { name: OPENING_MODE_LABEL })).toBeTruthy()
-  expect((goal(OPENING_MODE.loan) as HTMLInputElement).checked).toBe(true)
-  expect((goal(OPENING_MODE.price) as HTMLInputElement).checked).toBe(false)
-  expect(screen.getAllByRole('textbox')).toHaveLength(1)
-  expect(loanBox()).toBeTruthy()
+})
+
+test('the amount panel asks for the loan amount alone, in one box', async () => {
+  card()
+  await userEvent.click(goal('רכב'))
+  expect(screen.getAllByRole('group')).toHaveLength(1)
+  expect(screen.getAllByRole('radio')).toHaveLength(OPENING_PURPOSE_CHOICES.length)
+  expect(screen.getAllByRole('textbox')).toEqual([loanBox()])
 })
 
 test('the mortgage goal is the third goal; it asks for no amount and makes a folder', async () => {
@@ -75,7 +73,6 @@ test('the mortgage goal is the third goal; it asks for no amount and makes a fol
   await userEvent.type(loanBox(), '45000')
   await userEvent.click(goal('משכנתא'))
   expect(goal('אחר')).not.toBeChecked()
-  expect(screen.queryByRole('group', { name: OPENING_MODE_LABEL })).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.getAllByRole('button')).toHaveLength(1)
   await userEvent.click(proceed())
@@ -102,18 +99,6 @@ test('a goal and an amount send both once, the amount as a decimal string', asyn
   await userEvent.type(loanBox(), '45,000 ₪')
   await userEvent.click(proceed())
   expect(onSubmit).toHaveBeenCalledOnce()
-  expect(onSubmit).toHaveBeenCalledWith('רכב', '45000')
-})
-
-test('price and own capital show the loan they come to and send it', async () => {
-  const onSubmit = card()
-  await userEvent.click(goal('רכב'))
-  await userEvent.click(goal(OPENING_MODE.price))
-  await userEvent.type(screen.getByRole('textbox', { name: OPENING_PRICE_LABEL }), '55,000')
-  await userEvent.type(screen.getByRole('textbox', { name: OPENING_CAPITAL_LABEL }), '10,000')
-  expect(screen.getByText(openingLoanLine('45000'))).toBeTruthy()
-  expect(screen.getByText('סכום ההלוואה: 45,000 ₪')).toBeTruthy()
-  await userEvent.click(proceed())
   expect(onSubmit).toHaveBeenCalledWith('רכב', '45000')
 })
 
@@ -144,21 +129,6 @@ test('an amount out of range is marked once the person leaves its box', async ()
   expect(screen.queryByText(OPENING_AMOUNT_INVALID)).toBeNull()
   await userEvent.tab()
   expect(screen.getByText(OPENING_AMOUNT_INVALID)).toBeTruthy()
-})
-
-test('own capital at or above the price is marked as typed, the button disabled', async () => {
-  const onSubmit = card()
-  await userEvent.click(goal('רכב'))
-  await userEvent.click(goal(OPENING_MODE.price))
-  await userEvent.type(screen.getByRole('textbox', { name: OPENING_PRICE_LABEL }), '55,000')
-  const capital = screen.getByRole('textbox', { name: OPENING_CAPITAL_LABEL })
-  for (const amount of ['55,000', '60,000']) {
-    await userEvent.clear(capital)
-    await userEvent.type(capital, amount)
-    expect(screen.getByText(OPENING_CAPITAL_COVERS)).toBeTruthy()
-    expect(proceed()).toBeDisabled()
-  }
-  expect(onSubmit).not.toHaveBeenCalled()
 })
 
 test('a refused loan shows the card\'s own line, logs the reason and keeps the card', async () => {

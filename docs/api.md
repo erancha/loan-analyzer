@@ -161,8 +161,8 @@ that holds an option or an awaiting offer, reach the model, and only those count
   of a term the person typed, and any other a model turn.
 - `POST /api/checks/{check_id}/offer-sample` — the offer chip, answered with the offer form.
 - `POST /api/checks/{check_id}/unanswered` — a line nothing answers (a skip of the ceiling
-  question, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the person's message
-  with no model call and no reply; the model never reads it.
+  question or of the term card, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the
+  person's message with no model call and no reply; the model never reads it.
 - `POST /api/checks/{check_id}/market-sample` — the market-data sample, answered from the
   engine's data.
 - `POST /api/checks/{check_id}/methods-question` — the question on how שפיצר and קרן שווה

@@ -43,6 +43,8 @@ import {
   questionText,
   SKIP,
   skipLine,
+  TERM_CARD_SKIP,
+  TERM_CARD_SKIP_LABEL,
   STAY_CHOICE,
   termBasisLine,
   termMarketLine,
@@ -270,7 +272,8 @@ export function ceilingReady(text: string): boolean {
  * button waits for an amount of CEILING_MIN_DIGITS digits once anything is typed. With the box
  * empty the button turns the form to the term, so a person who names no maximum payment sees the
  * term they are about to confirm. The term, starting at the card's, confirms the term typed. A
- * person who cannot name a payment asks in the conversation.
+ * person who can name neither yet skips the card, which closes it with the term unset, and goes
+ * on in the conversation.
  */
 function TermBubble({
   entry,
@@ -279,6 +282,7 @@ function TermBubble({
   ceilingFormula,
   termRange,
   onAnswer,
+  onSkip,
   termMonths,
   firstPayment,
   basis,
@@ -345,6 +349,16 @@ function TermBubble({
     }
   }
 
+  async function skip() {
+    setError(null)
+    setBusy(true)
+    try {
+      await onSkip(TERM_CARD_SKIP)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const choose = (ceilingChosen: boolean) => {
     setByCeiling(ceilingChosen)
     setError(null)
@@ -399,6 +413,14 @@ function TermBubble({
               disabled={busy || (byCeiling && !noCeilingTyped && !ceilingReady(ceilingText))}
             >
               {ANSWER}
+            </button>
+            <button
+              type="button"
+              className="term-skip"
+              disabled={busy}
+              onClick={() => void skip()}
+            >
+              {TERM_CARD_SKIP_LABEL}
             </button>
             {market !== undefined && (
               <p className="term-market">

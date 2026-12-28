@@ -1436,6 +1436,22 @@ test("the ceiling question's skip goes to its own route and gets no reply", asyn
   expect(requests(fetchStub)[0]).toMatch(/^POST \/api\/checks\/c1\/unanswered /)
 })
 
+test("the term card's skip gets no reply and sweeps the chip that sets a maximum payment", async () => {
+  const fetchStub = stubApi()
+  renderPage()
+  const term: Question = { kind: 'term', term_months: 60, first_payment: '910.00' }
+  emit(userMessage(1, 'רכב, 45,000 ₪'), withSeq(loanSet, 2), questionAsked(3, term))
+  emit(turnStatus(4, 'idle'))
+  const bubble = document.querySelector<HTMLElement>('.bubble-question')!
+  await userEvent.click(within(bubble).getByRole('button', { name: 'עדיין לא החלטתי' }))
+  await waitFor(() => expect(requests(fetchStub)).toHaveLength(1))
+  expect(requests(fetchStub)[0]).toMatch(/^POST \/api\/checks\/c1\/unanswered /)
+  expect(requests(fetchStub)[0]).toContain('אקבע החזר חודשי מרבי בהמשך.')
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'החזר חודשי' })).toHaveClass('border-sweep'),
+  )
+})
+
 test("the offer form's cancel button stores its line with no reply", async () => {
   const fetchStub = stubApi()
   renderPage()

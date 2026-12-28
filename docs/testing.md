@@ -320,15 +320,15 @@ questions with and without choices, the skip line, and the ceiling question's "�
 term card opens on the maximum payment at the check's ceiling with no term box and no "תכנון ההחזר",
 turns to the term on a confirm with the box empty, waits for three digits once an amount is typed,
 asks for a card from a new payment, confirms its term when the check's ceiling is left as it is,
-shows the term box at the card's term once the term is chosen, confirms a typed term and refuses one
-outside 6 to 84 months. Its title leads with the payment, is titled "הנחת עבודה ראשונית" only on the
-basis of the assumed payment, and "אפשר לקצר" with what it saves on a suggested shorter term, and
-its excess when a near miss, whose card opens on that payment and confirms its term with it as the
-new ceiling; a card stored without a basis shows its term line alone. The terms card lists each term
-with its payment today and in the worst window, marks a payment above the ceiling while keeping its
-term a choice, confirms a chosen term as the term card does, and keeps its table without buttons
-once answered. It also proves that a refused save or a non-number keeps the question open with its
-reason, and that a closed bubble shows only the question.
+shows the term box at the card's term once the term is chosen, confirms a typed term, refuses one
+outside 6 to 84 months, and sends its own line when skipped. Its title leads with the payment, is
+titled "אפשר לקצר" with what it saves on a suggested shorter term, and its excess when a near miss,
+whose card opens on that payment and confirms its term with it as the new ceiling; a card stored
+without a basis shows its term line alone. The terms card lists each term with its payment today and
+in the worst window, marks a payment above the ceiling while keeping its term a choice, confirms a
+chosen term as the term card does, and keeps its table without buttons once answered. It also proves
+that a refused save or a non-number keeps the question open with its reason, and that a closed
+bubble shows only the question.
 
 **Check page.** `CheckPage.test.tsx` replays a recorded conversation into all three panes and proves
 sending, the cap notice with the local time on a 429, the silent 409, the clone offer's two choices
@@ -349,10 +349,11 @@ no chips; the card sends the goal and the amount to its route once, a refused op
 card's own Hebrew line, another failure the page's notice, and the conversation and its input take
 the card's place once the check has events, or when it has stored messages and no loan. A confirmed
 term is saved and then sent to the term-confirmation route, never as a plain message; the ceiling
-question's skip and the offer form's cancel and no-offer buttons go to the route that stores a line
-with no reply, while the form's offer goes on the message route as fields with its line; a link of
-the checks list brings its card into view; and an awaiting offer added or settled that the list does
-not show refreshes the list once.
+question's skip, the term card's skip and the offer form's cancel and no-offer buttons go to the
+route that stores a line with no reply, and the term card's skip sweeps the chip that sets a maximum
+payment, while the form's offer goes on the message route as fields with its line; a link of the
+checks list brings its card into view; and an awaiting offer added or settled that the list does not
+show refreshes the list once.
 
 **Schedule table.** `ScheduleTable.test.tsx` proves a row per month to the agora and the totals the
 option holds, the linked track's interest heading, the one-time fee's row and the monthly fee's note
@@ -366,11 +367,10 @@ archived, and that the link about the repayment methods sends its question to it
 the question typed as given does, while a question the conversation already answers scrolls to
 that answer and sends nothing. `money.test.ts` covers the agorot format.
 
-**Opening card.** `OpeningCard.test.tsx` proves the title, the three goals, the amount switch and
-its one box; that only the account's first check explains the card under its title; that a goal and
+**Opening card.** `OpeningCard.test.tsx` proves the title, the three goals and the one
+amount box; that only the account's first check explains the card under its title; that a goal and
 an amount are sent once, the amount as a decimal string, and a mortgage's amount makes a folder;
-that a price and own capital show the loan they leave and send it; that a missing goal or amount, an
-amount outside 10,000 to 10,000,000 ₪, or own capital at or above the price is marked and sends
+that a missing goal or amount, or an amount outside 10,000 to 10,000,000 ₪, is marked and sends
 nothing; that a refused loan shows the card's own line and keeps the card; that a sent card stays
 disabled; and that an amount is grouped by thousands as it is typed and sent as plain digits, with
 the caret kept after a digit typed in its middle.

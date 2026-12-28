@@ -551,17 +551,18 @@ fieldset.field.changed {
 }
 
 /* On the term card's confirm row, where the person looks before confirming: a short note that
-   the card's figures are a calculation, not an offer. Its box sits at the row's far end, with as
-   much space between it and the button as the row allows, so it never reads as part of the
-   button; its lines read from the right like any Hebrew text. */
+   the card's figures are a calculation, not an offer. It takes the space the buttons leave, with
+   its lines set against the row's far end, so it never reads as part of a button. It stays on
+   the row while 8rem is left beside the buttons, wrapping its own lines to fit, and moves under
+   them on a narrower row. */
 .term-market {
-  flex: 0 1 auto;
+  flex: 1 1 8rem;
   max-width: 60%;
   margin: 0;
   margin-inline-start: auto;
   color: var(--mute);
   font-size: var(--fine-print);
-  text-align: start;
+  text-align: end;
   align-self: center;
 }
 
@@ -569,6 +570,16 @@ fieldset.field.changed {
    below the others instead. */
 .question-actions button {
   white-space: nowrap;
+}
+
+/* The term card's skip: its label on two lines in smaller letters, so the button is about as wide
+   as the confirm button beside it. */
+.question-actions button.term-skip {
+  max-inline-size: 5.5rem;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  white-space: normal;
 }
 
 .term-form {
@@ -1089,7 +1100,7 @@ textarea::placeholder {
 }
 
 /* A control the page points to leads the eye to it: an arc in the accent sweeps its edge for
-   four seconds, then goes. The overlay is masked down to a two-pixel band over the border, so the
+   two seconds, then goes. The overlay is masked down to a two-pixel band over the border, so the
    sweep never crosses the content, and takes no taps. The angle is a registered property so the
    sweep can be animated at all. */
 @property --sweep {
@@ -1100,7 +1111,7 @@ textarea::placeholder {
 
 .border-sweep {
   position: relative;
-  --sweep-seconds: 4;
+  --sweep-seconds: 2;
 }
 
 .border-sweep::before {

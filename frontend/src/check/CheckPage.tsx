@@ -47,6 +47,7 @@ import {
   scheduleRequest,
   sendFailed,
   skipLine,
+  TERM_CARD_SKIP,
   STATEMENT_UPLOAD,
 } from './copy.ts'
 import { FinancesPanel, hasFinancialDetails } from './FinancesPanel.tsx'
@@ -320,13 +321,14 @@ export function CheckPage({
     if (stale) onChecksChanged()
   }, [stale, onChecksChanged])
 
-  /** A line nothing answers: the skip of a live ceiling question, or the live offer form's
-   * no-offer choice or its cancel. The server stores it with no reply, and the person goes on as
-   * they choose. */
+  /** A line nothing answers: the skip of a live ceiling question or term card, or the live offer
+   * form's no-offer choice or its cancel. The server stores it with no reply, and the person goes
+   * on as they choose. */
   function isUnanswered(text: string): boolean {
     if (live === null) return false
     const { question } = live
     if (question.kind === 'offer') return OFFER_FORM_CLOSING_LINES.includes(text)
+    if (question.kind === 'term') return text === TERM_CARD_SKIP
     if (question.kind !== undefined) return false
     return question.field === 'payment_ceiling' && text === skipLine(questionLabel(question))
   }

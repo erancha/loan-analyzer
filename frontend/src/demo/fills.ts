@@ -29,7 +29,7 @@ import {
   type OfferKind,
   offerKindBox,
   offerRateBox,
-  OPENING_MODE,
+  OPENING_AMOUNT_LABEL,
   OPENING_PURPOSE_CHOICES,
   PURPOSE_CHOICES,
   questionLabel,
@@ -227,7 +227,7 @@ export function fillOf(
     if (purpose === null) throw new Error('the opening card sends a loan with its goal')
     const entries: Action[] = [
       { tick: PURPOSE_CHOICES.indexOf(purpose), within: '.opening-card' },
-      { box: OPENING_MODE.loan, value: amount },
+      { box: OPENING_AMOUNT_LABEL, value: amount },
     ]
     return { entries, emptied: false, sent: { sends: '.opening-card' } }
   }

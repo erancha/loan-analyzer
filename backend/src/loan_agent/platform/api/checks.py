@@ -460,8 +460,9 @@ async def send_term_confirmation(
 
 @router.post("/{check_id}/unanswered", status_code=status.HTTP_202_ACCEPTED)
 async def send_unanswered(check_id: str, body: Message, user: CurrentUser, runner: Runner) -> None:
-    """A line nothing answers (a skip of the ceiling question, the offer form's no-offer choice),
-    stored as the person's message with no model call and no reply; the errors are a message's."""
+    """A line nothing answers (a skip of the ceiling question or of the term card, the offer
+    form's no-offer choice), stored as the person's message with no model call and no reply; the
+    errors are a message's."""
     await runner.send_unanswered(user, check_id, body.text)
 
 

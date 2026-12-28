@@ -30,8 +30,9 @@ Core building blocks:
 - CheckRunner.send_term_confirmation: records the line of a term the person confirmed; a check
   with no option and no awaiting offer gets the offer form with no model call, after the card of
   a term the person typed, any other a model turn
-- CheckRunner.send_unanswered: stores a line nothing answers (a skip of the ceiling question,
-  the offer form's no-offer choice) as the person's message, with no model call and no reply
+- CheckRunner.send_unanswered: stores a line nothing answers (a skip of the ceiling question or
+  of the term card, the offer form's no-offer choice) as the person's message, with no model
+  call and no reply
 - CheckRunner.message_status: how many counted messages the person has left, and when the next
   one frees
 - CheckRunner.delete: removes an idle check, its conversation and all it produced
@@ -892,11 +893,11 @@ class CheckRunner:
         await self._start(user, check_id, text, respond, reaches_model=reaches_model)
 
     async def send_unanswered(self, user: User, check_id: str, text: str) -> None:
-        """A line nothing answers, such as a skip of the ceiling question or the offer form's
-        no-offer choice: stored as the person's message, so the page shows it and closes its
-        question, and the person goes on as they choose. The model's conversation, which must end
-        on a model message, never holds it: the model reads the person's next message on its own.
-        It raises as send does, the cap aside."""
+        """A line nothing answers, such as a skip of the ceiling question or of the term card, or
+        the offer form's no-offer choice: stored as the person's message, so the page shows it and
+        closes its question, and the person goes on as they choose. The model's conversation,
+        which must end on a model message, never holds it: the model reads the person's next
+        message on its own. It raises as send does, the cap aside."""
 
         async def answer(user_id: str, check_id: str, text: str) -> None:
             await self._sink.emit(check_id, TURN_STATUS, IDLE)
