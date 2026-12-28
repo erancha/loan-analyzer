@@ -213,8 +213,11 @@ the status from the check's state at that point of its events (`statusOf` of `ch
 words it (`statusLines` of `check/copy.ts`): the loan with its term and its count of real offers,
 the recommended option as its card names it with the card's payment line (a grace option's later
 payment, then its grace payment in parentheses), once the check holds a real offer (before that
-the recommendation names an example), and one next step. The step is the term
-while the check has none, then the offer that waits on its lender, and otherwise an offer to bring,
+the recommendation names an example), and one next step. A check with no term says so in place of
+its offers, and that it has no ceiling when it has none. The step is the term while the check has
+none, unless the person put the term card aside before setting a ceiling: no card then asks for a
+term, so the step is the ceiling, set with the "החזר חודשי" chip or in the chat. Then it is the
+offer that waits on its lender, and otherwise an offer to bring,
 worded as a condition ("לכשתהיה הצעה מגורם מממן…"), since the check cannot tell whether the person
 holds one; a track loaded in a mortgage folder is invited to bring none, so its status then names
 no step. Under a status of a check that had a recommendation, while the check still has one, the

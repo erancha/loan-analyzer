@@ -1001,12 +1001,17 @@ function statusOffers(realOffers: number, awaitingOffers: number): string {
   return awaitingOffers === 0 ? real : `${real} ועוד ${awaiting}`
 }
 
-/** The one step a status names: the term while the check has none, then the offer that waits on
- * its lender, and otherwise an offer to bring, worded as a condition since the check cannot tell
- * whether the person holds one. A track loaded in a mortgage folder invites no offer, so its
- * status then names no step. */
+/** The one step a status names. While the check has no term it is the term, unless the person put
+ * the term card aside before setting a ceiling: no card then asks for a term, so the step is the
+ * ceiling, which the chip sets. Then the offer that waits on its lender, and otherwise an offer to
+ * bring, worded as a condition since the check cannot tell whether the person holds one. A track
+ * loaded in a mortgage folder invites no offer, so its status then names no step. */
 function statusNextStep(status: CheckStatus, loadedTrack: boolean): string | null {
-  if (status.term_months === null) return 'הצעד הבא: לקבוע לכמה חודשים ההלוואה.'
+  if (status.term_months === null) {
+    return status.payment_ceiling === null && !status.term_card_open
+      ? `הצעד הבא: לקבוע החזר חודשי מרבי, בלחיצה על "${CEILING_CHIP.label}" או ${IN_CHAT_BELOW}.`
+      : 'הצעד הבא: לקבוע לכמה חודשים ההלוואה.'
+  }
   if (status.awaiting_offers > 0) {
     return 'הצעד הבא: לענות בכרטיס של ההצעה שמחכה לתשובת הגורם המממן, כאן בשיחה.'
   }
@@ -1021,9 +1026,9 @@ function statusNextStep(status: CheckStatus, loadedTrack: boolean): string | nul
 /**
  * A status's lines: what the check held, the option it recommended, named as its card names it,
  * with its payment (a grace option's grace payment in parentheses after it), and the
- * next step. A check with no term says so in place of its offers. The recommendation has a line
- * only once the check holds a real offer: before that it names an example, which the person did
- * not bring.
+ * next step. A check with no term says so in place of its offers, and that it has no ceiling
+ * when it has none. The recommendation has a line only once the check holds a real offer: before
+ * that it names an example, which the person did not bring.
  */
 export function statusLines(
   status: CheckStatus,
@@ -1039,9 +1044,10 @@ export function statusLines(
   const noun = loanNoun(mortgage)
   const loan = `הבדיקה הנוכחית היא של ${noun} בסך ${formatShekels(status.loan_amount)}`
   const offers = statusOffers(status.real_offers, status.awaiting_offers)
+  const noCeiling = status.payment_ceiling === null ? ' ובלי החזר חודשי מרבי' : ''
   const held =
     status.term_months === null
-      ? `${loan}, עדיין בלי מספר חודשים.`
+      ? `${loan}, עדיין בלי מספר חודשים${noCeiling}.`
       : `${loan} ל-${termText(status.term_months)}, ${offers}.`
   const lines = [held]
   if (recommended !== null && status.real_offers > 0) {

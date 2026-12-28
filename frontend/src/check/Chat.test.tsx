@@ -344,13 +344,26 @@ test('a status counts an offer waiting on its lender as an offer the check holds
   ).toBeInTheDocument()
 })
 
-test('a status with no term yet says the next step is the number of months', () => {
+test('a status with no term, while its term card takes an answer, says the next step is the number of months', () => {
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  const status = { ...statusPrime, term_months: null, recommended: null, payment_ceiling: '1900', term_card_open: true }
+  render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
+
+  expect(screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים.')).toBeInTheDocument()
+  expect(screen.getByText('הצעד הבא: לקבוע לכמה חודשים ההלוואה.')).toBeInTheDocument()
+})
+
+test('a status with no term and no ceiling, once the term card was put aside, says the next step is the ceiling', () => {
   const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
   const status = { ...statusPrime, term_months: null, recommended: null }
   render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
 
-  expect(screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים.')).toBeInTheDocument()
-  expect(screen.getByText(/הצעד הבא: לקבוע לכמה חודשים ההלוואה/)).toBeInTheDocument()
+  expect(
+    screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים ובלי החזר חודשי מרבי.'),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('הצעד הבא: לקבוע החזר חודשי מרבי, בלחיצה על "החזר חודשי" או בצ\'אט למטה.'),
+  ).toBeInTheDocument()
 })
 
 test('a running turn shows the thinking bubble until the reply streams', () => {

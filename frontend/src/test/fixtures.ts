@@ -646,6 +646,8 @@ export function scheduleShown(
 export const statusPrime: CheckStatus = {
   loan_amount: loan.amount,
   term_months: termSet.data.term_months,
+  payment_ceiling: null,
+  term_card_open: false,
   real_offers: 0,
   awaiting_offers: 0,
   recommended: {

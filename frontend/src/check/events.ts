@@ -93,6 +93,10 @@ export interface CheckStatus {
   loan_amount: string
   /** Null until the person confirms a term. */
   term_months: number | null
+  /** The ceiling the check holds, in ₪; null while it has none. */
+  payment_ceiling: string | null
+  /** A term card takes the person's answer under this status. */
+  term_card_open: boolean
   real_offers: number
   /** Offers whose loan type or amount still waits on the lender's answer. */
   awaiting_offers: number
@@ -1093,6 +1097,8 @@ function statusOf(state: CheckState): CheckStatus {
   return {
     loan_amount: state.loan.amount,
     term_months: state.termMonths,
+    payment_ceiling: state.ceiling === null ? null : state.ceiling.amount,
+    term_card_open: liveQuestion(state)?.question.kind === 'term',
     real_offers: [...state.options.values()].filter((option) => option.source === 'offer').length,
     awaiting_offers: state.awaiting.size,
     recommended:

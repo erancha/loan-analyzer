@@ -246,6 +246,32 @@ test('the status of a return stays where the conversation resumed, for that visi
   expect(returnStatus(resumed, new Date('2026-12-01T21:00:00Z'))).toBeNull()
 })
 
+test('a status holds the ceiling, and whether a term card still takes an answer', () => {
+  const later = new Date('2026-12-01T20:00:00Z')
+  const asked = [
+    at(loanSet, '2026-12-01T08:00:00Z'),
+    at(questionAsked(4, { kind: 'term', term_months: 60, first_payment: '910.00' }), '2026-12-01T08:01:00Z'),
+    at(turnStatus(5, 'idle'), '2026-12-01T08:01:30Z'),
+  ]
+  expect(returnStatus(play(asked), later)?.status).toMatchObject({
+    term_months: null,
+    payment_ceiling: null,
+    term_card_open: true,
+  })
+
+  const putAside = [...asked, at(userMessage(6, 'אקבע החזר חודשי מרבי בהמשך.'), '2026-12-01T08:02:00Z')]
+  expect(returnStatus(play(putAside), later)?.status).toMatchObject({
+    payment_ceiling: null,
+    term_card_open: false,
+  })
+
+  const withCeiling = [...putAside, at(withSeq(ceilingSet, 7), '2026-12-01T08:03:00Z')]
+  expect(returnStatus(play(withCeiling), later)?.status).toMatchObject({
+    payment_ceiling: '1900',
+    term_card_open: false,
+  })
+})
+
 test('no status on return while the check is fresh, running, archived or ends on a status', () => {
   const later = new Date('2026-12-01T20:00:00Z')
   expect(returnStatus(play(QUIET_CHECK), new Date('2026-12-01T09:00:00Z'))).toBeNull()
