@@ -484,7 +484,7 @@ export function CheckPage({
 
   /** The opening card's loan; resolves true when it was sent, and a refused one rejects to the
    * card. */
-  function submitOpening(purpose: string, amount: string): Promise<boolean> {
+  function submitOpening(purpose: string | null, amount: string): Promise<boolean> {
     const text = openingLine(purpose, amount, false)
     return deliver(() => sendOpening(checkId, text, purpose, amount, false), isRefusal)
   }

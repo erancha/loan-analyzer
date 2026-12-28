@@ -1096,7 +1096,7 @@ const EMPTY_FOLDER = listedFolder('c1', NEW_CHECK.created_at)
 
 /** Fills the opening card with a car loan of 45,000 and presses המשך. */
 async function fillOpening() {
-  await userEvent.click(screen.getByRole('radio', { name: 'רכב' }))
+  await userEvent.click(screen.getByRole('radio', { name: 'רגילה' }))
   await userEvent.type(screen.getByRole('textbox', { name: 'סכום ההלוואה' }), '45000')
   await userEvent.click(screen.getByRole('button', { name: 'המשך' }))
 }
@@ -1117,7 +1117,7 @@ test('the opening card sends the goal and the amount to its route', async () => 
   await fillOpening()
   await waitFor(() =>
     expect(requests(fetchStub)).toEqual([
-      `POST ${OPENING} {"text":"רכב: הלוואה בסך 45,000 ₪","purpose":"רכב","amount":"45000","mortgage":false}`,
+      `POST ${OPENING} {"text":"הלוואה בסך 45,000 ₪","purpose":null,"amount":"45000","mortgage":false}`,
     ]),
   )
 })

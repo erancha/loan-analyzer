@@ -80,7 +80,14 @@ from loan_agent.application.check_tools import (
     track_statements,
 )
 from loan_agent.application.turn_state import turn_state
-from loan_agent.domain.models import Check, MortgageFolder, ReadingKind, TrackCheck, TypeWord
+from loan_agent.domain.models import (
+    PURPOSE_MAX_LENGTH,
+    Check,
+    MortgageFolder,
+    ReadingKind,
+    TrackCheck,
+    TypeWord,
+)
 from loan_agent.ports.events import TURN_STEP
 from loan_agent.ports.model_calls import RUN_CHECK_ID, RUN_USER_ID
 
@@ -271,8 +278,9 @@ class _Args(BaseModel):
 class SetLoanArgs(_Args):
     purpose: str | None = Field(
         default=None,
-        description="What the loan is for, in one or two Hebrew words: one of the page's purpose "
-        "choices when it fits, else the person's own words; omit when the person named none",
+        description="What the loan is for, in one or two Hebrew words of the person's, at most "
+        f"{PURPOSE_MAX_LENGTH} characters; it only names the check in the page's list. Omit when "
+        "the person named none",
     )
     amount: str = _money(
         "The loan the person needs, ₪: the amount they stated, or the price less their own capital"

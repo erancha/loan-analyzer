@@ -43,7 +43,13 @@ from fakes import (
     new_check,
     track_seed,
 )
-from loan_agent.domain.models import HELD_TERMS, Finances, LoanRequest, OptionSource
+from loan_agent.domain.models import (
+    HELD_TERMS,
+    PURPOSE_MAX_LENGTH,
+    Finances,
+    LoanRequest,
+    OptionSource,
+)
 from loan_agent.platform.api.checks import MAX_STATEMENT_BYTES
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
 from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin
@@ -559,11 +565,25 @@ def test_a_refused_opening_is_422_with_the_reason(world: World, client: TestClie
     assert check_id not in world.events.rows
 
 
-def test_an_opening_with_a_blank_purpose_or_no_amount_is_422(client: TestClient) -> None:
+def test_an_opening_with_no_goal_saves_the_loan_without_one(
+    world: World, client: TestClient
+) -> None:
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    check_id = client.post("/api/checks").json()["id"]
+
+    response = client.post(f"/api/checks/{check_id}/opening", json={**OPENING, "purpose": None})
+    world.drain(client)
+
+    assert response.status_code == 202
+    assert loan_of(world.checks.rows[check_id]) == LoanRequest(None, Decimal(45000))
+
+
+def test_an_opening_with_a_blank_or_long_goal_or_no_amount_is_422(client: TestClient) -> None:
     check_id = client.post("/api/checks").json()["id"]
     for body in (
         {**OPENING, "purpose": ""},
         {**OPENING, "purpose": "   "},
+        {**OPENING, "purpose": "א" * (PURPOSE_MAX_LENGTH + 1)},
         {**OPENING, "amount": "0"},
     ):
         assert client.post(f"/api/checks/{check_id}/opening", json=body).status_code == 422

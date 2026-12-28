@@ -115,9 +115,15 @@ class Finances:
 FIRST_PAYMENT_TARGET = Decimal(1000)
 
 
+# The longest goal a loan is saved with, so a check's title fits its row of the page's checks
+# list. A check saved before the limit may hold a longer one.
+PURPOSE_MAX_LENGTH = 12
+
+
 @dataclass(frozen=True)
 class LoanRequest:
-    """purpose is None until the person names one; amount is in ₪. mortgage marks the loan as a
+    """purpose is the loan's goal, a few words that only name the check, and None when the person
+    named none; amount is in ₪. mortgage marks the loan as a
     track of a mortgage, which may run longer than a consumer loan and is priced with no worst
     case."""
 

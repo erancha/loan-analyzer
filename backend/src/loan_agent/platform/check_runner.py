@@ -246,7 +246,7 @@ SCHEDULE_SHOWN_NOTE = (
 )
 # What the model's conversation records of the opening card.
 OPENING_CARD_ANSWERED = (
-    "The screen's opening card saved the loan, its purpose and amount, and showed the term "
+    "The screen's opening card saved the loan, its amount and any goal, and showed the term "
     "card. The person's answer to that card arrives as the next message."
 )
 # What the model's conversation records of the runner's shorter-term card, by its term.
@@ -814,15 +814,16 @@ class CheckRunner:
         user: User,
         check_id: str,
         text: str,
-        purpose: str,
+        purpose: str | None,
         amount: Decimal,
         *,
         mortgage: bool,
     ) -> None:
-        """The opening card's goal, amount and loan kind: the loan is saved before the message is
-        stored, and the term card answers it with no model call. It raises as send does, the cap
-        aside, FolderHoldsNoLoanError for a mortgage folder, and ToolError for a check that
-        already holds a loan or a loan set_loan refuses; nothing is recorded then."""
+        """The opening card's amount, loan kind and goal, None when the person typed none: the
+        loan is saved before the message is stored, and the term card answers it with no model
+        call. It raises as send does, the cap aside, FolderHoldsNoLoanError for a mortgage
+        folder, and ToolError for a check that already holds a loan or a loan set_loan refuses;
+        nothing is recorded then."""
         tools = CheckTools(user.id, check_id, self._tool_deps)
 
         async def save_loan() -> None:

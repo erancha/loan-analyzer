@@ -357,10 +357,10 @@ test("the demo fills the opening card before its loan, and types the card's line
     emphasisMs: 0,
   }
   const timed = createDemoBackend({ events, source: null }, paced, noEntry)
-  // The empty card shows for the pause; its goal is ticked a tap's moment after the sign, its five
-  // digits typed, and it stays a moment before the sign on its send button, which sends as long
-  // after. The typed message's sixteen keys stay in its box as long, and are sent the same way.
-  const opening = 100 + 20 + 50 + 4 * 10 + 700 + 20
+  // The empty card shows for the pause; its loan type is ticked a tap's moment after the sign, its
+  // five digits and its goal's three letters typed, and it stays a moment before the sign on its
+  // send button, which sends as long after. The typed message's sixteen keys stay in its box as long, and are sent the same way.
+  const opening = 100 + 20 + 50 + 4 * 10 + 50 + 2 * 10 + 700 + 20
   const message = 100 + 15 * 10 + 700 + 20
   expect(timed.totalMs).toBe(opening + 3 * 100 + message)
 
@@ -369,7 +369,7 @@ test("the demo fills the opening card before its loan, and types the card's line
     return () => shown.push('cleared')
   })
   await vi.waitFor(() => expect(shown.at(-1)).toBe('cleared'))
-  expect(shown.slice(0, 9)).toEqual([
+  expect(shown.slice(0, 12)).toEqual([
     { points: { tick: 0, within: '.opening-card' } },
     { tick: 0, within: '.opening-card' },
     { box: 'סכום ההלוואה', value: '2' },
@@ -377,6 +377,9 @@ test("the demo fills the opening card before its loan, and types the card's line
     { box: 'סכום ההלוואה', value: '290' },
     { box: 'סכום ההלוואה', value: '2900' },
     { box: 'סכום ההלוואה', value: '29000' },
+    { box: 'מטרה (לא חובה)', value: 'ר' },
+    { box: 'מטרה (לא חובה)', value: 'רכ' },
+    { box: 'מטרה (לא חובה)', value: 'רכב' },
     { points: { sends: '.opening-card' } },
     { box: 'הודעה לעוזר', value: 'מ' },
   ])
@@ -410,8 +413,8 @@ test('a replay that starts midway has played what was due, and fills a form from
       userMessage(5, 'מה עם 48 חודשים?'),
     ]
     const paced = { ...PACE, pauseMs: 100, quietMs: 100, keyMs: 10, fieldMs: 50, entryMs: 700 }
-    // The opening card is sent at 890 and the turn ends at 1190; the message's keys start at 1290,
-    // so 1300 lands on its second key.
+    // The opening card is sent at 960 and the turn ends at 1260; the message's keys start at 1360,
+    // so 1370 lands on its second key.
     const backend = createDemoBackend(
       { events, source: null },
       paced,
@@ -419,9 +422,9 @@ test('a replay that starts midway has played what was due, and fills a form from
         shown.push(entry)
         return () => {}
       },
-      1300,
+      1370,
     )
-    expect(backend.clock.elapsed()).toBe(1190)
+    expect(backend.clock.elapsed()).toBe(1260)
     const [summary] = (await (await backend.fetch('/api/account-data')).json()).checks
     expect(summary).toMatchObject({
       loan: { amount: '29000' },

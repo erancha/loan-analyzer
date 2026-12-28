@@ -163,7 +163,7 @@ export function saveFinances(checkId: string, update: Partial<Finances>): Promis
 export function sendOpening(
   id: string,
   text: string,
-  purpose: string,
+  purpose: string | null,
   amount: string,
   mortgage: boolean,
 ): Promise<void> {

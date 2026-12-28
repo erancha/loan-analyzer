@@ -382,7 +382,7 @@ fieldset.field.changed {
   color: var(--mute);
 }
 
-/* One panel per thing the person decides: the goal, and the amount with the way to enter it. */
+/* One panel per thing the person gives: the type of loan, its amount, and its goal. */
 .opening-panel {
   margin: 8px 0;
   padding: 8px 10px;
@@ -472,6 +472,13 @@ fieldset.field.changed {
   margin: 4px 0;
   color: var(--mute);
   font-size: 0.85rem;
+}
+
+/* The goal's hint, with the count of its characters at the row's other end. */
+.opening-goal-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 /* The plan form's tick that opens a bank's offer. */

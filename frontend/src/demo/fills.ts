@@ -30,8 +30,9 @@ import {
   offerKindBox,
   offerRateBox,
   OPENING_AMOUNT_LABEL,
-  OPENING_PURPOSE_CHOICES,
-  PURPOSE_CHOICES,
+  OPENING_GOAL_LABEL,
+  OPENING_TYPE_CHOICES,
+  REGULAR_TYPE,
   questionLabel,
   STAY_CHOICE,
   TERM_BOX_LABEL,
@@ -209,7 +210,7 @@ export function fillOf(
   const [first] = batch
   if (first.type === 'mortgage.folder') {
     const goal: Action = {
-      tick: OPENING_PURPOSE_CHOICES.indexOf(MORTGAGE_PURPOSE),
+      tick: OPENING_TYPE_CHOICES.indexOf(MORTGAGE_PURPOSE),
       within: '.opening-card',
     }
     return { entries: [goal], emptied: false, sent: { sends: '.opening-card' } }
@@ -224,11 +225,11 @@ export function fillOf(
   }
   if (first.type === 'loan.set' && state.messages.length === 0) {
     const { purpose, amount } = first.data
-    if (purpose === null) throw new Error('the opening card sends a loan with its goal')
     const entries: Action[] = [
-      { tick: PURPOSE_CHOICES.indexOf(purpose), within: '.opening-card' },
+      { tick: OPENING_TYPE_CHOICES.indexOf(REGULAR_TYPE), within: '.opening-card' },
       { box: OPENING_AMOUNT_LABEL, value: amount },
     ]
+    if (purpose !== null) entries.push({ box: OPENING_GOAL_LABEL, value: purpose })
     return { entries, emptied: false, sent: { sends: '.opening-card' } }
   }
   const settled = batch.find((event) => event.type === 'offer.settled')

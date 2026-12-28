@@ -26,14 +26,14 @@ const noEntry = () => () => {}
 // The earlier folder's row in the checks list, reached on a phone through the list's tab.
 const EARLIER_OPENED = [
   { press: TABS[0].label, within: '.tab-bar' },
-  { press: "משכנתא - בנק א'", within: '.checks-list' },
+  { press: "משכנתא · בנק א'", within: '.checks-list' },
 ]
 
 // The planned folder's row, the list's first, which the replay returns to at its end, and then
 // the list's tab again, so a phone ends on the list of both folders.
 const PLANNED_OPENED = [
   { press: TABS[0].label, within: '.tab-bar' },
-  { press: "משכנתא - בנק א'", within: '.checks-list .check-entry:first-child' },
+  { press: "משכנתא · בנק א'", within: '.checks-list .check-entry:first-child' },
   { press: TABS[0].label, within: '.tab-bar' },
 ]
 
@@ -214,7 +214,7 @@ test("driving, the gestures end with a press on the earlier folder's row, then o
   const run = driven()
   await driveToEnd(run)
   const targets = run.asked.map(({ target }) => target)
-  expect(targets[0]).toEqual({ tick: 2, within: '.opening-card' })
+  expect(targets[0]).toEqual({ tick: 1, within: '.opening-card' })
   expect(targets).toContainEqual({ box: MORTGAGE_PLAN_FORM.offer.lender, value: "בנק א'" })
   expect(targets.slice(-6)).toEqual([
     { sends: '.plan-form' },

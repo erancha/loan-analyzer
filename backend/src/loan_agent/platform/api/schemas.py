@@ -23,6 +23,7 @@ from loan_agent.application.tool_arguments import (
     MIN_TERM,
 )
 from loan_agent.domain.models import (
+    PURPOSE_MAX_LENGTH,
     AwaitingOffer,
     CeilingSource,
     Check,
@@ -486,10 +487,10 @@ class ChatMessage(BaseModel):
 
 
 class Opening(Message):
-    """The opening card's goal and amount, and whether the loan is a track of a mortgage, with
-    the line that tells them."""
+    """The opening card's amount, its goal when the person typed one, and whether the loan is a
+    track of a mortgage, with the line that tells them."""
 
-    purpose: str = Field(min_length=1)
+    purpose: str | None = Field(min_length=1, max_length=PURPOSE_MAX_LENGTH)
     amount: Decimal = Field(gt=0)
     mortgage: bool
 

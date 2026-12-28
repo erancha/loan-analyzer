@@ -87,6 +87,7 @@ from loan_agent.domain.errors import AwaitingOfferNotFoundError
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
     HELD_TERMS,
+    PURPOSE_MAX_LENGTH,
     AwaitingOffer,
     Check,
     LoanRequest,
@@ -299,6 +300,18 @@ async def test_set_loan_without_a_purpose_keeps_it_none(world: World) -> None:
     await world.tools.set_loan(None, 100000)
 
     assert loan_of(await world.check()) == LoanRequest(None, Decimal(100000))
+
+
+async def test_set_loan_takes_a_goal_of_the_longest_length_and_refuses_a_longer_one(
+    world: World,
+) -> None:
+    with pytest.raises(ToolError, match=f"longer than {PURPOSE_MAX_LENGTH} characters"):
+        await world.tools.set_loan("א" * (PURPOSE_MAX_LENGTH + 1), "100000")
+    assert loan_of(await world.check()) is None
+
+    longest = "א" * PURPOSE_MAX_LENGTH
+    await world.tools.set_loan(f" {longest} ", "100000")
+    assert loan_of(await world.check()) == LoanRequest(longest, Decimal(100000))
 
 
 async def test_set_loan_refuses_an_amount_below_the_minimum(world: World) -> None:

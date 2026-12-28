@@ -14,10 +14,14 @@ test('the car-loan recording holds seven sends', () => {
   expect(fills).toHaveLength(7)
 })
 
-test('the opening card is filled with the goal and the amount', () => {
+test('the opening card is filled with the loan type, the amount and the goal', () => {
   expect(fills[0]?.sent).toEqual({ sends: '.opening-card' })
   expect(fills[0]?.entries.some((entry) => 'tick' in entry)).toBe(true)
-  expect(boxes(0).map((box) => box.value)).toEqual(['150000'])
+  expect(fills[0]?.entries[0]).toEqual({ tick: 0, within: '.opening-card' })
+  expect(boxes(0)).toEqual([
+    { box: 'סכום ההלוואה', value: '150000' },
+    { box: 'מטרה (לא חובה)', value: 'רכב' },
+  ])
 })
 
 test('an offer typed while the term card waits is typed into the chat box', () => {

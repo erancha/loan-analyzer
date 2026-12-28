@@ -37,7 +37,7 @@ import {
   NOT_A_NUMBER,
   NOT_AN_OFFER,
   PAYMENT_PLANNING,
-  PURPOSE_CHOICES,
+  GOAL_MAX_LENGTH,
   questionHint,
   questionLabel,
   questionText,
@@ -151,17 +151,17 @@ function initialDraft(question: FieldQuestion, finances: Finances | null): strin
 
 /** Whether the control has a text box, answered with the confirm button, besides any taps. */
 function takesText(question: FieldQuestion): boolean {
-  if (question.offer_clone === true || question.field === 'purpose') return false
+  if (question.offer_clone === true) return false
   return question.field !== null || question.choices === null
 }
 
 /**
- * Whether the bubble shows a skip. A question with choices of its own (the purpose, the clone
- * offer, or a free question the model gave choices) leaves the person the chat box for any other
+ * Whether the bubble shows a skip. A question with choices of its own (the clone offer, or a
+ * free question the model gave choices) leaves the person the chat box for any other
  * answer, and a skip there only makes the model ask again.
  */
 function offersSkip(question: FieldQuestion): boolean {
-  if (question.offer_clone === true || question.field === 'purpose') return false
+  if (question.offer_clone === true) return false
   return !(question.field === null && question.choices !== null)
 }
 
@@ -653,8 +653,7 @@ function FieldBubble({
   }
 
   function typedAnswer(field: QuestionField | null): Answer | null {
-    if (field === 'purpose') throw new Error('the purpose question has no text box')
-    if (field === null) {
+    if (field === null || field === 'purpose') {
       const text = draft.trim()
       return text === '' ? null : reply(text)
     }
@@ -713,7 +712,16 @@ function FieldBubble({
       )
     }
     if (field === 'purpose') {
-      return choiceButtons(PURPOSE_CHOICES)
+      return (
+        <input
+          type="text"
+          aria-label={label}
+          aria-describedby={describedBy}
+          maxLength={GOAL_MAX_LENGTH}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+      )
     }
     return <MoneyBox label={label} describedBy={describedBy} value={draft} onChange={setDraft} />
   }

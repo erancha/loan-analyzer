@@ -127,7 +127,7 @@ The mortgage demo's recording is a folder with the tracks loaded in it, each a c
 events, and an earlier folder: the same mortgage and offer planned under a lower ceiling, finished,
 with its own tracks. The earlier folder is in the checks list from the replay's start, dated a day
 before it, so the list shows both plans' payments and totals one under the other. The replay has
-four steps. The opening card makes the folder: the mortgage goal and "המשך". The folder's note
+four steps. The opening card makes the folder: the mortgage type and "המשך". The folder's note
 then opens the plan form, which is filled step by step, the amount first and the bank's offer last,
 and "שמירה" brings the tracks and their comparison with the averages; the plan's send is read from
 the turn's `mortgage.planned` event (`demo/fills.ts`). The third step opens
@@ -356,27 +356,30 @@ the check is archived, the fields show but take no edit.
 
 A check the person has not started, with nothing in its conversation, shows only the opening card
 (`check/OpeningCard.tsx`), titled "פרטי ההלוואה": no chat box and no chips. In the account's only
-check, a grey line under the title says that the card settles what the loan is for and how much it
-is, and that the next steps compare real offers or learn from sample ones; a person who has another
-check has read it. The card has two panels, one per thing the person decides. The first asks for the
-goal, one tap among רכב, אחר (whose hover tooltip names what it covers) and משכנתא (whose hover
-tooltip offers planning a new mortgage or checking the tracks of one already held). The second, with
-המשך under it, shows once a goal is chosen and stays. It asks for the amount in one box, "סכום
-ההלוואה". Each goal is a button as wide as its share of the row, filled when chosen; its radio input
-stays in the page, out of sight, for the keyboard and screen readers. An amount box groups its
-digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the caret after
-the digit it followed. The card is as wide as the chat allows, up to 26rem. המשך is enabled only
-while the amount is valid: an amount outside 10,000 to 10,000,000 ₪ is marked once the person
-leaves its box. A valid card goes once to `POST /api/checks/<id>/opening` with the goal,
-the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪"; the agent saves the loan and
-answers with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any
-other failure shows the page's notice. With the משכנתא goal chosen the card asks for no amount,
-since a mortgage the person holds has none to ask for, and המשך makes the check a mortgage folder
-(`POST /api/checks/<id>/folder`), a check with no loan where the person loads the mortgage they hold
-from its payoff statement or plans a new one. The checks list is refreshed after it. A check that is
-no longer new, as another tab may have made it, is refused with a 409, which is logged and leaves
-the button enabled. Once the check has events, the conversation and its chat box take the card's
-place; a check the list marks as a folder never shows the card.
+check, a grey line under the title says that the card settles the type of loan and its amount, and
+that the next steps compare real offers or learn from sample ones; a person who has another check
+has read it. The card has one panel per thing the person gives. The first, "סוג ההלוואה", asks for
+the type of loan, one tap between רגילה (whose hover tooltip says it is one loan for any goal) and
+משכנתא (whose hover tooltip offers planning a new mortgage or checking the tracks of one already
+held). For a regular loan two more panels, with המשך under them, show once the type is chosen and
+stay. One asks for the amount in one box, "סכום ההלוואה". The other, "מטרה (לא חובה)", takes the
+loan's goal: up to 12 characters that only name the check in the checks list, with a count of the
+characters typed, and it may stay empty. Each type is a button as wide as its share of the row,
+filled when chosen; its radio input stays in the page, out of sight, for the keyboard and screen
+readers. An amount box groups its digits by thousands as the person types
+(`check/GroupedAmountInput.tsx`), keeping the caret after the digit it followed. The card is as wide
+as the chat allows, up to 26rem. המשך is enabled only while the amount is valid: an amount outside
+10,000 to 10,000,000 ₪ is marked once the person leaves its box. A valid card goes once to `POST
+/api/checks/<id>/opening` with the goal or null, the amount as a decimal string and the line "רכב:
+הלוואה בסך 45,000 ₪", or "הלוואה בסך 45,000 ₪" with no goal; the agent saves the loan and answers
+with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any other
+failure shows the page's notice. With the משכנתא type chosen the card asks for no amount, since a
+mortgage the person holds has none to ask for, and המשך makes the check a mortgage folder (`POST
+/api/checks/<id>/folder`), a check with no loan where the person loads the mortgage they hold from
+its payoff statement or plans a new one. The checks list is refreshed after it. A check that is no
+longer new, as another tab may have made it, is refused with a 409, which is logged and leaves the
+button enabled. Once the check has events, the conversation and its chat box take the card's place;
+a check the list marks as a folder never shows the card.
 
 The chat box is one rounded box: the text on top and, under it, a row that ends in the round
 send button. The text is two rows tall when empty and grows up to five, so a chip's sentence
@@ -437,16 +440,15 @@ follow one rule, `comparesOptions` in `check/card.ts`, which the server mirrors 
 
 When the model asks a question, `check/QuestionBubble.tsx` renders it as an assistant bubble with
 the lead-in and the field's label. While the question is live it also shows a hint, a control fitted
-to the field (a text box for an amount, tap choices for a purpose), a confirm button for typed
-answers and a skip button. The ceiling question also has a "תכנון ההחזר" button, which the agent
-takes as a request for help: it asks for the two finances figures instead. The ceiling question
-the runner asks after the person's change to the loan left the recommendation above the ceiling
-opens with a line naming the new highest payment and the ceiling, and its box starts at that
-payment. Its skip goes to `POST /api/checks/<id>/unanswered`, which stores it and answers
-nothing, so the person goes on in the chat as they choose. A question with choices of its own
-(the purpose, a free question the model gave choices, or the clone offer) has no skip, since the
-chat box takes any other answer and a skip only gets the question asked again. A closed question
-shows only the text.
+to the field (a box for an amount, a text box of up to 12 characters for a goal), a confirm button
+for typed answers and a skip button. The ceiling question also has a "תכנון ההחזר" button, which the
+agent takes as a request for help: it asks for the two finances figures instead. The ceiling
+question the runner asks after the person's change to the loan left the recommendation above the
+ceiling opens with a line naming the new highest payment and the ceiling, and its box starts at that
+payment. Its skip goes to `POST /api/checks/<id>/unanswered`, which stores it and answers nothing,
+so the person goes on in the chat as they choose. A question with choices of its own (a free
+question the model gave choices, or the clone offer) has no skip, since the chat box takes any other
+answer and a skip only gets the question asked again. A closed question shows only the text.
 
 The term card is a question of its own kind, a calculation the person tunes. Its title leads with
 the payment a term was worked out from, the figure most people come with, then the term ("החזר חודשי
@@ -776,24 +778,24 @@ goes with the last one.
 
 ## Refreshing the checks list
 
-The list titles each check by its loan, "<purpose> - הלוואה בסך <amount>₪", with "אחר" for a loan
-with no purpose, "משכנתא - מסלול בסך <amount>₪" for a mortgage check, "משכנתא - <bank>" for a
-mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`), and
-"בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
-"דוגמא" chip when that recommendation names only examples, whether it holds a ceiling or the
-person told a figure, and
-whether it is archived, so a turn can change it. The page loads it on start and after it creates a
-check. It refetches it when a turn this page started has ended, and after a finances save. The
-reducer counts a turn end when a running turn goes idle. The page records that count when a send is
-accepted and refetches once when the count passes it, so the replay of old turns on opening a check,
-and a turn another tab started, change nothing. A turn the page did not start, such as a clone's
-first turn, which the shell sends before it opens the clone, is caught by a second rule: once the
-stream has events and no turn runs, a list entry whose loan, term, recommendation, finances flag or
-number of awaiting offers differs from the check's own events is refetched. A third rule refetches
-the list once when the tracks of the person's existing mortgage were added to checks of their own
-while the check is open, by a `mortgage_tracks.added` stored after the page opened (`storedSince` of
-`check/events.ts`); one replayed from before is already listed. Refetches are numbered when sent,
-and an answer older than one already applied is dropped.
+The list titles each check by its loan, "<goal> · הלוואה רגילה · <amount> ₪", or "הלוואה רגילה ·
+<amount> ₪" for a loan with no goal (or with "אחר" or "כללי", which a check opened while the card
+asked for a goal may hold), "משכנתא · מסלול · <amount> ₪" for a mortgage check, "משכנתא · <bank>"
+for a mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`),
+and "בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
+"דוגמא" chip when that recommendation names only examples, whether it holds a ceiling or the person
+told a figure, and whether it is archived, so a turn can change it. The page loads it on start and
+after it creates a check. It refetches it when a turn this page started has ended, and after a
+finances save. The reducer counts a turn end when a running turn goes idle. The page records that
+count when a send is accepted and refetches once when the count passes it, so the replay of old
+turns on opening a check, and a turn another tab started, change nothing. A turn the page did not
+start, such as a clone's first turn, which the shell sends before it opens the clone, is caught by a
+second rule: once the stream has events and no turn runs, a list entry whose loan, term,
+recommendation, finances flag or number of awaiting offers differs from the check's own events is
+refetched. A third rule refetches the list once when the tracks of the person's existing mortgage
+were added to checks of their own while the check is open, by a `mortgage_tracks.added` stored after
+the page opened (`storedSince` of `check/events.ts`); one replayed from before is already listed.
+Refetches are numbered when sent, and an answer older than one already applied is dropped.
 
 A person who holds both mortgage checks and others has a "משכנתאות" checkbox beside the list's
 heading. Ticked, it leaves only the mortgage checks in the list, mortgage folders among them, live

@@ -34,7 +34,7 @@ test('a box missing from the page throws, naming it', () => {
   expect(() => fillBox({ box: 'אין כזה', value: '1' })).toThrow('אין כזה')
 })
 
-test("ticks the opening card's goal and types its amount, which enables its button", () => {
+test("ticks the opening card's loan type and types its amount and goal, which enables its button", () => {
   render(
     <OpeningCard
       onSubmit={() => Promise.resolve(true)}
@@ -44,8 +44,10 @@ test("ticks the opening card's goal and types its amount, which enables its butt
   )
   fillBox({ tick: 0, within: '.opening-card' })
   fillBox({ box: 'סכום ההלוואה', value: '45000' })
+  fillBox({ box: 'מטרה (לא חובה)', value: 'רכב' })
 
-  expect(screen.getByRole('radio', { name: 'רכב' })).toBeChecked()
+  expect(screen.getByRole('radio', { name: 'רגילה' })).toBeChecked()
+  expect(screen.getByRole('textbox', { name: 'מטרה (לא חובה)' })).toHaveValue('רכב')
   expect(screen.getByRole('textbox', { name: 'סכום ההלוואה' })).toHaveValue('45,000')
   expect(screen.getByRole('button', { name: 'המשך' })).toBeEnabled()
 })

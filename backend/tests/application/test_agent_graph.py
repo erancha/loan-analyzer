@@ -80,6 +80,7 @@ from loan_agent.application.check_tools import (
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
     HELD_TERMS,
+    PURPOSE_MAX_LENGTH,
     Finances,
     LoanRequest,
     OptionSource,
@@ -490,13 +491,19 @@ def test_system_prompt_names_the_same_loan_sources_as_the_page() -> None:
     assert match[1] in SYSTEM_PROMPT
 
 
-def test_system_prompt_names_the_same_purpose_choices_as_the_page() -> None:
+def test_the_page_the_prompt_and_the_tool_hold_a_goal_to_the_same_length() -> None:
     copy = (Path(__file__).parents[3] / "frontend/src/check/copy.ts").read_text(encoding="utf-8")
-    match = re.search(r"PURPOSE_CHOICES = \[(.+)\]", copy)
+    match = re.search(r"GOAL_MAX_LENGTH = (\d+)", copy)
     assert match is not None
-    choices = re.findall(r"'([^']+)'", match[1])
-    assert choices
-    assert ", ".join(f"'{choice}'" for choice in choices) in SYSTEM_PROMPT
+    assert int(match[1]) == PURPOSE_MAX_LENGTH
+    assert f"עד {PURPOSE_MAX_LENGTH} תווים" in SYSTEM_PROMPT
+    assert f"at most {PURPOSE_MAX_LENGTH} characters" in str(
+        SetLoanArgs.model_fields["purpose"].description
+    )
+
+
+def test_system_prompt_quotes_the_opening_line_with_and_without_a_goal() -> None:
+    assert '"רכב: הלוואה בסך 45,000 ₪", "הלוואה בסך 45,000 ₪"' in SYSTEM_PROMPT
 
 
 def test_system_prompt_and_track_schema_say_a_margin_under_prime_is_negative() -> None:

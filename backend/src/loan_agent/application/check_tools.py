@@ -82,6 +82,7 @@ from loan_agent.domain.errors import AwaitingOfferNotFoundError, FinancesError, 
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
     HELD_TERMS,
+    PURPOSE_MAX_LENGTH,
     AwaitingOffer,
     BorrowingCheck,
     Check,
@@ -528,7 +529,8 @@ class CheckTools:
         """Saves the loan, and the payment ceiling as stated when the person named one with it,
         so a ceiling in the message that states the loan is saved before the term card proposes
         a term. Everything is checked before anything is saved, and a mortgage folder refuses
-        every loan. mortgage is given by the opening card alone; left out, the loan stays what
+        every loan. A goal is saved trimmed, and one longer than PURPOSE_MAX_LENGTH is refused.
+        mortgage is given by the opening card alone; left out, the loan stays what
         the check holds, a consumer loan when it holds none.
 
         A recommendation and an option hold for the loan amount they were made for, so a new
@@ -540,8 +542,15 @@ class CheckTools:
         no lender is asked: the new amount corrects a misread figure. Every offer saved again is
         priced before anything is written, so an engine refusal leaves the check as it was."""
         check = _require_borrowing(await self._check())
-        if purpose is not None and not purpose.strip():
-            raise ToolError("purpose is empty; omit it when the person named no purpose")
+        if purpose is not None:
+            purpose = purpose.strip()
+            if not purpose:
+                raise ToolError("purpose is empty; omit it when the person named no purpose")
+            if len(purpose) > PURPOSE_MAX_LENGTH:
+                raise ToolError(
+                    f"purpose is longer than {PURPOSE_MAX_LENGTH} characters; shorten it to a "
+                    "word or two of the person's, or omit it"
+                )
         current = check.loan if isinstance(check, LoanCheck) else None
         if mortgage is None:
             mortgage = current is not None and current.mortgage

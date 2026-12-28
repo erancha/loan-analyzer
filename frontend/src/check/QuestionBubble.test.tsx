@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
 import type { Finances, Question, TermBasis } from '../api/types.ts'
-import { PAYMENT_PLANNING, termRange, type TermRange } from './copy.ts'
+import { GOAL_MAX_LENGTH, PAYMENT_PLANNING, termRange, type TermRange } from './copy.ts'
 import { MARKET_RATES, finances } from '../test/fixtures.ts'
 import { wholeText } from '../test/wholeText.ts'
 import type { QuestionEntry } from './events.ts'
@@ -130,7 +130,7 @@ it('a fixed expenses answer is saved before its line is sent', async () => {
   })
 })
 
-it('a purpose choice sends no finances save', async () => {
+it('a typed goal, held to its length, sends no finances save', async () => {
   const user = userEvent.setup()
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
@@ -151,12 +151,14 @@ it('a purpose choice sends no finances save', async () => {
       onClone={vi.fn()}
     />,
   )
-  await user.click(screen.getByRole('button', { name: 'רכב' }))
+  const box = screen.getByRole('textbox', { name: 'מה רוצים לקנות?' })
+  expect(box).toHaveAttribute('maxlength', String(GOAL_MAX_LENGTH))
+  await user.type(box, 'רכב')
+  await user.click(screen.getByRole('button', { name: 'אישור' }))
   expect(onAnswer).toHaveBeenCalledWith({ line: 'מה רוצים לקנות? רכב', update: null })
 })
 
-it('a loan with no particular purpose is a choice, with no text box', async () => {
-  const user = userEvent.setup()
+it('the goal question has no choices, and may be skipped', async () => {
   const onAnswer = vi.fn().mockResolvedValue(true)
   render(
     <QuestionBubble
@@ -176,11 +178,10 @@ it('a loan with no particular purpose is a choice, with no text box', async () =
       onClone={vi.fn()}
     />,
   )
-  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'אישור' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'דילוג' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'אחר' }))
-  expect(onAnswer).toHaveBeenCalledWith({ line: 'מה רוצים לקנות? אחר', update: null })
+  expect(screen.queryByRole('button', { name: 'רכב' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'דילוג' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'אחר' })).not.toBeInTheDocument()
+  expect(onAnswer).not.toHaveBeenCalled()
 })
 
 it('a loan amount answer is a shekel line without a finances save', async () => {

@@ -315,20 +315,20 @@ answer on the card does. `serverSamples.test.ts` proves which wordings count as 
 sample and as the offer chip's sentence.
 
 **Question bubble.** `QuestionBubble.test.tsx` proves each control and the line it sends: a money
-answer saved and sent, a loan amount sent without a save, purpose choices with no text box, free
-questions with and without choices, the skip line, and the ceiling question's "תכנון ההחזר". The
-term card opens on the maximum payment at the check's ceiling with no term box and no "תכנון ההחזר",
-turns to the term on a confirm with the box empty, waits for three digits once an amount is typed,
-asks for a card from a new payment, confirms its term when the check's ceiling is left as it is,
-shows the term box at the card's term once the term is chosen, confirms a typed term, refuses one
-outside 6 to 84 months, and sends its own line when skipped. Its title leads with the payment, is
-titled "אפשר לקצר" with what it saves on a suggested shorter term, and its excess when a near miss,
-whose card opens on that payment and confirms its term with it as the new ceiling; a card stored
-without a basis shows its term line alone. The terms card lists each term with its payment today and
-in the worst window, marks a payment above the ceiling while keeping its term a choice, confirms a
-chosen term as the term card does, and keeps its table without buttons once answered. It also proves
-that a refused save or a non-number keeps the question open with its reason, and that a closed
-bubble shows only the question.
+answer saved and sent, a loan amount sent without a save, a goal typed in a box held to its length,
+free questions with and without choices, the skip line, and the ceiling question's "תכנון ההחזר".
+The term card opens on the maximum payment at the check's ceiling with no term box and no "תכנון
+ההחזר", turns to the term on a confirm with the box empty, waits for three digits once an amount is
+typed, asks for a card from a new payment, confirms its term when the check's ceiling is left as it
+is, shows the term box at the card's term once the term is chosen, confirms a typed term, refuses
+one outside 6 to 84 months, and sends its own line when skipped. Its title leads with the payment,
+is titled "אפשר לקצר" with what it saves on a suggested shorter term, and its excess when a near
+miss, whose card opens on that payment and confirms its term with it as the new ceiling; a card
+stored without a basis shows its term line alone. The terms card lists each term with its payment
+today and in the worst window, marks a payment above the ceiling while keeping its term a choice,
+confirms a chosen term as the term card does, and keeps its table without buttons once answered. It
+also proves that a refused save or a non-number keeps the question open with its reason, and that a
+closed bubble shows only the question.
 
 **Check page.** `CheckPage.test.tsx` replays a recorded conversation into all three panes and proves
 sending, the cap notice with the local time on a 429, the silent 409, the clone offer's two choices

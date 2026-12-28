@@ -116,6 +116,10 @@ const FORMS: Form[] = [
     say: ({ purpose, amount }) => SPOKEN.opening(purpose, amount),
   },
   {
+    shape: shapeOf(openingLine(null, AMOUNT, false), { amount: [SHEKELS, SHEKEL_FIGURE] }),
+    say: ({ amount }) => SPOKEN.opening(null, amount),
+  },
+  {
     shape: shapeOf(openingLine(TEXT, AMOUNT, true), { amount: [SHEKELS, SHEKEL_FIGURE] }),
     say: ({ amount }) => SPOKEN.mortgageOpening(amount),
   },

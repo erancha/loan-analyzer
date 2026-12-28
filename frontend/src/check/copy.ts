@@ -289,14 +289,20 @@ export function loanNoun(mortgage: boolean): string {
   return mortgage ? 'מסלול במשכנתא' : 'הלוואה'
 }
 
-/** A check's title in the checks list: its purpose, or the general label, and its amount; a
- * mortgage check is of one track, so its title says track where a loan's says loan. */
-export function checkTitle(loan: LoanRequest): string {
-  if (loan.mortgage) return `${MORTGAGE_PURPOSE} - מסלול ${loanAmountText(loan)}`
-  return `${loan.purpose ?? GENERAL_PURPOSE} - ${loanNoun(false)} ${loanAmountText(loan)}`
-}
+/** How a check of one loan is named, as against a mortgage. */
+const REGULAR_LOAN = 'הלוואה רגילה'
 
-const loanAmountText = (loan: LoanRequest) => `בסך ${formatAmount(loan.amount)}₪`
+/** The parts of a check's title as one line, set apart by middle dots. */
+const titled = (...parts: string[]) => parts.join(' · ')
+
+/** A check's title in the checks list. A loan's is its goal when it has one, the kind of loan and
+ * the amount; a mortgage check is of one track, and its title says so. */
+export function checkTitle(loan: LoanRequest): string {
+  const amount = formatShekels(loan.amount)
+  if (loan.mortgage) return titled(MORTGAGE_PURPOSE, 'מסלול', amount)
+  const goal = goalOf(loan.purpose)
+  return goal === null ? titled(REGULAR_LOAN, amount) : titled(goal, REGULAR_LOAN, amount)
+}
 
 export const UNTITLED_CHECK = 'בדיקה חדשה'
 
@@ -306,7 +312,7 @@ export const UNTITLED_CHECK = 'בדיקה חדשה'
 export function listedTitle(check: Titled): string {
   switch (check.kind) {
     case 'folder':
-      return check.lender === null ? FOLDER_TITLE : `${FOLDER_TITLE} - ${check.lender}`
+      return check.lender === null ? FOLDER_TITLE : titled(FOLDER_TITLE, check.lender)
     case 'new':
       return UNTITLED_CHECK
     case 'loan':
@@ -533,22 +539,30 @@ export function sendFailed(message: string): string {
   return `ההודעה לא נשלחה: ${message}`
 }
 
-/** The purpose a loan without one is titled by; also the last purpose choice. */
-export const GENERAL_PURPOSE = 'אחר'
-/** The goals a stored check may hold for a loan with no goal of its own: the general goal, and
- * 'כללי', which checks opened under that word keep. */
-const GENERAL_PURPOSES = [GENERAL_PURPOSE, 'כללי']
-export const PURPOSE_CHOICES = ['רכב', GENERAL_PURPOSE]
-/** The goal that makes the check one of a track of a mortgage. */
-export const MORTGAGE_PURPOSE = 'משכנתא'
-/** The hover tooltip of a goal on the opening card that has one: what the general goal covers,
- * and that a mortgage is checked one track at a time. */
-export const OPENING_PURPOSE_HINTS: Record<string, string> = {
-  [GENERAL_PURPOSE]: 'חו"ל, שיפוץ, חתונה וכיו"ב',
-  [MORTGAGE_PURPOSE]: 'תכנון משכנתא חדשה, או בדיקת המסלולים של משכנתא קיימת',
+/** The goals a stored check may hold for a loan with no goal of its own: the words the opening
+ * card's general choice saved while the card asked for a goal. */
+const GENERAL_PURPOSES = ['אחר', 'כללי']
+
+/** The goal a loan is named by; null when it has none, or holds a stored general one. */
+function goalOf(purpose: string | null): string | null {
+  return purpose === null || GENERAL_PURPOSES.includes(purpose) ? null : purpose
 }
-/** The goals on the opening card. */
-export const OPENING_PURPOSE_CHOICES = [...PURPOSE_CHOICES, MORTGAGE_PURPOSE]
+
+/** The longest goal a loan takes, so a check's title fits its row of the checks list; the agent's
+ * PURPOSE_MAX_LENGTH, in backend/src/loan_agent/domain/models.py. */
+export const GOAL_MAX_LENGTH = 12
+/** The opening card's type of one loan for any goal. */
+export const REGULAR_TYPE = 'רגילה'
+/** The opening card's type that makes the check a mortgage folder; also the goal a check of one
+ * mortgage track holds. */
+export const MORTGAGE_PURPOSE = 'משכנתא'
+/** The loan types on the opening card. */
+export const OPENING_TYPE_CHOICES = [REGULAR_TYPE, MORTGAGE_PURPOSE]
+/** The hover tooltip of each loan type on the opening card. */
+export const OPENING_TYPE_HINTS: Record<string, string> = {
+  [REGULAR_TYPE]: 'הלוואה אחת לכל מטרה: רכב, שיפוץ, חתונה וכיו"ב.',
+  [MORTGAGE_PURPOSE]: 'תכנון משכנתא חדשה, או בדיקת המסלולים של משכנתא קיימת.',
+}
 export const SKIP = 'דילוג'
 export const FOLDER_TITLE = MORTGAGE_PURPOSE
 /** The words of the folder note that open and close its form, which plans a new mortgage. */
@@ -688,6 +702,9 @@ export const EXPENSES_HINT =
   'מה שיוצא ממך כל חודש: שכר דירה, מזון וקניות, חשבונות, ביטוחים, תחבורה, בילויים, וגם' +
   ' החזרים על הלוואות קיימות. גרים עם עוד אנשים? רק החלק שלך.'
 
+/** Under a box that takes a loan's goal: what the goal is for, and how long it may be. */
+const GOAL_HINT = `רק כדי לזהות את הבדיקה ברשימה. עד ${GOAL_MAX_LENGTH} תווים.`
+
 /**
  * What each asked field shows: `label` names it in the person's answer line, `text` is the
  * question the bubble asks, and `hint` says what goes in the box.
@@ -696,7 +713,7 @@ const FIELD_COPY: Record<QuestionField, { label: string; text: string; hint: str
   purpose: {
     label: 'מה רוצים לקנות?',
     text: 'מה רוצים לקנות?',
-    hint: `למטרה שאינה רכב בוחרים "${GENERAL_PURPOSE}", או כותבים אותה ${IN_CHAT_BELOW}.`,
+    hint: GOAL_HINT,
   },
   amount: {
     label: 'כמה צריך ללוות?',
@@ -1588,9 +1605,13 @@ export function updateLine(label: string, amount: string): string {
 export const OPENING_TITLE = 'פרטי ההלוואה'
 /** Under the opening card's title: what this card settles, and what the check does after it. */
 export const OPENING_EXPLANATION =
-  'קודם נגדיר מה רוצים לממן ובאיזה סכום. בשלבים הבאים נשווה הצעות אמיתיות מגורמים מממנים, או' +
+  'קודם נגדיר את סוג ההלוואה ואת הסכום. בשלבים הבאים נשווה הצעות אמיתיות מגורמים מממנים, או' +
   ' נלמד מהצעות לדוגמא.'
-export const OPENING_PURPOSE_LABEL = 'מטרה'
+export const OPENING_TYPE_LABEL = 'סוג ההלוואה'
+export const OPENING_GOAL_LABEL = 'מטרה (לא חובה)'
+export const OPENING_GOAL_HINT = GOAL_HINT
+/** Beside the goal's label: how many of the characters it may hold are typed. */
+export const goalCount = (typed: number) => `${typed} / ${GOAL_MAX_LENGTH}`
 export const OPENING_AMOUNT_LABEL = 'סכום ההלוואה'
 
 // The engine's MIN_PRINCIPAL and MAX_PRINCIPAL, in
@@ -1601,10 +1622,11 @@ export const LOAN_MAX_AMOUNT = '10000000'
 export const OPENING_AMOUNT_INVALID =
   `צריך סכום הלוואה בין ${formatAmount(LOAN_MIN_AMOUNT)} ל-${formatShekels(LOAN_MAX_AMOUNT)}`
 
-/** The person's message for the opening card; the agent's prompt quotes this form. */
-export function openingLine(purpose: string, amount: string, mortgage: boolean): string {
+/** The person's message for the opening card, with the loan's goal when it has one; the agent's
+ * prompt quotes this form. */
+export function openingLine(purpose: string | null, amount: string, mortgage: boolean): string {
   const loan = `${loanNoun(mortgage)} בסך ${formatShekels(amount)}`
-  return mortgage ? loan : `${purpose}: ${loan}`
+  return mortgage || purpose === null ? loan : `${purpose}: ${loan}`
 }
 
 /** Beside the term card's confirm button: its figures are a calculation, not an offer. The
@@ -1967,10 +1989,10 @@ const TRACK_COUNT: Record<number, string> = { 2: 'בשני', 3: 'בשלושה', 
  * words that suit a man and a woman alike, and take their values already written out.
  */
 export const SPOKEN = {
-  opening: (purpose: string, amount: string) =>
-    GENERAL_PURPOSES.includes(purpose)
-      ? `אני רוצה הלוואה בסך ${amount}.`
-      : `אני רוצה הלוואה ל${purpose} בסך ${amount}.`,
+  opening: (purpose: string | null, amount: string) => {
+    const goal = goalOf(purpose)
+    return goal === null ? `אני רוצה הלוואה בסך ${amount}.` : `אני רוצה הלוואה ל${goal} בסך ${amount}.`
+  },
   mortgageOpening: (amount: string) => `אני רוצה מסלול במשכנתא בסך ${amount}.`,
   ceiling: (amount: string) => `אוכל להחזיר עד ${amount} בחודש.`,
   term: (term: string) => `מתאים לי: ${term}.`,

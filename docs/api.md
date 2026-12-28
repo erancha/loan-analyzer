@@ -108,9 +108,10 @@ that holds an option or an awaiting offer, reach the model, and only those count
   model starts from presenting the recommendation, and the save's events follow the line in the
   check's events, so the card of an offer that waits for its lender shows under the person's
   message; 422 with the reason when it cannot be saved.
-- `POST /api/checks/{check_id}/opening` — the opening card's `purpose`, `amount` and `mortgage`
-  (whether the loan is a track of a mortgage), saved as the loan before the line is stored; a
-  mortgage folder refuses it.
+- `POST /api/checks/{check_id}/opening` — the opening card's `amount`, `mortgage` (whether the
+  loan is a track of a mortgage) and `purpose` (the loan's goal, up to 12 characters, or null when
+  the person typed none), saved as the loan before the line is stored; a mortgage folder refuses
+  it.
 - `POST /api/checks/{check_id}/prime-average` — admins only (`ADMIN_EMAILS`): the `margin`, in
   percentage points over prime, and the `month`, its first day, of the average margin on mortgage
   prime tracks, entered on the form an admin's request shows. The engine records them and a fixed

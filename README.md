@@ -26,19 +26,20 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   Hebrew, on a right-to-left page. Any Google account can sign in, and each person sees only
   their own checks. Each person may send 20 messages per 24 hours as shipped; a setting gives
   the people it lists by email address a limit of their own.
-- **Offers first**: a check opens with a card for the loan's goal (car, other or mortgage) and its
-  amount. The mortgage goal opens a mortgage folder, which plans a new mortgage as a few tracks, or
-  takes the tracks of the mortgage the person already holds, from its payoff statement's PDF; each
-  track becomes a check of its own, which may owe from 1,000 ₪, runs from 1 to 360 months and shows
-  no worst case. A terms card proposes a term with its first payment (with a stated monthly limit,
-  the shortest term that fits it; otherwise the shortest term whose first payment is under 1,000 ₪,
-  up to 84 months, or 360 for a mortgage), and the person confirms it, changes it or leaves it for
-  later. The offer form follows. An offer entered there is saved as it is; one described in words is
-  read back in the analyzer's terms ("prime + 6.45%, which is 11.2% today"). When its words fit
-  several loans and its payment does not tell them apart, the person sees each and the exact
-  question to ask the lender, and the offer waits for that answer, out of the comparison, while
-  other offers are entered. Three example tracks, fixed and prime as most lenders offer and a
-  pension fund's fixed loan linked to the CPI, are priced only on request, before any offer exists.
+- **Offers first**: a check opens with a card for the type of loan (regular or mortgage) and, for a
+  regular loan, its amount. The mortgage type opens a mortgage folder, which plans a new mortgage as
+  a few tracks, or takes the tracks of the mortgage the person already holds, from its payoff
+  statement's PDF; each track becomes a check of its own, which may owe from 1,000 ₪, runs from 1 to
+  360 months and shows no worst case. A terms card proposes a term with its first payment (with a
+  stated monthly limit, the shortest term that fits it; otherwise the shortest term whose first
+  payment is under 1,000 ₪, up to 84 months, or 360 for a mortgage), and the person confirms it,
+  changes it or leaves it for later. The offer form follows. An offer entered there is saved as it
+  is; one described in words is read back in the analyzer's terms ("prime + 6.45%, which is 11.2%
+  today"). When its words fit several loans and its payment does not tell them apart, the person
+  sees each and the exact question to ask the lender, and the offer waits for that answer, out of
+  the comparison, while other offers are entered. Three example tracks, fixed and prime as most
+  lenders offer and a pension fund's fixed loan linked to the CPI, are priced only on request,
+  before any offer exists.
 - **An optional payment ceiling**: the person may state the highest monthly payment that suits
   them, or ask for help, and the engine derives one from their net income and fixed expenses.
   These figures belong to the check and show as one line above its conversation once given. A

@@ -216,7 +216,7 @@ test('lists checks with their loan title and recommendation chip; the newest ope
   const items = within(list).getAllByRole('listitem')
   expect(items).toHaveLength(2)
   const old = items.find((item) => within(item).queryByText('המלצה מוכנה'))!
-  expect(old).toHaveTextContent('רכב - הלוואה בסך 29,000₪')
+  expect(old).toHaveTextContent('רכב · הלוואה רגילה · 29,000 ₪')
   const fresh = items.find((item) => item !== old)!
   expect(fresh).toHaveTextContent('בדיקה חדשה')
   expect(fresh.querySelector('[aria-current="true"]')).not.toBeNull()
@@ -1340,11 +1340,11 @@ test('a mortgage folder is titled by the bank its tracks come from', async () =>
   stubApi([[listedFolder('folder', '2026-03-01T00:00:00Z', { lender: 'לאומי' })]])
   render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
-  expect(within(list).getByRole('button', { name: `${FOLDER_TITLE} - לאומי` })).toBeInTheDocument()
+  expect(within(list).getByRole('button', { name: `${FOLDER_TITLE} · לאומי` })).toBeInTheDocument()
 })
 
 describe('a mortgage folder with tracks', () => {
-  const FOLDER_NAME = `${FOLDER_TITLE} - לאומי`
+  const FOLDER_NAME = `${FOLDER_TITLE} · לאומי`
   const track = (
     id: string,
     amount: string,
@@ -1529,11 +1529,11 @@ describe('a mortgage folder with tracks', () => {
     await user.click(within(shownList()).getByRole('button', { name: /56,313₪/ }))
 
     const open = within(shownList()).getByRole('button', { current: true })
-    expect(open).toHaveTextContent('משכנתא - מסלול בסך 56,313₪')
+    expect(open).toHaveTextContent('משכנתא · מסלול · 56,313 ₪')
     expect(open.closest('li')).toHaveTextContent('קל"צ (קבועה לא צמודה) · 4.10%')
     expect(open.closest('li')).toHaveTextContent('עד 03/2036 (120 חודשים)')
     const item = open.closest('li')!
-    expect(within(item).getByRole('button', { name: /^העברה לארכיון: משכנתא - מסלול/ })).toBeVisible()
+    expect(within(item).getByRole('button', { name: /^העברה לארכיון: משכנתא · מסלול/ })).toBeVisible()
     expect(within(item).queryByRole('button', { name: /^שכפול/ })).toBeNull()
     expect(within(shownList()).getByRole('button', { name: /141,780₪/ })).toBeVisible()
   })
@@ -1594,7 +1594,7 @@ describe('a mortgage folder with tracks', () => {
     await within(group).findByRole('button', { name: /141,780₪ ?עד/ })
     const restores = within(group).getAllByRole('button', { name: /^שחזור מהארכיון/ })
     expect(restores.map((button) => button.getAttribute('aria-label')).sort()).toEqual(
-      [`שחזור מהארכיון: ${FOLDER_NAME}`, 'שחזור מהארכיון: משכנתא - מסלול בסך 8,210₪'].sort(),
+      [`שחזור מהארכיון: ${FOLDER_NAME}`, 'שחזור מהארכיון: משכנתא · מסלול · 8,210 ₪'].sort(),
     )
   })
 })

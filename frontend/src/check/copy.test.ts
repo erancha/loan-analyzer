@@ -197,18 +197,24 @@ test('an amount reads as a shekel amount', () => {
   expect(amountText('3000')).toBe('3,000 ₪')
 })
 
-test('checkTitle names the purpose and the amount', () => {
-  expect(checkTitle({ purpose: 'רכב', amount: '29000', mortgage: false })).toBe('רכב - הלוואה בסך 29,000₪')
+test('checkTitle names the goal, the kind of loan and the amount', () => {
+  expect(checkTitle({ purpose: 'רכב', amount: '29000', mortgage: false })).toBe(
+    'רכב · הלוואה רגילה · 29,000 ₪',
+  )
 })
 
 test('a mortgage check is titled a track of a mortgage', () => {
   expect(checkTitle({ purpose: 'משכנתא', amount: '1200000', mortgage: true })).toBe(
-    'משכנתא - מסלול בסך 1,200,000₪',
+    'משכנתא · מסלול · 1,200,000 ₪',
   )
 })
 
-test('a loan without a purpose is titled אחר', () => {
-  expect(checkTitle({ purpose: null, amount: '100000', mortgage: false })).toBe('אחר - הלוואה בסך 100,000₪')
+test('a loan with no goal, or with a stored general one, is titled by its kind and amount', () => {
+  for (const purpose of [null, 'אחר', 'כללי']) {
+    expect(checkTitle({ purpose, amount: '100000', mortgage: false })).toBe(
+      'הלוואה רגילה · 100,000 ₪',
+    )
+  }
 })
 
 test("a reply's line of months gains the loan's last month, once", () => {
@@ -291,6 +297,10 @@ test('the equivalent rate is rounded to one decimal', () => {
 test('the opening line names the purpose and the amount', () => {
   expect(openingLine('רכב', '45000', false)).toBe('רכב: הלוואה בסך 45,000 ₪')
   expect(openingLine('משכנתא', '900000', true)).toBe('מסלול במשכנתא בסך 900,000 ₪')
+})
+
+test('the opening line of a loan with no goal names the amount alone', () => {
+  expect(openingLine(null, '45000', false)).toBe('הלוואה בסך 45,000 ₪')
 })
 
 const twoFigures = { net_fixed_income: '10000', fixed_expenses: '6500' }

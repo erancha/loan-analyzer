@@ -5,7 +5,7 @@ import {
   FOLDER_PLAN_LINK,
   MORTGAGE_PLAN_FORM,
   MORTGAGE_PURPOSE,
-  OPENING_PURPOSE_CHOICES,
+  OPENING_TYPE_CHOICES,
 } from '../check/copy.ts'
 import type { Recording } from './backend.ts'
 import { fillsOf } from './fills.ts'
@@ -19,7 +19,7 @@ test('the mortgage recording holds two sends: the folder, then its plan', () => 
 
 test('the opening card gives the mortgage goal alone and is sent by its button', () => {
   expect(fills[0]).toEqual({
-    entries: [{ tick: OPENING_PURPOSE_CHOICES.indexOf(MORTGAGE_PURPOSE), within: '.opening-card' }],
+    entries: [{ tick: OPENING_TYPE_CHOICES.indexOf(MORTGAGE_PURPOSE), within: '.opening-card' }],
     emptied: false,
     sent: { sends: '.opening-card' },
   })

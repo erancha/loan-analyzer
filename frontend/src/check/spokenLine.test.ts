@@ -13,7 +13,6 @@ import {
   CONTINUE_TO_ANOTHER_OFFER,
   EXPENSES_LABEL,
   fieldLabel,
-  GENERAL_PURPOSE,
   MORTGAGE_PURPOSE,
   INCOME_LABEL,
   offerLine,
@@ -39,7 +38,10 @@ test('the opening card of a mortgage check reads as wanting a track of a mortgag
 test('the opening card reads as wanting a loan for its purpose', () => {
   expect(said(openingLine('רכב', '45000', false))).toBe('אני רוצה הלוואה לרכב בסך 45,000 ₪.')
   expect(said(openingLine('חתונה', '30000', false))).toBe('אני רוצה הלוואה לחתונה בסך 30,000 ₪.')
-  expect(said(openingLine(GENERAL_PURPOSE, '20000', false))).toBe('אני רוצה הלוואה בסך 20,000 ₪.')
+  expect(said(openingLine(null, '20000', false))).toBe('אני רוצה הלוואה בסך 20,000 ₪.')
+  for (const stored of ['אחר', 'כללי']) {
+    expect(said(openingLine(stored, '20000', false))).toBe('אני רוצה הלוואה בסך 20,000 ₪.')
+  }
 })
 
 test('a ceiling reads the same from the term card and from its question', () => {
