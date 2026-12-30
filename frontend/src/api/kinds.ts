@@ -20,10 +20,11 @@ export function withLoan(check: CheckSummary): LoanCheckSummary | TrackCheckSumm
   }
 }
 
+/** A check that borrows: it has a term, and may hold a recommendation and waiting offers. */
+export type BorrowingSummary = LoanCheckSummary | TrackCheckSummary | RollingCheckSummary
+
 /** check when it may hold a recommendation and offers awaiting their lenders: one with a loan or
  * a rolling plan; null for a new check and for a mortgage folder. */
-export function withOffers(
-  check: CheckSummary,
-): LoanCheckSummary | TrackCheckSummary | RollingCheckSummary | null {
+export function withOffers(check: CheckSummary): BorrowingSummary | null {
   return check.kind === 'rolling' ? check : withLoan(check)
 }

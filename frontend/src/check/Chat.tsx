@@ -1,4 +1,5 @@
 import type { MortgagePlan } from '../api/checks.ts'
+import type { BorrowingSummary } from '../api/kinds.ts'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import type {
@@ -191,8 +192,13 @@ interface Props {
   /** The status a person who opened the check after a quiet period sees, with the entry it sits
    * under; null otherwise. */
   returnStatus: ReturnStatus | null
+  /** The check as the checks list holds it, which the status of a return opens with; null while
+   * the list holds no loan or plan for it yet. */
+  listed: BorrowingSummary | null
   /** Shows the recommendation card's pane on a screen that shows one pane at a time. */
   onShowCardPane: () => void
+  /** Shows the checks list's pane on a screen that shows one pane at a time. */
+  onShowListPane: () => void
   /** Shows the recommendation card with the card of the option a lender's chip names. */
   onShowOption: (optionId: string) => void
   /** The card a new check opens with; while it is given, the chat shows it alone, with no input
@@ -347,8 +353,10 @@ export function Chat({
   onShowNextStep,
   cardShown,
   returnStatus,
+  listed,
   ceilingAlert,
   onShowCardPane,
+  onShowListPane,
   onShowOption,
 }: Props) {
   const [draft, setDraft] = useState('')
@@ -699,10 +707,12 @@ export function Chat({
             status={entry.status}
             at={entry.at}
             title={null}
+            listed={null}
             mortgage={mortgage}
             loadedTrack={loadedTrack}
             cardShown={cardShown}
             onShowCardPane={onShowCardPane}
+            onShowListPane={onShowListPane}
           />
         ) : entry.role === 'scenario' ? (
           <ScenarioTable
@@ -806,10 +816,12 @@ export function Chat({
         status={returnStatus.status}
         at={returnStatus.at}
         title={RETURN_STATUS_TITLE}
+        listed={listed}
         mortgage={mortgage}
         loadedTrack={loadedTrack}
         cardShown={cardShown}
         onShowCardPane={onShowCardPane}
+        onShowListPane={onShowListPane}
       />
     </li>
   )

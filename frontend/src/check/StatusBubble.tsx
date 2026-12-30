@@ -1,5 +1,7 @@
+import type { BorrowingSummary } from '../api/kinds.ts'
 import { BubbleFoot } from './BubbleFoot.tsx'
 import { optionName, paymentOf } from './card.ts'
+import { CheckThumb } from './CheckThumb.tsx'
 import { TO_CARD_PANE, statusLines } from './copy.ts'
 import type { CheckStatus } from './events.ts'
 
@@ -9,6 +11,9 @@ interface Props {
   at: string | undefined
   /** A line above the status saying why it shows; null for a status the person asked for. */
   title: string | null
+  /** The check as the checks list holds it, which the status then opens with in place of naming
+   * the loan in words; null for a status that names the loan itself. */
+  listed: BorrowingSummary | null
   /** The check's loan is a track of a mortgage, which the status names as one. */
   mortgage: boolean
   /** The check is a track loaded in a mortgage folder, which the status invites no offer to. */
@@ -17,22 +22,27 @@ interface Props {
   cardShown: boolean
   /** Shows the recommendation card's pane on a screen that shows one pane at a time. */
   onShowCardPane: () => void
+  /** Shows the checks list's pane on a screen that shows one pane at a time. */
+  onShowListPane: () => void
 }
 
 /**
  * Where the check stood when the person asked what to do now, or stands when they come back to
- * it, as an assistant bubble with the lines statusLines words. Under the bubble, a status of a
- * check that had a recommendation leads to the recommendation card, while the check still has
- * one, on the line that says when the status was shown.
+ * it, as an assistant bubble with the lines statusLines words, after the check's thumbnail when
+ * the status has one. Under the bubble, a status of a check that had a recommendation leads to
+ * the recommendation card, while the check still has one, on the line that says when the status
+ * was shown.
  */
 export function StatusBubble({
   status,
   at,
   title,
+  listed,
   mortgage,
   loadedTrack,
   cardShown,
   onShowCardPane,
+  onShowListPane,
 }: Props) {
   const { recommended, rolling } = status
   const recommends = recommended !== null || (rolling !== null && rolling.recommended !== null)
@@ -46,11 +56,13 @@ export function StatusBubble({
         },
     mortgage,
     loadedTrack,
+    listed === null,
   )
   return (
     <>
       <div className="bubble bubble-assistant status">
         {title !== null && <p>{title}</p>}
+        {listed !== null && <CheckThumb check={listed} onShowList={onShowListPane} />}
         {lines.map((line) => (
           <p key={line}>{line}</p>
         ))}

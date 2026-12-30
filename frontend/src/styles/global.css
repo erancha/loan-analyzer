@@ -2611,6 +2611,25 @@ button.checks-new:disabled {
   font-size: 0.9rem;
 }
 
+/* A check's item drawn in a status of the conversation: two pixels smaller than the text around
+   it and only as wide as its lines, so it reads as a thumbnail of the item in the checks list. */
+.check-thumb {
+  width: fit-content;
+  margin-block: 4px;
+  font-size: calc(1em - 2px);
+}
+
+.check-thumb .check-term-row {
+  font-size: 0.9em;
+}
+
+/* A wide screen shows the checks list beside the chat, so the thumbnail leads nowhere there. */
+@media (min-width: 900px) {
+  .check-thumb .check-select {
+    pointer-events: none;
+  }
+}
+
 .check-finances {
   position: relative;
   z-index: 1;

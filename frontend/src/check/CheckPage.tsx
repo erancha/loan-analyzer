@@ -243,6 +243,8 @@ interface Props {
   /** Shows the conversation's pane, on a screen that shows one pane at a time: a schedule asked
    * for from the card's table arrives there. */
   onShowChat: () => void
+  /** Shows the checks list's pane, on a screen that shows one pane at a time. */
+  onShowList: () => void
   /** The person's standing against the message cap; null on a page with no cap. */
   messages: MessageStatus | null
   /** A send was accepted or refused over the cap, so the message status may have changed. */
@@ -295,6 +297,7 @@ export function CheckPage({
   onCardReady,
   onShowCard,
   onShowChat,
+  onShowList,
   messages,
   onMessagesChanged,
 }: Props) {
@@ -683,7 +686,9 @@ export function CheckPage({
             cardShown={hasRecommendation(state)}
             ceilingAlert={ceilingAlert(state)}
             returnStatus={returnStatus(state, openedAt)}
+            listed={withOffers(listed)}
             onShowCardPane={onShowCard}
+            onShowListPane={onShowList}
             onShowOption={(optionId) => {
               onShowCard()
               revealOption(optionId)

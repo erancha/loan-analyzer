@@ -1,3 +1,4 @@
+import type { BorrowingSummary } from '../api/kinds.ts'
 import type { ListedTrack } from '../api/types.ts'
 /** Every Hebrew label and sentence of the signed-in shell (header, checks list and tabs), and of
  * a mortgage folder's tracks table, which lines its tracks up as the checks list does. */
@@ -101,6 +102,28 @@ export const trackEndMonth = (createdAt: string, termMonths: number) =>
 /** A loaded track's end on its card, with its months after it. */
 export const trackEndsLine = (createdAt: string, termMonths: number) =>
   `${TRACK_ENDS} ${trackEndMonth(createdAt, termMonths)} (${termText(termMonths)})`
+/** What a borrowing check's item in the checks list says under its title, each null when the check
+ * holds none: the kind and rate of a track loaded in a folder, and the check's months, which such
+ * a track gives after the month it ends. */
+export function borrowingLines(check: BorrowingSummary): {
+  kind: string | null
+  term: string | null
+} {
+  switch (check.kind) {
+    case 'loan':
+      return { kind: null, term: check.term_months === null ? null : termText(check.term_months) }
+    case 'rolling':
+      return { kind: null, term: termText(check.plan.months) }
+    case 'track': {
+      const { track, term_months: months } = check
+      if (track === null) return { kind: null, term: months === null ? null : termText(months) }
+      return {
+        kind: trackKindLine(track),
+        term: months === null ? null : trackEndsLine(check.created_at, months),
+      }
+    }
+  }
+}
 /** A mortgage folder's table of its tracks, on its card: its title and its column headings. */
 export const FOLDER_TRACKS_TITLE = 'מסלולי המשכנתא'
 /** The folder table's columns; a bank's offer is not yet owed, so its tracks' amounts are not

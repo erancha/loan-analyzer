@@ -232,6 +232,14 @@ A check opened 6 hours or more after its latest stored event shows the same stat
 the same function, under the line "איפה עצרנו:" (`returnStatus`). Nothing is stored and no model
 runs. Until the person acts it is the check as it stands, under the conversation; it does not
 show while a turn runs, on an archived check, or when the conversation already ends on a status.
+Under that line it opens with a thumbnail of the check's item in the checks list (`CheckThumb`):
+the title, a loaded track's kind and rate, and the months, two pixels smaller, with none of the
+item's links, chips or icons, so the person recognises which check they came back to. A click
+anywhere on it switches to the "בדיקות" pane, where there are tabs. The status's first sentence
+then says only which offers the check holds, or that it has no months yet. The list's item and
+the thumbnail take their lines from one function (`borrowingLines`). While the checks list holds
+no loan or plan for the check yet, the status names the loan in words, as a status the person
+asked for does.
 Once an event ends the quiet period, the status stays for that visit where the conversation
 resumed, as the check stood then: the reducer records the point whenever two stored events are
 6 hours or more apart, and the page shows it while the later event belongs to the visit.

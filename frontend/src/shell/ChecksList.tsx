@@ -1,14 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import type { BorrowingSummary } from '../api/kinds.ts'
 import type {
   AwaitingSummary,
   CheckSummary,
-  LoanCheckSummary,
   NewCheckSummary,
-  RollingCheckSummary,
   TrackCheckSummary,
 } from '../api/types.ts'
-import { CHIP_EXAMPLE, listedTitle, termText } from '../check/copy.ts'
+import { CHIP_EXAMPLE, listedTitle } from '../check/copy.ts'
 import { withValues } from '../check/emphasis.tsx'
 import {
   ARCHIVED,
@@ -31,8 +30,7 @@ import {
   restoreLabel,
   showMoreChecks,
   showTracks,
-  trackEndsLine,
-  trackKindLine,
+  borrowingLines,
   TRACK_ENDS,
   FOLDER_OWED_HINT,
   FOLDER_REPAID_HINT,
@@ -153,9 +151,6 @@ interface ItemParts {
   /** The offers waiting on their lenders' answers, which only a check that borrows holds. */
   awaiting: AwaitingSummary[]
 }
-
-/** A check that borrows: it has a term, and may hold a recommendation and waiting offers. */
-type BorrowingSummary = LoanCheckSummary | TrackCheckSummary | RollingCheckSummary
 
 interface Props {
   /** The live checks, and the archived ones once they are fetched. */
@@ -418,34 +413,23 @@ export function ChecksList({
       case 'new':
         return { named: [], rows: termRow(check, id, null), awaiting: [] }
       case 'loan':
-        return borrowingParts(
-          check,
-          id,
-          check.term_months === null ? null : termText(check.term_months),
-          { named: [], rows: null },
-        )
       case 'rolling':
-        return borrowingParts(check, id, termText(check.plan.months), { named: [], rows: null })
       case 'track': {
-        const { track, term_months: months } = check
-        if (track === null) {
-          return borrowingParts(check, id, months === null ? null : termText(months), {
-            named: [],
-            rows: null,
-          })
-        }
+        const { kind, term } = borrowingLines(check)
         return borrowingParts(
           check,
           id,
-          months === null ? null : trackEndsLine(check.created_at, months),
-          {
-            named: ['kind'],
-            rows: (
-              <span id={id('kind')} className="check-term-row">
-                {withValues(trackKindLine(track))}
-              </span>
-            ),
-          },
+          term,
+          kind === null
+            ? { named: [], rows: null }
+            : {
+                named: ['kind'],
+                rows: (
+                  <span id={id('kind')} className="check-term-row">
+                    {withValues(kind)}
+                  </span>
+                ),
+              },
         )
       }
       case 'folder': {

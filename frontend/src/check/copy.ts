@@ -1104,6 +1104,8 @@ export function rollingCardPhrases(
 
 /** Under a status of a check that has a recommendation: the way to the recommendation card. */
 export const TO_CARD_PANE = 'לכרטיס ההמלצה'
+/** The hint of the check's thumbnail in a status: where a click on it leads. */
+export const TO_CHECKS_LIST = 'לרשימת הבדיקות'
 /** What opens the status a check shows when the person comes back to it after a quiet period. */
 export const RETURN_STATUS_TITLE = 'איפה עצרנו:'
 
@@ -1167,7 +1169,9 @@ function rollingRecommendedLine(
  * next step. A check with no term says so in place of its offers, and that it has no ceiling
  * when it has none. The recommendation has a line only once the check holds a real offer: before
  * that it names an example, which the person did not bring. A rolling check's step names the part
- * that has no offer, after the step of an offer that waits on its lender.
+ * that has no offer, after the step of an offer that waits on its lender. A status shown under
+ * the check's thumbnail leaves the loan and its months to it (namesLoan false), and its first line
+ * says only what the check still lacks or which offers it holds.
  */
 export function statusLines(
   status: CheckStatus,
@@ -1179,17 +1183,20 @@ export function statusLines(
   } | null,
   mortgage: boolean,
   loadedTrack: boolean,
+  namesLoan: boolean,
 ): string[] {
   const { rolling } = status
   const noun = rolling === null ? loanNoun(mortgage) : ROLLING_LOAN
   const loan = `הבדיקה הנוכחית היא של ${noun} בסך ${formatShekels(status.loan_amount)}`
   const offers = statusOffers(status.real_offers, status.awaiting_offers)
   const noCeiling = status.payment_ceiling === null ? ' ובלי החזר חודשי מרבי' : ''
-  const held =
+  const lacksTerm = `עדיין בלי מספר חודשים${noCeiling}`
+  const named =
     status.term_months === null
-      ? `${loan}, עדיין בלי מספר חודשים${noCeiling}.`
-      : `${loan} ל-${termText(status.term_months)}, ${offers}.`
-  const lines = [held]
+      ? `${loan}, ${lacksTerm}`
+      : `${loan} ל-${termText(status.term_months)}, ${offers}`
+  const unnamed = status.term_months === null ? lacksTerm : offers
+  const lines = [`${namesLoan ? named : unnamed}.`]
   if (recommended !== null && status.real_offers > 0) {
     const { track, lender, payment, graceNote } = recommended
     const paid = monthlyPayment(payment)

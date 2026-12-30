@@ -37,7 +37,14 @@ import {
   statusPrime,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
-import { MARKET_RATES, PLAN_AVERAGES, trackLoaded, tracksAdded } from '../test/fixtures.ts'
+import {
+  MARKET_RATES,
+  PLAN_AVERAGES,
+  listedCheck,
+  loan,
+  trackLoaded,
+  tracksAdded,
+} from '../test/fixtures.ts'
 import type { ChatEntry, ChatMessage, CheckState, CheckStatus, QuestionEntry } from './events.ts'
 
 const AT = '2026-12-18T09:30:00+00:00'
@@ -90,7 +97,9 @@ const noQuestion = {
   cardShown: false,
   ceilingAlert: null,
   returnStatus: null,
+  listed: null,
   onShowCardPane: vi.fn(),
+  onShowListPane: vi.fn(),
   onShowOption: vi.fn(),
 }
 
@@ -1196,6 +1205,64 @@ test('a time stands on the line of its entry\'s link; a status shows when it cam
 
   const times = [...document.querySelectorAll('time.bubble-time')].map((time) => time.textContent)
   expect(times).toEqual(['19.11.2026 11:28:10', '19.11.2026 11:28:10', '17.12.2026 08:00:00'])
+})
+
+/** A chat of the exchange with no turn running, for a test that sets the rest itself. */
+const IDLE_CHAT = {
+  ...noQuestion,
+  messages: exchange,
+  turn: 'idle' as const,
+  failure: null,
+  notice: null,
+  onSend: vi.fn(),
+}
+
+test('the status of a return opens with the check as the checks list names it', () => {
+  const onShowListPane = vi.fn()
+  const shownAt = new Date(2026, 11, 17, 8, 0, 0).toISOString()
+  const listed = listedCheck('c1', '2026-11-15T10:00:00Z', { loan, term_months: 36 })
+  if (listed.kind !== 'loan') throw new Error('the fixture gives a loan a loan check')
+  render(
+    <Chat
+      {...IDLE_CHAT}
+      returnStatus={{
+        status: { ...statusPrime, real_offers: 1 },
+        at: shownAt,
+        afterId: exchange[1].id,
+      }}
+      listed={listed}
+      onShowListPane={onShowListPane}
+    />,
+  )
+
+  const status = screen.getByText('איפה עצרנו:').closest('.bubble')!
+  const thumb = status.querySelector('.check-thumb')!
+  expect([...thumb.children].map((row) => row.textContent)).toEqual([
+    'רכב · הלוואה רגילה · 29,000 ₪',
+    '36 חודשים',
+  ])
+  const lines = [...status.querySelectorAll('p')].map((line) => line.textContent)
+  expect(lines.slice(0, 2)).toEqual(['איפה עצרנו:', 'עם הצעה אמיתית אחת.'])
+
+  const title = 'רכב · הלוואה רגילה · 29,000 ₪'
+  fireEvent.click(within(thumb as HTMLElement).getByRole('button', { name: title }))
+  expect(onShowListPane).toHaveBeenCalledTimes(1)
+})
+
+test('the status of a return names the loan in words while the checks list holds none', () => {
+  const shownAt = new Date(2026, 11, 17, 8, 0, 0).toISOString()
+  render(
+    <Chat
+      {...IDLE_CHAT}
+      returnStatus={{ status: statusPrime, at: shownAt, afterId: exchange[1].id }}
+    />,
+  )
+
+  const status = screen.getByText('איפה עצרנו:').closest('.bubble')!
+  expect(status.querySelector('.check-thumb')).toBeNull()
+  expect(status).toHaveTextContent(
+    'הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עדיין בלי הצעה אמיתית.',
+  )
 })
 
 test('a table the reply wrote renders as a table, its amounts marked like the rest', () => {

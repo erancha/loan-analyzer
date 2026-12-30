@@ -508,6 +508,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             onCardReady={setCardReady}
             onShowCard={() => setPane('card')}
             onShowChat={() => setPane('chat')}
+            onShowList={() => setPane('side')}
             messages={user.messages}
             onMessagesChanged={onMessagesChanged}
           />
