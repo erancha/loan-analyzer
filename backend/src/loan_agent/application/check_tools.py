@@ -740,10 +740,11 @@ class OfferTools(ABC):
         if max_term_months is not None:
             tracks = [{**track, "term_months": max_term_months} for track in tracks]
         for later, track in enumerate(tracks):
-            if track in tracks[:later]:
-                raise ToolError(
-                    f"tracks[{later}] repeats tracks[{tracks.index(track)}]; list each track once"
-                )
+            for earlier in range(later):
+                if tracks[earlier] == track:
+                    raise ToolError(
+                        f"tracks[{later}] repeats tracks[{earlier}]; list each track once"
+                    )
         if max_term_months is not None:
             # A longer term lowers no payment of a whole balloon, so it follows the term the
             # tracks beside it need and sets one only when it has none beside it.
