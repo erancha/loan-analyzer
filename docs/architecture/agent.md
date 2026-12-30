@@ -99,8 +99,10 @@ is not asked; a monthly payment inside a lender's offer is the offer's own figur
 has seen their loan simulated, unless they ask for help. It is guidance for the model, not a
 script.
 
-Every model call also carries a second system message, built from the stores at that moment
-(`application/turn_state.py`): the loan or "none yet", the confirmed term, the payment ceiling and
+Every model call also carries a second system message. It opens with today's date (`today`, the
+agent's clock in UTC), by which the model counts the months to a date the person names, and goes
+on with a block built from the stores at that moment (`application/turn_state.py`): the loan or
+"none yet", the confirmed term, the payment ceiling and
 its source (`stated` or `finances`), for a derived ceiling the engine's two caps it is the lower of
 (`ceiling_basis`), the person's two figures or "not told" with the ones still missing, how many real
 offers and examples the check holds (`option_counts`), the saved options (`offers`: each with its
@@ -164,9 +166,10 @@ asks for the first figure with a fixed reply. From then on, while the check is s
 are of the collecting kind (`collecting_plan` of `application/rolling_tools.py`), which has one
 goal: the price, the own capital, the years and the expected sale price. Such a turn reads a short
 part of its own (`<!-- collecting -->`) and, of the shared text, only the basic rules of writing
-Hebrew (`<!-- manner -->`), since the rest is about offers and market data. It gets no state
-message, because nothing of the check is stored yet, and is offered `open_rolling_plan` and
-`set_loan` alone (`COLLECTING_TOOLS`). It asks in plain text, one question at a time in the words of
+Hebrew (`<!-- manner -->`), since the rest is about offers and market data. Its second system
+message holds today's date alone, because nothing of the check is stored yet, and it is offered
+`open_rolling_plan` and `set_loan` alone (`COLLECTING_TOOLS`). It asks in plain text, one question
+at a time in the words of
 the card's boxes. It explains a figure or one of the two loans in one sentence when the person asks,
 then asks again. The person alone gives a figure: about the sale price the model may only ask what a
 similar car of that age sells for today, and whether that is the person's estimate.

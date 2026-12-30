@@ -33,8 +33,9 @@ check's conversation is one checkpoint thread.
   prompt_for from the one file SYSTEM_PROMPT;
   build_agent_graph takes them as the messages its caller made of them, sends a turn's kind's
   ahead of the messages on every model call, and offers that call the kind's tools alone
-  (tools_for), followed by the turn_state block of the check's stored loan or plan, ceiling,
-  finances, options and awaiting offers, which a collecting turn, with none stored, goes without
+  (tools_for), followed by one message: today's date, then the turn_state block of the check's
+  stored loan or plan, ceiling, finances, options and awaiting offers; a collecting turn, with
+  none stored, reads the date alone
 - The check tools' argument schemas, with money as decimal strings like the engine's own schema
 
 The person and the check come from the run configuration, never from the model's arguments. No
@@ -1589,6 +1590,10 @@ def _refuse_nul(state: MessagesState) -> MessagesState:
     }
 
 
+# The line that opens the second system message of every model call: the clock's date, by which
+# the model counts the months to a date the person names. The prompt calls it by this name.
+_TODAY = "today: {date}"
+
 # The words by which OpenAI refuses a prompt its usage filter flags; the error is a plain
 # APIError, told apart from the provider's other failures only by its message. The filter
 # misfires on ordinary loan conversations, and the same prompt usually passes when sent again.
@@ -1645,18 +1650,17 @@ def build_agent_graph(
         )
         messages = [*state["messages"], *recorded]
         kind = await turn_kind(check, tool_deps.sink)
+        state_lines = [_TODAY.format(date=tool_deps.clock().date().isoformat())]
         # Nothing of a collecting check is stored, so its state would only distract the model.
-        state_block = (
-            []
-            if kind == "collecting"
-            else [SystemMessage(await turn_state(user_id, check_id, tool_deps))]
-        )
+        if kind != "collecting":
+            state_lines.append(await turn_state(user_id, check_id, tool_deps))
+        state_block = SystemMessage("\n".join(state_lines))
         if isinstance(check, MortgageFolder):
             statements = await track_statements(check, tool_deps, archived=True)
             read = _folder_conversation(messages, [text for _, text in statements])
         else:
             read = _without_earlier_recommendations(messages)
-        conversation = [instructions[kind], *state_block, *read]
+        conversation = [instructions[kind], state_block, *read]
         step = _model_calls_this_turn(messages) + 1
         chosen = (reading if step == 1 else following)[kind]
         await tool_deps.sink.publish_live(check_id, TURN_STEP, {"step": step, "tools": []})

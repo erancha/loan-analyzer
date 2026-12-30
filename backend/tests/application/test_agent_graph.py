@@ -88,6 +88,7 @@ from loan_agent.application.check_tools import (
     ToolDeps,
 )
 from loan_agent.application.rolling_tools import PLAN_OPENED, RollingTools
+from loan_agent.application.tool_arguments import MAX_TERM
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
     HELD_TERMS,
@@ -438,6 +439,27 @@ async def test_system_prompt_is_hebrew_and_first(world: World) -> None:
     letters = re.findall(r"[^\W\d_]", SYSTEM_PROMPT)
     hebrew = re.findall(r"[א-ת]", SYSTEM_PROMPT)
     assert len(hebrew) > 0.8 * len(letters)
+
+
+async def test_every_model_call_reads_today_s_date_ahead_of_the_check_s_state(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[AIMessage("שלום")])
+
+    await run(world, model).ainvoke(said("שלום"), check_config(PERSON, CHECK))
+
+    (seen,) = model.received
+    today, *state = seen[1].text.splitlines()
+    assert today == f"today: {NOW.date().isoformat()}"
+    assert state
+
+
+def test_a_term_past_the_longest_is_refused_at_once_with_no_question_first() -> None:
+    flat = " ".join(SYSTEM_PROMPTS["loan"].split())
+    assert f"יותר מ-{MAX_TERM} חודשים מ-today" in flat
+    assert "ענה מיד, בהודעה אחת ובלי לשאול דבר לפני כן" in flat
+    assert "שהתשלום הראשון חודש אחרי today" in flat
+    assert "גבוה מההחזר שהגורם המממן יגבה בפועל, על פני מספר החודשים שהאדם מסר" in flat
 
 
 async def test_only_an_admin_s_graph_binds_the_prime_average_form(world: World) -> None:
@@ -934,7 +956,7 @@ async def collecting(world: World) -> World:
     return world
 
 
-async def test_a_collecting_turn_is_offered_its_two_tools_and_reads_its_part_and_no_state(
+async def test_a_collecting_turn_is_offered_its_two_tools_and_reads_its_part_and_the_date_alone(
     collecting: World,
 ) -> None:
     check = await collecting.checks.get(PERSON, CHECK)
@@ -945,7 +967,9 @@ async def test_a_collecting_turn_is_offered_its_two_tools_and_reads_its_part_and
     assert [set(offered) for offered in model.offered] == [COLLECTING_TOOLS]
     first, *rest = model.received[0]
     assert first.content == SYSTEM_PROMPTS["collecting"]
-    assert [type(message) for message in rest] == [HumanMessage]
+    today, said_now = rest
+    assert today.text == f"today: {NOW.date().isoformat()}"
+    assert isinstance(said_now, HumanMessage)
 
 
 async def test_a_regular_loan_opened_while_collecting_goes_on_as_a_loans_turn(
