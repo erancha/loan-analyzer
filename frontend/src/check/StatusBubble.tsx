@@ -34,7 +34,8 @@ export function StatusBubble({
   cardShown,
   onShowCardPane,
 }: Props) {
-  const { recommended } = status
+  const { recommended, rolling } = status
+  const recommends = recommended !== null || (rolling !== null && rolling.recommended !== null)
   const lines = statusLines(
     status,
     recommended === null
@@ -55,7 +56,7 @@ export function StatusBubble({
         ))}
       </div>
       <BubbleFoot at={at} side="assistant">
-        {recommended !== null && cardShown && (
+        {recommends && cardShown && (
           <button
             type="button"
             className="underline-link to-card to-card-pane"

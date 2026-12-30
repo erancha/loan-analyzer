@@ -14,10 +14,10 @@ import {
   termOutOfRange,
   termRange,
 } from './copy.ts'
-import { groupTypedAmount } from '../money.ts'
+import { groupTypedAmount, typedAmount } from '../money.ts'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 import { typedRate } from './OfferForm.tsx'
-import { inLoanRange, typedAmount } from './OpeningCard.tsx'
+import { inLoanRange } from './OpeningCard.tsx'
 import { ceilingReady, typedTerm } from './QuestionBubble.tsx'
 import { isRefusal } from './rejection.ts'
 

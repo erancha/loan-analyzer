@@ -66,6 +66,53 @@ def test_a_clone_keeps_each_checks_kind_and_the_persons_finances(pg_url: str) ->
     assert finances == [(12000, None)]
 
 
+def test_a_cloned_rolling_check_keeps_its_plan_and_a_recommendation_of_its_own_options(
+    pg_url: str,
+) -> None:
+    dsn = libpq_dsn(pg_url)
+    check, option = (str(uuid.uuid4()) for _ in range(2))
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO checks (id, user_id, created_at) VALUES (%s, 'rolling', %s)", (check, AT)
+        )
+        conn.execute(
+            "INSERT INTO rolling_checks (check_id, price, own_capital, sale_price, months, "
+            "purpose, payment_ceiling, ceiling_source) "
+            "VALUES (%s, 150000, 50000, 90000, 48, 'רכב', 1500, 'stated')",
+            (check,),
+        )
+        conn.execute(
+            "INSERT INTO candidate_loans (check_id, id, loan, source, figures, created_at) "
+            "VALUES (%s, %s, '{}', 'offer', '{}', %s)",
+            (check, option, AT),
+        )
+        conn.execute(
+            "INSERT INTO rolling_recommendations (check_id, data) VALUES (%s, "
+            "jsonb_build_object('check_id', %s::text, 'preferred', %s::text))",
+            (check, check, option),
+        )
+
+    in_database_container(
+        dsn,
+        *("psql", "-U", database_user(dsn), "-d", database_name(dsn), "-v", "ON_ERROR_STOP=1"),
+        *("-v", "from=rolling", "-v", "to=rolling-copy"),
+        stdin=CLONE_SQL.read_bytes(),
+    )
+
+    with psycopg.connect(dsn) as conn:
+        [copied] = conn.execute(
+            "SELECT c.id, o.id, r.price, r.own_capital, r.sale_price, r.months, r.purpose, "
+            "r.payment_ceiling, r.ceiling_source, d.data FROM checks c "
+            "JOIN rolling_checks r ON r.check_id = c.id "
+            "JOIN rolling_recommendations d ON d.check_id = c.id "
+            "JOIN candidate_loans o ON o.check_id = c.id WHERE c.user_id = 'rolling-copy'"
+        ).fetchall()
+    new_check, new_option = copied[:2]
+    assert new_check != check and new_option != option
+    assert copied[2:9] == (150000, 50000, 90000, 48, "רכב", 1500, "stated")
+    assert copied[9] == {"check_id": new_check, "preferred": new_option}
+
+
 def test_a_cloned_folder_holds_a_copy_of_its_plan_with_its_tracks_in_place(pg_url: str) -> None:
     dsn = libpq_dsn(pg_url)
     folder, first, third, plan = (str(uuid.uuid4()) for _ in range(4))

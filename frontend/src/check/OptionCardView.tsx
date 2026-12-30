@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { OptionCard } from './card.ts'
 import { Icon } from '../shell/Icon.tsx'
-import { AskHint } from './AskHint.tsx'
+import { AskHint, WordsHint } from './AskHint.tsx'
 import {
   ASK_METHODS_LINK,
   CHIP_EQUAL,
@@ -11,6 +11,9 @@ import {
   TO_OFFER,
   TO_SCHEDULE,
   TOTALS_HEADINGS,
+  BALLOON_NAME,
+  METHOD_WHOLE_BALLOON,
+  WHOLE_BALLOON_MEANING,
 } from './copy.ts'
 import { withValues } from './emphasis.tsx'
 import { RATE_CLASS } from './rateLevel.ts'
@@ -94,10 +97,24 @@ interface Props {
   onShowSchedule?: ShowSchedule
 }
 
+/** A track's line as a card words it: a balloon of the whole loan goes by its name alone, whose
+ * tooltip holds what the line's plain text says in brackets. */
+export function trackWords(track: string): ReactNode {
+  const at = track.indexOf(METHOD_WHOLE_BALLOON)
+  if (at < 0) return withValues(track)
+  return (
+    <>
+      {withValues(track.slice(0, at))}
+      <WordsHint text={WHOLE_BALLOON_MEANING}>{BALLOON_NAME}</WordsHint>
+      {withValues(track.slice(at + METHOD_WHOLE_BALLOON.length))}
+    </>
+  )
+}
+
 /** The track's line, with the method's name offering the question about the methods. */
 function trackLine(option: OptionCard, onAskMethods: Props['onAskMethods']): ReactNode {
   const { name } = option.method
-  if (name === null) return withValues(option.track)
+  if (name === null) return trackWords(option.track)
   const at = option.track.indexOf(name)
   if (at < 0) throw new Error(`the track "${option.track}" does not name its method "${name}"`)
   return (

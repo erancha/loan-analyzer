@@ -25,6 +25,7 @@ import {
   openingLine,
   PAYMENT_PLANNING,
   questionLabel,
+  rollingLine,
   SCENARIO_FORM,
   scenarioLine,
   SKIP,
@@ -42,6 +43,7 @@ const LENDER = '②'
 const AMOUNT = '987654'
 const SHEKELS = amountText(AMOUNT)
 const MONTHS = 77
+const ROLLING = { price: AMOUNT, own_capital: '876543', sale_price: '765432', years: MONTHS }
 const RISE = '9.87'
 const GRACE = '66'
 
@@ -123,6 +125,17 @@ const FORMS: Form[] = [
     shape: shapeOf(openingLine(TEXT, AMOUNT, true), { amount: [SHEKELS, SHEKEL_FIGURE] }),
     say: ({ amount }) => SPOKEN.mortgageOpening(amount),
   },
+  ...[TEXT, null].map((purpose) => ({
+    shape: shapeOf(rollingLine(ROLLING, purpose), {
+      ...(purpose === null ? {} : { purpose: [purpose, ANY] }),
+      price: [SHEKELS, SHEKEL_FIGURE],
+      capital: [amountText(ROLLING.own_capital), SHEKEL_FIGURE],
+      years: [String(ROLLING.years), DIGITS],
+      sale: [amountText(ROLLING.sale_price), SHEKEL_FIGURE],
+    }),
+    say: ({ price, capital, years, sale }: Record<string, string>) =>
+      SPOKEN.rolling(price, capital, Number(years), sale),
+  })),
   {
     shape: shapeOf(answerLine(CEILING_LABEL, SHEKELS), { amount: [SHEKELS, SHEKEL_FIGURE] }),
     say: ({ amount }) => SPOKEN.ceiling(amount),

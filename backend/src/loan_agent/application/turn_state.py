@@ -11,9 +11,12 @@ model reads what the page saved even when no tool was called to fetch it.
   alone, the scenarios already shown on the current options with the option each found cheapest, and
   what a steady payment's certainty costs against each option of its term whose payment moves, as
   one short English block
+- For a rolling check, the block opens with the plan and what the sale at the end leaves, tells each
+  part's amount, offers, example and awaiting offers, and gives the stored recommendation in full:
+  each part's preferred option and the two payments together against the ceiling
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict
 from decimal import Decimal
 from typing import cast
@@ -27,13 +30,14 @@ from loan_agent.application.check_tools import (
     open_tracks,
     price_text,
     scenario_outcome,
-    shekels,
     structure_text,
     summary,
     track_text,
     tracks_total,
 )
+from loan_agent.application.rolling_tools import awaiting_part
 from loan_agent.domain.models import (
+    PARTS,
     AwaitingOffer,
     BorrowingCheck,
     Check,
@@ -43,8 +47,14 @@ from loan_agent.domain.models import (
     MortgageFolder,
     NewCheck,
     Option,
+    Part,
     Recommendation,
+    RollingCheck,
+    RollingRecommendation,
     compares_options,
+    part_of,
+    part_of_track,
+    shekels,
 )
 from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
 
@@ -54,6 +64,8 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
     finances = await deps.finances.get(user_id)
     recommendation = await deps.recommendations.latest(check_id)
     options = await deps.options.list(check_id)
+    if isinstance(check, RollingCheck):
+        return await _rolling_state(check, finances, options, deps)
     # A folder holds none of a loan's figures, and its block names them as absent.
     borrowing = check if isinstance(check, NewCheck | LoanCheck) else None
     loan = check.loan if isinstance(check, LoanCheck) else None
@@ -63,27 +75,128 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
             **_loan_state(check),
             **await _folder_tracks(check, deps),
             "term_months": term_months,
-            "payment_ceiling": None if borrowing is None else borrowing.payment_ceiling,
-            "ceiling_source": None if borrowing is None else borrowing.ceiling_source,
-            "ceiling_basis": None
-            if borrowing is None
-            else await _ceiling_basis(borrowing, finances, deps),
-            **finances_figures(finances),
+            **await _ceiling_and_finances(borrowing, finances, deps),
             "option_counts": _option_counts(options),
-            "offers": "; ".join(map(_option_clause, options)) or None,
+            "offers": _clauses(options),
             "awaiting_offers": "; ".join(
                 _awaiting_clause(offer, loan, term_months)
                 for offer in await deps.awaiting.list(check_id)
             )
             or None,
             "recommendation": _recommendation_state(recommendation, options, term_months),
-            "scenarios_shown": "; ".join(
-                map(_scenario_clause, await deps.sink.since(check_id, SCENARIO_SHOWN, OPTION_SAVED))
-            )
-            or None,
+            "scenarios_shown": await _scenarios_shown(check_id, deps, _cheapest_of_all),
             "certainty_price": "; ".join(_certainty_clauses(options)) or None,
         }
     )
+
+
+async def _rolling_state(
+    check: RollingCheck, finances: Finances, options: Sequence[Option], deps: ToolDeps
+) -> str:
+    plan = check.plan
+    # Key: the part. Value: its real offers and its example.
+    held = {part: [option for option in options if part_of(option) == part] for part in PARTS}
+    waiting = await deps.awaiting.list(check.id)
+    parts: dict[str, object] = {}
+    for part in PARTS:
+        amount = plan.amount_of(part)
+        parts |= {
+            f"{part}_loan": f"{shekels(amount)} for {plan.months} months",
+            f"{part}_offers": _clauses(option for option in held[part] if option.source == "offer"),
+            f"{part}_example": _clauses(
+                option for option in held[part] if option.source == "example"
+            ),
+            f"{part}_awaiting_offers": "; ".join(
+                _awaiting_clause(offer, check.part_check(part).loan, plan.months)
+                for offer in waiting
+                if awaiting_part(offer) == part
+            )
+            or None,
+        }
+    left = plan.sale_price - plan.amount_of("balloon")
+    return summary(
+        {
+            "rolling check": "no single loan; one purchase financed by two loans for the same "
+            "months, the regular part and the balloon part",
+            "goal": check.purpose,
+            "plan": f"price {shekels(plan.price)}, own_capital {shekels(plan.own_capital)}, "
+            f"sale_price {shekels(plan.sale_price)}, years {plan.months // 12}",
+            "after_the_sale": f"the sale_price less the balloon loan leaves {shekels(left)}, the "
+            "own_capital",
+            **parts,
+            **await _ceiling_and_finances(check, finances, deps),
+            "option_counts": _option_counts(options),
+            "recommendation": _rolling_recommendation_state(
+                await deps.rolling_recommendations.latest(check.id), held
+            ),
+            "scenarios_shown": await _scenarios_shown(check.id, deps, _cheapest_by_part),
+            "certainty_price": "; ".join(
+                clause for part in PARTS for clause in _certainty_clauses(held[part])
+            )
+            or None,
+        }
+    )
+
+
+def _clauses(options: Iterable[Option]) -> str | None:
+    return "; ".join(map(_option_clause, options)) or None
+
+
+def _rolling_recommendation_state(
+    recommendation: RollingRecommendation | None, held: Mapping[Part, Sequence[Option]]
+) -> str:
+    """What the card shows, so a reply after a turn that ended on a card with no model call reads
+    the recommendation made then."""
+    if recommendation is None:
+        return "none"
+    clauses = []
+    for part in PARTS:
+        choice = recommendation.choice(part)
+        if choice.preferred is None:
+            (example,) = [option for option in held[part] if option.source == "example"]
+            clauses.append(
+                f"{part} part: no compared offer, the payment of {_payment_clause(example)} stands "
+                "in as an example"
+            )
+            continue
+        (preferred,) = [option for option in held[part] if option.id == choice.preferred]
+        picked = "" if choice.person_choice is None else ", picked by the person"
+        clauses.append(
+            f"{part} part: preferred {_payment_clause(preferred)}{picked}, "
+            f"alternative {_or_none(choice.alternative)}"
+        )
+    return f"{'; '.join(clauses)}; {_against_ceiling(recommendation)}"
+
+
+def _payment_clause(option: Option) -> str:
+    return (
+        f"{option.id} (lender {_or_none(option.lender)}, highest monthly payment "
+        f"{shekels(option.summary.peak_payment)})"
+    )
+
+
+def _against_ceiling(recommendation: RollingRecommendation) -> str:
+    together, ceiling = shekels(recommendation.payment_together), recommendation.payment_ceiling
+    stated = f"payment_together {together}"
+    if ceiling is None:
+        return f"{stated}, not checked against a ceiling"
+    if not recommendation.above_ceiling:
+        return f"{stated}, within the payment_ceiling of {shekels(ceiling)}"
+    gap = together - shekels(ceiling)
+    return f"{stated}, above the payment_ceiling of {shekels(ceiling)} by {gap}"
+
+
+async def _ceiling_and_finances(
+    check: BorrowingCheck | None, finances: Finances, deps: ToolDeps
+) -> dict[str, object]:
+    """The check's ceiling with its source and basis, and the person's finances; check is None for
+    a folder, which holds no ceiling of a loan's."""
+    return {
+        "payment_ceiling": None if check is None else check.payment_ceiling,
+        "ceiling_source": None if check is None else check.ceiling_source,
+        "ceiling_basis": None if check is None else await _ceiling_basis(check, finances, deps),
+        **finances_figures(finances),
+    }
 
 
 def _loan_state(check: Check) -> dict[str, str]:
@@ -195,7 +308,7 @@ def _term(option: Option) -> object:
     return track["term_months"]
 
 
-def _certainty_clauses(options: list[Option]) -> list[str]:
+def _certainty_clauses(options: Sequence[Option]) -> list[str]:
     """For each option whose payment never moves, against each option of its term whose payment
     moves: how far its total stands from the other's total on today's assumptions, and from the
     other's highest total in any historical window. The gaps are of the amounts rounded to the
@@ -224,9 +337,38 @@ def _against(gap: Decimal) -> str:
     return f"{abs(gap)} {'above' if gap > 0 else 'below'}"
 
 
-def _scenario_clause(table: Mapping[str, object]) -> str:
+# A scenario table's rows.
+_Rows = Sequence[Mapping[str, object]]
+
+
+async def _scenarios_shown(
+    check_id: str, deps: ToolDeps, cheapest: Callable[[_Rows], str]
+) -> str | None:
+    """The tables on the current options; cheapest words what a table's rows found."""
+    tables = await deps.sink.since(check_id, SCENARIO_SHOWN, OPTION_SAVED)
+    return "; ".join(_scenario_clause(table, cheapest) for table in tables) or None
+
+
+def _cheapest_of_all(rows: _Rows) -> str:
+    return f"cheapest {scenario_outcome(rows)}"
+
+
+def _cheapest_by_part(rows: _Rows) -> str:
+    """The cheapest of each part of a rolling check the table has rows of."""
+    of_part: dict[Part, list[Mapping[str, object]]] = {part: [] for part in PARTS}
+    for row in rows:
+        (track,) = cast(Mapping[str, list[Mapping[str, object]]], row["loan"])["tracks"]
+        of_part[part_of_track(track)].append(row)
+    return ", ".join(
+        f"cheapest of the {part} part {scenario_outcome(held)}"
+        for part, held in of_part.items()
+        if held
+    )
+
+
+def _scenario_clause(table: Mapping[str, object], cheapest: Callable[[_Rows], str]) -> str:
     """The scenario a table priced, each movement as its yearly figure and, when the person gave
-    it as the last years, those years too, with the option it found cheapest."""
+    it as the last years, those years too, with what cheapest says of its rows."""
     scenario = cast(Mapping[str, object], table["scenario"])
     named = cast(list[str], table["named"])
     movements = []
@@ -238,11 +380,10 @@ def _scenario_clause(table: Mapping[str, object]) -> str:
         elif f"{movement}_per_year" not in named:
             per_year += " (default)"
         movements.append(per_year)
-    rows = cast(list[Mapping[str, object]], table["rows"])
-    return f"{', '.join(movements)}: cheapest {scenario_outcome(rows)}"
+    return f"{', '.join(movements)}: {cheapest(cast(_Rows, table['rows']))}"
 
 
-def _option_counts(options: list[Option]) -> str:
+def _option_counts(options: Sequence[Option]) -> str:
     offers = sum(1 for option in options if option.source == "offer")
     return f"real offers {offers}, examples {len(options) - offers}"
 
@@ -255,11 +396,10 @@ def _awaiting_clause(
         f"{offer.id}: lender {offer.lender}, monthly_payment {_or_none(offer.monthly_payment)}, "
         f"readings {kinds}, likely {_or_none(offer.likely)}"
     )
-    # Only a saved offer that went back to waiting has a structure, and it holds one reading.
-    for reading in offer.readings:
-        structure = structure_text(reading.track)
-        if structure is not None:
-            clause += f", {structure}"
+    # The readings of one offer differ in rate and linkage alone, never in structure.
+    structure = structure_text(offer.readings[0].track)
+    if structure is not None:
+        clause += f", {structure}"
     if loan is not None and not offer.covers(loan.amount, term_months):
         term = (
             f"{offer.term_months} months"

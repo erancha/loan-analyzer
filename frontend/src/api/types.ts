@@ -147,13 +147,18 @@ export interface LoanSimulation {
   cpi_as_of: string
 }
 
-export type OptionSaved = OptionData & { result: LoanSimulation }
+export type OptionSaved = OptionData & {
+  result: LoanSimulation
+  /** The amount the lender quoted, only for an offer of a rolling check that borrows another. */
+  quoted_amount?: string
+}
 
 /** Options that leave the check, and whether its recommendation leaves with them: the examples a
  * saved real offer removes (`examples.removed`), with a recommendation that named one; or
  * (`options.removed`), on a new loan amount or term, every option of another amount and the
  * recommendation of another amount or term (a new term sends no option), and, on a corrected
- * offer, the offer it replaces with a recommendation that named it. */
+ * offer, the offer it replaces with a recommendation that named it; or, with no id, the
+ * recommendation of a rolling check alone, which any option saved after it withdraws. */
 export interface OptionsRemoved {
   option_ids: string[]
   recommendation_removed: boolean
@@ -192,6 +197,66 @@ export interface AwaitingSummary {
   lender: string
   monthly_payment: string | null
 }
+
+/** The two loans of a rolling check: the balloon is repaid whole from the car's sale, the regular
+ * loan repays the value the car loses. */
+export type Part = 'regular' | 'balloon'
+
+/** The plan of a rolling check: a purchase financed by its two loans, which run for the same
+ * months. sale_price is the price the person expects to sell the purchase for when they end. */
+export interface RollingPlan {
+  price: string
+  own_capital: string
+  sale_price: string
+  months: number
+  /** The amount of the regular loan. */
+  regular: string
+  /** The amount of the balloon loan. */
+  balloon: string
+  /** What the two loans borrow together. */
+  borrowed: string
+}
+
+/** The plan as `rolling.set` carries it, with the check's goal and without the sum borrowed. */
+export type RollingSet = Omit<RollingPlan, 'borrowed'> & { purpose: string | null }
+
+/** The four amounts of a rolling check as its opening card sends them; the agent derives the two
+ * loans. */
+export type RollingAmounts = Pick<RollingPlan, 'price' | 'own_capital' | 'sale_price'> & {
+  years: number
+}
+
+/** The offers a rolling recommendation names for one part. */
+export interface PartChoice {
+  /** Null while the part has no real offer. */
+  preferred_option_id: string | null
+  alternative_option_id: string | null
+}
+
+/** What a rolling check recommends, an offer per part, tested against the ceiling together. */
+export interface RollingRecommendation extends Record<Part, PartChoice> {
+  /** The highest monthly payments of the two parts, summed. */
+  payment_together: string
+  payment_ceiling: string | null
+  /** The two payments together were checked against the payment ceiling. */
+  checked: boolean
+  /** They pass it in whole shekels; false without a ceiling. */
+  above_ceiling: boolean
+  /** The parts with no real offer, whose payment in the sum is an example's. */
+  example_parts: Part[]
+  reasoning: string
+}
+
+/** The recommendation as `rolling.recommended` carries it: offers by option id, and the ceiling
+ * test left to the reader. */
+export type RollingRecommended = Record<
+  Part,
+  { preferred: string | null; alternative: string | null }
+> &
+  Pick<
+    RollingRecommendation,
+    'payment_together' | 'payment_ceiling' | 'example_parts' | 'reasoning'
+  >
 
 /** What the checks list holds of a check of any kind. */
 interface Listed {
@@ -243,6 +308,23 @@ export interface TrackCheckSummary extends ListedLoan {
   track: ListedTrack | null
 }
 
+/** The check of one purchase financed by a regular loan and a balloon. */
+export interface RollingCheckSummary extends Listed {
+  kind: 'rolling'
+  plan: RollingPlan
+  /** The check's goal; null when the person named none. */
+  purpose: string | null
+  /** Null until a part has a real offer. */
+  recommendation: Omit<RollingRecommendation, 'reasoning'> | null
+  /** A part has more than one offer, so the recommendation ranks them. */
+  compares_options: boolean
+  /** The check holds a payment ceiling or the person told a finances figure: something its
+   * finances line shows. */
+  has_finances: boolean
+  /** Offers waiting on the lender's answer, oldest first, each with the part it is for. */
+  awaiting_offers: (AwaitingSummary & { part: Part })[]
+}
+
 /** What a folder's tracks owe, pay in their first month and repay together with their interest,
  * each the sum of the tracks' exact amounts. */
 export interface PlanTotals {
@@ -263,7 +345,12 @@ export interface FolderSummary extends Listed {
 }
 
 /** A check in the checks list, in the shape of its kind, which kind names. */
-export type CheckSummary = NewCheckSummary | LoanCheckSummary | TrackCheckSummary | FolderSummary
+export type CheckSummary =
+  | NewCheckSummary
+  | LoanCheckSummary
+  | TrackCheckSummary
+  | RollingCheckSummary
+  | FolderSummary
 
 /** A loaded mortgage track as its line under its folder shows it. */
 export interface ListedTrack {
@@ -307,6 +394,17 @@ export interface LoanCheckView extends Viewed {
   recommendation: RecommendationView | null
 }
 
+/** A rolling check, with the options of both its parts, examples included, oldest first. */
+export interface RollingCheckView
+  extends Viewed,
+    Pick<RollingCheckSummary, 'kind' | 'plan' | 'purpose' | 'awaiting_offers'> {
+  payment_ceiling: string | null
+  ceiling_source: CeilingSource | null
+  finances: Finances
+  options: OptionView[]
+  recommendation: RollingRecommendation | null
+}
+
 /** A mortgage folder, which holds no loan. */
 export interface FolderView extends Viewed {
   kind: 'folder'
@@ -315,7 +413,7 @@ export interface FolderView extends Viewed {
 }
 
 /** One check, in the shape of its kind, which kind names. */
-export type CheckView = NewCheckView | LoanCheckView | FolderView
+export type CheckView = NewCheckView | LoanCheckView | RollingCheckView | FolderView
 
 export interface RecommendationPresented {
   loan_amount: string
@@ -802,6 +900,9 @@ export const CHECK_EVENT_TYPES = [
   'offer.unrecognized',
   'offer.settled',
   'offer.dropped',
+  'rolling.collecting',
+  'rolling.set',
+  'rolling.recommended',
 ] as const
 
 type EventTypeName = (typeof CHECK_EVENT_TYPES)[number]
@@ -948,6 +1049,9 @@ export type CheckEvent =
   | Sequenced<'offer.unrecognized', OfferUnrecognized>
   | Sequenced<'offer.settled', OfferSettled>
   | Sequenced<'offer.dropped', OfferDropped>
+  | Sequenced<'rolling.collecting', Record<string, never>>
+  | Sequenced<'rolling.set', RollingSet>
+  | Sequenced<'rolling.recommended', RollingRecommended>
 
 type SameEventTypes = [CheckEvent['type']] extends [EventTypeName]
   ? [EventTypeName] extends [CheckEvent['type']]

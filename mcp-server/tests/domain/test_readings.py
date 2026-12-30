@@ -94,3 +94,77 @@ def test_a_payment_no_rate_gives_has_no_reading(principal: int, payment: int) ->
 def test_neither_a_number_nor_a_payment_is_refused() -> None:
     with pytest.raises(ValueError, match="stated_rate.*monthly_payment"):
         offer_readings(Decimal(45000), 60, None, None, False, HISTORY)
+
+
+def test_an_interest_only_offer_pays_the_interest_of_its_whole_principal() -> None:
+    result = offer_readings(Decimal(40000), 48, Decimal(6), None, True, HISTORY, interest_only=True)
+    assert kinds(result) == ["prime_margin", "prime_total", "fixed_unlinked", "fixed_linked"]
+    assert [cents(r.first_payment) for r in result.readings] == [
+        Decimal("358.33"),
+        Decimal("200.00"),
+        Decimal("200.00"),
+        # The principal is indexed by a month of the base path's 2% a year first.
+        Decimal("200.33"),
+    ]
+    assert {(r.track.method, r.track.balloon_amount) for r in result.readings} == {
+        ("balloon", Decimal(40000))
+    }
+
+
+def test_an_interest_only_payment_alone_fixes_the_rate_of_each_type() -> None:
+    result = offer_readings(
+        Decimal(40000), 48, None, Decimal(200), False, HISTORY, interest_only=True
+    )
+    assert result.payment_rate == Decimal(6)
+    fixed, prime, linked = result.readings
+    assert fixed.track.annual_rate == Decimal(6)
+    assert prime.track.prime_spread == Decimal("1.25")
+    assert (linked.track.annual_rate, linked.approximate) == (Decimal(6), True)
+
+
+def shown(payment: Decimal) -> Decimal:
+    """The payment as the page states it: the tools give agorot, which it rounds to shekels."""
+    return cents(payment).quantize(Decimal(1), ROUND_HALF_UP)
+
+
+@pytest.mark.parametrize(
+    ("principal", "payment", "rate"),
+    [
+        (200000, "1002", "6.01"),
+        # 5.00% pays 1,041.67, which is the figure of a lender who states agorot, and reads as
+        # 1,042 to one who does not.
+        (250000, "1041.67", "5.00"),
+        (250000, "1041", "4.997"),
+        (900000, "4503", "6.004"),
+        (10000000, "50011", "6.0013"),
+        # The finest step pays 50,001.67, which shows a shekel more though it misses by 0.18.
+        (10000000, "50001.49", "6.0002"),
+    ],
+)
+def test_an_interest_only_payment_gives_the_coarsest_rate_that_shows_it(
+    principal: int, payment: str, rate: str
+) -> None:
+    result = offer_readings(
+        Decimal(principal), 60, None, Decimal(payment), False, HISTORY, interest_only=True
+    )
+    assert result.payment_rate == Decimal(rate)
+
+
+@pytest.mark.parametrize("principal", [10000, 40000, 123456, 250000, 1999999, 10000000])
+def test_an_interest_only_reading_shows_the_whole_shekels_the_lender_quoted(
+    principal: int,
+) -> None:
+    highest = principal * 30 // 1200
+    for payment in range(1, highest + 1, max(1, highest // 40)):
+        result = offer_readings(
+            Decimal(principal), 60, None, Decimal(payment), False, HISTORY, interest_only=True
+        )
+        assert shown(result.readings[0].first_payment) == payment
+
+
+def test_an_interest_only_payment_no_rate_gives_has_no_reading() -> None:
+    # The interest of 40,000 at the highest priced rate, 30%, is 1,000 a month.
+    result = offer_readings(
+        Decimal(40000), 48, None, Decimal(1001), False, HISTORY, interest_only=True
+    )
+    assert (result.payment_rate, result.readings) == (None, ())

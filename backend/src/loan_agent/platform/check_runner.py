@@ -22,8 +22,15 @@ Core building blocks:
   replaces, with no model call
 - CheckRunner.send_opening: saves the opening card's goal and amount as the check's loan, records
   the card's line and shows the term card, with no model call; a mortgage folder refuses it
-- CheckRunner.make_folder: makes a check with no loan and no message of the person's a mortgage
-  folder, which never holds a loan
+- CheckRunner.send_rolling: saves the opening card's four amounts as a rolling check's plan, with
+  an example for each of its two loans, records the card's line and answers it with a fixed reply,
+  with no model call; a check that is no longer new refuses it
+- CheckRunner.send_rolling_chat: starts building a rolling check's plan in a new check's chat:
+  records the opening card's line and asks for the first figure with a fixed reply, with no model
+  call; the check's later turns collect the figures until the plan opens, or until the opening
+  card makes the check another type
+- CheckRunner.make_folder: makes a check with no loan and no message of the person's, but for those
+  that built a rolling plan in the chat, a mortgage folder, which never holds a loan
 - CheckRunner.send_offer: saves the offer the page's form sent as fields, records the form's line
   and the save, as a save_offer call of the model's with its result, and runs the turn, whose
   first model call presents the recommendation
@@ -69,7 +76,9 @@ with the new highest payment, once per change. A model turn that recommended an 
 ceiling, which fits it at a longer term its lender allows, ends with the terms card that prices
 the offer at the longer terms, once per offer and term. A turn that ends on a question of the
 model's or on an offer's reading leaves these to a later turn, since the person answers that
-first.
+first. A rolling check's turn ends with the scenario form or the first ceiling question alone, and
+always with a recommendation that describes its offers. The turn whose tool opened a rolling plan
+ends with the fixed reply the opening card's plan gets.
 
 A model turn that loaded tracks of the person's existing mortgage starts the conversation of each
 check it created with the track's line and its save, recorded as the model's own save_offer call,
@@ -115,10 +124,12 @@ from loan_agent.application.agent_graph import (
 )
 from loan_agent.application.check_tools import (
     CheckTools,
+    OfferTools,
     ToolDeps,
     ToolError,
     english_words,
     holds_option,
+    holds_recommendation,
     scenario_offer_next,
 )
 from loan_agent.application.event_sink import HeldEventSink
@@ -134,6 +145,7 @@ from loan_agent.application.mortgage_plan import (
 )
 from loan_agent.application.mortgage_text import described_tracks, mortgage_text
 from loan_agent.application.prime_average import margin_text
+from loan_agent.application.rolling_tools import RollingTools, collecting_plan
 from loan_agent.application.statement import (
     CorrectedTrack,
     StatementReadingError,
@@ -152,6 +164,7 @@ from loan_agent.domain.errors import (
     CheckNotRestorableError,
     FolderHoldsNoLoanError,
     NotAdminError,
+    NotOnRollingCheckError,
     PlanNeedsEmptyFolderError,
     StatementNeedsEmptyCheckError,
     StatementNotReadError,
@@ -169,8 +182,10 @@ from loan_agent.domain.models import (
     OfferRates,
     PlanTerms,
     ReadingKind,
+    RollingCheck,
     TrackCheck,
     User,
+    shekels,
 )
 from loan_agent.ports.engine import PrimeMargin
 from loan_agent.ports.events import (
@@ -193,6 +208,8 @@ from loan_agent.ports.events import (
     OPTIONS_REMOVED,
     QUESTION_ASKED,
     RECOMMENDATION_PRESENTED,
+    ROLLING_COLLECTING,
+    ROLLING_SET,
     SCENARIO_SHOWN,
     SCHEDULE_SHOWN,
     STATEMENT_READ,
@@ -249,6 +266,20 @@ OPENING_CARD_ANSWERED = (
     "The screen's opening card saved the loan, its amount and any goal, and showed the term "
     "card. The person's answer to that card arrives as the next message."
 )
+# What the person reads once a rolling check's plan is saved, from the opening card or the chat.
+ROLLING_PLAN_BUILT = (
+    "בניתי תכנית של שתי הלוואות ל-{months} חודשים, רגילה ובלון, שבסופה נשארים בידך "
+    "{own_capital:,} ₪, בדיוק ההון העצמי איתו התחלת. בכרטיס מופיע מה לבקש מהגורמים המממנים."
+)
+# What the model's conversation records of the card's plan, before that reply.
+ROLLING_CARD_ANSWERED = (
+    "The screen's opening card saved the plan of a rolling check: the purchase price, the own "
+    "capital, the years, the expected sale price and any goal. The screen shows the plan's two "
+    "loans, each with an example at the market's average, and the reply below."
+)
+# What the person reads once they ask to build the plan in the chat: its first question, in the
+# words of the opening card's box.
+ROLLING_CHAT_STARTED = "נבנה את התכנית יחד, שאלה אחת בכל פעם. כמה עולה הרכב המתוכנן לרכישה?"
 # What the model's conversation records of the runner's shorter-term card, by its term.
 SHORTER_TERM_OFFERED = (
     "The screen showed a term card for {term_months} months, the shortest term at which the "
@@ -594,13 +625,13 @@ class CheckRunner:
 
     async def send_statement(self, user: User, check_id: str, data: bytes) -> None:
         """A PDF of the person's payoff statement, uploaded where a mortgage can start: an empty
-        mortgage folder, or a check with no loan and no message, which becomes a folder. The
-        file's text is read by the statement reader as the check's turn, counted as a message,
-        and the tracks read are shown for the person's confirmation; nothing loads before it,
-        and the file is not kept. The page's sample statement is shown from its stored reading,
-        with no model call, and is not counted. It raises as send does, UnreadablePdfError for a
-        file with no text to read and StatementNeedsEmptyCheckError for any other check; nothing
-        is recorded then."""
+        mortgage folder, or a check with no loan and no message but those that built a rolling
+        plan in the chat, which becomes a folder. The file's text is read by the statement reader
+        as the check's turn, counted as a message, and the tracks read are shown for the person's
+        confirmation; nothing loads before it, and the file is not kept. The page's sample
+        statement is shown from its stored reading, with no model call, and is not counted. It
+        raises as send does, UnreadablePdfError for a file with no text to read and
+        StatementNeedsEmptyCheckError for any other check; nothing is recorded then."""
         sample = is_sample_statement(data)
         if sample:
 
@@ -628,15 +659,12 @@ class CheckRunner:
         )
 
     async def _refuse_unless_mortgage_can_start(self, check: Check) -> None:
-        """Raises StatementNeedsEmptyCheckError unless check is a folder with no track, or holds
-        no loan and no message of the person's."""
+        """Raises StatementNeedsEmptyCheckError unless check is a folder with no track, or may
+        become one."""
         if isinstance(check, MortgageFolder):
             empty = not await self._tracks_of(check)
         else:
-            events = await self._events.list(check.id, 0)
-            empty = isinstance(check, NewCheck) and all(
-                event.type != MESSAGE_USER for event in events
-            )
+            empty = await self._may_become_folder(check)
         if not empty:
             raise StatementNeedsEmptyCheckError(check.id)
 
@@ -737,8 +765,8 @@ class CheckRunner:
         """The term card's own ceiling, which decides the term: the ceiling is saved and the
         term card for it shown and its term saved. A check with no option, example or offer, and
         no awaiting offer goes on to the offer form with no model call; any other runs a model
-        turn, as a confirmed term does. It raises as send does, and counts toward the cap only as
-        a model turn."""
+        turn, as a confirmed term does. It raises as send does, and NotOnRollingCheckError for a
+        rolling check, and counts toward the cap only as a model turn."""
 
         async def without_model(user_id: str, check_id: str, text: str) -> None:
             await self._answer_term_ceiling(user_id, check_id, text, payment_ceiling)
@@ -766,13 +794,16 @@ class CheckRunner:
         async def respond(user_id: str, check_id: str, text: str) -> None:
             await answer(user_id, check_id, text)
 
+        async def refuse_a_term_set_elsewhere() -> None:
+            _require_own_term(await self._checks.get(user.id, check_id))
+
         await self._start(
             user,
             check_id,
             text,
             respond,
             reaches_model=reaches_model,
-            before=lambda: self._refuse_a_track(user, check_id),
+            before=refuse_a_term_set_elsewhere,
         )
 
     async def send_market_sample(self, user: User, check_id: str, text: str) -> None:
@@ -822,14 +853,16 @@ class CheckRunner:
         """The opening card's amount, loan kind and goal, None when the person typed none: the
         loan is saved before the message is stored, and the term card answers it with no model
         call. It raises as send does, the cap aside, FolderHoldsNoLoanError for a mortgage
-        folder, and ToolError for a check that already holds a loan or a loan set_loan refuses;
-        nothing is recorded then."""
+        folder, CheckNotFreshError for a rolling check, and ToolError for a check that already
+        holds a loan or a loan set_loan refuses; nothing is recorded then."""
         tools = CheckTools(user.id, check_id, self._tool_deps)
 
         async def save_loan() -> None:
             check = await self._checks.get(user.id, check_id)
             if isinstance(check, MortgageFolder):
                 raise FolderHoldsNoLoanError(check_id)
+            if isinstance(check, RollingCheck):
+                raise CheckNotFreshError(check_id)
             if isinstance(check, LoanCheck):
                 raise ToolError("the check already holds a loan")
             await tools.set_loan(purpose, str(amount), mortgage=mortgage)
@@ -837,6 +870,80 @@ class CheckRunner:
         await self._start(
             user, check_id, text, self._answer_opening, reaches_model=False, before=save_loan
         )
+
+    async def send_rolling(
+        self,
+        user: User,
+        check_id: str,
+        text: str,
+        price: Decimal,
+        own_capital: Decimal,
+        years: int,
+        sale_price: Decimal,
+        purpose: str | None,
+    ) -> None:
+        """The opening card's four amounts of a rolling check and its goal, None when the person
+        typed none: the plan and an example for each of its two loans are saved before the message
+        is stored, and a fixed reply answers it with no model call. It raises as send does, the
+        cap aside, CheckNotFreshError for a check that already holds a loan, a folder or a plan,
+        RollingPlanError for amounts that make no plan, and ToolError for examples the engine
+        refuses; nothing is recorded then."""
+        tools = RollingTools(user.id, check_id, self._tool_deps)
+
+        async def save_plan() -> None:
+            if not isinstance(await self._checks.get(user.id, check_id), NewCheck):
+                raise CheckNotFreshError(check_id)
+            await tools.set_plan(price, own_capital, years, sale_price, purpose)
+
+        async def answer(user_id: str, check_id: str, text: str) -> None:
+            async def reply(_: CheckTools) -> AIMessage:
+                said = await self._say_plan_built(user_id, check_id)
+                return AIMessage(f"{ROLLING_CARD_ANSWERED}\n\n{said.text}", id=said.id)
+
+            await self._answer_without_model(user_id, check_id, text, "rolling plan", reply)
+
+        await self._start(user, check_id, text, answer, reaches_model=False, before=save_plan)
+
+    async def _say_plan_built(self, user_id: str, check_id: str) -> AIMessage:
+        check = await self._checks.get(user_id, check_id)
+        assert isinstance(check, RollingCheck), f"check {check_id} holds no plan"
+        plan = check.plan
+        return await self._say(
+            check_id,
+            ROLLING_PLAN_BUILT.format(months=plan.months, own_capital=shekels(plan.own_capital)),
+        )
+
+    async def send_rolling_chat(self, user: User, check_id: str, text: str) -> None:
+        """The opening card's line that asks to build a rolling plan in the chat: the check is
+        marked as collecting the plan's figures, and a fixed reply asks for the first one with no
+        model call. It raises as send does, the cap aside, and CheckNotFreshError for a check that
+        is not new or holds a message of the person's; nothing is recorded then."""
+
+        async def start_collecting() -> None:
+            check = await self._checks.get(user.id, check_id)
+            if not isinstance(check, NewCheck) or await self._holds_message(check_id):
+                raise CheckNotFreshError(check_id)
+            await self._sink.emit(check_id, ROLLING_COLLECTING, {})
+
+        async def answer(user_id: str, check_id: str, text: str) -> None:
+            async def reply(_: CheckTools) -> AIMessage:
+                return await self._say(check_id, ROLLING_CHAT_STARTED)
+
+            await self._answer_without_model(user_id, check_id, text, "rolling chat", reply)
+
+        await self._start(
+            user, check_id, text, answer, reaches_model=False, before=start_collecting
+        )
+
+    async def _holds_message(self, check_id: str) -> bool:
+        return await self._sink.latest(check_id, MESSAGE_USER) is not None
+
+    async def _may_become_folder(self, check: Check) -> bool:
+        """Whether check is new and holds no message of the person's but those that built a
+        rolling plan in the chat, whose opening card still offers a mortgage."""
+        if not isinstance(check, NewCheck):
+            return False
+        return await collecting_plan(check, self._sink) or not await self._holds_message(check.id)
 
     async def send_offer(
         self,
@@ -858,11 +965,15 @@ class CheckRunner:
         typed one. It reaches the model, so it is counted. It raises as send does, and ToolError
         for an offer save_offer refuses; nothing is recorded then."""
         held = HeldEventSink(self._tool_deps.sink)
-        tools = CheckTools(user.id, check_id, replace(self._tool_deps, sink=held))
+        deps = replace(self._tool_deps, sink=held)
         recorded: list[AIMessage | ToolMessage] = []
 
         async def save() -> None:
-            await self._refuse_a_track(user, check_id)
+            check = await self._checks.get(user.id, check_id)
+            _require_no_track(check)
+            tools = (RollingTools if isinstance(check, RollingCheck) else CheckTools)(
+                user.id, check_id, deps
+            )
             arguments, result = await tools.save_form_offer(
                 lender, tracks, max_term_months, method, grace_months
             )
@@ -878,7 +989,8 @@ class CheckRunner:
         awaiting offer is answered with the offer form and no model call, after the card of the
         term when the person typed one the term card did not show; any other runs a model
         turn, since its options were priced again at the term and its recommendation is of the
-        previous one. It raises as send does, and counts toward the cap only as a model turn."""
+        previous one. It raises as send does, and NotOnRollingCheckError for a rolling check, and
+        counts toward the cap only as a model turn."""
         answer: _Answer = self._run
 
         async def reaches_model() -> bool:
@@ -891,7 +1003,17 @@ class CheckRunner:
         async def respond(user_id: str, check_id: str, text: str) -> None:
             await answer(user_id, check_id, text)
 
-        await self._start(user, check_id, text, respond, reaches_model=reaches_model)
+        async def refuse_a_rolling_check() -> None:
+            _require_not_rolling(await self._checks.get(user.id, check_id))
+
+        await self._start(
+            user,
+            check_id,
+            text,
+            respond,
+            reaches_model=reaches_model,
+            before=refuse_a_rolling_check,
+        )
 
     async def send_unanswered(self, user: User, check_id: str, text: str) -> None:
         """A line nothing answers, such as a skip of the ceiling question or of the term card, or
@@ -906,11 +1028,12 @@ class CheckRunner:
         await self._start(user, check_id, text, answer, reaches_model=False)
 
     async def clone(self, user: User, check_id: str) -> Check:
-        """Raises CheckNotFoundError for an unknown check or another person's, and
-        TurnConflictError while the check runs a turn. The clone is open even when its source is
-        archived."""
+        """Raises CheckNotFoundError for an unknown check or another person's,
+        NotOnRollingCheckError for a rolling check, and TurnConflictError while the check runs a
+        turn. The clone is open even when its source is archived."""
         async with self._send_lock:
             source = await self._checks.get(user.id, check_id)
+            _require_not_rolling(source)
             if check_id in self._turns:
                 raise TurnConflictError(check_id)
             clone = source.copied(str(uuid.uuid4()), self._clock())
@@ -991,11 +1114,11 @@ class CheckRunner:
         self, user: User, check_id: str, term_months: int, payment_ceiling: Decimal | None
     ) -> None:
         """Saves the term, and the ceiling as stated when one is given. Raises as save_finances
-        does for an unknown, archived or busy check, and EngineError when an offer cannot be
-        priced at the term; nothing is saved then, since the term's save is the one that can
-        fail and it runs first."""
+        does for an unknown, archived or busy check, NotOnRollingCheckError for a rolling check,
+        and EngineError when an offer cannot be priced at the term; nothing is saved then, since
+        the term's save is the one that can fail and it runs first."""
         async with self._send_lock:
-            _require_no_track(await self._idle_open_check(user, check_id))
+            _require_own_term(await self._idle_open_check(user, check_id))
             tools = CheckTools(user.id, check_id, self._tool_deps)
             await tools.save_term(term_months)
             if payment_ceiling is not None:
@@ -1008,8 +1131,10 @@ class CheckRunner:
         for an unknown, archived or busy check, AwaitingOfferNotFoundError for an offer the check
         does not hold, and ToolError when the offer has no such reading or cannot be saved."""
         async with self._send_lock:
-            _require_no_track(await self._idle_open_check(user, check_id))
-            await CheckTools(user.id, check_id, self._tool_deps).confirm_reading(awaiting_id, kind)
+            check = await self._idle_open_check(user, check_id)
+            _require_no_track(check)
+            tools = await self._tools_of_awaiting(check, awaiting_id)
+            await tools.confirm_reading(awaiting_id, kind)
 
     async def answer_amount(
         self,
@@ -1024,12 +1149,19 @@ class CheckRunner:
         confirm_reading does, and ToolError for an offer with no amount question or a reading it
         lacks."""
         async with self._send_lock:
-            _require_no_track(await self._idle_open_check(user, check_id))
-            tools = CheckTools(user.id, check_id, self._tool_deps)
+            check = await self._idle_open_check(user, check_id)
+            _require_no_track(check)
+            tools = await self._tools_of_awaiting(check, awaiting_id)
             await tools.answer_amount(awaiting_id, covers, kind)
 
-    async def _refuse_a_track(self, user: User, check_id: str) -> None:
-        _require_no_track(await self._checks.get(user.id, check_id))
+    async def _tools_of_awaiting(self, check: Check, awaiting_id: str) -> OfferTools:
+        """The tools that settle an awaiting offer of the check: of a rolling check, those of the
+        part the offer is for. AwaitingOfferNotFoundError for an offer such a check does not
+        hold."""
+        if isinstance(check, RollingCheck):
+            tools = RollingTools(check.user_id, check.id, self._tool_deps)
+            return await tools.part_of_awaiting(awaiting_id)
+        return CheckTools(check.user_id, check.id, self._tool_deps)
 
     async def _idle_open_check(self, user: User, check_id: str) -> Check:
         check = await self._checks.get(user.id, check_id)
@@ -1067,14 +1199,11 @@ class CheckRunner:
 
     async def make_folder(self, user: User, check_id: str) -> None:
         """Raises as archive does, and CheckNotFreshError for a folder, or a check that holds a
-        loan or a message of the person's; nothing is recorded then. Finances typed on the panel
-        leave a check fresh."""
+        loan or a message of the person's other than those that built a rolling plan in the chat;
+        nothing is recorded then. Finances typed on the panel leave a check fresh."""
         async with self._send_lock:
             check = await self._idle_open_check(user, check_id)
-            if not isinstance(check, NewCheck):
-                raise CheckNotFreshError(check_id)
-            events = await self._events.list(check_id, 0)
-            if any(event.type == MESSAGE_USER for event in events):
+            if not await self._may_become_folder(check):
                 raise CheckNotFreshError(check_id)
             await self._checks.set_folder(check_id)
             await self._sink.emit(check_id, MORTGAGE_FOLDER, {})
@@ -1189,11 +1318,13 @@ class CheckRunner:
                     await self._store_replies(check_id, part["data"])
                 else:
                     raise AssertionError(f"unrequested stream part {part['type']!r}")
+            await self._tell_plan_opened_when_due(user_id, check_id, config)
             await self._start_loaded_track_conversations(user_id, check_id)
             await self._offer_shorter_term_when_due(user_id, check_id, config)
             await self._offer_scenario_when_due(check_id, config)
             await self._ask_ceiling_when_due(user_id, check_id)
             await self._offer_longer_terms_when_due(user_id, check_id, config)
+            await self._recommend_rolling_when_due(user_id, check_id)
         except Exception:
             log.exception("turn failed", check_id=check_id)
             await self._report_failure(check_id)
@@ -1252,6 +1383,19 @@ class CheckRunner:
                 AIMessage(LOADED_TRACK_SHOWN),
             ],
         )
+
+    async def _tell_plan_opened_when_due(
+        self, user_id: str, check_id: str, config: RunnableConfig
+    ) -> None:
+        """Ends the turn that opened a rolling plan with the reply the opening card's plan gets.
+        The check's first plan came in this turn; a plan the card saved came before its message,
+        and a changed one is never the first."""
+        events = await self._events.list(check_id, 0)
+        start = max(i for i, event in enumerate(events) if event.type == MESSAGE_USER)
+        plans = [i for i, event in enumerate(events) if event.type == ROLLING_SET]
+        if plans and plans[0] > start:
+            said = await self._say_plan_built(user_id, check_id)
+            await record_exchange(self._graph, config, [said])
 
     async def _offer_shorter_term_when_due(
         self, user_id: str, check_id: str, config: RunnableConfig
@@ -1323,12 +1467,14 @@ class CheckRunner:
         person's existing loan, whose payment is already theirs and so counts as asked, or the
         turn already ends with a question of the model's or an offer's reading the person reads
         first. Asks for a new one when the person's change to the loan
-        left the recommendation above the ceiling they stated, the existing loan's too.
+        left the recommendation above the ceiling they stated, the existing loan's too; a rolling
+        check, whose plan change is no such event, is asked for its first ceiling alone.
         The page words the question and sends it back with the answer, so the model reads both
         in the person's next message."""
-        if await self._tool_deps.recommendations.latest(check_id) is None:
+        check = await self._checks.get(user_id, check_id)
+        if not await holds_recommendation(self._tool_deps, check):
             return
-        check = _loan_check(await self._checks.get(user_id, check_id))
+        assert isinstance(check, LoanCheck | RollingCheck), "only these hold a recommendation"
         events = await self._events.list(check_id, 0)
         if events[-1].type in _ANSWERED_ON_SCREEN:
             return
@@ -1345,6 +1491,13 @@ class CheckRunner:
         if any(option.existing for option in await self._tool_deps.options.list(check_id)):
             return
         await self._sink.emit(check_id, QUESTION_ASKED, CEILING_QUESTION)
+
+    async def _recommend_rolling_when_due(self, user_id: str, check_id: str) -> None:
+        """Recommends on a rolling check whose turn ended right after a tool changed its offers,
+        such as one that holds an offer for its lender: the change withdrew the recommendation
+        the person's card shows, and no model call followed it to recommend before."""
+        if isinstance(await self._checks.get(user_id, check_id), RollingCheck):
+            await RollingTools(user_id, check_id, self._tool_deps).recommend_when_due()
 
     async def _answer_term_ceiling(
         self, user_id: str, check_id: str, text: str, payment_ceiling: Decimal
@@ -1585,3 +1738,15 @@ def _require_no_track(check: Check) -> None:
     a term, a ceiling or an offer never change."""
     if isinstance(check, TrackCheck):
         raise TrackChangesInFolderError(check.id)
+
+
+def _require_own_term(check: Check) -> None:
+    """Refuses a check whose term is set elsewhere: a track's in its folder, a rolling check's by
+    its plan."""
+    _require_no_track(check)
+    _require_not_rolling(check)
+
+
+def _require_not_rolling(check: Check) -> None:
+    if isinstance(check, RollingCheck):
+        raise NotOnRollingCheckError(check.id)

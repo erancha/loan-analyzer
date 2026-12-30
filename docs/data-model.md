@@ -7,14 +7,14 @@ data file and what the page keeps in the browser.
 ## Postgres
 
 One Postgres holds the agent's tables (checks, candidate loans, awaiting offers, recommendations,
-mortgage plans with their tracks, the event log and the times kept from deleted checks) and the
-LangGraph checkpoint tables
+rolling plans, mortgage plans with their tracks, the event log and the times kept from deleted
+checks) and the LangGraph checkpoint tables
 ([ADR 0004](adr/0004-one-postgres-for-records-and-checkpoints.md)). The `migrate` service applies
 both before the agent starts ([Workers' responsibilities and flows](workers.md#migrate)). A check
 row holds only what every kind of check has; what one kind holds is in that kind's table, and the
 rows a check has tell its kind ([ADR 0021](adr/0021-a-table-per-kind-of-check.md)). The one
-per-person record is `person_finances`, the
-person's two monthly figures, which all their checks share.
+per-person record is `person_finances`, the person's two monthly figures, which all their checks
+share.
 
 Checks and events carry the Google account's `sub` as their `user_id`; options, awaiting offers,
 recommendations, plans and tracks belong to a check. An `awaiting_offers` row, keyed by its check
@@ -32,13 +32,19 @@ Each table, with its primary key and its index:
   each null until told; one row per person who told a figure. A check's ceiling derived from them
   stays as it was derived when the figures change later.
 - `checks` (`id`; `user_id`) — what every check has: its person, when it was made and when it was
-  archived. A check with a `mortgage_folders` row is a mortgage folder; one with a
-  `mortgage_tracks` row is a track; one whose `loan_checks` row holds a loan is a loan's check;
-  any other is new.
+  archived. A check with a `mortgage_folders` row is a mortgage folder; one with a `mortgage_tracks`
+  row is a track; one with a `rolling_checks` row is a rolling check; one whose `loan_checks` row
+  holds a loan is a loan's check; any other is new.
 - `loan_checks` (`check_id`) — what a check holds of one loan: the loan (its purpose, its amount
   and whether it is a track of a mortgage), the term, and the ceiling with its source. A loan's
   check and a track's check each have a row; a new check gets one, with no loan, when its
   ceiling is set. The row is deleted with its check.
+- `rolling_checks` (`check_id`) — the plan of a rolling check, one purchase financed by a regular
+  loan and a balloon: `price`, `own_capital`, `sale_price` and `months`, the goal (`purpose`, null
+  when not given), and the ceiling on the two payments together with its source. The amounts of the
+  two loans are derived ([domain rules](domain-rules.md#a-rolling-check)) and not stored. Such a
+  check has no `loan_checks` row: a ceiling it held when new moves here. The row is deleted with its
+  check.
 - `mortgage_folders` (`check_id`) — a mortgage folder, a check that holds no loan, with `lender`,
   the one bank its tracks come from, null until a loaded track names one. The row is deleted
   with its check. A clone of a folder is a folder, a clone of a track stands outside any folder,
@@ -51,7 +57,13 @@ Each table, with its primary key and its index:
 - `awaiting_offers` (`check_id`, `id`) — an offer waiting for its lender's answer, with the
   longest term its lender allows (null for a fixed term), which the offer saved from the answer
   keeps.
-- `recommendations` (`check_id`) — the check's recommendation, one per check.
+- `recommendations` (`check_id`) — the recommendation of a check of one loan, one per check.
+- `rolling_recommendations` (`check_id`) — a rolling check's one recommendation, as JSON: for each
+  part the preferred option, the alternative and the person's own pick, by option id, with the
+  ceiling, the two payments summed, the parts an example stands for and the reasoning. A save of an
+  option, a removed option and a changed plan delete the row until code recommends again, as does
+  deleting the check. A reset of the person deletes both rolling tables' rows, and
+  `sql-helper.sh --clone` copies them under new ids; the page clones no rolling check.
 - `mortgage_plans` (`id`; unique `folder_id`) — the one plan a mortgage folder holds, made by the
   first load of tracks into it and replaced by a load into a folder left with no track: its
   `state` (`planned` from the plan form at the market's averages, `offered` from the form with a

@@ -309,17 +309,17 @@ unlinked, may name the month of that change (`rate_changes_after_months` on `Tra
 ### A mortgage folder
 
 A check may stand for the person's whole mortgage rather than for one loan: a mortgage folder. Only
-a check not yet under way becomes one, a check with no loan and no message of the person's;
-figures typed on its finances panel do not count as either. A folder never holds a loan: the
-opening card, the model's `set_loan`, and every tool that needs the loan refuse it, and the
-model is told the check is a folder rather than asked for an amount. The tracks loaded into it,
-from the plan form or from an uploaded payoff statement, load as below, each as a check of its
-own; tracks load in a folder only. The model loads none: asked about a mortgage the person holds,
-it says how to upload the statement. A mortgage comes from one bank, so a
-folder holds one bank's tracks: the first bank a loaded track names becomes the folder's lender,
-and tracks that name two banks, or a bank other than the folder's, are refused with no check
-created. A check stays a folder, and a copy of it, made in the app or by `sql-helper.sh --clone`,
-is one too, with the same lender.
+a check not yet under way becomes one, a check with no loan and no message of the person's but those
+that built a rolling plan in the chat; figures typed on its finances panel do not count as either. A
+folder never holds a loan: the opening card, the model's `set_loan`, and every tool that needs the
+loan refuse it, and the model is told the check is a folder rather than asked for an amount. The
+tracks loaded into it, from the plan form or from an uploaded payoff statement, load as below, each
+as a check of its own; tracks load in a folder only. The model loads none: asked about a mortgage
+the person holds, it says how to upload the statement. A mortgage comes from one bank, so a folder
+holds one bank's tracks: the first bank a loaded track names becomes the folder's lender, and tracks
+that name two banks, or a bank other than the folder's, are refused with no check created. A check
+stays a folder, and a copy of it, made in the app or by `sql-helper.sh --clone`, is one too, with
+the same lender.
 
 A question in a folder about refinancing its tracks to the market's average is answered by the
 agent's `refinance_at_average`. A track is compared only when the engine called its rate above the
@@ -543,10 +543,93 @@ rate: 6-month steps below its maximum, then the maximum itself. Without a ceilin
 term whose first payment is under 1,000 ₪ (`propose_offer_term`); with one, the first that fits it
 (`shortest_comfortable_offer_term`); in either case the maximum when none does. An offer with a
 grace period is searched only at terms longer than it, and the 1,000 ₪ is held against its first
-payment past that period. A balloon on the whole loan is not searched: it takes the longest term its
-lender allows. A longer term only adds interest, so the offer is kept at that term, and `save_offer`
-refuses it at any other. Each track of an offer is searched on its own, since each is saved as an
-option of its own.
+payment past that period. A longer term only adds interest, so the offer is kept at that term. Each
+track of an offer is searched on its own, and all of them are saved at the longest term found, since
+the options of a check are compared at one term. A balloon on the whole loan is not searched, since
+a longer term does not lower its payment: it follows the term of the tracks beside it, and an offer
+of such balloons alone takes the longest term its lender allows. The term becomes the check's
+confirmed term, which a later offer follows whatever its tracks. `save_offer` decides the term
+itself, and refuses a call that also names another term. Before a term is confirmed, the person may
+choose a term below the longest one, and the offer is then saved as one of that fixed term. The
+offer form saves through it, so an offer gets the same term typed in words or entered in the form.
+
+### A rolling check
+
+A rolling check finances one purchase, such as a car, with two loans of the same months, which may
+come from two lenders ([ADR 0022](adr/0022-a-rolling-check-is-one-check-of-two-parts.md)). Its
+plan (`RollingPlan` in `backend/src/loan_agent/domain/models.py`) derives them, its two parts, from
+four figures the person gives: the price, the own capital, the years and the expected sale price.
+
+- The regular part is the price less the sale price: it repays the value the purchase loses.
+- The balloon part is the sale price less the own capital: interest alone is paid each month, and
+  the sale repays the whole of it, which leaves the person the own capital they started with.
+
+A car of 150,000 ₪ with 50,000 ₪ of own capital, sold for 90,000 ₪ after 4 years, is a regular loan
+of 60,000 ₪ and a balloon of 40,000 ₪, each for 48 months.
+
+The years are whole, 1 to 7. Each part is 10,000 to 10,000,000 ₪, the engine's limits for a consumer
+loan, so the two borrow at least 20,000 ₪ together. A plan outside these limits is refused, naming
+the figure at fault: the own capital when it leaves under 20,000 ₪ to borrow, the sale price when
+it leaves a part under 10,000 ₪ or the balloon above the maximum, the price when it makes the
+regular part too large. An own capital of 0 is refused too, at the opening and at a change of the
+plan in the chat: with none, the sale would leave the person nothing to roll on. Only the person
+gives or changes a figure: when the plan is built in the chat, the assistant helps with the sale
+price by asking what a similar car sells for today and names no price of its own. The one amount it
+states is that of a regular loan it offers in place of a plan that does not fit, the car's price
+less the own capital, and the chat opens that loan only once the person agrees to that amount or
+gives another. The assistant refuses a wish to end with less than the own capital, as its
+instructions say, and names what can be changed instead.
+
+**Offers.** An offer is for one part, told by its repayment method: a balloon is for the balloon
+part, any other method for the regular one. When the person's words do not tell, the model asks. An
+offer typed with a monthly payment, or with its type open, is read for its part as a loan's offer is
+([Reading an offer](#reading-an-offer)), a balloon as paying the interest alone each month: it is
+saved once the person confirms a reading on its card, or at once when its rate and payment fit one
+reading alone. A balloon on part of the loan is refused, and one told by a single sum, of the loan
+or of its end, is a balloon on a loan of that sum. An offer is priced at its part's amount for the
+plan's months, also when its lender quoted more. An offer for less than the part's amount, or whose
+lender's longest term is below the plan's months, waits on its lender's answer, out of the
+comparison, as an offer that does not cover a loan's check does ([Reading an
+offer](#reading-an-offer)).
+
+**Examples.** Each part has one example, a fixed unlinked loan at the published average rate, the
+balloon part's repaid whole at the end. Both are saved with the plan. A part's example leaves with
+the part's first real offer, saved or waiting, and is priced again when the recommendation needs a
+payment for a part with no offer in the comparison. A part emptied of offers, with none waiting
+either, also gets its example again when no recommendation is due: before the model's next call in
+the turn, or at the turn's end.
+
+**The pair rule.** Code recommends a pair, one offer of each part (`recommend` in
+`backend/src/loan_agent/application/rolling_tools.py`), once either part has a real offer. The
+example of a part with none lends its payment and total to the pair and is never preferred.
+
+- Without a ceiling, the pair cheapest in total.
+- With one, the cheapest in total of the pairs whose two highest recurring payments in today's
+  calculation, summed, are at or below it. The ceiling is on the sum and decides no term. The sum
+  and the ceiling are compared in whole shekels, each rounded half up as every text states them
+  (`within_ceiling_together`): 1,581.76 ₪ fits a ceiling of 1,581.50 ₪, both stated as 1,582 ₪, and
+  passes one of 1,581.49 ₪ by 1 ₪. A loan's payment is compared with its ceiling to the agora.
+- When no pair fits, the pair with the lowest payments together. The gap is stated, with what the
+  person may change and no figure suggested: 60,000 ₪ at a fixed 5% and a balloon of 40,000 ₪ at a
+  fixed 6% pay 1,382 and 200 ₪ over 48 months, 82 ₪ above a ceiling of 1,500 ₪.
+- A part's alternative is the cheapest in total of its other offers, whether or not it fits.
+- An offer the person picks stays preferred for its part while a pair that contains their picks
+  fits the ceiling. Picking an offer moves the other part to its cheapest offer that fits beside
+  it when the one picked there does not; an offer that fits beside none is refused.
+
+**A changed plan** applies to each part whose amount or months it changes, all of it or nothing:
+
+- A real offer is priced again at the new amount and months, at its own rate. Its lender quoted
+  other figures, so the reply says that each lender should confirm.
+- An offer whose lender stated a longest term below the new months leaves the comparison and waits
+  on its lender's answer. It carries what the lender quoted: the longest term as stated, and the
+  amount quoted even when an earlier change priced the offer at another one. A yes adds the amount
+  and months asked for to what the lender lends.
+- An offer whose grace period reaches the new months leaves the check, waiting or saved.
+- Any other waiting offer keeps its quote, measured against the changed plan.
+- The part's example is priced again when no offer of it is left in the comparison.
+
+A changed plan also drops the person's picks.
 
 ### Reading an offer
 
@@ -555,10 +638,12 @@ Lenders often word an offer so that one sentence fits several loans: "פריים
 the person said (the lender, the amount and term the lender quoted, a stated number, the monthly
 payment and the type words פריים, קבוע and צמוד); the engine's `offer_readings`
 (`domain/readings.py`) prices each loan those figures may mean, and the agent's
-`application/offer_reading.py` decides between them. Every reading is one equal-payment (spitzer)
-track with no fee, priced on the amount and term the lender quoted, since the payment belongs to
-them, and its first payment is the one of the base path. A reading whose rate falls outside what the
-engine prices (a prime spread of -1.5 to 20, a fixed rate of 0% to 30%) is left out.
+`application/offer_reading.py` decides between them. Every reading is one track with no fee, priced
+on the amount and term the lender quoted, since the payment belongs to them, and its first payment
+is the one of the base path. The track is one of equal payments (spitzer), and for the balloon of a
+rolling check a balloon on the whole loan, whose months pay the interest alone. A reading whose rate
+falls outside what the engine prices (a prime spread of -1.5 to 20, a fixed rate of 0% to 30%) is
+left out.
 
 The candidate readings:
 
@@ -572,8 +657,13 @@ The candidate readings:
 
 The rate r is found by bisection between 0% and 30%: 40 halvings of the bracket, each keeping the
 half whose first payment holds the quoted payment, leave it far narrower than 0.01%, and the upper
-bound is rounded half up to 0.01%. A payment below the 0% payment or above the 30% one gives no
-rate and no reading.
+bound is rounded half up to 0.01%. A payment below the 0% payment or above the 30% one gives no rate
+and no reading. On a balloon the payment is the principal times r / 12, so 200 ₪ on 40,000 ₪ is 6%.
+There r is rounded to 0.01%, 0.001% or 0.0001%, the first whose payment is the quoted one in whole
+shekels: for a quote in whole shekels 0.01% always is on a loan up to 120,000 ₪, and 1,041 ₪ on
+250,000 ₪ is 4.997%, since 5% pays 1,041.67 ₪, shown as 1,042 ₪. When agorot in the quote leave none
+that is, 0.0001% stands, under half a shekel away. The rate of equal payments stays at 0.01%, so on
+a large loan its payment may differ from the quoted one by a shekel or more.
 
 The decision, for an offer that states a number and quotes a payment: a reading fits when its
 first payment is within 1% of the quoted payment, the edge included.
@@ -595,8 +685,9 @@ saves its reading, the identified one or the one chosen on the card, on the chec
 the check's term, as an offer whose lender allows terms up to the longer of the two; a no removes
 the offer, which stays out of the comparison. An offer that covers the check is saved on the check's
 amount and term as above. A check with no term yet takes an offer at its own, and the first real
-offer saved makes that term the check's confirmed one, so the offer form, which prices at the
-check's term, can add the next offer.
+offer saved makes that term the check's confirmed one, so the next offer is compared at it. An offer
+that leaves its term open, as every offer from the form does, takes the term its search gives
+([Offers with an open term](#offers-with-an-open-term)).
 
 The same holds when the check's loan amount changes. A recommendation and every option belong to the
 amount they were made for, so a new amount withdraws the recommendation of another amount and

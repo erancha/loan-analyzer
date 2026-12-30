@@ -37,8 +37,9 @@ class Base(DeclarativeBase):
 
 class CheckRow(Base):
     """What every kind of check holds. A check with a mortgage_folders row is a folder, one with
-    a mortgage_tracks row a track, one whose loan_checks row holds a loan a loan's check, and
-    any other a new check. Its loan_checks and mortgage_folders rows are deleted with it."""
+    a mortgage_tracks row a track, one with a rolling_checks row a rolling check, one whose
+    loan_checks row holds a loan a loan's check, and any other a new check. Its loan_checks,
+    mortgage_folders and rolling_checks rows are deleted with it."""
 
     __tablename__ = "checks"
 
@@ -77,6 +78,24 @@ class MortgageFolderRow(Base):
     """The one bank the folder's tracks name; null until a loaded track names one."""
 
 
+class RollingCheckRow(Base):
+    """A rolling check: the plan its two loans derive from, its goal, and the payment ceiling on
+    the two together. It holds no loan_checks row."""
+
+    __tablename__ = "rolling_checks"
+
+    check_id: Mapped[str] = mapped_column(
+        ForeignKey("checks.id", ondelete="CASCADE"), primary_key=True
+    )
+    price: Mapped[Decimal] = mapped_column(Numeric)
+    own_capital: Mapped[Decimal] = mapped_column(Numeric)
+    sale_price: Mapped[Decimal] = mapped_column(Numeric)
+    months: Mapped[int] = mapped_column(Integer)
+    purpose: Mapped[str | None] = mapped_column(Text)
+    payment_ceiling: Mapped[Decimal | None] = mapped_column(Numeric)
+    ceiling_source: Mapped[str | None] = mapped_column(Text)
+
+
 class PersonFinancesRow(Base):
     """A person's monthly finances in ₪, one row per person who told a figure; a figure not yet
     told is null."""
@@ -112,6 +131,15 @@ class RecommendationRow(Base):
     check_id: Mapped[str] = mapped_column(ForeignKey("checks.id"), primary_key=True)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RollingRecommendationRow(Base):
+    """A rolling check's one recommendation, as RollingRecommendation encodes it."""
+
+    __tablename__ = "rolling_recommendations"
+
+    check_id: Mapped[str] = mapped_column(ForeignKey("checks.id"), primary_key=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
 class AwaitingOfferRow(Base):

@@ -9,7 +9,7 @@ Core building blocks:
 - router: POST /api/checks, GET/DELETE /api/checks/{id}, POST /api/checks/{id}/clone, /archive,
   /restore and /folder, POST /api/checks/{id}/messages, /market-sample, /methods-question,
   /mortgage-plan, /offer-sample, /prime-average, /schedule, /statement,
-  /statement-confirmation, /term-ceiling, /opening,
+  /statement-confirmation, /term-ceiling, /opening, /rolling,
   /term-confirmation and /unanswered, PUT /api/checks/{id}/finances and /term, PUT
   /api/checks/{id}/awaiting-offers/{awaiting_id} and its /amount
 - register_error_handlers: another person's check answers 404 like an unknown one, as does an
@@ -17,7 +17,10 @@ Core building blocks:
   finances save, a term save, a reading or an amount answer while a turn runs answers 409, as do a
   message, a folder, a finances save, a term save, a reading or an amount answer to an archived
   check, a second archive, a restore of a check that is open, a folder of a check that holds a loan
-  or a message, an opening on a folder, and a mortgage plan outside a folder with no track; figures,
+  or a message, an opening on a folder or a rolling check, a rolling plan on a check that is no
+  longer new, a term, a term ceiling or a clone of a rolling check, and a mortgage plan outside a
+  folder with no track; amounts that make no rolling plan answer 422 with the reason and the field
+  at fault; figures,
   a term, a reading, an amount answer, an opening's loan, a form's offer that cannot be saved or the
   schedule of an option the check does not hold answer 422 with the reason, as does a prime average
   the engine refuses; a prime average from anyone but an admin answers 403; a message over the cap
@@ -41,6 +44,7 @@ from loan_agent.domain.errors import (
     FinancesError,
     FolderHoldsNoLoanError,
     NotAdminError,
+    NotOnRollingCheckError,
     PlanNeedsEmptyFolderError,
     StatementNeedsEmptyCheckError,
     StatementNotReadError,
@@ -53,6 +57,8 @@ from loan_agent.domain.models import (
     Check,
     LoanCheck,
     Option,
+    RollingCheck,
+    RollingPlanError,
     TrackCheck,
     compares_options,
     plan_totals,
@@ -67,6 +73,7 @@ from loan_agent.platform.api.schemas import (
     CheckView,
     CreatedCheck,
     FinancesUpdate,
+    HeldRolling,
     ListedLoan,
     MarketRates,
     Message,
@@ -75,6 +82,7 @@ from loan_agent.platform.api.schemas import (
     Opening,
     PrimeAverage,
     ReadingConfirmation,
+    RollingOpening,
     Schedule,
     StatementCorrection,
     TermCeiling,
@@ -126,12 +134,23 @@ async def _listed_loan(deps: AppDeps, check: LoanCheck, held: Option | None) -> 
     )
 
 
+async def _held_rolling(deps: AppDeps, check: Check) -> HeldRolling | None:
+    """What check holds as a rolling check; None for any other kind."""
+    if not isinstance(check, RollingCheck):
+        return None
+    return HeldRolling(
+        recommendation=await deps.rolling_recommendations.latest(check.id),
+        awaiting=await deps.awaiting.list(check.id),
+    )
+
+
 async def _view(deps: AppDeps, check: Check) -> CheckView:
     return check_view(
         check,
         await deps.finances.get(check.user_id),
         await deps.options.list(check.id),
         await deps.recommendations.latest(check.id),
+        await _held_rolling(deps, check),
     )
 
 
@@ -213,6 +232,7 @@ async def _summaries(deps: AppDeps, user_id: str, checks: Sequence[Check]) -> li
             spans.get(check.id),
             finances,
             loans.get(check.id),
+            await _held_rolling(deps, check),
             plan_totals(tracks[check.id]) if check.id in tracks else None,
         )
         for check in checks
@@ -448,6 +468,37 @@ async def send_opening(check_id: str, body: Opening, user: CurrentUser, runner: 
     )
 
 
+@router.post("/{check_id}/rolling", status_code=status.HTTP_202_ACCEPTED)
+async def send_rolling(
+    check_id: str, body: RollingOpening, user: CurrentUser, runner: Runner
+) -> None:
+    """The opening card's four amounts of a rolling check, saved as its plan, with an example
+    for each of the two loans, before the line is stored; a fixed reply follows on the event stream
+    with no model call. The errors are a message's, 409 for a check that is no longer new, and 422
+    with the reason for examples the engine refuses, or with the reason and the field at fault for
+    amounts that make no plan."""
+    await runner.send_rolling(
+        user,
+        check_id,
+        body.text,
+        body.price,
+        body.own_capital,
+        body.years,
+        body.sale_price,
+        body.purpose,
+    )
+
+
+@router.post("/{check_id}/rolling-chat", status_code=status.HTTP_202_ACCEPTED)
+async def send_rolling_chat(
+    check_id: str, body: Message, user: CurrentUser, runner: Runner
+) -> None:
+    """The opening card's request to build a rolling plan in the chat; the plan's first question
+    follows on the event stream with no model call, and the messages after it collect the figures.
+    The errors are a message's, and 409 for a check that is no longer new."""
+    await runner.send_rolling_chat(user, check_id, body.text)
+
+
 @router.post("/{check_id}/term-confirmation", status_code=status.HTTP_202_ACCEPTED)
 async def send_term_confirmation(
     check_id: str, body: Message, user: CurrentUser, runner: Runner
@@ -488,6 +539,7 @@ def register_error_handlers(app: FastAPI) -> None:
             | StatementNeedsEmptyCheckError
             | StatementNotReadError
             | FolderHoldsNoLoanError
+            | NotOnRollingCheckError
             | TrackChangesInFolderError,
         )
         return JSONResponse(
@@ -500,6 +552,14 @@ def register_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, FinancesError | EngineError | ToolError)
         return JSONResponse(
             {"detail": str(error)}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+
+    async def no_plan(request: Request, error: Exception) -> JSONResponse:
+        """field is the request's field at fault, for the page to mark its box."""
+        assert isinstance(error, RollingPlanError)
+        return JSONResponse(
+            {"detail": str(error), "field": error.field},
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
     async def unreadable(request: Request, error: Exception) -> JSONResponse:
@@ -531,6 +591,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(CheckNotRestorableError, conflict)
     app.add_exception_handler(CheckNotFreshError, conflict)
     app.add_exception_handler(FolderHoldsNoLoanError, conflict)
+    app.add_exception_handler(NotOnRollingCheckError, conflict)
     app.add_exception_handler(TrackChangesInFolderError, conflict)
     app.add_exception_handler(PlanNeedsEmptyFolderError, conflict)
     app.add_exception_handler(StatementNeedsEmptyCheckError, conflict)
@@ -539,4 +600,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(FinancesError, unsavable)
     app.add_exception_handler(EngineError, unsavable)
     app.add_exception_handler(ToolError, unsavable)
+    app.add_exception_handler(RollingPlanError, no_plan)
     app.add_exception_handler(TurnLimitError, over_limit)

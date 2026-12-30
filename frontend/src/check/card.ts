@@ -7,6 +7,8 @@
  * against the market.
  *
  * - buildCard: the card's model from the check's state
+ * - buildRollingCard: the card of a rolling check, its plan and its offers part by part
+ * - recommendedOffers: the offers a rolling check's recommendation names
  * - lastingPayment: the payment an option is tested and compared by
  * - paymentOf: an option's lasting payment and, for a grace option, its grace payment
  * - optionName: an option's track and lender, as its card and the conversation's tables name it
@@ -16,14 +18,17 @@
 import type {
   OptionData,
   OptionFigures,
+  AwaitingOffer,
   OptionSaved,
-  RecommendationPresented,
+  Part,
+  RollingPlan,
   Track,
 } from '../api/types.ts'
 import {
   decimalText,
   exceeds,
   exceedsByPercent,
+  exceedsInShekels,
   formatAmount,
   formatDate,
   formatMonth,
@@ -33,6 +38,7 @@ import {
   isZero,
   MINUS,
   subtractAmounts,
+  sumAmounts,
 } from '../money.ts'
 import {
   CEILING_LABEL,
@@ -67,13 +73,19 @@ import {
   largeGapHint,
   notableGapHint,
   offerLender,
+  partHeading,
   rateAgainstMarketLine,
   rateOverIndexLine,
   rateTodayLine,
+  rollingDecisionText,
+  rollingNextStep,
+  rollingPlanText,
+  rollingTogetherText,
   termText,
   untilChangeLine,
 } from './copy.ts'
-import { isMortgage, lenderGap, type CheckState } from './events.ts'
+import { isMortgage, lenderGap, loanAskedOf, storedOption, type CheckState } from './events.ts'
+import { awaitingPart, isInterestOnly, PARTS, partOf } from './part.ts'
 import { rateLevel, type RateLevel } from './rateLevel.ts'
 
 export interface OptionCard {
@@ -160,6 +172,39 @@ export interface CardModel {
   totalOnOptions: boolean
 }
 
+/** One of a rolling check's two loans on its card, with the offers for it. */
+export interface RollingGroup {
+  part: Part
+  heading: string
+  /** The preferred offer, the alternative, then the rest from the cheapest; the part's example
+   * while it has no offer. */
+  options: OptionCard[]
+  /** One note per offer for the part that awaits its lender's answer. */
+  awaiting: string[]
+}
+
+/** The card of a rolling check, a loan card's pieces around one plan of two loans. */
+export interface RollingCard {
+  decision: {
+    title: string
+    plan: string
+    /** The two parts' monthly payments as one sum, an example's payment standing in for a part
+     * with no offer; null while a part has neither. */
+    together: string | null
+    /** The ceiling is tested against that sum. */
+    check: CardModel['check']
+    checkNote: string | null
+    ceiling: NonNullable<CardModel['ceiling']>
+  }
+  groups: RollingGroup[]
+  reasoning: string | null
+  /** What to ask lenders for, while every option shown is an example; null otherwise. */
+  nextStep: string | null
+  /** The figures behind the options, with the total of the two preferred offers together, null
+   * until each part has one; the whole is null while the card shows no option. */
+  fold: (NonNullable<CardModel['fold']> & { together: string | null }) | null
+}
+
 /** A prime spread as " + 0.5%" or " − 0.5%"; empty when the spread is absent or zero. */
 function spreadText(spread: Track['prime_spread']): string {
   if (spread === null) return ''
@@ -193,13 +238,6 @@ function trackText(track: Track, besideChip = false): string {
 
 /** A worst-period payment more than this share above today's payment is a big jump. */
 const BIG_JUMP_PERCENT = 10
-
-/** Whether the balloon is the whole loan, so that each month pays the interest alone. */
-function isInterestOnly(track: Track): boolean {
-  if (track.method !== 'balloon') return false
-  if (track.balloon_amount === undefined) throw new Error('a balloon track has no balloon_amount')
-  return !exceeds(decimalText(track.principal), decimalText(track.balloon_amount))
-}
 
 type PaymentFigures = Pick<OptionFigures, 'first_payment' | 'payment_after_grace'>
 
@@ -398,14 +436,6 @@ function priceOf(option: OptionSaved, track: Track, total: boolean): OptionCard[
   }
 }
 
-function storedOption(state: CheckState, id: string): OptionSaved {
-  const option = state.options.get(id)
-  if (option === undefined) {
-    throw new Error(`recommended option ${id} is not among the saved options`)
-  }
-  return option
-}
-
 function assumptionsOf(dated: OptionSaved, shown: OptionSaved[]): string[] {
   const lines = [
     dataDatesLine(formatDate(dated.figures.rate_as_of), formatMonth(dated.figures.cpi_as_of)),
@@ -422,18 +452,38 @@ function othersTitle(state: CheckState, ids: string[]): string {
     : OTHERS_TITLE.further
 }
 
+/** Tests a payment against the ceiling the check holds now. testedAgainst is the ceiling the
+ * recommendation was made with, null for none; passes says when the payment is above. */
 function checkOf(
   state: CheckState,
-  recommendation: RecommendationPresented,
-  preferred: OptionSaved,
+  payment: string,
+  testedAgainst: string | null,
+  passes: (payment: string, ceiling: string) => boolean = exceeds,
 ): Pick<CardModel, 'check' | 'checkNote'> {
-  const peak = preferred.figures.peak_payment
-  if (state.ceiling !== null && exceeds(peak, state.ceiling.amount)) {
-    return { check: 'above', checkNote: aboveCeilingText(peak, state.ceiling.amount) }
+  if (state.ceiling !== null && passes(payment, state.ceiling.amount)) {
+    return { check: 'above', checkNote: aboveCeilingText(payment, state.ceiling.amount) }
   }
-  if (recommendation.payment_ceiling !== null) return { check: 'fits', checkNote: null }
+  if (testedAgainst !== null) return { check: 'fits', checkNote: null }
   // A mortgage track's payment is weighed against a limit on its folder's card.
   return { check: 'unchecked', checkNote: isMortgage(state) ? null : UNCHECKED_NOTE }
+}
+
+/** The check's ceiling with where it came from, or that none is set yet. */
+function ceilingLine(ceiling: CheckState['ceiling']): NonNullable<CardModel['ceiling']> {
+  if (ceiling === null) return { label: CEILING_LABEL, amount: CEILING_NOT_SET, source: null }
+  return {
+    label: CEILING_LABEL,
+    amount: formatShekels(ceiling.amount),
+    source: CEILING_SOURCE[ceiling.source],
+  }
+}
+
+/** The card's note of an offer that awaits its lender's answer. */
+function awaitingNoteOf(state: CheckState, offer: AwaitingOffer): string {
+  const { amount, termMonths } = loanAskedOf(state, offer)
+  if (amount === null) return awaitingNote(offer.lender)
+  const gap = lenderGap(offer, amount, termMonths)
+  return gap.amount || gap.term ? gapAwaitingNote(offer.lender, gap) : awaitingNote(offer.lender)
 }
 
 /** Whether every track of the option runs for the check's confirmed term, or no term is set yet. */
@@ -514,21 +564,9 @@ export function buildCard(state: CheckState): CardModel {
     optionCard(option, ranked ? label : null, label === LABEL_PREFERRED, ceilingAmount),
   )
 
-  const awaiting = [...state.awaiting.values()].map((offer) => {
-    if (state.loan === null) return awaitingNote(offer.lender)
-    const gap = lenderGap(offer, state.loan.amount, state.termMonths)
-    return gap.amount || gap.term ? gapAwaitingNote(offer.lender, gap) : awaitingNote(offer.lender)
-  })
+  const awaiting = [...state.awaiting.values()].map((offer) => awaitingNoteOf(state, offer))
   const ceiling =
-    state.ceiling === null
-      ? isMortgage(state)
-        ? null
-        : { label: CEILING_LABEL, amount: CEILING_NOT_SET, source: null }
-      : {
-          label: CEILING_LABEL,
-          amount: formatShekels(state.ceiling.amount),
-          source: CEILING_SOURCE[state.ceiling.source],
-        }
+    state.ceiling === null && isMortgage(state) ? null : ceilingLine(state.ceiling)
   if (recommendation === null) {
     return {
       decision: null,
@@ -551,7 +589,7 @@ export function buildCard(state: CheckState): CardModel {
     state.termMonths === null ? preferred.loan.tracks[0].term_months : state.termMonths
   return {
     decision: decisionText(formatShekels(recommendation.loan_amount), term, new Date()),
-    ...checkOf(state, recommendation, preferred),
+    ...checkOf(state, preferred.figures.peak_payment, recommendation.payment_ceiling),
     ceiling,
     recommended: recommendedCards,
     others,
@@ -563,5 +601,145 @@ export function buildCard(state: CheckState): CardModel {
           fold: { assumptions: assumptionsOf(preferred, shown), gaps: totalGapsOf(shown) },
           totalOnOptions: false,
         }),
+  }
+}
+
+/** The offers a rolling check's recommendation names, each part's preferred one before its
+ * alternative; empty while nothing is recommended. */
+export function recommendedOffers(state: CheckState): OptionSaved[] {
+  const recommendation = state.rollingRecommendation
+  if (recommendation === null) return []
+  return PARTS.flatMap((part) => {
+    const { preferred_option_id, alternative_option_id } = recommendation[part]
+    return [preferred_option_id, alternative_option_id]
+      .filter((id) => id !== null)
+      .map((id) => storedOption(state, id))
+  })
+}
+
+/** Whether the option is priced on its part of the plan as the plan stands: the part's amount, for
+ * the plan's months. */
+function forThePlan(option: OptionSaved, plan: RollingPlan): boolean {
+  const [track] = option.loan.tracks
+  const principal = decimalText(track.principal)
+  const asked = plan[partOf(option)]
+  return (
+    track.term_months === plan.months && !exceeds(principal, asked) && !exceeds(asked, principal)
+  )
+}
+
+/** The options the card shows for a part: the two the recommendation names, then the others of the
+ * plan's amount and months from the cheapest. */
+function partOptions(state: CheckState, plan: RollingPlan, part: Part): OptionSaved[] {
+  const named = recommendedOffers(state).filter((option) => partOf(option) === part)
+  const others = [...state.options.values()].filter(
+    (option) => partOf(option) === part && forThePlan(option, plan) && !named.includes(option),
+  )
+  return [...named, ...cheapestFirst(others)]
+}
+
+/** The two parts' monthly payments together and the parts whose payment there is an example's, as
+ * the recommendation states them; before any offer, of the two examples. Null while a part has
+ * neither an offer nor an example. */
+function paymentTogether(
+  state: CheckState,
+  shown: OptionSaved[],
+): { payment: string; exampleParts: readonly Part[] } | null {
+  const recommendation = state.rollingRecommendation
+  if (recommendation !== null) {
+    const { payment_together: payment, example_parts: exampleParts } = recommendation
+    return { payment, exampleParts }
+  }
+  const allExamples = shown.every((option) => option.source === 'example')
+  if (!allExamples || shown.length !== PARTS.length) return null
+  return {
+    payment: sumAmounts(shown.map((option) => option.figures.peak_payment)),
+    exampleParts: PARTS,
+  }
+}
+
+/** Tests the two payments together against the ceiling. A sum of two can pass it by agorot that
+ * the card's whole shekels do not show, which is not marked as above. Before any offer nothing is
+ * recommended, so no note says that a recommendation was not checked. */
+function rollingCheckOf(
+  state: CheckState,
+  payment: string | null,
+): Pick<CardModel, 'check' | 'checkNote'> {
+  if (payment === null) return { check: 'unchecked', checkNote: null }
+  const recommendation = state.rollingRecommendation
+  if (recommendation !== null) {
+    return checkOf(state, payment, recommendation.payment_ceiling, exceedsInShekels)
+  }
+  const checked = checkOf(state, payment, null, exceedsInShekels)
+  return checked.check === 'above' ? checked : { check: 'unchecked', checkNote: null }
+}
+
+/** The total of the two preferred offers; null until each part has one. */
+function preferredTotal(state: CheckState): string | null {
+  const recommendation = state.rollingRecommendation
+  if (recommendation === null) return null
+  const { regular, balloon } = recommendation
+  if (regular.preferred_option_id === null || balloon.preferred_option_id === null) return null
+  const preferred = [regular.preferred_option_id, balloon.preferred_option_id]
+  return formatShekels(
+    sumAmounts(preferred.map((id) => storedOption(state, id).figures.total_paid)),
+  )
+}
+
+/**
+ * The card of a rolling check. The offers of a part are ranked among themselves, so labels and gap
+ * marks compare one part's options only; the ceiling is a limit on the two payments together, so
+ * no option is marked against it alone.
+ */
+export function buildRollingCard(state: CheckState): RollingCard {
+  const { rolling: plan, rollingRecommendation: recommendation } = state
+  if (plan === null) throw new Error('a rolling card needs the plan of its check')
+  const parts = PARTS.map((part) => ({ part, options: partOptions(state, plan, part) }))
+  const shown = parts.flatMap(({ options }) => options)
+  const together = paymentTogether(state, shown)
+
+  const groups = parts.map(({ part, options }) => {
+    const { preferred_option_id: preferred, alternative_option_id: alternative } =
+      recommendation === null
+        ? { preferred_option_id: null, alternative_option_id: null }
+        : recommendation[part]
+    const labelOf = (id: string) =>
+      id === preferred ? LABEL_PREFERRED : id === alternative ? LABEL_ALTERNATIVE : null
+    return {
+      part,
+      heading: partHeading(plan, part),
+      options: options.map((option) => {
+        const id = option.option_id
+        // A label ranks a part's options against each other, so a single one has none.
+        return optionCard(option, options.length > 1 ? labelOf(id) : null, id === preferred, null)
+      }),
+      awaiting: [...state.awaiting.values()]
+        .filter((offer) => awaitingPart(offer) === part)
+        .map((offer) => awaitingNoteOf(state, offer)),
+    }
+  })
+  const examplesOnly = shown.length > 0 && shown.every((option) => option.source === 'example')
+  return {
+    decision: {
+      title: rollingDecisionText(plan, new Date()),
+      plan: rollingPlanText(plan),
+      together:
+        together === null ? null : rollingTogetherText(together.payment, together.exampleParts),
+      ...rollingCheckOf(state, together === null ? null : together.payment),
+      ceiling: ceilingLine(state.ceiling),
+    },
+    groups,
+    reasoning: recommendation === null ? null : recommendation.reasoning,
+    nextStep: examplesOnly ? rollingNextStep(plan) : null,
+    fold:
+      shown.length === 0
+        ? null
+        : {
+            assumptions: assumptionsOf(shown[0], shown),
+            gaps: Object.fromEntries(
+              parts.flatMap(({ options }) => Object.entries(totalGapsOf(options))),
+            ),
+            together: preferredTotal(state),
+          },
   }
 }

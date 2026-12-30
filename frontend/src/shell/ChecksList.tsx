@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { withLoan } from '../api/kinds.ts'
 import type {
   AwaitingSummary,
   CheckSummary,
   LoanCheckSummary,
   NewCheckSummary,
+  RollingCheckSummary,
   TrackCheckSummary,
 } from '../api/types.ts'
 import { CHIP_EXAMPLE, listedTitle, termText } from '../check/copy.ts'
@@ -128,15 +128,34 @@ export function pinnedChecks(live: CheckSummary[]): CheckSummary[] {
   return [...pinned, ...pinned.flatMap((check) => tracksOf(check, live))]
 }
 
+/** Which side of the mortgages checkbox a check stands on; null for a new check, which may become
+ * either. */
+function sideOf(check: CheckSummary): 'mortgage' | 'other' | null {
+  switch (check.kind) {
+    case 'new':
+      return null
+    case 'loan':
+    case 'track':
+      return check.loan.mortgage ? 'mortgage' : 'other'
+    case 'rolling':
+      return 'other'
+    case 'folder':
+      return 'mortgage'
+  }
+}
+
 /** What a check's item holds that depends on its kind. */
 interface ItemParts {
   /** The parts that name the item after its title, by the suffix of each one's id. */
   named: string[]
   /** What stands between the item's title and its archived chip. */
   rows: ReactNode
-  /** The offers waiting on their lenders' answers, which only a check with a loan holds. */
+  /** The offers waiting on their lenders' answers, which only a check that borrows holds. */
   awaiting: AwaitingSummary[]
 }
+
+/** A check that borrows: it has a term, and may hold a recommendation and waiting offers. */
+type BorrowingSummary = LoanCheckSummary | TrackCheckSummary | RollingCheckSummary
 
 interface Props {
   /** The live checks, and the archived ones once they are fetched. */
@@ -219,7 +238,8 @@ interface Props {
  * Archiving a folder archives its tracks with it and restoring it restores them, so a track under
  * an archived folder has no restore icon of its own, while a track under a live folder has the
  * archive icon. Neither a folder nor a track loaded in one has the duplicate icon: a copy of a
- * folder would hold none of its tracks, and a track's terms come from the bank.
+ * folder would hold none of its tracks, and a track's terms come from the bank. A rolling check has
+ * none either, since the server copies no rolling check; its row is otherwise a loan's.
  */
 export function ChecksList({
   checks,
@@ -262,9 +282,8 @@ export function ChecksList({
     shownId.current = selectedId
     selected.scrollIntoView({ block: 'nearest' })
   }, [selectedId, checks])
-  const isMortgage = (check: CheckSummary) =>
-    check.kind === 'folder' || withLoan(check)?.loan.mortgage === true
-  const isOtherLoan = (check: CheckSummary) => withLoan(check)?.loan.mortgage === false
+  const isMortgage = (check: CheckSummary) => sideOf(check) === 'mortgage'
+  const isOtherLoan = (check: CheckSummary) => sideOf(check) === 'other'
   const canFilter = checks.some(isMortgage) && checks.some(isOtherLoan)
   const mortgagesOnly = canFilter && mortgagesTicked
   const listed = mortgagesOnly ? checks.filter((check) => !isOtherLoan(check)) : checks
@@ -320,7 +339,7 @@ export function ChecksList({
   /** The row of a check's months and of the link that shows its finances line; term is what the
    * row says of the months, null before the person confirmed any. */
   const termRow = (
-    check: NewCheckSummary | LoanCheckSummary | TrackCheckSummary,
+    check: NewCheckSummary | BorrowingSummary,
     id: (part: string) => string,
     term: string | null,
   ) => {
@@ -348,12 +367,13 @@ export function ChecksList({
     )
   }
 
-  /** The chip of a live check that holds a recommendation, and nothing for any other. */
-  const chips = (check: LoanCheckSummary | TrackCheckSummary, id: (part: string) => string) =>
+  /** The chip of a live check that holds a recommendation, and nothing for any other. A rolling
+   * check's always names a real offer. */
+  const chips = (check: BorrowingSummary, id: (part: string) => string) =>
     check.recommendation !== null &&
     !check.archived && (
       <span id={id('chips')} className="check-chips">
-        {check.recommends_examples_only ? (
+        {check.kind !== 'rolling' && check.recommends_examples_only ? (
           <span className="chip chip-example">{CHIP_EXAMPLE}</span>
         ) : (
           <span className="chip chip-green">
@@ -363,10 +383,10 @@ export function ChecksList({
       </span>
     )
 
-  /** What a loan's check and a track's put in their item alike: term is what the item says of
-   * the check's months, and first the parts that come before it. */
-  const loanParts = (
-    check: LoanCheckSummary | TrackCheckSummary,
+  /** What a loan's check, a track's and a rolling check put in their item alike: term is what the
+   * item says of the check's months, and first the parts that come before it. */
+  const borrowingParts = (
+    check: BorrowingSummary,
     id: (part: string) => string,
     term: string | null,
     first: { named: string[]; rows: ReactNode },
@@ -398,21 +418,23 @@ export function ChecksList({
       case 'new':
         return { named: [], rows: termRow(check, id, null), awaiting: [] }
       case 'loan':
-        return loanParts(
+        return borrowingParts(
           check,
           id,
           check.term_months === null ? null : termText(check.term_months),
           { named: [], rows: null },
         )
+      case 'rolling':
+        return borrowingParts(check, id, termText(check.plan.months), { named: [], rows: null })
       case 'track': {
         const { track, term_months: months } = check
         if (track === null) {
-          return loanParts(check, id, months === null ? null : termText(months), {
+          return borrowingParts(check, id, months === null ? null : termText(months), {
             named: [],
             rows: null,
           })
         }
-        return loanParts(
+        return borrowingParts(
           check,
           id,
           months === null ? null : trackEndsLine(check.created_at, months),

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { CheckEvent, OptionFigures, OptionPrice, Track } from '../api/types.ts'
+import type { AwaitingOffer, CheckEvent, OptionFigures, OptionPrice, Track } from '../api/types.ts'
 import {
   ceilingSet,
   loanSet,
-  optionBalloon,
+  optionPartialBalloon,
   optionFixed36,
   optionGrace,
   optionInterestOnly,
@@ -12,10 +12,25 @@ import {
   primeTrack,
   offerAwaiting,
   awaitingAvis,
+  awaitingBalloonShort,
   awaitingMaxShort,
   recommendationPrime,
+  exampleBalloon,
+  exampleRegular,
+  optionBalloon,
+  optionBalloonDearer,
+  optionRegular,
+  optionRegularDearer,
+  rollingRecommended,
+  rollingSet,
 } from '../test/fixtures.ts'
-import { buildCard, comparesOptions, optionName } from './card.ts'
+import {
+  buildCard,
+  buildRollingCard,
+  comparesOptions,
+  optionName,
+  recommendedOffers,
+} from './card.ts'
 import { NO_WORST_CASE_FOR_MORTGAGE } from './copy.ts'
 import { initialState, reduce } from './events.ts'
 
@@ -385,7 +400,7 @@ describe('a track whose rate changes to one not known today', () => {
 })
 
 test('balloon option shows the balloon line with the amber chip', () => {
-  const [option] = buildCard(stateOf(optionBalloon)).others!.options
+  const [option] = buildCard(stateOf(optionPartialBalloon)).others!.options
   expect(option.track).toBe('מסלול פריים − 0.5%, בלון (חלק מהקרן נדחה לסוף), 36 חודשים')
   expect(option.balloon).toBe('ובסוף התקופה תשלום אחד של 10,000 ₪')
   expect(option.worst).toMatchObject({
@@ -395,7 +410,7 @@ test('balloon option shows the balloon line with the amber chip', () => {
 
 test('a balloon on the whole loan pays interest alone each month and keeps its end line', () => {
   const [option] = buildCard(stateOf(optionInterestOnly)).others!.options
-  expect(option.track).toBe('ריבית קבועה 6.9%, בלון (הקרן כולה נדחית לסוף), 36 חודשים')
+  expect(option.track).toBe('ריבית קבועה 6.9%, בלון (תשלום הקרן כולה נדחה לסוף ההלוואה), 36 חודשים')
   expect(option.method).toMatchObject({ pinned: true, exact: false })
   expect(option.method.text).toBe('ריבית בלבד כל חודש')
   expect(option.method.name).toBeNull()
@@ -403,7 +418,7 @@ test('a balloon on the whole loan pays interest alone each month and keeps its e
 })
 
 test('a balloon on part of the loan keeps the level payment chip', () => {
-  const [option] = buildCard(stateOf(optionBalloon)).others!.options
+  const [option] = buildCard(stateOf(optionPartialBalloon)).others!.options
   expect(option.method.text).toBe('תשלום חודשי שווה')
 })
 
@@ -756,4 +771,233 @@ test('an offer quoted for another term is listed as awaiting the term', () => {
   expect(buildCard(stateOf(loanSet, term, offerAwaiting(20, awaitingMaxShort))).awaiting).toEqual([
     'מקס: ממתינה לתשובה על סכום ההלוואה ותקופתה, לא נכללת בהשוואה',
   ])
+})
+
+test("an offer awaiting its lender in a rolling check is noted by its part's amount and term", () => {
+  const plan = { ...rollingSet, data: { ...rollingSet.data, months: 60 } }
+  const awaiting = (offer: AwaitingOffer) =>
+    buildRollingCard(stateOf(plan, offerAwaiting(20, offer))).groups.map((g) => g.awaiting)
+  const covered = { ...awaitingBalloonShort, amount: '40000', max_term_months: 84 }
+  expect(awaiting({ ...covered, amount: '30000' })).toEqual([
+    [],
+    ['סוכנות הרכב: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה'],
+  ])
+  expect(awaiting({ ...covered, max_term_months: 50 })).toEqual([
+    [],
+    ['סוכנות הרכב: ממתינה לתשובה על תקופת ההלוואה, לא נכללת בהשוואה'],
+  ])
+})
+
+describe("a rolling check's card", () => {
+  const PLAN =
+    'רגילה 60,000 ₪ ועוד בלון 40,000 ₪. אחרי מכירת הרכב ב-90,000 ₪ נשארים בידך 50,000 ₪, ' +
+    'ההון העצמי איתו התחלת.'
+  const OFFERS = [optionRegular, optionBalloon, optionRegularDearer, optionBalloonDearer]
+  const EXAMPLES = [exampleRegular, exampleBalloon]
+
+  function recommended(fields: Partial<typeof rollingRecommended.data> = {}): CheckEvent {
+    const data = {
+      ...rollingRecommended.data,
+      regular: { preferred: 'rolling-regular', alternative: 'rolling-regular-2' },
+      balloon: { preferred: 'rolling-balloon', alternative: 'rolling-balloon-2' },
+      ...fields,
+    }
+    return { ...rollingRecommended, data, seq: 10 }
+  }
+
+  const ceilingOf = (payment_ceiling: string): CheckEvent => ({
+    ...ceilingSet,
+    data: { ...ceilingSet.data, payment_ceiling },
+    seq: 9,
+  })
+
+  const cardOf = (...events: CheckEvent[]) => buildRollingCard(stateOf(rollingSet, ...events))
+
+  const regularOnly = (): CheckEvent[] => [
+    optionRegular,
+    exampleBalloon,
+    recommended({
+      regular: { preferred: 'rolling-regular', alternative: null },
+      balloon: { preferred: null, alternative: null },
+      payment_together: '1599.09',
+      example_parts: ['balloon'],
+    }),
+  ]
+
+  const named = (card: ReturnType<typeof buildRollingCard>) =>
+    card.groups.map(({ heading, options }) => [
+      heading,
+      ...options.map(({ id, label, isPreferred }) => [id, label, isPreferred]),
+    ])
+
+  test('states the plan, the two payments together and no ceiling set', () => {
+    const { decision, reasoning, nextStep } = cardOf(...OFFERS, recommended())
+    // The tests' clock stands in 11/2026.
+    expect(decision).toEqual({
+      title: 'הלוואה מתגלגלת של 100,000 ₪ ל-48 חודשים (עד 11/2030).',
+      plan: PLAN,
+      together: 'ביחד: 1,582 ₪ בחודש.',
+      check: 'unchecked',
+      checkNote: 'ההמלצה לפי ההלוואות עצמן; עוד לא נבדקה מול ההחזר שנוח לך',
+      ceiling: { label: 'החזר חודשי מרבי', amount: 'לא נקבע', source: null },
+    })
+    expect(reasoning).toBe(rollingRecommended.data.reasoning)
+    expect(nextStep).toBeNull()
+  })
+
+  test('tests the two payments together against the ceiling, and no option alone', () => {
+    const above = cardOf(...OFFERS, ceilingOf('1500'), recommended({ payment_ceiling: '1500' }))
+    expect(above.decision).toMatchObject({
+      check: 'above',
+      checkNote: 'מעל התקרה שלך: 1,582 ₪ מול 1,500 ₪',
+      ceiling: { amount: '1,500 ₪' },
+    })
+    const low = cardOf(...OFFERS, ceilingOf('1000'), recommended({ payment_ceiling: '1000' }))
+    const options = low.groups.flatMap((group) => group.options)
+    expect(options.map((option) => option.aboveCeiling)).toEqual([null, null, null, null])
+
+    const fits = cardOf(...OFFERS, ceilingOf('1600'), recommended({ payment_ceiling: '1600' }))
+    expect(fits.decision).toMatchObject({ check: 'fits', checkNote: null })
+  })
+
+  // The two payments sum to 1,581.76, which the card states as 1,582.
+  test.each([
+    ['1581.75', 'fits', null],
+    ['1581.5', 'fits', null],
+    ['1581.49', 'above', 'מעל התקרה שלך: 1,582 ₪ מול 1,581 ₪'],
+  ])('is above a ceiling of %s only by what shows in whole shekels', (amount, check, note) => {
+    const card = cardOf(...OFFERS, ceilingOf(amount), recommended({ payment_ceiling: amount }))
+    expect(card.decision).toMatchObject({ check, checkNote: note })
+  })
+
+  test("groups each part's offers under its heading, the preferred then the alternative", () => {
+    // Saved after the recommendation, it stands last in its part whatever it costs.
+    const later = structuredClone(optionRegular)
+    later.data.option_id = 'later'
+    later.data.figures.total_paid = '66000.00'
+    later.seq = 11
+    expect(named(cardOf(...OFFERS, recommended(), later))).toEqual([
+      [
+        'הלוואה רגילה · 60,000 ₪',
+        ['rolling-regular', 'מועדפת', true],
+        ['rolling-regular-2', 'חלופה', false],
+        ['later', null, false],
+      ],
+      [
+        'הלוואת בלון · 40,000 ₪',
+        ['rolling-balloon', 'מועדפת', true],
+        ['rolling-balloon-2', 'חלופה', false],
+      ],
+    ])
+  })
+
+  test('shows a preferred offer that is not the cheapest as the agent sent it', () => {
+    const picked = recommended({
+      regular: { preferred: 'rolling-regular-2', alternative: 'rolling-regular' },
+      payment_together: '1623.00',
+    })
+    const card = cardOf(...OFFERS, picked)
+    expect(named(card)[0].slice(1)).toEqual([
+      ['rolling-regular-2', 'מועדפת', true],
+      ['rolling-regular', 'חלופה', false],
+    ])
+    expect(card.decision.together).toBe('ביחד: 1,623 ₪ בחודש.')
+  })
+
+  test("leaves out an option of the plan's earlier amount or months", () => {
+    const longer = { ...rollingSet, data: { ...rollingSet.data, months: 60 }, seq: 20 }
+    const larger = { ...rollingSet, data: { ...rollingSet.data, regular: '70000' }, seq: 20 }
+    expect(named(cardOf(...EXAMPLES, longer)).map((group) => group.length)).toEqual([1, 1])
+    expect(named(cardOf(...EXAMPLES, larger)).map((group) => group.length)).toEqual([1, 2])
+  })
+
+  test('sums the two preferred offers in the fold, and marks gaps within a part', () => {
+    const { fold } = cardOf(...OFFERS, recommended())
+    expect(fold!.together).toBe('115,924 ₪')
+    // The balloon costs less than the regular loan, which is no gap between offers.
+    expect(fold!.gaps['rolling-regular']).toBeNull()
+    expect(fold!.gaps['rolling-regular-2']).toMatchObject({ level: 'notable' })
+    expect(fold!.gaps['rolling-balloon-2']).toMatchObject({ level: 'notable' })
+  })
+
+  test('before any offer, holds an example per part, their sum and what to ask lenders for', () => {
+    const card = cardOf(...EXAMPLES)
+    expect(named(card)).toEqual([
+      ['הלוואה רגילה · 60,000 ₪', ['example-regular', null, false]],
+      ['הלוואת בלון · 40,000 ₪', ['example-balloon', null, false]],
+    ])
+    expect(card.decision).toMatchObject({
+      plan: PLAN,
+      together: 'ביחד: 1,677 ₪ בחודש, עם דוגמאות עבור שני החלקים.',
+      checkNote: null,
+    })
+    expect(card.reasoning).toBeNull()
+    expect(card.nextStep).toBe(
+      'לבקש מגורמים מממנים שתי הצעות ל-48 חודשים: הלוואה רגילה של 60,000 ₪, ' +
+        'והלוואת בלון של 40,000 ₪. אפשר לקחת כל אחת מגורם אחר.',
+    )
+    expect(card.fold!.together).toBeNull()
+    expect(cardOf(...EXAMPLES, ceilingOf('1500')).decision.checkNote).toBe(
+      'מעל התקרה שלך: 1,677 ₪ מול 1,500 ₪',
+    )
+  })
+
+  test("with an offer for one part only, the other part's example stands in for the sum", () => {
+    const card = cardOf(...regularOnly())
+    expect(card.decision.together).toBe('ביחד: 1,599 ₪ בחודש, עם דוגמא עבור הבלון.')
+    expect(named(card)).toEqual([
+      ['הלוואה רגילה · 60,000 ₪', ['rolling-regular', null, true]],
+      ['הלוואת בלון · 40,000 ₪', ['example-balloon', null, false]],
+    ])
+    expect(card.nextStep).toBeNull()
+    expect(card.fold!.together).toBeNull()
+
+    const balloonOnly = recommended({
+      regular: { preferred: null, alternative: null },
+      balloon: { preferred: 'rolling-balloon', alternative: null },
+      example_parts: ['regular'],
+      payment_together: '1660.00',
+    })
+    expect(cardOf(optionBalloon, exampleRegular, balloonOnly).decision.together).toBe(
+      'ביחד: 1,660 ₪ בחודש, עם דוגמא עבור החלק הרגיל.',
+    )
+  })
+
+  test("a part's example stands beside its offer that waits on the lender", () => {
+    const [regular, balloon] = cardOf(
+      ...regularOnly(),
+      offerAwaiting(20, awaitingBalloonShort),
+    ).groups
+    expect(regular.awaiting).toEqual([])
+    expect(balloon.options.map((option) => option.id)).toEqual(['example-balloon'])
+    expect(balloon.awaiting).toEqual([
+      'סוכנות הרכב: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה',
+    ])
+  })
+
+  test('the next step shows while every option is an example, beside a waiting offer too', () => {
+    const waiting = offerAwaiting(20, awaitingBalloonShort)
+    const both = cardOf(...EXAMPLES, waiting)
+    expect(both.nextStep).toBe(cardOf(...EXAMPLES).nextStep)
+    expect(both.decision.together).not.toBeNull()
+
+    const one = cardOf(exampleRegular, waiting)
+    expect(one.nextStep).not.toBeNull()
+    expect(one.decision.together).toBeNull()
+
+    expect(cardOf(waiting).nextStep).toBeNull()
+  })
+
+  test('the offers a recommendation names are read for both parts', () => {
+    const ids = (...events: CheckEvent[]) =>
+      recommendedOffers(stateOf(rollingSet, ...events)).map((option) => option.option_id)
+    expect(ids(...EXAMPLES)).toEqual([])
+    expect(ids(...regularOnly())).toEqual(['rolling-regular'])
+    expect(ids(...OFFERS, recommended())).toEqual([
+      'rolling-regular',
+      'rolling-regular-2',
+      'rolling-balloon',
+      'rolling-balloon-2',
+    ])
+  })
 })

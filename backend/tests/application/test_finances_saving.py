@@ -18,6 +18,7 @@ from fakes import (
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
+    InMemoryRollingRecommendationRepository,
     RecordingSink,
     SnapshotTransaction,
     new_check,
@@ -43,6 +44,7 @@ async def deps() -> ToolDeps:
         InMemoryRecommendationRepository(),
         InMemoryMortgagePlanRepository(checks),
     )
+    rolling_recommendations = InMemoryRollingRecommendationRepository()
     sink = RecordingSink()
     return ToolDeps(
         checks=checks,
@@ -50,10 +52,13 @@ async def deps() -> ToolDeps:
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
+        rolling_recommendations=rolling_recommendations,
         plans=plans,
         engine=FakeLoanEngine(),
         sink=sink,
-        transaction=SnapshotTransaction(checks, options, awaiting, recommendations, plans, sink),
+        transaction=SnapshotTransaction(
+            checks, options, awaiting, recommendations, rolling_recommendations, plans, sink
+        ),
         clock=Clock(),
         new_id=Ids("option"),
     )

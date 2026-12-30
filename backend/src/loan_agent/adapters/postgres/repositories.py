@@ -1,12 +1,12 @@
 """Postgres implementations of the persistence ports.
 
 Core building blocks:
-- PostgresCheckRepository: check rows with their loan, term, ceiling, folder mark and folder
-  lender, always read through the owning person; deleting or cloning one takes everything
-  it produced in one transaction
+- PostgresCheckRepository: check rows with their loan, term, ceiling, folder mark, folder
+  lender and rolling plan, always read through the owning person; deleting or cloning one takes
+  everything it produced in one transaction
 - PostgresFinancesRepository: a person's monthly finances, one row per person
-- PostgresOptionRepository, PostgresAwaitingOfferRepository, PostgresRecommendationRepository:
-  what a check produced; a check keeps one recommendation
+- PostgresOptionRepository, PostgresAwaitingOfferRepository, PostgresRecommendationRepository,
+  PostgresRollingRecommendationRepository: what a check produced; a check keeps one recommendation
 - PostgresMortgagePlanRepository: a mortgage folder's plan with its tracks, written a load at a
   time
 - PostgresCheckEventStore: per-check event log; each append locks the check's row, so sequence
@@ -42,6 +42,8 @@ from loan_agent.adapters.postgres.orm import (
     PersonFinancesRow,
     RecommendationRow,
     ReminderSentRow,
+    RollingCheckRow,
+    RollingRecommendationRow,
 )
 from loan_agent.adapters.postgres.sessions import Sessions
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
@@ -65,6 +67,9 @@ from loan_agent.domain.models import (
     Reading,
     ReadingKind,
     Recommendation,
+    RollingCheck,
+    RollingPlan,
+    RollingRecommendation,
     TrackCheck,
     TypeWord,
     track_positions,
@@ -96,6 +101,15 @@ def _loan_data(loan: LoanRequest) -> dict[str, Any]:
 
 def _loan(data: Mapping[str, Any]) -> LoanRequest:
     return LoanRequest(data["purpose"], Decimal(data["amount"]), data["mortgage"])
+
+
+def _plan_values(plan: RollingPlan) -> dict[str, Any]:
+    return {
+        "price": plan.price,
+        "own_capital": plan.own_capital,
+        "sale_price": plan.sale_price,
+        "months": plan.months,
+    }
 
 
 class PostgresCheckRepository:
@@ -148,7 +162,13 @@ class PostgresCheckRepository:
             await session.execute(
                 delete(DeletedEventTimeRow).where(DeletedEventTimeRow.created_at <= kept_since)
             )
-            for row in (CheckEventRow, RecommendationRow, AwaitingOfferRow, OptionRow):
+            for row in (
+                CheckEventRow,
+                RecommendationRow,
+                RollingRecommendationRow,
+                AwaitingOfferRow,
+                OptionRow,
+            ):
                 await session.execute(delete(row).where(row.check_id == check_id))
             # The check's own track, and for a folder its plan with the tracks left in it.
             plans = select(MortgagePlanRow.id).where(MortgagePlanRow.folder_id == check_id)
@@ -163,7 +183,10 @@ class PostgresCheckRepository:
             await session.execute(delete(CheckRow).where(CheckRow.id == check_id))
 
     async def set_loan(self, check_id: str, loan: LoanRequest) -> None:
-        await self._hold(check_id, loan=_loan_data(loan))
+        async with self._sessions.begin() as session:
+            await _require(session, check_id)
+            await _require_not_rolling(session, check_id)
+            await _hold(session, check_id, loan=_loan_data(loan))
 
     async def set_term(self, check_id: str, term_months: int) -> None:
         async with self._sessions.begin() as session:
@@ -176,11 +199,42 @@ class PostgresCheckRepository:
             assert result.rowcount == 1, f"check {check_id} holds no loan to set a term on"  # type: ignore[attr-defined]
 
     async def set_ceiling(self, check_id: str, ceiling: Decimal, source: CeilingSource) -> None:
-        await self._hold(check_id, payment_ceiling=ceiling, ceiling_source=source)
+        async with self._sessions.begin() as session:
+            await _require(session, check_id)
+            rolling = await session.get(RollingCheckRow, check_id)
+            if rolling is None:
+                await _hold(session, check_id, payment_ceiling=ceiling, ceiling_source=source)
+            else:
+                rolling.payment_ceiling = ceiling
+                rolling.ceiling_source = source
+
+    async def set_rolling(self, check_id: str, plan: RollingPlan, purpose: str | None) -> None:
+        async with self._sessions.begin() as session:
+            found = (
+                await session.execute(_CHECKS_BY_KIND.where(CheckRow.id == check_id))
+            ).one_or_none()
+            if found is None:
+                raise CheckNotFoundError(check_id)
+            check = _check(*found)
+            assert isinstance(check, NewCheck | RollingCheck), f"check {check_id} is not new"
+            # The ceiling a new check holds moves to its rolling_checks row.
+            await session.execute(delete(LoanCheckRow).where(LoanCheckRow.check_id == check_id))
+            values = {**_plan_values(plan), "purpose": purpose}
+            await session.execute(
+                insert(RollingCheckRow)
+                .values(
+                    check_id=check_id,
+                    payment_ceiling=check.payment_ceiling,
+                    ceiling_source=check.ceiling_source,
+                    **values,
+                )
+                .on_conflict_do_update(index_elements=[RollingCheckRow.check_id], set_=values)
+            )
 
     async def set_folder(self, check_id: str) -> None:
         async with self._sessions.begin() as session:
             await _require(session, check_id)
+            await _require_not_rolling(session, check_id)
             # A folder keeps no ceiling, which a new check may hold before it becomes one.
             await session.execute(delete(LoanCheckRow).where(LoanCheckRow.check_id == check_id))
             await session.execute(
@@ -204,6 +258,8 @@ class PostgresCheckRepository:
         await self._update(check_id, archived_at=None)
 
     async def clone(self, source_id: str, clone: Check, left_out: Collection[str]) -> None:
+        if isinstance(clone, RollingCheck):
+            raise NotImplementedError(f"rolling check {source_id} is not cloned")
         kept = (
             select(
                 CheckEventRow,
@@ -277,16 +333,6 @@ class PostgresCheckRepository:
                 )
             )
 
-    async def _hold(self, check_id: str, **values: object) -> None:
-        """Sets values on the check's loan_checks row, which the first of them creates."""
-        async with self._sessions.begin() as session:
-            await _require(session, check_id)
-            await session.execute(
-                insert(LoanCheckRow)
-                .values(check_id=check_id, **values)
-                .on_conflict_do_update(index_elements=[LoanCheckRow.check_id], set_=values)
-            )
-
     async def _update(self, check_id: str, **values: object) -> None:
         async with self._sessions.begin() as session:
             result = await session.execute(
@@ -321,11 +367,13 @@ class PostgresFinancesRepository:
 
 
 # Each check's row with the rows that tell its kind: its loan_checks row, its mortgage_folders
-# row and the folder of the plan its track belongs to, each None where the check has none.
+# row, its rolling_checks row and the folder of the plan its track belongs to, each None where
+# the check has none.
 _CHECKS_BY_KIND = (
-    select(CheckRow, LoanCheckRow, MortgageFolderRow, MortgagePlanRow.folder_id)
+    select(CheckRow, LoanCheckRow, MortgageFolderRow, RollingCheckRow, MortgagePlanRow.folder_id)
     .outerjoin(LoanCheckRow, LoanCheckRow.check_id == CheckRow.id)
     .outerjoin(MortgageFolderRow, MortgageFolderRow.check_id == CheckRow.id)
+    .outerjoin(RollingCheckRow, RollingCheckRow.check_id == CheckRow.id)
     .outerjoin(MortgageTrackRow, MortgageTrackRow.check_id == CheckRow.id)
     .outerjoin(MortgagePlanRow, MortgagePlanRow.id == MortgageTrackRow.plan_id)
 )
@@ -335,6 +383,21 @@ async def _require(session: AsyncSession, check_id: str) -> None:
     """Raises CheckNotFoundError unless the check exists."""
     if await session.get(CheckRow, check_id) is None:
         raise CheckNotFoundError(check_id)
+
+
+async def _require_not_rolling(session: AsyncSession, check_id: str) -> None:
+    """A check is of one kind, told by its rows, so a rolling check takes no other kind's row."""
+    rolling = await session.get(RollingCheckRow, check_id)
+    assert rolling is None, f"check {check_id} is a rolling check"
+
+
+async def _hold(session: AsyncSession, check_id: str, **values: object) -> None:
+    """Sets values on the check's loan_checks row, which the first of them creates."""
+    await session.execute(
+        insert(LoanCheckRow)
+        .values(check_id=check_id, **values)
+        .on_conflict_do_update(index_elements=[LoanCheckRow.check_id], set_=values)
+    )
 
 
 async def _add(session: AsyncSession, check: Check) -> None:
@@ -352,6 +415,17 @@ async def _add(session: AsyncSession, check: Check) -> None:
     await session.flush()
     if isinstance(check, MortgageFolder):
         session.add(MortgageFolderRow(check_id=check.id, lender=check.lender))
+        return
+    if isinstance(check, RollingCheck):
+        session.add(
+            RollingCheckRow(
+                check_id=check.id,
+                purpose=check.purpose,
+                payment_ceiling=check.payment_ceiling,
+                ceiling_source=check.ceiling_source,
+                **_plan_values(check.plan),
+            )
+        )
         return
     assert isinstance(check, NewCheck | LoanCheck)
     if isinstance(check, NewCheck) and check.payment_ceiling is None:
@@ -372,12 +446,15 @@ def _check(
     row: CheckRow,
     held: LoanCheckRow | None,
     folder: MortgageFolderRow | None,
+    rolling: RollingCheckRow | None,
     folder_id: str | None,
 ) -> Check:
     """row as the class of its kind; folder_id is the folder of the plan that holds its track."""
     created_at, archived_at = _utc(row.created_at), _optional_utc(row.archived_at)
     if folder is not None:
-        assert held is None and folder_id is None, f"folder {row.id} holds a loan's rows"
+        assert held is None and rolling is None and folder_id is None, (
+            f"folder {row.id} holds a loan's rows"
+        )
         return MortgageFolder(
             id=row.id,
             user_id=row.user_id,
@@ -385,14 +462,26 @@ def _check(
             archived_at=archived_at,
             lender=folder.lender,
         )
+    ceiling = held if rolling is None else rolling
     new = NewCheck(
         id=row.id,
         user_id=row.user_id,
         created_at=created_at,
         archived_at=archived_at,
-        payment_ceiling=None if held is None else held.payment_ceiling,
-        ceiling_source=None if held is None else cast(CeilingSource | None, held.ceiling_source),
+        payment_ceiling=None if ceiling is None else ceiling.payment_ceiling,
+        ceiling_source=(
+            None if ceiling is None else cast(CeilingSource | None, ceiling.ceiling_source)
+        ),
     )
+    if rolling is not None:
+        assert held is None and folder_id is None, f"rolling check {row.id} holds a loan's rows"
+        plan = RollingPlan(
+            price=rolling.price,
+            own_capital=rolling.own_capital,
+            sale_price=rolling.sale_price,
+            months=rolling.months,
+        )
+        return new.as_rolling(plan, rolling.purpose)
     if held is None or held.loan is None:
         assert folder_id is None, f"track {row.id} holds no loan"
         return new
@@ -714,6 +803,38 @@ class PostgresRecommendationRepository:
         async with self._sessions.begin() as session:
             await session.execute(
                 delete(RecommendationRow).where(RecommendationRow.check_id == check_id)
+            )
+
+
+class PostgresRollingRecommendationRepository:
+    """The RollingRecommendationRepository port over the rolling_recommendations table: one row
+    per check, which a save replaces."""
+
+    def __init__(self, sessions: Sessions) -> None:
+        self._sessions = sessions
+
+    async def save(self, recommendation: RollingRecommendation) -> None:
+        data = recommendation.to_json()
+        async with self._sessions.begin() as session:
+            await session.execute(
+                insert(RollingRecommendationRow)
+                .values(check_id=recommendation.check_id, data=data)
+                .on_conflict_do_update(
+                    index_elements=[RollingRecommendationRow.check_id], set_={"data": data}
+                )
+            )
+
+    async def latest(self, check_id: str) -> RollingRecommendation | None:
+        async with self._sessions() as session:
+            row = await session.get(RollingRecommendationRow, check_id)
+        return None if row is None else RollingRecommendation.from_json(row.data)
+
+    async def remove(self, check_id: str) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
+                delete(RollingRecommendationRow).where(
+                    RollingRecommendationRow.check_id == check_id
+                )
             )
 
 

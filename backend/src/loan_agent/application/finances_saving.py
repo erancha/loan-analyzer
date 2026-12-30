@@ -16,9 +16,7 @@ from loan_agent.domain.models import (
     BorrowingCheck,
     Check,
     Finances,
-    LoanCheck,
     MortgageFolder,
-    NewCheck,
     TrackCheck,
 )
 from loan_agent.ports.engine import Bounds
@@ -83,5 +81,5 @@ def _basis(bounds: Bounds) -> dict[str, str]:
 def _borrowing(check: Check) -> BorrowingCheck:
     if isinstance(check, MortgageFolder):
         raise FolderHoldsNoLoanError(check.id)
-    assert isinstance(check, NewCheck | LoanCheck)
+    assert isinstance(check, BorrowingCheck)
     return check

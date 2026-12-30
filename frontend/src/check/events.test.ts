@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import {
   assistantMessage,
   awaitingAvis,
+  awaitingBalloonShort,
   checkArchived,
   chartShown,
   cpiChart,
@@ -16,6 +17,7 @@ import {
   delta,
   ceilingSet,
   examplesRemoved,
+  optionsRemoved,
   finances,
   financesUpdated,
   identifiedMax,
@@ -36,6 +38,14 @@ import {
   statusShown,
   statusPrime,
   recommendationPrime,
+  exampleBalloon,
+  exampleRegular,
+  optionBalloon,
+  optionRegular,
+  optionRegularDearer,
+  rollingPlan,
+  rollingRecommended,
+  rollingSet,
   turnFailed,
   termSet,
   mortgageFolder,
@@ -46,6 +56,7 @@ import {
   withSeq,
 } from '../test/fixtures.ts'
 import type { CheckEvent } from '../api/types.ts'
+import { buildRollingCard, recommendedOffers } from './card.ts'
 import {
   currentSchedule,
   holdsOption,
@@ -321,7 +332,7 @@ test('a new loan amount removes the options and the recommendation of another am
   const state = play([
     optionPrime36,
     recommendationPrime,
-    { ...examplesRemoved(20, ['prime-36'], true), type: 'options.removed' },
+    optionsRemoved(20, ['prime-36'], true),
   ])
   expect([...state.options.keys()]).toEqual([])
   expect(state.recommendation).toBeNull()
@@ -928,4 +939,228 @@ test("a folder keeps the ceiling its chat stated and when its tracks' terms chan
   ])
   expect(state.ceiling?.amount).toBe('9000')
   expect(state.termChanges).toEqual(['2026-12-26T10:02:00Z'])
+})
+
+test("a rolling check's plan is held with what its two loans borrow together", () => {
+  const state = play([rollingSet])
+  expect(state.rolling).toEqual(rollingPlan)
+  expect(state.loan).toBeNull()
+
+  const changed = {
+    ...rollingSet,
+    data: {
+      ...rollingSet.data,
+      sale_price: '95000.50',
+      regular: '54999.50',
+      balloon: '45000.50',
+    },
+  }
+  expect(play([rollingSet, withSeq(changed, 2)]).rolling).toMatchObject({
+    regular: '54999.50',
+    balloon: '45000.50',
+    borrowed: '100000',
+  })
+})
+
+const ROLLING_OFFERED = [rollingSet, optionRegular, optionBalloon]
+
+test('a rolling recommendation is held as the agent serves it, with the ceiling test', () => {
+  const recommended = (payment_ceiling: string | null) =>
+    play([
+      ...ROLLING_OFFERED,
+      { ...rollingRecommended, data: { ...rollingRecommended.data, payment_ceiling } },
+    ])
+  const state = recommended(null)
+  expect(state.recommendation).toBeNull()
+  expect(state.optionsSinceRecommendation).toEqual([])
+  expect(state.rollingRecommendation).toEqual({
+    regular: { preferred_option_id: 'rolling-regular', alternative_option_id: null },
+    balloon: { preferred_option_id: 'rolling-balloon', alternative_option_id: null },
+    payment_together: '1581.76',
+    payment_ceiling: null,
+    checked: false,
+    above_ceiling: false,
+    example_parts: [],
+    reasoning: rollingRecommended.data.reasoning,
+  })
+  const tested = (ceiling: string) => {
+    const { checked, above_ceiling } = recommended(ceiling).rollingRecommendation!
+    return { checked, above_ceiling }
+  }
+  // The sum is 1,581.76: an excess no whole shekel shows is none.
+  expect(tested('1581.75')).toEqual({ checked: true, above_ceiling: false })
+  expect(tested('1581.49')).toEqual({ checked: true, above_ceiling: true })
+  expect(tested('1581.760')).toEqual({ checked: true, above_ceiling: false })
+  // Compared as amounts: as text, "900" would pass "1581.76".
+  expect(tested('900')).toEqual({ checked: true, above_ceiling: true })
+})
+
+test('a rolling recommendation leaves with its options, and offers after it are new', () => {
+  const recommended = [...ROLLING_OFFERED, rollingRecommended]
+  const later = { ...optionRegular, data: { ...optionRegular.data, option_id: 'later' } }
+  const again = play([...recommended, withSeq(optionBalloon, 5), withSeq(later, 6)])
+  expect(again.optionsSinceRecommendation).toEqual(['later'])
+  const kept = play([...recommended, examplesRemoved(5, ['x'], false)])
+  expect(kept.rollingRecommendation).not.toBeNull()
+  const ended = play([...recommended, examplesRemoved(5, ['rolling-regular'], true)])
+  expect(ended.rollingRecommendation).toBeNull()
+  expect(ended.recommendationAt).toBeNull()
+})
+
+/** A dearer offer saved after a rolling recommendation: the save withdraws the recommendation
+ * and removes no option. */
+const DEARER_SAVED = [
+  ...ROLLING_OFFERED,
+  rollingRecommended,
+  withSeq(optionRegularDearer, 5),
+  optionsRemoved(6, [], true),
+]
+
+test('an offer saved after a rolling recommendation withdraws it and removes no option', () => {
+  const state = play(DEARER_SAVED)
+  expect(state.rollingRecommendation).toBeNull()
+  expect(state.recommendationAt).toBeNull()
+  expect([...state.options.keys()]).toEqual([
+    'rolling-regular',
+    'rolling-balloon',
+    'rolling-regular-2',
+  ])
+  expect(state.optionsSinceRecommendation).toEqual(['rolling-regular-2'])
+})
+
+/** The preferred offer corrected after that: no recommendation is left to leave with it. */
+const PREFERRED_REPLACED = [...DEARER_SAVED, optionsRemoved(7, ['rolling-regular'], false)]
+
+test('an offer a withdrawn rolling recommendation named leaves the card and the status', () => {
+  const state = play(PREFERRED_REPLACED)
+  expect(state.rollingRecommendation).toBeNull()
+  expect(state.recommendationAt).toBeNull()
+  expect(recommendedOffers(state)).toEqual([])
+  expect(buildRollingCard(state).groups[0].options.map(({ id }) => id)).toEqual([
+    'rolling-regular-2',
+  ])
+  expect(play([...PREFERRED_REPLACED, statusShown(8)]).messages.at(-1)).toMatchObject({
+    status: { rolling: { missing: [], recommended: null } },
+  })
+})
+
+test('a changed plan leaves no recommendation, whether its offers are repriced or removed', () => {
+  const changed = { ...rollingSet, data: { ...rollingSet.data, months: 60 }, seq: 5 }
+  const repriced = play([
+    ...ROLLING_OFFERED,
+    rollingRecommended,
+    changed,
+    withSeq(optionRegular, 6),
+  ])
+  expect(repriced.rollingRecommendation).toBeNull()
+  expect(repriced.recommendationAt).toBeNull()
+
+  const dropped = play([
+    ...ROLLING_OFFERED,
+    rollingRecommended,
+    changed,
+    optionsRemoved(6, ['rolling-balloon'], false),
+    statusShown(7),
+  ])
+  expect(recommendedOffers(dropped)).toEqual([])
+  expect(() => buildRollingCard(dropped)).not.toThrow()
+})
+
+test('the reply after a rolling recommendation is the one that presented it', () => {
+  const state = play([
+    ...ROLLING_OFFERED,
+    rollingRecommended,
+    assistantMessage(5, 'm1', 'ההמלצה שלי'),
+  ])
+  expect(recommendationReplyId(state)).toBe('m1')
+})
+
+test('a rolling check holds the ceiling stated for its two payments', () => {
+  expect(play([rollingSet, ceilingSet]).ceiling).toEqual({
+    amount: '1900',
+    source: 'stated',
+    basis: null,
+  })
+})
+
+const ROLLING_STATUS = {
+  loan_amount: '100000',
+  term_months: 48,
+  payment_ceiling: null,
+  term_card_open: false,
+  real_offers: 1,
+  awaiting_offers: 0,
+  recommended: null,
+  rolling: { missing: ['balloon'], recommended: null },
+}
+
+test("a rolling check's status states what is borrowed in all, for the plan's months", () => {
+  const state = play([rollingSet, optionRegular, statusShown(3)])
+  expect(state.messages).toEqual([
+    { id: 's-3', role: 'status', status: ROLLING_STATUS, at: undefined },
+  ])
+})
+
+test("a rolling check's status names the parts with no offer, and what is recommended", () => {
+  const missing = (...events: CheckEvent[]) => {
+    const status = play([rollingSet, ...events, statusShown(30)]).messages.at(-1)
+    if (status?.role !== 'status') throw new Error('no status was shown')
+    return status.status.rolling!.missing
+  }
+  expect(missing(exampleRegular, exampleBalloon)).toEqual(['regular', 'balloon'])
+  expect(missing(optionBalloon, exampleRegular)).toEqual(['regular'])
+  // An offer that waits on its lender is an offer for its part.
+  expect(missing(optionRegular, offerAwaiting(20, awaitingBalloonShort))).toEqual([])
+
+  const offered = play([...ROLLING_OFFERED, rollingRecommended, statusShown(30)])
+  expect(offered.messages).toMatchObject([
+    {
+      status: {
+        rolling: {
+          missing: [],
+          recommended: {
+            offers: [
+              { part: 'regular', lender: 'קרן ההשתלמות' },
+              { part: 'balloon', lender: 'חברת מימון' },
+            ],
+            payment_together: '1581.76',
+            example_parts: [],
+          },
+        },
+      },
+    },
+  ])
+})
+
+test("a rolling check's two payments above their ceiling are marked in the conversation", () => {
+  const presented = (payment_ceiling: string | null) =>
+    ceilingAlert(
+      play([
+        rollingSet,
+        withSeq(optionRegular, 2),
+        withSeq(optionBalloon, 3),
+        userMessage(4, 'עד 1500'),
+        {
+          ...rollingRecommended,
+          data: { ...rollingRecommended.data, payment_ceiling },
+          seq: 5,
+        },
+      ]),
+    )
+  expect(presented('1500')).toEqual({
+    text: 'מעל התקרה שלך: 1,582 ₪ מול 1,500 ₪',
+    afterId: 'u-4',
+  })
+  expect(presented('1581.76')).toBeNull()
+  // Both figures would read 1,582.
+  expect(presented('1581.5')).toBeNull()
+  expect(presented(null)).toBeNull()
+})
+
+test('a rolling check opened after a quiet period shows its status', () => {
+  const state = play([
+    at(rollingSet, '2026-12-01T08:00:00Z'),
+    at(optionRegular, '2026-12-01T08:01:00Z'),
+  ])
+  expect(returnStatus(state, new Date('2026-12-01T20:00:00Z'))?.status).toEqual(ROLLING_STATUS)
 })

@@ -28,10 +28,21 @@ import {
   MARKET_RATES,
   listedCheck,
   listedFolder,
+  listedRolling,
   listedTrack,
+  optionBalloon,
+  optionRegular,
+  rollingRecommended,
+  rollingSet,
+  statusShown,
   totalled,
 } from '../test/fixtures.ts'
-import { FOLDER_TRACKS_TITLE, openTrack } from './copy.ts'
+import {
+  ARCHIVE_WHILE_ANSWERING,
+  archiveFailed,
+  FOLDER_TRACKS_TITLE,
+  openTrack,
+} from './copy.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import { Shell } from './Shell.tsx'
 import { wholeText } from '../test/wholeText.ts'
@@ -945,6 +956,134 @@ test('archiving a check that is not open keeps the open one', async () => {
   expect(posts).toHaveLength(0)
 })
 
+/** Holds the archive request, which answers `status` once released. */
+function holdArchive(fetchStub: ReturnType<typeof stubApi>, status: number): () => void {
+  const answer = fetchStub.getMockImplementation()
+  if (answer === undefined) throw new Error('the stub answers requests')
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  fetchStub.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (!path.endsWith('/archive')) return answer(path, init)
+    await released
+    return status === 204 ? answer(path, init) : jsonResponse(status, { detail: 'db down' })
+  })
+  return () => release()
+}
+
+const ARCHIVE_BUTTONS = { name: /^העברה לארכיון/ }
+const archiveButtons = () => screen.queryAllByRole('button', ARCHIVE_BUTTONS)
+const accountLoads = (fetchStub: ReturnType<typeof stubApi>) =>
+  fetchStub.mock.calls.filter(([path]) => path === '/api/account-data').length
+
+async function renderOpenedOn(id: string) {
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  await waitFor(() => expect(window.location.hash).toBe(`#check=${id}`))
+}
+
+test('an archived check leaves its place at the click, before the server answers', async () => {
+  const newer = summary('open', '2026-02-01T00:00:00Z')
+  const older = summary('older', '2026-01-01T00:00:00Z')
+  const fetchStub = stubApi([[newer, older], [older, { ...newer, archived: true }]])
+  const user = userEvent.setup()
+  await renderOpenedOn('open')
+  const release = holdArchive(fetchStub, 204)
+
+  await user.click(archiveButtons()[0])
+
+  expect(screen.getByText('בדיקות בארכיון (1)')).toBeInTheDocument()
+  expect(archiveButtons()).toHaveLength(1)
+  expect(window.location.hash).toBe('#check=older')
+  expect(accountLoads(fetchStub)).toBe(1)
+  release()
+  await waitFor(() => expect(accountLoads(fetchStub)).toBe(2))
+  expect(archiveButtons()).toHaveLength(1)
+})
+
+test.each([
+  [409, ARCHIVE_WHILE_ANSWERING],
+  [500, archiveFailed('db down')],
+])('an archive answered %i puts the check back, reopened, and says why', async (status, line) => {
+  const fetchStub = stubApi([
+    [summary('open', '2026-02-01T00:00:00Z'), summary('older', '2026-01-01T00:00:00Z')],
+  ])
+  const user = userEvent.setup()
+  await renderOpenedOn('open')
+  const release = holdArchive(fetchStub, status)
+
+  await user.click(archiveButtons()[0])
+  expect(window.location.hash).toBe('#check=older')
+  release()
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(line)
+  expect(window.location.hash).toBe('#check=open')
+  expect(archiveButtons()).toHaveLength(2)
+  expect(screen.queryByText(/^בדיקות בארכיון/)).not.toBeInTheDocument()
+})
+
+test.each([204, 500])("a folder's tracks leave with it at the click, answered %i", async (status) => {
+  const folder = listedFolder('folder', '2026-02-01T00:00:00Z')
+  const track = listedTrack('track', '2026-02-01T00:00:00Z', 'folder', {
+    loan,
+    track: null,
+  })
+  const other = summary('other', '2026-01-01T00:00:00Z')
+  const gone = [{ ...folder, archived: true }, { ...track, archived: true }, other]
+  const fetchStub = stubApi([[folder, track, other], status === 204 ? gone : [folder, track, other]])
+  const user = userEvent.setup()
+  await renderOpenedOn('folder')
+  const before = archiveButtons().length
+  const release = holdArchive(fetchStub, status)
+
+  await user.click(archiveButtons()[0])
+
+  expect(screen.getByText('בדיקות בארכיון (2)')).toBeInTheDocument()
+  expect(window.location.hash).toBe('#check=other')
+  release()
+  await waitFor(() => expect(accountLoads(fetchStub)).toBe(2))
+  if (status === 204) {
+    expect(screen.getByText('בדיקות בארכיון (2)')).toBeInTheDocument()
+  } else {
+    expect(window.location.hash).toBe('#check=folder')
+    expect(archiveButtons()).toHaveLength(before)
+    expect(screen.queryByText(/^בדיקות בארכיון/)).not.toBeInTheDocument()
+  }
+})
+
+test.each([204, 500])(
+  'archiving the last live check opens a new one at the click, answered %i',
+  async (status) => {
+    const last = summary('open', '2026-02-01T00:00:00Z')
+    const made = summary('new', '2026-03-01T00:00:00Z', { messages: null })
+    // The list the new check's creation loads still holds the check live.
+    const fetchStub = stubApi([
+      [last],
+      [made, last],
+      [made, status === 204 ? { ...last, archived: true } : last],
+    ])
+    const user = userEvent.setup()
+    await renderOpenedOn('open')
+    const release = holdArchive(fetchStub, status)
+
+    await user.click(archiveButtons()[0])
+
+    await waitFor(() => expect(window.location.hash).toBe('#check=new'))
+    await waitFor(() => expect(accountLoads(fetchStub)).toBe(2))
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+    expect(archiveButtons()).toHaveLength(0)
+    release()
+    await waitFor(() => expect(accountLoads(fetchStub)).toBe(3))
+    if (status === 204) {
+      expect(window.location.hash).toBe('#check=new')
+      expect(archiveButtons()).toHaveLength(0)
+    } else {
+      // The new check, unused, stays in the list with its cancel icon.
+      expect(window.location.hash).toBe('#check=open')
+      expect(archiveButtons()).toHaveLength(1)
+      expect(screen.getByRole('button', CANCEL_BUTTON)).toBeInTheDocument()
+    }
+  },
+)
+
 test('an archived check has a restore icon; restoring refreshes the list', async () => {
   const fetchStub = stubApi([
     [
@@ -1597,4 +1736,106 @@ describe('a mortgage folder with tracks', () => {
       [`שחזור מהארכיון: ${FOLDER_NAME}`, 'שחזור מהארכיון: משכנתא · מסלול · 8,210 ₪'].sort(),
     )
   })
+})
+
+const ROLLING_TITLE = 'הלוואה מתגלגלת · 100,000 ₪'
+
+test('the mortgages checkbox hides a rolling check', async () => {
+  stubApi([
+    [
+      summary('home', '2026-03-01T00:00:00Z', { loan: MORTGAGE }),
+      listedRolling('rolling', '2026-02-01T00:00:00Z'),
+      listedRolling('gone', '2026-01-01T00:00:00Z', ARCHIVED),
+    ],
+  ])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
+  expect(list).toHaveTextContent(ROLLING_TITLE)
+  await user.click(within(list).getByRole('checkbox', { name: 'משכנתאות' }))
+  expect(list).not.toHaveTextContent(ROLLING_TITLE)
+  expect(list).toHaveTextContent(MORTGAGE_TITLE)
+  expect(list.querySelector('details.checks-archived')).toBeNull()
+})
+
+test('a rolling check is archived and restored by its name', async () => {
+  const live = listedRolling('rolling', '2026-02-01T00:00:00Z', { purpose: 'קונה' })
+  const other = summary('car', '2026-03-01T00:00:00Z', { loan })
+  const shelved = [other, { ...live, archived: true }]
+  // Unfolding the archived group asks for the list again.
+  const fetchStub = stubApi([[other, live], shelved, shelved, [other, live]])
+  const user = userEvent.setup()
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+
+  const name = `קונה · ${ROLLING_TITLE}`
+  await user.click(await screen.findByRole('button', { name: `העברה לארכיון: ${name}` }))
+  await openArchive(user)
+  await user.click(await screen.findByRole('button', { name: `שחזור מהארכיון: ${name}` }))
+  await screen.findByRole('button', { name: `העברה לארכיון: ${name}` })
+  const posted = fetchStub.mock.calls
+    .filter(([, init]) => init?.method === 'POST')
+    .map(([path]) => path)
+  expect(posted).toEqual(['/api/checks/rolling/archive', '/api/checks/rolling/restore'])
+})
+
+test('a rolling check opens on its conversation and card, with the list up to date', async () => {
+  const listed = listedRolling('rolling', '2026-02-01T00:00:00Z', {
+    recommendation: {
+      regular: { preferred_option_id: 'rolling-regular', alternative_option_id: null },
+      balloon: { preferred_option_id: 'rolling-balloon', alternative_option_id: null },
+      payment_together: '1581.76',
+      payment_ceiling: null,
+      checked: false,
+      above_ceiling: false,
+      example_parts: [],
+    },
+    awaiting_offers: [
+      {
+        id: awaitingAvis.awaiting_id,
+        lender: awaitingAvis.lender,
+        monthly_payment: awaitingAvis.monthly_payment,
+        part: 'regular',
+      },
+    ],
+  })
+  const fetchStub = stubApi([[listed]])
+  render(<Shell user={dana} onSignOut={vi.fn()} onMessagesChanged={vi.fn()} />)
+  await waitFor(() => expect(openedStreams()).toContain('/api/checks/rolling/events'))
+  const listings = () =>
+    fetchStub.mock.calls.filter(([path]) => path === '/api/account-data').length
+  const before = listings()
+
+  const events = [
+    rollingSet,
+    optionRegular,
+    optionBalloon,
+    rollingRecommended,
+    offerAwaiting(5, awaitingAvis),
+    assistantMessage(6, 'm1', 'שמרתי את ההצעה.'),
+    statusShown(7),
+  ]
+  act(() => {
+    for (const { type, data, seq } of events) {
+      FakeEventSource.last().emit(type, JSON.stringify(data), String(seq))
+    }
+  })
+
+  expect(document.getElementById('awaiting-a-1')).toHaveTextContent(
+    'האם תוכלו להציע 60,000 ₪ ל-48 חודשים באותם תנאים?',
+  )
+  expect(document.querySelector('.bubble-assistant:not(.readings-card)')).toHaveTextContent(
+    'שמרתי את ההצעה.',
+  )
+  expect(
+    screen.getByText(wholeText(/^הבדיקה הנוכחית היא של הלוואה מתגלגלת בסך 100,000 ₪ ל-48 חודשים/)),
+  ).toBeInTheDocument()
+  expect(document.querySelector('.pane-card')).toHaveTextContent('קרן ההשתלמות')
+  expect(listings()).toBe(before)
+
+  act(() => {
+    const changed = { ...rollingSet.data, price: '160000', regular: '70000' }
+    FakeEventSource.last().emit('rolling.set', JSON.stringify(changed), '8')
+  })
+  await waitFor(() => expect(listings()).toBe(before + 1))
 })

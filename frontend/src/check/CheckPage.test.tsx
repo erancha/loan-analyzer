@@ -2,11 +2,19 @@ import { SAMPLE_STATEMENT_PATH } from '../api/checks.ts'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { CheckEvent, CheckSummary, Finances, MessageStatus, Question } from '../api/types.ts'
+import type {
+  AwaitingOffer,
+  CheckEvent,
+  CheckSummary,
+  Finances,
+  MessageStatus,
+  Question,
+} from '../api/types.ts'
 import { FakeEventSource } from '../test/fakeEventSource.ts'
 import {
   assistantMessage,
   awaitingAvis,
+  awaitingBalloonShort,
   awaitingMaxShort,
   ceilingSet,
   checkArchived,
@@ -18,9 +26,17 @@ import {
   avisReading,
   offerSettled,
   optionFixed36,
+  exampleBalloon,
+  exampleRegular,
+  optionsRemoved,
+  optionBalloon,
   optionPrime36,
+  optionRegular,
+  optionRegularDearer,
   questionAsked,
   recommendationPrime,
+  rollingRecommended,
+  rollingSet,
   REFERENCE_DECISION,
   termSet,
   tracksAdded,
@@ -34,6 +50,8 @@ import {
   PLAN_AVERAGES,
   listedCheck,
   listedFolder,
+  listedRolling,
+  typedBalloon,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import type { AwaitingFocus } from './Chat.tsx'
@@ -42,6 +60,8 @@ import {
   CONTINUE,
   NO_OFFER_YET,
   OFFER_CANCEL,
+  OFFER_GRACE_LABEL,
+  offerGracePastTerm,
   OFFER_LENDER_LABEL,
   OFFER_MONTHS_LABEL,
   OFFER_FORM_TITLE,
@@ -64,6 +84,7 @@ import {
   SEND_BUTTON,
   STATEMENT_CARD,
   STATEMENT_UPLOAD,
+  TERM_CARD_SKIP,
 } from './copy.ts'
 import { wholeText } from '../test/wholeText.ts'
 
@@ -76,12 +97,15 @@ const TERM = '/api/checks/c1/term'
 const TERM_CEILING = '/api/checks/c1/term-ceiling'
 const AWAITING = '/api/checks/c1/awaiting-offers/a-1'
 const MAX_AMOUNT = '/api/checks/c1/awaiting-offers/a-max/amount'
+const BALLOON_AMOUNT = '/api/checks/c1/awaiting-offers/a-balloon/amount'
 const OPENING = '/api/checks/c1/opening'
 const TERM_CONFIRMATION = '/api/checks/c1/term-confirmation'
 const UNANSWERED = '/api/checks/c1/unanswered'
 const SCHEDULE = '/api/checks/c1/schedule'
 const METHODS = '/api/checks/c1/methods-question'
 const FOLDER = '/api/checks/c1/folder'
+const ROLLING = '/api/checks/c1/rolling'
+const ROLLING_CHAT = '/api/checks/c1/rolling-chat'
 const STATEMENT = '/api/checks/c1/statement'
 const STATEMENT_CONFIRMATION = '/api/checks/c1/statement-confirmation'
 
@@ -108,6 +132,8 @@ function stubApi(
     if (path === SCHEDULE && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === METHODS && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === FOLDER && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === ROLLING && init?.method === 'POST') return Promise.resolve(onMessage())
+    if (path === ROLLING_CHAT && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === PLAN && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === STATEMENT && init?.method === 'POST') return Promise.resolve(onMessage())
     if (path === STATEMENT && init?.method === 'PUT') return Promise.resolve(onReading())
@@ -116,6 +142,7 @@ function stubApi(
     }
     if (path === TERM && init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
     if (path === AWAITING && init?.method === 'PUT') return Promise.resolve(onReading())
+    if (path === BALLOON_AMOUNT && init?.method === 'PUT') return Promise.resolve(onReading())
     if (path === MAX_AMOUNT && init?.method === 'PUT') return Promise.resolve(onReading())
     return Promise.reject(new Error(`unexpected request ${init?.method ?? 'GET'} ${path}`))
   })
@@ -419,6 +446,35 @@ test('the offer chip sentence goes to its own route, typed with more words to th
   await waitFor(() => expect(input).toHaveValue(''))
 
   expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([OFFER, MESSAGES])
+})
+
+const chip = (name: string) => screen.queryByRole('button', { name })
+const TERM_CARD: Question = { kind: 'term', term_months: 60, first_payment: '910.00' }
+
+test('the offer chip shows once the term card is skipped, and opens the form', async () => {
+  const fetchStub = stubApi()
+  renderPage()
+  emit(
+    userMessage(1, 'רכב, 45,000 ₪'),
+    withSeq(loanSet, 2),
+    questionAsked(3, TERM_CARD),
+    turnStatus(4, 'idle'),
+  )
+  expect(chip('קיבלתי הצעה')).not.toBeInTheDocument()
+  expect(chip('דוגמאות')).not.toBeInTheDocument()
+
+  emit(userMessage(5, TERM_CARD_SKIP))
+  expect(chip('דוגמאות')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'קיבלתי הצעה' }))
+  await waitFor(() => expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([OFFER]))
+})
+
+test('a check with no loan yet has no offer chip and no examples chip', () => {
+  stubApi()
+  renderPage()
+  emit(userMessage(1, 'שלום'), turnStatus(2, 'idle'))
+  expect(chip('קיבלתי הצעה')).not.toBeInTheDocument()
+  expect(chip('דוגמאות')).not.toBeInTheDocument()
 })
 
 test('the offer chip sentence on a check with no loan goes to the model, which asks for it', async () => {
@@ -1122,6 +1178,136 @@ test('the opening card sends the goal and the amount to its route', async () => 
   )
 })
 
+/** Fills the opening card with rollingPlan's four figures and presses המשך. */
+async function fillRolling() {
+  await userEvent.click(screen.getByRole('radio', { name: 'מתגלגלת' }))
+  for (const [box, text] of [
+    ['כמה עולה הרכב המתוכנן לרכישה?', '150000'],
+    ['כמה כסף יש לך לשים? (כולל תמורה מרכב נוכחי)', '50000'],
+    ['בעוד כמה שנים הרכב מתוכנן להימכר?', '4'],
+    ['בכמה הוא יימכר אז, להערכתך?', '90000'],
+  ]) {
+    await userEvent.type(screen.getByRole('textbox', { name: box }), text)
+  }
+}
+
+async function sendRollingPlan() {
+  await fillRolling()
+  await userEvent.click(screen.getByRole('button', { name: 'המשך' }))
+}
+
+test('the rolling type sends the plan to its route, with its line', async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, NOT_STARTED)
+  await sendRollingPlan()
+  const line =
+    'הלוואה מתגלגלת: מחיר הקנייה 150,000 ₪, הון עצמי 50,000 ₪, מספר שנים 4, שווי במכירה 90,000 ₪'
+  await waitFor(() =>
+    expect(requests(fetchStub)).toEqual([
+      `POST ${ROLLING} {"text":"${line}","price":"150000","own_capital":"50000","years":4,` +
+        '"sale_price":"90000","purpose":null}',
+    ]),
+  )
+})
+
+test('the link of the rolling type builds the plan in the chat, beside the card', async () => {
+  const fetchStub = stubApi()
+  renderPage(undefined, undefined, NOT_STARTED)
+  await userEvent.click(screen.getByRole('radio', { name: 'מתגלגלת' }))
+  expect(screen.queryByRole('textbox', { name: 'הודעה לעוזר' })).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: "לבנות את התכנית יחד בצ'אט למטה" }))
+  const line = "אני רוצה לבנות הלוואה מתגלגלת יחד בצ'אט."
+  expect(fetchStub).toHaveBeenCalledExactlyOnceWith(
+    ROLLING_CHAT,
+    expect.objectContaining({ body: JSON.stringify({ text: line }) }),
+  )
+
+  const question = 'נבנה את התכנית יחד, שאלה אחת בכל פעם. כמה עולה הרכב המתוכנן לרכישה?'
+  emit(
+    { type: 'rolling.collecting', data: {}, seq: 1 },
+    { type: 'message.user', data: { text: line }, seq: 2 },
+    turnStatus(3, 'running'),
+  )
+  emit(
+    { type: 'message.assistant', data: { message_id: 'm-1', text: question }, seq: 4 },
+    turnStatus(5, 'idle'),
+  )
+  expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).toHaveFocus()
+  expect(document.querySelector('.chat-log')).toHaveTextContent(question)
+  expect(document.querySelector('.opening-card')).toBeInTheDocument()
+  expect(document.querySelector('.chat-samples')).toBeNull()
+  await userEvent.type(screen.getByRole('textbox', { name: 'הודעה לעוזר' }), '150 אלף{Enter}')
+  expect(sentTexts(fetchStub)).toEqual(['150 אלף'])
+})
+
+test('a check opened again while its plan is built leaves the cursor where it was', () => {
+  stubApi()
+  renderPage()
+  emit({ type: 'rolling.collecting', data: {}, seq: 1 }, turnStatus(2, 'running'))
+  emit(turnStatus(3, 'idle'))
+  expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).not.toHaveFocus()
+})
+
+test('the opening card is sent only while no turn of the chat beside it runs', async () => {
+  stubApi()
+  renderPage()
+  emit({ type: 'rolling.collecting', data: {}, seq: 1 })
+  await fillRolling()
+  const proceed = screen.getByRole('button', { name: 'המשך' })
+
+  emit(turnStatus(2, 'running'))
+  expect(proceed).toBeDisabled()
+  emit(turnStatus(3, 'idle'))
+  expect(proceed).toBeEnabled()
+})
+
+test('an archived check shows no opening card for the chat that built its plan', () => {
+  stubApi()
+  renderPage()
+  emit({ type: 'rolling.collecting', data: {}, seq: 1 }, checkArchived(2))
+  expect(document.querySelector('.opening-card')).toBeNull()
+})
+
+test.each<CheckEvent>([
+  {
+    type: 'rolling.set',
+    data: {
+      price: '150000',
+      own_capital: '50000',
+      sale_price: '90000',
+      months: 48,
+      regular: '60000',
+      balloon: '40000',
+      purpose: null,
+    },
+    seq: 2,
+  },
+  { type: 'loan.set', data: { purpose: null, amount: '45000', mortgage: false }, seq: 2 },
+  // The stream carries an event's time in its data.
+  { type: 'mortgage.folder', data: { at: '2026-12-29T10:00:00Z' }, seq: 2 } as unknown as CheckEvent,
+])('the opening card leaves the chat that builds a plan once $type settles the check', (settled) => {
+  stubApi()
+  renderPage()
+  emit({ type: 'rolling.collecting', data: {}, seq: 1 })
+  expect(document.querySelector('.opening-card')).toBeInTheDocument()
+  emit(settled)
+  expect(document.querySelector('.opening-card')).toBeNull()
+  expect(screen.getByRole('textbox', { name: 'הודעה לעוזר' })).toBeInTheDocument()
+})
+
+test('a refused rolling plan is marked on the open card, with no notice', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  stubApi(() => jsonResponse(422, { detail: 'too low', field: 'sale_price' }))
+  renderPage(undefined, undefined, NOT_STARTED)
+  await sendRollingPlan()
+  const box = screen.getByRole('textbox', { name: 'בכמה הוא יימכר אז, להערכתך?' })
+  await waitFor(() => expect(box).toBeInvalid())
+  expect(box).toHaveValue('90,000')
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  warn.mockRestore()
+})
+
 test('a refused opening shows the card\'s own line on the card, and no English', async () => {
   const reason = 'The engine refused the amount: too low; tell the person the range'
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -1447,6 +1633,8 @@ test("the term card's skip gets no reply and sweeps the chip that sets a maximum
   await waitFor(() => expect(requests(fetchStub)).toHaveLength(1))
   expect(requests(fetchStub)[0]).toMatch(/^POST \/api\/checks\/c1\/unanswered /)
   expect(requests(fetchStub)[0]).toContain('אקבע החזר חודשי מרבי בהמשך.')
+  // The stored line ends the card's wait, and the chip, hidden beside a waiting card, returns.
+  emit(userMessage(5, 'אקבע החזר חודשי מרבי בהמשך.'))
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'החזר חודשי' })).toHaveClass('border-sweep'),
   )
@@ -1475,7 +1663,7 @@ test('an offer form the person left for another message leaves the conversation'
   emit(userMessage(5, 'מהי ריבית הפריים?'), turnStatus(6, 'running'))
 
   expect(document.querySelector('.bubble-question')).toBeNull()
-  expect(screen.getByText('קיבלתי הצעה')).toBeInTheDocument()
+  expect(screen.getByText('קיבלתי הצעה', { selector: '.bubble-user' })).toBeInTheDocument()
 })
 
 test('a message sent past an open offer form says the form closed, with what it held', async () => {
@@ -1704,4 +1892,245 @@ test("a figure corrected on a read statement's card is saved with every track", 
 
   const sent = JSON.stringify({ tracks: [{ ...track, rate: '4.1', edited: true }] })
   await waitFor(() => expect(requests(fetchStub)).toEqual([`PUT ${STATEMENT} ${sent}`]))
+})
+
+/** An idle rolling check of rollingPlan for these months, holding these awaiting offers. */
+function renderRolling(
+  { months = 48, offers = [] }: { months?: number; offers?: AwaitingOffer[] },
+  focusAwaiting: AwaitingFocus | null = null,
+) {
+  renderPage(undefined, undefined, listedRolling('c1', NEW_CHECK.created_at), focusAwaiting)
+  emit(
+    userMessage(1, 'הלוואה מתגלגלת'),
+    { ...rollingSet, data: { ...rollingSet.data, months }, seq: 2 },
+    ...offers.map((offer, at) => offerAwaiting(3 + at, offer)),
+    turnStatus(20, 'idle'),
+  )
+}
+
+const balloonCard = () => document.getElementById('awaiting-a-balloon')!
+
+test.each([
+  {
+    gap: 'amount',
+    offer: awaitingBalloonShort,
+    months: 48,
+    states: 'ההצעה על 30,000 ₪, הבדיקה על 40,000 ₪.',
+    asked: '40,000 ₪',
+  },
+  {
+    gap: 'term',
+    offer: { ...awaitingBalloonShort, amount: '40000', max_term_months: 50 },
+    months: 60,
+    states: 'ההצעה עד 50 חודשים, הבדיקה ל-60 חודשים.',
+    asked: '60 חודשים',
+  },
+  {
+    gap: 'amount and term',
+    offer: { ...awaitingBalloonShort, max_term_months: 50 },
+    months: 60,
+    states: 'ההצעה על 30,000 ₪ עד 50 חודשים, הבדיקה על 40,000 ₪ ל-60 חודשים.',
+    asked: '40,000 ₪ ל-60 חודשים',
+  },
+])("a rolling check's balloon short of the $gap is put to its lender and saved", async (short) => {
+  const fetchStub = stubApi()
+  renderRolling({ months: short.months, offers: [short.offer] })
+  expect(balloonCard()).toHaveTextContent(short.states)
+  expect(balloonCard()).toHaveTextContent(`האם תוכלו להציע ${short.asked} באותם תנאים?`)
+  await userEvent.click(within(balloonCard()).getByRole('button', { name: 'כן, באותם תנאים' }))
+  await waitFor(() =>
+    expect(requests(fetchStub)).toEqual([
+      `PUT ${BALLOON_AMOUNT} {"covers":true,"reading":"fixed_unlinked"}`,
+      `POST ${MESSAGES} {"text":"אישור: ${short.asked} באותם תנאים אצל סוכנות הרכב,` +
+        ' ריבית קבועה 6%, לא צמודה למדד"}',
+    ]),
+  )
+})
+
+test("a lender's no on a rolling check's balloon is sent with the part's amount", async () => {
+  const fetchStub = stubApi()
+  renderRolling({ offers: [awaitingBalloonShort] })
+  await userEvent.click(within(balloonCard()).getByRole('button', { name: 'לא' }))
+  await waitFor(() =>
+    expect(requests(fetchStub)).toEqual([
+      `PUT ${BALLOON_AMOUNT} {"covers":false,"reading":null}`,
+      `POST ${MESSAGES} {"text":"לא: אין הצעה של סוכנות הרכב על 40,000 ₪"}`,
+    ]),
+  )
+})
+
+test("a reading of a rolling check's regular offer is confirmed as a loan's is", async () => {
+  const fetchStub = stubApi()
+  const offer: AwaitingOffer = {
+    ...awaitingAvis,
+    amount: '60000',
+    max_term_months: 60,
+    likely: 'fixed_unlinked',
+  }
+  renderRolling({ offers: [offer] })
+  const card = document.getElementById('awaiting-a-1')!
+  expect(card).not.toHaveTextContent('באותם תנאים')
+  await userEvent.click(within(card).getByRole('button', { name: 'אישור' }))
+  await waitFor(() =>
+    expect(requests(fetchStub)).toEqual([
+      `PUT ${AWAITING} {"reading":"fixed_unlinked"}`,
+      `POST ${MESSAGES} {"text":"אישור: ריבית קבועה 10.58%, לא צמודה למדד"}`,
+    ]),
+  )
+})
+
+test("a rolling check's typed balloon is saved once its reading is confirmed", async () => {
+  const fetchStub = stubApi()
+  renderRolling({ offers: [{ ...typedBalloon, awaiting_id: 'a-1' }] })
+  const card = document.getElementById('awaiting-a-1')!
+  expect(card).toHaveTextContent('עבור הבלון')
+  await userEvent.click(within(card).getByRole('radio', { name: /לא צמודה/ }))
+  await userEvent.click(within(card).getByRole('button', { name: 'אישור' }))
+  await waitFor(() =>
+    expect(requests(fetchStub)).toEqual([
+      `PUT ${AWAITING} {"reading":"fixed_unlinked"}`,
+      `POST ${MESSAGES} {"text":"אישור: ריבית קבועה 6%, לא צמודה למדד"}`,
+    ]),
+  )
+})
+
+test("a lender's offers for the two parts of a rolling check each wait on their own card", () => {
+  stubApi()
+  const [reading] = awaitingBalloonShort.readings
+  const regular: AwaitingOffer = {
+    ...awaitingBalloonShort,
+    awaiting_id: 'a-regular',
+    readings: [{ ...reading, track: { ...reading.track, method: 'spitzer' } }],
+  }
+  renderRolling({ offers: [awaitingBalloonShort, regular] })
+  expect(balloonCard()).toHaveTextContent('האם תוכלו להציע 40,000 ₪ באותם תנאים?')
+  expect(document.getElementById('awaiting-a-regular')).toHaveTextContent(
+    'האם תוכלו להציע 60,000 ₪ באותם תנאים?',
+  )
+})
+
+test("a lender's two balloon offers share one card and stand under the balloon's group", () => {
+  stubApi()
+  const [reading] = awaitingBalloonShort.readings
+  const second: AwaitingOffer = {
+    ...awaitingBalloonShort,
+    awaiting_id: 'a-second',
+    readings: [{ ...reading, track: { ...reading.track, annual_rate: '7' }, total_rate: '7' }],
+  }
+  renderRolling({ offers: [awaitingBalloonShort, second] })
+  expect(balloonCard()).toHaveTextContent('6%')
+  expect(balloonCard()).toHaveTextContent('7%')
+  expect(document.getElementById('awaiting-a-second')).toBeNull()
+
+  const group = (name: string) => within(screen.getByRole('region', { name }))
+  const note = /^סוכנות הרכב: ממתינה לתשובה על סכום ההלוואה/
+  expect(group('הלוואת בלון · 40,000 ₪').getAllByText(note)).toHaveLength(2)
+  expect(group('הלוואה רגילה · 60,000 ₪').queryByText(note)).not.toBeInTheDocument()
+})
+
+test("the list's link to a waiting offer brings its card into view in a rolling check", () => {
+  stubApi()
+  const scrolled = stubScrollIntoView()
+  renderRolling({ offers: [awaitingBalloonShort] }, { id: 'a-balloon', request: 1 })
+  expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'center' })
+  expect(scrolled.mock.contexts[0]).toBe(balloonCard())
+})
+
+test('a rolling check with no offer has the offer chip, and no term card or examples chip', async () => {
+  const fetchStub = stubApi()
+  renderRolling({})
+  expect(document.querySelector('.bubble-question')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'דוגמאות' })).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'קיבלתי הצעה' }))
+  await waitFor(() => expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([OFFER]))
+})
+
+test("a rolling check's form sends a balloon offer as a loan's does", async () => {
+  const fetchStub = stubApi()
+  renderRolling({})
+  emit(questionAsked(21, OFFER_FORM), turnStatus(22, 'idle'))
+  const form = document.querySelector<HTMLElement>('.bubble-question')!
+  expect(form).toHaveTextContent('60,000 ₪ ·')
+  await userEvent.click(within(form).getByRole('combobox', { name: 'סכום ההלוואה' }))
+  await userEvent.click(within(form).getByRole('option', { name: 'עבור הבלון' }))
+  expect(form).toHaveTextContent('40,000 ₪ ·')
+  await userEvent.type(within(form).getByRole('textbox', { name: OFFER_LENDER_LABEL }), 'הראל')
+  await userEvent.type(within(form).getByRole('textbox', { name: offerRateBox(1) }), '1.5')
+  await userEvent.type(within(form).getByRole('textbox', { name: OFFER_MONTHS_LABEL }), '48')
+  await userEvent.click(within(form).getByRole('button', { name: CONTINUE }))
+  const offer = {
+    line: offerLine('הראל', [{ kind: 'prime_plus', rate: '1.5', linked: false }], 48, 'balloon'),
+    lender: 'הראל',
+    tracks: [{ rate_kind: 'prime', rate: '1.5', cpi_linked: false }],
+    max_term_months: 48,
+    method: 'balloon',
+    grace_months: 0,
+  }
+  await waitFor(() =>
+    expect(requests(fetchStub)).toEqual([`POST ${MESSAGES} ${JSON.stringify({ offer })}`]),
+  )
+})
+
+test("a rolling check's form keeps the grace period below the plan's months", async () => {
+  const fetchStub = stubApi()
+  renderRolling({})
+  emit(questionAsked(21, OFFER_FORM), turnStatus(22, 'idle'))
+  const form = document.querySelector<HTMLElement>('.bubble-question')!
+  await userEvent.type(within(form).getByRole('textbox', { name: OFFER_MONTHS_LABEL }), '60')
+  await userEvent.type(within(form).getByRole('textbox', { name: OFFER_GRACE_LABEL }), '48')
+  await userEvent.click(within(form).getByRole('button', { name: CONTINUE }))
+  expect(within(form).getByText(offerGracePastTerm(48))).toBeInTheDocument()
+  expect(requests(fetchStub)).toEqual([])
+})
+
+test("a rolling check's chips leave out the simulation, with examples and with offers", () => {
+  stubApi()
+  renderRolling({})
+  const labels = () =>
+    [...document.querySelectorAll('.sample-chip')].map((chip) => chip.textContent)
+  const chips = ['קיבלתי הצעה', 'החזר חודשי', 'פריים ומדדים']
+  expect(labels()).toEqual(chips)
+  emit(withSeq(exampleRegular, 21), withSeq(exampleBalloon, 22))
+  expect(labels()).toEqual(chips)
+  emit(withSeq(optionRegular, 23))
+  expect(labels()).toEqual(chips)
+})
+
+test("a rolling check's replies scroll the card to its plan and to an offer", async () => {
+  stubApi()
+  const scrolled = stubScrollIntoView()
+  renderRolling({})
+  emit(
+    withSeq(optionRegular, 21),
+    withSeq(optionBalloon, 22),
+    withSeq(rollingRecommended, 23),
+    assistantMessage(24, 'm1', 'ההמלצה שלי: קרן ההשתלמות עבור החלק הרגיל.'),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'ההמלצה שלי' }))
+  await waitFor(() =>
+    expect(scrolled.mock.contexts.at(-1)).toBe(document.querySelector('.decision')),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'קרן ההשתלמות' }))
+  await waitFor(() =>
+    expect(scrolled.mock.contexts.at(-1)).toBe(document.getElementById('option-rolling-regular')),
+  )
+})
+
+test("a rolling check's card and status stand after its recommended offer is replaced", () => {
+  stubApi()
+  renderRolling({})
+  emit(
+    withSeq(optionRegular, 21),
+    withSeq(optionBalloon, 22),
+    withSeq(rollingRecommended, 23),
+    withSeq(optionRegularDearer, 24),
+    optionsRemoved(25, [], true),
+    optionsRemoved(26, ['rolling-regular'], false),
+    statusShown(27),
+  )
+  const card = document.querySelector('.pane-card')!
+  expect(card).toHaveTextContent('בנק לאומי')
+  expect(card).not.toHaveTextContent('קרן ההשתלמות')
+  expect(document.querySelector('.bubble.status')).toHaveTextContent('הלוואה מתגלגלת')
 })

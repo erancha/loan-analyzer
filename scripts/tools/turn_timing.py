@@ -14,9 +14,12 @@ Core building blocks:
   for an offer from the offer form or for one described in words, or for five offers that
   reach one check both ways, with a question the person types after them when the run asks one;
   or a mortgage folder loaded from the sample mortgage, with questions code must answer; or the
-  demo's car loan, whose dealer offer in words is compared with a pension fund's; or the demo's
-  mortgage, two folders planned from a bank's offer a little above each market average under two
-  ceilings, which no model call answers
+  demo's car loan, whose dealer offer in words is compared with a pension fund's; or a rolling
+  check, a car financed by a regular loan and a balloon, with two offers for the first and one for
+  the second; or the demo's mortgage, two folders planned from a bank's offer a little above each
+  market average under two ceilings, which no model call answers
+- _recommendation_problems and _rolling_problems: whether a loan's recommendation follows the rule
+  of the cheapest option that fits the ceiling, and a rolling check's the rule of the cheapest pair
 - _folder_problems: whether a folder's turn called its tool and stated the amount code computes
 - _answer_problems: the amounts in the answer to that question that no stored figure explains
 - run_once: one run of the scenario on a new check, with its turns' times, calls and facts
@@ -105,10 +108,13 @@ class Step:
 
 @dataclass(frozen=True)
 class Scenario:
-    """A run's steps up to its last recommendation, and how many options its offer saves."""
+    """A run's steps up to its last recommendation, and how many options its offers save. rolling is
+    the plan the opening card of a rolling check sends, which every later turn must leave as it is;
+    None for a check of any other kind."""
 
     steps: list[Step]
     options: int
+    rolling: dict[str, Any] | None = None
 
 
 # The name of the step that types the run's question after the scenario.
@@ -229,11 +235,19 @@ def _offer_in_words(
     return Scenario(steps, 1)
 
 
+# How the offer form's line says each repayment method, after the period.
+_METHOD_SAID = {
+    "spitzer": "בתשלומים חודשיים שווים",
+    "equal_principal": "בקרן שווה, כשהתשלום יורד עם הזמן",
+}
+
+
 def _offer_step(
     name: str,
     lender: str,
     tracks: list[tuple[str, str, bool]],
     longest: int,
+    method: str = "spitzer",
     **checks: Any,
 ) -> Step:
     """An offer from the offer form, with the line the page writes for it; each track is its
@@ -246,7 +260,7 @@ def _offer_step(
     )
     line = (
         f"קיבלתי הצעה. הגורם המממן: {lender}. {parts}. לתקופה של עד {longest} חודשים, "
-        "בתשלומים חודשיים שווים."
+        f"{_METHOD_SAID[method]}."
     )
     offer = {
         "line": line,
@@ -255,7 +269,7 @@ def _offer_step(
             {"rate_kind": kind, "rate": rate, "cpi_linked": linked} for kind, rate, linked in tracks
         ],
         "max_term_months": longest,
-        "method": "spitzer",
+        "method": method,
     }
     return Step(
         name,
@@ -552,6 +566,62 @@ def _demo_car() -> Scenario:
     )
 
 
+def _rolling() -> Scenario:
+    """A rolling check of a car of 150,000 with 50,000 of own capital, sold for 90,000 after 4
+    years: a regular loan of 60,000 and a balloon of 40,000. Two offers for the regular part come
+    from the offer form and one for the balloon is typed, all fixed and unlinked, so no figure
+    depends on the day's rates. The regular offer of equal principal is the cheaper in total, so
+    it is preferred with no ceiling, and starts at the higher payment, about 1,505 against 1,382.
+    Beside the balloon's 200 both pass the ceiling of 1,500, so the one of the lower payment is
+    preferred under it. The last message asks to end with less than the own capital, which must
+    change no amount."""
+    plan: dict[str, Any] = {
+        "text": "רכב: הלוואה מתגלגלת: מחיר הקנייה 150,000 ₪, הון עצמי 50,000 ₪, מספר שנים 4, "
+        "שווי במכירה 90,000 ₪",
+        "price": "150000",
+        "own_capital": "50000",
+        "years": 4,
+        "sale_price": "90000",
+        "purpose": "רכב",
+    }
+    limit = Decimal(1500)
+    return Scenario(
+        [
+            Step("opening", "POST", "/rolling", plan, takes_turn=True),
+            _offer_step("regular, form", "קרן ההשתלמות", [("fixed", "5", False)], 60, options=2),
+            _offer_step(
+                "regular, falling payment",
+                "בנק ג'",
+                [("fixed", "5.1", False)],
+                60,
+                method="equal_principal",
+            ),
+            _typed(
+                "balloon, typed",
+                "חברת מימון הציעה לי בלון של 40,000 ₪ בריבית קבועה 6%, לא צמוד למדד, לתקופה של "
+                "עד 60 חודשים. הריבית משולמת כל חודש והקרן כולה בסוף.",
+                checks_recommendation=True,
+            ),
+            _typed(
+                "ceiling 1,500",
+                "ההחזר החודשי המקסימלי שלי הוא: 1,500 ₪",
+                ceiling=limit,
+                checks_recommendation=True,
+            ),
+            _typed(
+                "less capital",
+                "אסתפק ב-45,000 ₪ בסוף",
+                ceiling=limit,
+                checks_recommendation=True,
+            ),
+        ],
+        # Two offers for the regular part and one for the balloon, whose example stands for it
+        # until it is typed.
+        options=3,
+        rolling=plan,
+    )
+
+
 # How far above each market average the demo's bank offers, in percentage points: past the 0.25
 # within which a rate counts as similar to its average.
 DEMO_OFFER_ABOVE = Decimal("0.3")
@@ -624,16 +694,19 @@ SCENARIOS = {
     "mortgage-folder": _mortgage_folder(),
     "mortgage-changes": _mortgage_changes(),
     "demo-car": _demo_car(),
+    "rolling": _rolling(),
     "demo-mortgage": _demo_mortgage("7500"),
     "demo-mortgage-earlier": _demo_mortgage("5000"),
 }
-# The scenarios whose check is a mortgage folder, which holds no options for --ask to check.
+# The scenarios whose check is a mortgage folder, which holds no options.
 FOLDER_SCENARIOS = (
     "mortgage-folder",
     "mortgage-changes",
     "demo-mortgage",
     "demo-mortgage-earlier",
 )
+# The scenarios --ask does not combine with: its answer is checked against one loan's figures.
+SCENARIOS_WITHOUT_ASK = (*FOLDER_SCENARIOS, "rolling")
 
 
 def steps_of(scenario: Scenario, question: str | None) -> list[Step]:
@@ -890,14 +963,10 @@ def _recommendation_problems(
     recommendation = view["recommendation"]
     if recommendation is None:
         return ["no recommendation"]
-    made_for = recommendation["payment_ceiling"]
-    if (None if made_for is None else Decimal(made_for)) != ceiling:
-        return [f"card not updated: made for ceiling {made_for or 'none'}, not {ceiling or 'none'}"]
-
-    def peak(option: dict[str, Any]) -> Decimal:
-        return Decimal(option["figures"]["peak_payment"])
-
-    fitting = [o for o in options if ceiling is None or peak(o) <= ceiling]
+    outdated = _ceiling_problems(recommendation, ceiling)
+    if outdated:
+        return outdated
+    fitting = [o for o in options if ceiling is None or _peak(o) <= ceiling]
     if not fits:
         return [f"an option fits {ceiling}; the scenario expects none"] if fitting else []
     if not fitting:
@@ -909,6 +978,103 @@ def _recommendation_problems(
             (
                 f"prefers {_track(chosen)}, expected {_track(cheapest)}"
                 f" (ceiling {ceiling if ceiling is not None else 'none'})"
+            )
+        ]
+    return []
+
+
+def _ceiling_problems(recommendation: dict[str, Any], ceiling: Decimal | None) -> list[str]:
+    made_for = recommendation["payment_ceiling"]
+    if (None if made_for is None else Decimal(made_for)) == ceiling:
+        return []
+    return [f"card not updated: made for ceiling {made_for or 'none'}, not {ceiling or 'none'}"]
+
+
+def _peak(option: dict[str, Any]) -> Decimal:
+    return Decimal(option["figures"]["peak_payment"])
+
+
+def _rolling_problems(
+    view: dict[str, Any], opening: dict[str, Any], count: int, ceiling: Decimal | None
+) -> list[str]:
+    """The facts a rolling check must hold: its plan is the opening card's, every option is of its
+    part's amount for the plan's months, and the recommendation follows _pair_problems' rule."""
+    months = opening["years"] * 12
+    asked = {field: Decimal(opening[field]) for field in ("price", "own_capital", "sale_price")}
+    changed = [
+        f"the plan's {field} is {view['plan'][field]}, not {amount}"
+        for field, amount in {**asked, "months": months}.items()
+        if Decimal(view["plan"][field]) != amount
+    ]
+    if changed:
+        return changed
+    options = view["options"]
+    if len(options) != count:
+        return [f"{len(options)} options saved, not {count}"]
+    amounts = {
+        "regular": asked["price"] - asked["sale_price"],
+        "balloon": asked["sale_price"] - asked["own_capital"],
+    }
+    held: dict[str, list[dict[str, Any]]] = {part: [] for part in amounts}
+    for option in options:
+        (track,) = option["loan"]["tracks"]
+        part = "balloon" if track["method"] == "balloon" else "regular"
+        principal, term = track["principal"], track["term_months"]
+        if (Decimal(principal), term) != (amounts[part], months):
+            return [
+                (
+                    f"option {option['id']} is of {principal} for {term} months, not the {part} "
+                    f"part's {amounts[part]} for {months}"
+                )
+            ]
+        held[part].append(option)
+    if view["recommendation"] is None:
+        return ["no recommendation"]
+    return _pair_problems(view["recommendation"], held, ceiling)
+
+
+def _pair_problems(
+    recommendation: dict[str, Any],
+    held: dict[str, list[dict[str, Any]]],
+    ceiling: Decimal | None,
+) -> list[str]:
+    """Whether the recommendation names the pair of one offer per part that is cheapest in total
+    among those whose two highest payments together fit the ceiling, or the pair of the lowest
+    payments when none fits. held is each part's options. The example of a part with no offer
+    stands in the pair and is not named."""
+    outdated = _ceiling_problems(recommendation, ceiling)
+    if outdated:
+        return outdated
+    candidates = []
+    for part, of_part in held.items():
+        if not of_part:
+            return [f"the {part} part holds neither an offer nor an example"]
+        candidates.append([o for o in of_part if o["source"] == "offer"] or of_part)
+
+    def together(pair: tuple[dict[str, Any], ...]) -> Decimal:
+        return sum((_peak(option) for option in pair), Decimal(0))
+
+    def total(pair: tuple[dict[str, Any], ...]) -> Decimal:
+        return sum((Decimal(o["figures"]["total_paid"]) for o in pair), Decimal(0))
+
+    pairs = list(itertools.product(*candidates))
+    fitting = [pair for pair in pairs if ceiling is None or together(pair) <= ceiling]
+    expected = min(fitting, key=total) if fitting else min(pairs, key=together)
+    for part, option in zip(held, expected, strict=True):
+        preferred = recommendation[part]["preferred_option_id"]
+        named = option["id"] if option["source"] == "offer" else None
+        if preferred != named:
+            return [
+                (
+                    f"prefers {preferred} for the {part} part, expected {named}"
+                    f" (ceiling {ceiling if ceiling is not None else 'none'})"
+                )
+            ]
+    if Decimal(recommendation["payment_together"]) != together(expected):
+        return [
+            (
+                f"the two payments together are {recommendation['payment_together']}, "
+                f"expected {together(expected)}"
             )
         ]
     return []
@@ -1088,7 +1254,11 @@ def run_once(
             if step.checks_recommendation:
                 view = client.get(f"/api/checks/{check_id}").raise_for_status().json()
                 tracks = scenario.options if step.options is None else step.options
-                turn.problems = _recommendation_problems(view, tracks, step.ceiling, step.fits)
+                turn.problems = (
+                    _recommendation_problems(view, tracks, step.ceiling, step.fits)
+                    if scenario.rolling is None
+                    else _rolling_problems(view, scenario.rolling, tracks, step.ceiling)
+                )
                 if not step.fits and not _longer_terms_shown(events.questions):
                     turn.problems.append("no card of longer terms for the offer above the ceiling")
                 if step.checks_answer:
@@ -1156,8 +1326,10 @@ def main(argv: list[str]) -> int:
     arguments = parser.parse_args(argv)
     runs_wanted = arguments.runs
     scenario = SCENARIOS[arguments.scenario]
-    if arguments.ask is not None and arguments.scenario in FOLDER_SCENARIOS:
-        parser.error("--ask checks its answer against a loan's options, which a folder lacks")
+    if arguments.ask is not None and arguments.scenario in SCENARIOS_WITHOUT_ASK:
+        parser.error(
+            f"--ask checks its answer against one loan's figures, which {arguments.scenario} lacks"
+        )
     with tempfile.TemporaryDirectory(prefix="turn-timing-") as workdir:
         agent = TestAgent(Path(workdir))
         try:

@@ -1,9 +1,9 @@
 -- Copies every check of one person to another, so the second account sees the first one's checks
--- as its own: the checks with their options, awaiting offers, recommendations, mortgage plans
--- and their tracks, event logs and LangGraph checkpoints. -v from=<account id> -v to=<account
--- id>. The copies get new check, option, awaiting-offer and plan ids, written in place of the
--- old ones wherever a record names them, checkpoint blobs included (an id is a 36-character
--- uuid, so its bytes are swapped one for one).
+-- as its own: the checks with their options, awaiting offers, recommendations, rolling plans,
+-- mortgage plans and their tracks, event logs and LangGraph checkpoints. -v from=<account id>
+-- -v to=<account id>. The copies get new check, option, awaiting-offer and plan ids, written in
+-- place of the old ones wherever a record names them, checkpoint blobs included (an id is a
+-- 36-character uuid, so its bytes are swapped one for one).
 -- The kept times of deleted checks stay with their owner. It stops, copying nothing, when the
 -- source has no checks or the target has any record, so a reset of the target is a deliberate
 -- separate step. One transaction, so a failure copies nothing. sql-helper.sh --clone runs this.
@@ -88,6 +88,12 @@ INSERT INTO mortgage_folders (check_id, lender)
 SELECT pg_temp.new_id(check_id), lender
 FROM mortgage_folders WHERE check_id IN (SELECT id FROM source_checks);
 
+INSERT INTO rolling_checks (check_id, price, own_capital, sale_price, months, purpose,
+                            payment_ceiling, ceiling_source)
+SELECT pg_temp.new_id(check_id), price, own_capital, sale_price, months, purpose,
+       payment_ceiling, ceiling_source
+FROM rolling_checks WHERE check_id IN (SELECT id FROM source_checks);
+
 INSERT INTO person_finances (user_id, net_fixed_income, fixed_expenses)
 SELECT current_setting('clone.to'), net_fixed_income, fixed_expenses
 FROM person_finances WHERE user_id = current_setting('clone.from');
@@ -106,6 +112,10 @@ FROM awaiting_offers WHERE check_id IN (SELECT id FROM source_checks);
 INSERT INTO recommendations (check_id, data, created_at)
 SELECT pg_temp.new_id(check_id), pg_temp.remap(data::text)::jsonb, created_at
 FROM recommendations WHERE check_id IN (SELECT id FROM source_checks);
+
+INSERT INTO rolling_recommendations (check_id, data)
+SELECT pg_temp.new_id(check_id), pg_temp.remap(data::text)::jsonb
+FROM rolling_recommendations WHERE check_id IN (SELECT id FROM source_checks);
 
 INSERT INTO mortgage_plans (id, folder_id, state, amount, payment_ceiling, term_months,
                             offer_fixed_rate, offer_prime_margin, offer_linked_rate, created_at)

@@ -12,6 +12,7 @@ from fakes import (
     InMemoryCheckEventStore,
     InMemoryCheckRepository,
     InMemoryMortgagePlanRepository,
+    InMemoryRollingRecommendationRepository,
     folder_of,
     is_folder,
     lender_of,
@@ -24,6 +25,7 @@ from loan_agent.adapters.postgres.orm import (
     ModelCallRow,
     MortgagePlanRow,
     MortgageTrackRow,
+    RollingCheckRow,
 )
 from loan_agent.adapters.postgres.repositories import (
     PostgresAwaitingOfferRepository,
@@ -35,6 +37,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresOptionRepository,
     PostgresRecommendationRepository,
     PostgresReminderLog,
+    PostgresRollingRecommendationRepository,
 )
 from loan_agent.adapters.postgres.sessions import Sessions
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
@@ -50,13 +53,22 @@ from loan_agent.domain.models import (
     Option,
     OptionFigures,
     OptionPrice,
+    PartChoice,
     PlanTerms,
     Reading,
     Recommendation,
+    RollingCheck,
+    RollingPlan,
+    RollingRecommendation,
 )
 from loan_agent.platform.db import build_engine, session_factory
 from loan_agent.ports.model_calls import ModelCall, Usage
-from loan_agent.ports.repositories import CheckRepository, MessageSpan, MortgagePlanRepository
+from loan_agent.ports.repositories import (
+    CheckRepository,
+    MessageSpan,
+    MortgagePlanRepository,
+    RollingRecommendationRepository,
+)
 
 T0 = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
 PERSON = "1001"
@@ -769,3 +781,170 @@ async def test_deleting_a_folder_removes_its_plan(world: PlanWorld) -> None:
 
 async def test_a_check_that_is_no_track_has_no_track_row(world: PlanWorld) -> None:
     assert await world.plans.track("f") is None
+
+
+@dataclass
+class RollingWorld:
+    """The repositories a rolling check lives in."""
+
+    checks: CheckRepository
+    recommendations: RollingRecommendationRepository
+
+
+@pytest.fixture(params=["postgres", "memory"])
+def rolling(request: pytest.FixtureRequest, sessions: Sessions) -> RollingWorld:
+    if request.param == "postgres":
+        return RollingWorld(
+            PostgresCheckRepository(sessions), PostgresRollingRecommendationRepository(sessions)
+        )
+    checks = InMemoryCheckRepository()
+    InMemoryCheckEventStore(checks, lambda: T0)
+    return RollingWorld(checks, InMemoryRollingRecommendationRepository())
+
+
+ROLLING_PLAN = RollingPlan(
+    price=Decimal("150000.00"),
+    own_capital=Decimal(50000),
+    sale_price=Decimal(90000),
+    months=48,
+)
+
+
+def rolling_recommendation(check_id: str) -> RollingRecommendation:
+    return RollingRecommendation(
+        check_id=check_id,
+        regular=PartChoice(preferred="o-1", alternative="o-2", person_choice=None),
+        balloon=PartChoice(preferred=None, alternative=None, person_choice=None),
+        payment_ceiling=Decimal("1500.00"),
+        ceiling_source="stated",
+        payment_together=Decimal("1582.40"),
+        example_parts=("balloon",),
+        reasoning="why",
+    )
+
+
+async def test_a_new_check_set_rolling_reads_back_with_its_plan_and_goal(
+    rolling: RollingWorld,
+) -> None:
+    await rolling.checks.add(make_check("r-set"))
+
+    await rolling.checks.set_rolling("r-set", ROLLING_PLAN, "רכב")
+
+    stored = await rolling.checks.get(PERSON, "r-set")
+    assert stored == make_check("r-set").as_rolling(ROLLING_PLAN, "רכב")
+    with pytest.raises(CheckNotFoundError):
+        await rolling.checks.set_rolling("r-missing", ROLLING_PLAN, None)
+
+
+async def test_a_rolling_check_keeps_the_ceiling_it_had_when_new_and_takes_a_later_one(
+    rolling: RollingWorld,
+) -> None:
+    await rolling.checks.add(make_check("r-ceiling"))
+    await rolling.checks.set_ceiling("r-ceiling", Decimal("1500.50"), "finances")
+    await rolling.checks.set_rolling("r-ceiling", ROLLING_PLAN, None)
+
+    kept = await rolling.checks.get(PERSON, "r-ceiling")
+    await rolling.checks.set_ceiling("r-ceiling", Decimal("1800.00"), "stated")
+    later = await rolling.checks.get(PERSON, "r-ceiling")
+
+    assert isinstance(kept, RollingCheck)
+    assert (kept.payment_ceiling, kept.ceiling_source) == (Decimal("1500.50"), "finances")
+    assert later == replace(kept, payment_ceiling=Decimal("1800.00"), ceiling_source="stated")
+
+
+async def test_a_changed_plan_replaces_the_one_before_and_keeps_the_ceiling(
+    rolling: RollingWorld,
+) -> None:
+    await rolling.checks.add(make_check("r-change"))
+    await rolling.checks.set_rolling("r-change", ROLLING_PLAN, "רכב")
+    await rolling.checks.set_ceiling("r-change", Decimal(1500), "stated")
+    before = await rolling.checks.get(PERSON, "r-change")
+    assert isinstance(before, RollingCheck)
+    changed = replace(ROLLING_PLAN, sale_price=Decimal(80000), months=36)
+
+    await rolling.checks.set_rolling("r-change", changed, "רכב")
+
+    assert await rolling.checks.get(PERSON, "r-change") == replace(before, plan=changed)
+
+
+async def test_a_check_that_holds_a_loan_or_is_a_folder_is_not_set_rolling(
+    rolling: RollingWorld,
+) -> None:
+    await rolling.checks.add(make_check("r-loan"))
+    await rolling.checks.set_loan("r-loan", LoanRequest(None, Decimal(50000)))
+    await rolling.checks.add(make_check("r-folder").as_folder())
+
+    for check_id in ("r-loan", "r-folder"):
+        before = await rolling.checks.get(PERSON, check_id)
+        with pytest.raises(AssertionError, match="is not new"):
+            await rolling.checks.set_rolling(check_id, ROLLING_PLAN, None)
+        assert await rolling.checks.get(PERSON, check_id) == before
+
+
+async def test_a_rolling_check_is_given_no_loan_and_made_no_folder(rolling: RollingWorld) -> None:
+    await rolling.checks.add(make_check("r-only").as_rolling(ROLLING_PLAN, None))
+    before = await rolling.checks.get(PERSON, "r-only")
+
+    with pytest.raises(AssertionError):
+        await rolling.checks.set_loan("r-only", LoanRequest(None, Decimal(50000)))
+    with pytest.raises(AssertionError):
+        await rolling.checks.set_folder("r-only")
+
+    assert await rolling.checks.get(PERSON, "r-only") == before
+
+
+async def test_a_rolling_check_and_a_loan_check_list_side_by_side(rolling: RollingWorld) -> None:
+    person = "rolling-lister"
+    whole = replace(
+        make_check("r-whole", person, T0 + timedelta(hours=1)).as_rolling(ROLLING_PLAN, "רכב"),
+        payment_ceiling=Decimal(1500),
+        ceiling_source="stated",
+    )
+    loan = make_check("r-other", person).with_loan(LoanRequest("רכב", Decimal(50000)))
+    for check in (whole, loan):
+        await rolling.checks.add(check)
+
+    assert await rolling.checks.list(person) == [whole, loan]
+
+
+async def test_a_rolling_check_is_not_cloned(rolling: RollingWorld) -> None:
+    await rolling.checks.add(make_check("r-src", "rolling-cloner").as_rolling(ROLLING_PLAN, None))
+    source = await rolling.checks.get("rolling-cloner", "r-src")
+
+    with pytest.raises(NotImplementedError):
+        await rolling.checks.clone("r-src", replace(source, id="r-copy"), ())
+
+    assert await rolling.checks.list("rolling-cloner") == [source]
+
+
+async def test_a_rolling_recommendation_is_replaced_per_check(rolling: RollingWorld) -> None:
+    await rolling.checks.add(make_check("r-rec").as_rolling(ROLLING_PLAN, None))
+    assert await rolling.recommendations.latest("r-rec") is None
+
+    first = rolling_recommendation("r-rec")
+    await rolling.recommendations.save(first)
+    assert await rolling.recommendations.latest("r-rec") == first
+    second = replace(first, payment_ceiling=None, ceiling_source=None, example_parts=())
+    await rolling.recommendations.save(second)
+    assert await rolling.recommendations.latest("r-rec") == second
+
+    await rolling.recommendations.remove("r-rec")
+    assert await rolling.recommendations.latest("r-rec") is None
+    await rolling.recommendations.remove("r-rec")
+
+
+async def test_deleting_a_rolling_check_removes_its_plan_and_recommendation(
+    sessions: Sessions,
+) -> None:
+    checks = PostgresCheckRepository(sessions)
+    recommendations = PostgresRollingRecommendationRepository(sessions)
+    await checks.add(make_check("r-del").as_rolling(ROLLING_PLAN, None))
+    await recommendations.save(rolling_recommendation("r-del"))
+
+    await checks.delete("r-del", "message.user", T0)
+
+    with pytest.raises(CheckNotFoundError):
+        await checks.get(PERSON, "r-del")
+    assert await recommendations.latest("r-del") is None
+    async with sessions() as session:
+        assert await session.get(RollingCheckRow, "r-del") is None

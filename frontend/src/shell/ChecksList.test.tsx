@@ -1,7 +1,9 @@
-import { expect, test } from 'vitest'
-import type { ListedTrack } from '../api/types.ts'
-import { listedCheck, listedFolder, listedTrack } from '../test/fixtures.ts'
-import { tracksOf } from './ChecksList.tsx'
+import { render, screen, within } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import type { CheckSummary, ListedTrack, RollingCheckSummary } from '../api/types.ts'
+import { listedCheck, listedFolder, listedRolling, listedTrack, loan } from '../test/fixtures.ts'
+import { ChecksList, tracksOf } from './ChecksList.tsx'
+import { FINANCES_LINK } from './copy.ts'
 
 function placed(position: number, name: string | null): ListedTrack {
   return {
@@ -38,4 +40,92 @@ test('a track whose figures hold no price follows the placed ones', () => {
 test('a check that is no folder has no tracks', () => {
   const loan = listedCheck('folder', AT)
   expect(tracksOf(loan, [inFolder('t', placed(1, null)), loan])).toEqual([])
+})
+
+/** The list with every fold open, so each check shows on its own row. */
+function renderList(checks: CheckSummary[]) {
+  render(
+    <ChecksList
+      checks={checks}
+      archivedCount={checks.filter((check) => check.archived).length}
+      selectedId={null}
+      onSelect={vi.fn()}
+      onCreate={vi.fn()}
+      moreOpen
+      onMoreToggle={vi.fn()}
+      createPending={false}
+      onCancel={vi.fn()}
+      archivedOpen
+      onArchivedToggle={vi.fn()}
+      onArchivedWanted={vi.fn()}
+      mortgagesTicked={false}
+      onMortgagesTick={vi.fn()}
+      openFolders={new Set(['folder'])}
+      onFolderToggle={vi.fn()}
+      onClone={vi.fn()}
+      onArchive={vi.fn()}
+      onRestore={vi.fn()}
+      onOpenAwaiting={vi.fn()}
+      financesShown={false}
+      financesLocked={false}
+      onFinancesToggle={vi.fn()}
+    />,
+  )
+}
+
+const row = (name: string | RegExp) =>
+  screen.getByRole('button', { name }).closest<HTMLElement>('.check-entry')!
+
+test('a rolling check has its row beside a loan, a track and a folder', () => {
+  const totals = { balance: '100000', first_payment: '1442.25', total_paid: '201500.40' }
+  renderList([
+    listedRolling('rolling', AT, { purpose: 'קונה', has_finances: true }),
+    listedCheck('loan', AT, { loan }),
+    listedFolder('folder', AT, { totals }),
+    inFolder('track', placed(1, 'מסלול 1')),
+  ])
+
+  const rolling = within(row('קונה · הלוואה מתגלגלת · 100,000 ₪ 48 חודשים'))
+  expect(rolling.getByRole('button', { name: FINANCES_LINK })).toBeInTheDocument()
+  expect(
+    rolling.getByRole('button', { name: 'העברה לארכיון: קונה · הלוואה מתגלגלת · 100,000 ₪' }),
+  ).toBeInTheDocument()
+  expect(rolling.queryByRole('button', { name: /^שכפול הבדיקה/ })).toBeNull()
+  expect(row('רכב · הלוואה רגילה · 29,000 ₪')).toBeInTheDocument()
+  expect(row(/^משכנתא/)).toHaveTextContent('1,442')
+})
+
+test('a rolling check beside a folder alone is enough for the mortgages filter to show', () => {
+  renderList([listedRolling('rolling', AT), listedFolder('folder', AT)])
+  expect(screen.getByRole('checkbox', { name: 'משכנתאות' })).toBeInTheDocument()
+})
+
+const RECOMMENDATION: RollingCheckSummary['recommendation'] = {
+  regular: { preferred_option_id: 'a', alternative_option_id: null },
+  balloon: { preferred_option_id: null, alternative_option_id: null },
+  payment_together: '1600',
+  payment_ceiling: null,
+  checked: false,
+  above_ceiling: false,
+  example_parts: ['balloon'],
+}
+
+test("a rolling check's row counts its waiting offers and says what its card holds", () => {
+  renderList([
+    listedRolling('one', AT, {
+      recommendation: RECOMMENDATION,
+      awaiting_offers: [
+        { id: 'a-1', lender: 'סוכנות הרכב', monthly_payment: null, part: 'balloon' },
+      ],
+      purpose: 'אחת',
+    }),
+    listedRolling('two', AT, {
+      recommendation: RECOMMENDATION,
+      compares_options: true,
+      purpose: 'שתיים',
+    }),
+  ])
+  const evaluated = within(row(/^אחת .* הצעה נבדקה$/))
+  expect(evaluated.getByText('1')).toHaveClass('check-awaiting')
+  expect(row(/^שתיים .* המלצה מוכנה$/)).toBeInTheDocument()
 })

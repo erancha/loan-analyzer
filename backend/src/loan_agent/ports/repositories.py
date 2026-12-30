@@ -1,7 +1,7 @@
 """Persistence ports: what the application needs to keep and read back.
 
-- CheckRepository, OptionRepository, AwaitingOfferRepository, RecommendationRepository: a check
-  and what it produced
+- CheckRepository, OptionRepository, AwaitingOfferRepository, RecommendationRepository,
+  RollingRecommendationRepository: a check and what it produced
 - MortgagePlanRepository: the plan a mortgage folder holds, with its tracks
 - CheckEventStore: the per-check event log, also the source of the per-person message count
 - StoredEvent: one logged event as read back
@@ -27,6 +27,8 @@ from loan_agent.domain.models import (
     Option,
     PlanTerms,
     Recommendation,
+    RollingPlan,
+    RollingRecommendation,
 )
 
 # Aliases: a list method in a class body shadows the builtin for the annotations after it.
@@ -79,6 +81,11 @@ class CheckRepository(Protocol):
 
     async def set_ceiling(self, check_id: str, ceiling: Decimal, source: CeilingSource) -> None: ...
 
+    async def set_rolling(self, check_id: str, plan: RollingPlan, purpose: str | None) -> None:
+        """Makes a new check a rolling one, or replaces a rolling check's plan and goal; either
+        way the check keeps its ceiling."""
+        ...
+
     async def set_folder(self, check_id: str) -> None:
         """Marks the check a mortgage folder; it stays one."""
         ...
@@ -99,7 +106,7 @@ class CheckRepository(Protocol):
         recommendation and events, all in one transaction. Option and awaiting offer ids stay as
         they are, since the conversation names them. Events of the left_out types are not copied;
         the copies keep their times and data, are numbered from 1, and never count in
-        count_since."""
+        count_since. Raises NotImplementedError for a rolling check, which is not cloned."""
         ...
 
 
@@ -158,6 +165,21 @@ class RecommendationRepository(Protocol):
         ...
 
     async def latest(self, check_id: str) -> Recommendation | None: ...
+
+    async def remove(self, check_id: str) -> None:
+        """Leaves the check with no recommendation; a check that has none is left as it is."""
+        ...
+
+
+@runtime_checkable
+class RollingRecommendationRepository(Protocol):
+    """The recommendation of a rolling check, in place of a loan's Recommendation."""
+
+    async def save(self, recommendation: RollingRecommendation) -> None:
+        """Replaces the check's previous recommendation."""
+        ...
+
+    async def latest(self, check_id: str) -> RollingRecommendation | None: ...
 
     async def remove(self, check_id: str) -> None:
         """Leaves the check with no recommendation; a check that has none is left as it is."""

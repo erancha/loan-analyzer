@@ -491,7 +491,7 @@ class PrimeMarginRecorded(_Output):
 
 class Reading(_Output):
     kind: readings.ReadingKind
-    track: Track = Field(description="The offer as one spitzer track under this reading")
+    track: Track = Field(description="The offer as one track under this reading")
     first_payment: Money = Field(description=f"Payment in month 1 on {_BASE_PATH}, ₪")
     total_rate: Decimal = Field(description="Annual percent the reading charges today")
     approximate: bool = Field(
@@ -980,11 +980,19 @@ def register_tools(
             Field(description="True to also read stated_rate as prime's total rate today"),
         ] = False,
         mortgage: _Mortgage = False,
+        interest_only: Annotated[
+            bool,
+            Field(
+                description="True for an offer whose months pay the interest alone, with the whole "
+                "principal repaid at the end"
+            ),
+        ] = False,
     ) -> OfferReadings:
         """Call this to read a lender's offer whose type its words leave open. With stated_rate X
         returns prime + X, optionally prime totalling X today, fixed X and fixed X linked; with
         only monthly_payment, the fixed rate that gives the payment read as fixed, as prime and
-        as linked. Each reading is one spitzer track with its first payment.
+        as linked. Each reading is one track with its first payment: spitzer, or with
+        interest_only a balloon on the whole principal.
         """
         _check_minimums(mortgage, principal=principal, term_months=term_months)
         market = history_provider()
@@ -997,6 +1005,7 @@ def register_tools(
                 prime_total,
                 market,
                 mortgage=mortgage,
+                interest_only=interest_only,
             )
         except (readings.NoOfferFigureError, history.NoHistoryWindowError) as error:
             raise ToolError(str(error)) from error

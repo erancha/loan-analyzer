@@ -231,10 +231,12 @@ class LoanEngine(Protocol):
         *,
         prime_total: bool,
         mortgage: bool,
+        interest_only: bool,
     ) -> OfferReadings:
         """The loans an offer of open type may mean: from stated_rate when it is given, with
         prime_total also as prime's total rate today, otherwise from monthly_payment; with
-        mortgage, each as a mortgage track."""
+        mortgage, each as a mortgage track. Each repays by equal payments, or with interest_only
+        as a balloon on the whole loan."""
         ...
 
     async def market_series(self, months: int) -> MarketSeries:

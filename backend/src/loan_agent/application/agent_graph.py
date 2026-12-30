@@ -1,8 +1,8 @@
 """The agent loop: a language model leads the Hebrew conversation and calls the engine's tools and
 the check tools until it has a reply for the person, has asked them a question through ask,
 ask_term, ask_offer, compare_terms or an admin's ask_prime_average, or read_offer has put an
-offer's readings or show_status the check's status on their screen; each check's conversation is
-one checkpoint thread.
+offer's readings, show_status the check's status or open_rolling_plan a plan on their screen; each
+check's conversation is one checkpoint thread.
 
 - build_agent_graph: the model node and the tool node over the thread's messages, as an
   AgentGraph; a reply's tool calls skip the tool node and are refused when an argument holds a
@@ -18,6 +18,8 @@ one checkpoint thread.
   once more, and a model that asks for the same tool calls more than SAME_CALLS_LIMIT times in a
   row fails the turn with RepeatedToolCallsError; a graph built for the admins also offers
   ask_prime_average, the form that takes the average margin on mortgage prime tracks
+- the tool node runs the calls of one reply together, and those of a rolling check's reply, or of
+  one that collects a rolling plan, one after another in the reply's order
 - code_call: a call code made, with its result, recorded in the conversation as if the model had
   made it, so the model reads it as its own
 - check_config: the run configuration naming the person and the check, with the turn's step
@@ -27,12 +29,12 @@ one checkpoint thread.
 - record_exchange: append messages answered outside the model to a check's conversation
 - people_said: the texts of the person's own messages, whose English words a reply may repeat
 - SYSTEM_PROMPTS: the Hebrew instructions of each kind of turn (TurnKind), a mortgage folder's,
-  a track's or a loan's, cut by prompt_for from the one file SYSTEM_PROMPT; build_agent_graph
-  takes them as
-  the messages its caller made of them, sends a turn's kind's ahead of the messages on every
-  model call, and offers that call the kind's tools alone (tools_for), followed by the
-  turn_state block of the check's stored loan, ceiling, finances, options and awaiting
-  offers
+  a track's, a rolling check's, one that collects a rolling plan's figures or a loan's, cut by
+  prompt_for from the one file SYSTEM_PROMPT;
+  build_agent_graph takes them as the messages its caller made of them, sends a turn's kind's
+  ahead of the messages on every model call, and offers that call the kind's tools alone
+  (tools_for), followed by the turn_state block of the check's stored loan or plan, ceiling,
+  finances, options and awaiting offers, which a collecting turn, with none stored, goes without
 - The check tools' argument schemas, with money as decimal strings like the engine's own schema
 
 The person and the check come from the run configuration, never from the model's arguments. No
@@ -50,6 +52,7 @@ from typing import Annotated, Any, Final, Literal, Self, cast, get_args
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
+    AnyMessage,
     BaseMessage,
     HumanMessage,
     SystemMessage,
@@ -77,18 +80,22 @@ from loan_agent.application.check_tools import (
     TrackCondition,
     TrackFigure,
     english_words,
+    holds_recommendation,
     track_statements,
 )
+from loan_agent.application.rolling_tools import PLAN_OPENED, RollingTools, collecting_plan
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
     PURPOSE_MAX_LENGTH,
     Check,
     MortgageFolder,
+    Part,
     ReadingKind,
+    RollingCheck,
     TrackCheck,
     TypeWord,
 )
-from loan_agent.ports.events import TURN_STEP
+from loan_agent.ports.events import TURN_STEP, EventSink
 from loan_agent.ports.model_calls import RUN_CHECK_ID, RUN_USER_ID
 
 log = logging.getLogger(__name__)
@@ -97,36 +104,44 @@ log = logging.getLogger(__name__)
 MODEL_NODE: Final = "model"
 RECOMMEND: Final = "recommend"
 SAVE_OFFER: Final = "save_offer"
+_READ_OFFER: Final = "read_offer"
 # The id prefix of a call code made in the model's place; such a call is no model call.
 _CODE_CALL: Final = "code-"
 
-# What a check is to the model: a mortgage folder, a track of one, or a check of one loan (a
-# consumer loan, or a check that holds no loan yet).
-TurnKind = Literal["loan", "track", "folder"]
+# What a check is to the model: a mortgage folder, a track of one, a rolling check, a new check
+# whose person builds a rolling plan in the chat, or a check of one loan (a consumer loan, or any
+# other check that holds no loan yet).
+TurnKind = Literal["loan", "track", "folder", "rolling", "collecting"]
 TURN_KINDS: Final[tuple[TurnKind, ...]] = get_args(TurnKind)
-# The whole instructions file. A line "<!-- loan -->", "<!-- track -->" or "<!-- folder -->" opens
-# a part and the same mark with a slash closes it. A folder's part is for a folder's turns alone
-# and a track's for a track's; a loan's part is for a loan's turns and a track's, since a track is
-# read as a loan and only changed elsewhere.
+# The whole instructions file. A line "<!-- loan -->", "<!-- track -->", "<!-- folder -->",
+# "<!-- rolling -->", "<!-- collecting -->" or "<!-- manner -->" opens a part and the same mark
+# with a slash closes it. A folder's part is for a folder's turns alone, a rolling check's for a
+# rolling check's and a track's for a track's; a loan's part is for a loan's turns and a track's,
+# since a track is read as a loan and only changed elsewhere. The text outside the marks is for
+# every kind but a collecting turn, which reads its own part and the manner of writing alone.
 SYSTEM_PROMPT = (files(__package__) / "prompts" / "system_he.md").read_text(encoding="utf-8")
-_PART_MARK = re.compile(r"<!-- (/?)(loan|track|folder) -->")
-# Key: the kind of turn. Value: the parts of the instructions its turns read.
-_PARTS_READ: Final[Mapping[TurnKind, frozenset[str]]] = {
-    "loan": frozenset({"loan"}),
-    "track": frozenset({"loan", "track"}),
-    "folder": frozenset({"folder"}),
+_PART_MARK = re.compile(r"<!-- (/?)(loan|track|folder|rolling|collecting|manner) -->")
+_UNMARKED: Final = None
+# Key: the kind of turn. Value: the parts of the instructions its turns read, _UNMARKED standing
+# for the text outside every mark.
+_PARTS_READ: Final[Mapping[TurnKind, frozenset[str | None]]] = {
+    "loan": frozenset({_UNMARKED, "manner", "loan"}),
+    "track": frozenset({_UNMARKED, "manner", "loan", "track"}),
+    "folder": frozenset({_UNMARKED, "manner", "folder"}),
+    "rolling": frozenset({_UNMARKED, "manner", "rolling"}),
+    "collecting": frozenset({"manner", "collecting"}),
 }
 
 
 def prompt_for(kind: TurnKind, text: str) -> str:
-    """text's instructions for a turn of kind: the parts for every kind and those marked for
-    this one, with no marker line."""
+    """text's instructions for a turn of kind: the parts _PARTS_READ gives it, with no marker
+    line."""
     kept: list[str] = []
-    part: str | None = None
+    part: str | None = _UNMARKED
     for line in text.splitlines(keepends=True):
         mark = _PART_MARK.fullmatch(line.strip())
         if mark is None:
-            if part is None or part in _PARTS_READ[kind]:
+            if part in _PARTS_READ[kind]:
                 kept.append(line)
             continue
         closes, named = bool(mark[1]), mark[2]
@@ -140,8 +155,8 @@ def prompt_for(kind: TurnKind, text: str) -> str:
 SYSTEM_PROMPTS: Final[Mapping[TurnKind, str]] = {
     kind: prompt_for(kind, SYSTEM_PROMPT) for kind in TURN_KINDS
 }
-# The check tools a folder's turn alone is offered, and those a loan's alone; a tool in neither
-# set is offered to every kind, as the engine's and an admin's tools are.
+# The check tools each kind of turn is offered; a tool in no kind's set is offered to every kind
+# but a collecting turn, as the engine's and an admin's tools are.
 FOLDER_TOOLS: Final = frozenset(
     {
         "sum_tracks",
@@ -175,23 +190,95 @@ LOAN_TOOLS: Final = frozenset(
 # mortgage's tracks change in its folder alone, where each change is held against the mortgage's
 # ceiling.
 TRACK_TOOLS: Final = frozenset({"show_scenario", "show_status"})
+# The loan tools that work on a rolling check too, each under the loan's name, and its own. A call
+# of one a loan has goes to RollingTools or to the whole check (_tools_of_kind).
+ROLLING_TOOLS: Final = frozenset(
+    {
+        "save_offer",
+        "read_offer",
+        "answer_offer_amount",
+        "choose_option",
+        "set_ceiling",
+        "update_finances",
+        "set_rolling_plan",
+        "show_status",
+        "show_scenario",
+    }
+)
+# The tools of a turn that collects a rolling plan's figures: the plan, or a regular loan in its
+# place, after which the turn goes on as a loan's. Its questions are plain text, since the chat box
+# takes their answers as the box of ask would.
+COLLECTING_TOOLS: Final = frozenset({"open_rolling_plan", "set_loan"})
+_KIND_TOOLS: Final[Mapping[TurnKind, frozenset[str]]] = {
+    "loan": LOAN_TOOLS,
+    "track": TRACK_TOOLS,
+    "folder": FOLDER_TOOLS,
+    "rolling": ROLLING_TOOLS,
+    "collecting": COLLECTING_TOOLS,
+}
+# The kinds whose replies' tool calls run one after another in the reply's order. A rolling
+# check's plan change prices the offers saved before it and measures the later ones, so another
+# order leaves other offers, and two saves at once would lock the check's rows in different
+# orders. A plan opened twice at once would leave two examples a part.
+_CALLS_IN_ORDER: Final[frozenset[TurnKind]] = frozenset({"rolling", "collecting"})
 
 
-def turn_kind(check: Check) -> TurnKind:
-    """A mortgage folder's turn, a track's, or a loan's for every other check."""
+async def turn_kind(check: Check, sink: EventSink) -> TurnKind:
+    """A mortgage folder's turn, a rolling check's, a collecting turn's while the person builds a
+    rolling plan in the chat, a track's, or a loan's for every other check."""
     if isinstance(check, MortgageFolder):
         return "folder"
+    if isinstance(check, RollingCheck):
+        return "rolling"
+    if await collecting_plan(check, sink):
+        return "collecting"
     return "track" if isinstance(check, TrackCheck) else "loan"
 
 
+# The engine's tool a rolling turn is kept from: it prices any loan, while a rolling check's offers
+# are priced by code at the plan's amounts and months.
+_SIMULATE_LOAN: Final = "simulate_loan"
+
+
 def tools_for(kind: TurnKind, tools: Sequence[BaseTool]) -> list[BaseTool]:
-    """The tools a turn of kind is offered."""
-    kept_out = {
-        "loan": FOLDER_TOOLS,
-        "track": FOLDER_TOOLS | (LOAN_TOOLS - TRACK_TOOLS),
-        "folder": LOAN_TOOLS,
-    }[kind]
-    return [tool for tool in tools if tool.name not in kept_out]
+    """The tools a turn of kind is offered, a rolling turn's as _of_a_rolling_turn gives them. A
+    collecting turn is offered its own tools alone, not those every other kind shares."""
+    if kind == "collecting":
+        return [tool for tool in tools if tool.name in COLLECTING_TOOLS]
+    kept_out = frozenset().union(*_KIND_TOOLS.values()) - _KIND_TOOLS[kind]
+    if kind == "rolling":
+        kept_out |= {_SIMULATE_LOAN}
+    offered = [tool for tool in tools if tool.name not in kept_out]
+    return _of_a_rolling_turn(offered) if kind == "rolling" else offered
+
+
+def _of_a_rolling_turn(tools: Sequence[BaseTool]) -> list[BaseTool]:
+    """The tools with save_offer and read_offer in words of a rolling check's parts, under the
+    loan's names; read_offer also takes the part a new offer is for."""
+    # Key: tool name. Value: its description and arguments for a rolling turn.
+    reworded: Mapping[str, tuple[str, type[_Args]]] = {
+        SAVE_OFFER: (
+            _SAVE_OFFER_DESCRIPTION.format(priced_for=_PRICED_FOR_PART),
+            RollingSaveOfferArgs,
+        ),
+        _READ_OFFER: (_READ_OFFER_DESCRIPTION.format(**_READ_FOR_PART), RollingReadOfferArgs),
+    }
+    shown: list[BaseTool] = []
+    for tool in tools:
+        if tool.name not in reworded:
+            shown.append(tool)
+            continue
+        assert isinstance(tool, StructuredTool), f"{tool.name} is a tool of this module"
+        description, args_schema = reworded[tool.name]
+        shown.append(
+            StructuredTool.from_function(
+                coroutine=tool.coroutine,
+                name=tool.name,
+                description=description,
+                args_schema=args_schema,
+            )
+        )
+    return shown
 
 
 # The graph steps one turn may take before it fails; a model call is one step, and the tool calls
@@ -371,7 +458,7 @@ class TrackArgs(_Args):
     principal: str = _money("Amount borrowed on this track, ₪")
     term_months: int = Field(description="Term, months")
     rate_kind: Literal["fixed", "prime"] = Field(
-        description="'fixed' with annual_rate, or 'prime' with prime_spread"
+        description="'fixed' with annual_rate, or 'prime' with prime_spread or prime_rate_today"
     )
     annual_rate: str | None = Field(
         default=None,
@@ -383,6 +470,13 @@ class TrackArgs(_Args):
         pattern=_SIGNED_DECIMAL,
         description="Annual percent over prime ('1.5' means prime + 1.5%; '-0.25' means prime "
         "minus 0.25%), as a decimal string; prime tracks only",
+    )
+    prime_rate_today: str | None = Field(
+        default=None,
+        pattern=_DECIMAL,
+        description="The whole annual percent a prime track charges today ('6' means 6% today), "
+        "when the lender stated that and not the margin; in place of prime_spread, which the "
+        "save derives from it; prime tracks only",
     )
     cpi_linked: bool = Field(description="true when the balance is linked to the consumer index")
     method: Literal["spitzer", "equal_principal", "balloon"] = Field(
@@ -402,6 +496,32 @@ class TrackArgs(_Args):
     monthly_fee: str | None = _optional_money("Fee added to every payment, ₪ per month")
 
 
+class SetRollingPlanArgs(_Args):
+    price: str | None = _optional_money("The purchase price the person named")
+    own_capital: str | None = _optional_money("The own capital the person starts with")
+    years: int | None = Field(
+        default=None,
+        description="For how many whole years both loans run, 1 to 7; omit when not told",
+    )
+    sale_price: str | None = _optional_money(
+        "What the person expects to sell the purchase for at the end"
+    )
+
+
+class OpenRollingPlanArgs(_Args):
+    price: str = _money("The car's price the person named, ₪")
+    own_capital: str = _money(
+        "The money the person puts in, what they get for the car they have now included, ₪"
+    )
+    years: int = Field(description="In how many whole years the person sells the car, 1 to 7")
+    sale_price: str = _money("The person's own estimate of what the car sells for then, ₪")
+    purpose: str | None = Field(
+        default=None,
+        description="A short name for the purchase in one or two Hebrew words of the person's, at "
+        f"most {PURPOSE_MAX_LENGTH} characters; omit when they named none, and never ask for it",
+    )
+
+
 class SaveExamplesArgs(_Args):
     """save_examples takes no argument: the check holds the loan amount and the term."""
 
@@ -419,8 +539,9 @@ class SaveOfferArgs(_Args):
     max_term_months: int | None = Field(
         default=None,
         description="The longest term of an offer that leaves the term open ('up to 60 months'), "
-        "with each track's term_months the term to save, which a refusal names; omit when the "
-        "offer fixes the term or the person chose it",
+        "repeated as each track's term_months: the save decides the term itself; omit when the "
+        "offer fixes the term, or when the check has no confirmed term and the person chose one "
+        "below this maximum",
     )
     replaces: list[str] = Field(
         default=[],
@@ -430,6 +551,36 @@ class SaveOfferArgs(_Args):
         "and for the same lender's offer with another repayment method, which is a track of its "
         "own",
     )
+
+
+class RollingSaveOfferArgs(SaveOfferArgs):
+    """SaveOfferArgs as a rolling turn reads them."""
+
+    tracks: list[TrackArgs] = Field(
+        min_length=1,
+        description="Every track the offer names, all for one part, each with the amount the "
+        "lender quoted as its principal, or the part's amount when none was quoted: a lender's "
+        "tracks are alternatives, and each is saved as an option of its own",
+    )
+
+
+# save_offer's description; priced_for is the amount its tracks are priced at.
+_SAVE_OFFER_DESCRIPTION: Final = (
+    "Save a real offer the person received, with every track it names in "
+    "one call: each track is priced for {priced_for} and kept as an option "
+    "of its own, and when one is refused none is saved. Returns each track's option_id "
+    "and figures. With max_term_months the offer is saved at the check's confirmed term, or its "
+    "own maximum when shorter; before a term is confirmed, at the one the engine's search gives, "
+    "which becomes the check's. Saving an offer removes the check's "
+    "examples, and a recommendation that names one. To correct a saved offer, pass the "
+    "corrected track with replaces: without it the mistaken offer stays in the "
+    "comparison."
+)
+_PRICED_FOR_LOAN: Final = "the check's loan amount"
+_PRICED_FOR_PART: Final = (
+    "its part's amount when the principal, the amount the lender quoted, covers it, while a "
+    "smaller quote waits for the lender's answer,"
+)
 
 
 class ReadOfferArgs(_Args):
@@ -455,6 +606,42 @@ class ReadOfferArgs(_Args):
         description="The id from awaiting_offers when the message adds to or corrects that "
         "offer; omit for a new offer",
     )
+
+
+class RollingReadOfferArgs(ReadOfferArgs):
+    """ReadOfferArgs as a rolling turn reads them."""
+
+    part: Part | None = Field(
+        default=None,
+        description="Which of the two loans a new offer is for: 'balloon', whose months pay the "
+        "interest alone and whose whole principal is repaid at the end, or 'regular', repaid in "
+        "monthly payments. When the person's words do not tell, ask them first; omit only with "
+        "awaiting_id",
+    )
+
+
+# read_offer's description; kept_out names the offers no reading fits, and first what a call
+# passes before the person's words.
+_READ_OFFER_DESCRIPTION: Final = (
+    "Call this for an offer the person describes in words when the "
+    "description holds a monthly payment, or leaves the loan's type open: a bare number "
+    "that may be a margin over prime or the whole rate, or no rate at all. {kept_out}. "
+    "Pass only what "
+    "the person said: {first}the lender, the amount and months the lender quoted, the number "
+    "stated with the offer, the monthly payment, and the type words used. The screen "
+    "shows the result. To add a detail to an offer that awaits its lender, pass its "
+    "awaiting_id from the state message with the new detail alone."
+)
+_READ_FOR_LOAN: Final[Mapping[str, str]] = {
+    "kept_out": "Never for an offer with a balloon or a grace period, which goes to save_offer: "
+    "the readings assume equal payments from the first month",
+    "first": "",
+}
+_READ_FOR_PART: Final[Mapping[str, str]] = {
+    "kept_out": "A balloon is read as paying the interest alone each month. Never for an offer "
+    "with a grace period, or for a balloon smaller than its loan, which go to save_offer",
+    "first": "the part the offer is for, ",
+}
 
 
 class AnswerOfferAmountArgs(_Args):
@@ -675,6 +862,33 @@ def _tools_for(config: RunnableConfig, deps: ToolDeps) -> CheckTools:
     return CheckTools(configurable[_USER_ID], configurable[_CHECK_ID], deps)
 
 
+def _rolling_tools_for(config: RunnableConfig, deps: ToolDeps) -> RollingTools:
+    configurable = config["configurable"]
+    return RollingTools(configurable[_USER_ID], configurable[_CHECK_ID], deps)
+
+
+async def _is_rolling(config: RunnableConfig, deps: ToolDeps) -> bool:
+    configurable = config["configurable"]
+    check = await deps.checks.get(configurable[_USER_ID], configurable[_CHECK_ID])
+    return isinstance(check, RollingCheck)
+
+
+async def _tools_of_kind(config: RunnableConfig, deps: ToolDeps) -> CheckTools | RollingTools:
+    """The tools a call of a tool shared by a loan and a rolling check goes to."""
+    if await _is_rolling(config, deps):
+        return _rolling_tools_for(config, deps)
+    return _tools_for(config, deps)
+
+
+async def _recommend_when_due(user_id: str, check: Check, deps: ToolDeps) -> str | None:
+    """Brings the check's recommendation up to date and returns its result; None when the card
+    already describes the check."""
+    if isinstance(check, RollingCheck):
+        return await RollingTools(user_id, check.id, deps).recommend_when_due()
+    tools = CheckTools(user_id, check.id, deps)
+    return await tools.recommend() if await tools.recommendation_due() else None
+
+
 ASK_PRIME_AVERAGE = "ask_prime_average"
 
 
@@ -746,11 +960,13 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         return await _tools_for(config, deps).set_term(term_months)
 
     async def set_ceiling(payment_ceiling: str, config: RunnableConfig) -> str:
-        return await _tools_for(config, deps).set_ceiling(payment_ceiling)
+        tools = await _tools_of_kind(config, deps)
+        return await tools.set_ceiling(payment_ceiling)
 
     async def update_finances(config: RunnableConfig, **fields: object) -> str:
         told = {name: value for name, value in fields.items() if value is not None}
-        return await _tools_for(config, deps).update_finances(**told)
+        tools = await _tools_of_kind(config, deps)
+        return await tools.update_finances(**told)
 
     async def save_examples(config: RunnableConfig) -> str:
         return await _tools_for(config, deps).save_examples()
@@ -764,9 +980,8 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         replaces: Sequence[str] = (),
     ) -> str:
         offered = [track.model_dump(exclude_none=True) for track in tracks]
-        return await _tools_for(config, deps).save_offer(
-            offered, lender, offer_date, max_term_months, replaces
-        )
+        tools = await _tools_of_kind(config, deps)
+        return await tools.save_offer(offered, lender, offer_date, max_term_months, replaces)
 
     async def read_offer(
         config: RunnableConfig,
@@ -777,10 +992,13 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         monthly_payment: str | None = None,
         type_words: Sequence[TypeWord] = (),
         awaiting_id: str | None = None,
+        part: Part | None = None,
     ) -> str:
-        return await _tools_for(config, deps).read_offer(
-            lender, amount, term_months, stated_rate, monthly_payment, type_words, awaiting_id
-        )
+        said = (lender, amount, term_months, stated_rate, monthly_payment, type_words, awaiting_id)
+        if await _is_rolling(config, deps):
+            return await _rolling_tools_for(config, deps).read_offer(*said, part=part)
+        assert part is None, "a loan's read_offer takes no part"
+        return await _tools_for(config, deps).read_offer(*said)
 
     async def answer_offer_amount(
         awaiting_id: str,
@@ -788,10 +1006,35 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         config: RunnableConfig,
         reading: ReadingKind | None = None,
     ) -> str:
-        return await _tools_for(config, deps).answer_offer_amount(awaiting_id, covers, reading)
+        tools = await _tools_of_kind(config, deps)
+        return await tools.answer_offer_amount(awaiting_id, covers, reading)
 
     async def choose_option(option_id: str, person_words: str, config: RunnableConfig) -> str:
-        return await _tools_for(config, deps).choose_option(option_id, person_words)
+        tools = await _tools_of_kind(config, deps)
+        return await tools.choose_option(option_id, person_words)
+
+    async def set_rolling_plan(
+        config: RunnableConfig,
+        price: str | None = None,
+        own_capital: str | None = None,
+        years: int | None = None,
+        sale_price: str | None = None,
+    ) -> str:
+        tools = _rolling_tools_for(config, deps)
+        return await tools.change_plan(
+            price=price, own_capital=own_capital, years=years, sale_price=sale_price
+        )
+
+    async def open_rolling_plan(
+        price: str,
+        own_capital: str,
+        years: int,
+        sale_price: str,
+        config: RunnableConfig,
+        purpose: str | None = None,
+    ) -> str:
+        tools = _rolling_tools_for(config, deps)
+        return await tools.open_plan(price, own_capital, years, sale_price, purpose)
 
     async def show_chart(series: str, months: int, config: RunnableConfig) -> str:
         return await _tools_for(config, deps).show_chart(series, months)
@@ -826,7 +1069,8 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         cpi_like_last_years: int | None = None,
         prime_like_last_years: int | None = None,
     ) -> str:
-        return await _tools_for(config, deps).show_scenario(
+        tools = await _tools_of_kind(config, deps)
+        return await tools.show_scenario(
             cpi_per_year, prime_per_year, cpi_like_last_years, prime_like_last_years
         )
 
@@ -928,28 +1172,13 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         StructuredTool.from_function(
             coroutine=save_offer,
             name=SAVE_OFFER,
-            description="Save a real offer the person received, with every track it names in "
-            "one call: each track is priced for the check's loan amount and kept as an option "
-            "of its own, and when one is refused none is saved. Returns each track's option_id "
-            "and figures. With max_term_months a track is refused at any term but the one the "
-            "engine's search over that track gives. Saving an offer removes the check's "
-            "examples, and a recommendation that names one. To correct a saved offer, pass the "
-            "corrected track with replaces: without it the mistaken offer stays in the "
-            "comparison.",
+            description=_SAVE_OFFER_DESCRIPTION.format(priced_for=_PRICED_FOR_LOAN),
             args_schema=SaveOfferArgs,
         ),
         StructuredTool.from_function(
             coroutine=read_offer,
-            name="read_offer",
-            description="Call this for an offer the person describes in words when the "
-            "description holds a monthly payment, or leaves the loan's type open: a bare number "
-            "that may be a margin over prime or the whole rate, or no rate at all. Never for an "
-            "offer with a balloon or a grace period, which goes to save_offer: the readings "
-            "assume equal payments from the first month. Pass only what "
-            "the person said: the lender, the amount and months the lender quoted, the number "
-            "stated with the offer, the monthly payment, and the type words used. The screen "
-            "shows the result. To add a detail to an offer that awaits its lender, pass its "
-            "awaiting_id from the state message with the new detail alone.",
+            name=_READ_OFFER,
+            description=_READ_OFFER_DESCRIPTION.format(**_READ_FOR_LOAN),
             args_schema=ReadOfferArgs,
         ),
         StructuredTool.from_function(
@@ -971,6 +1200,27 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "their words, while it fits the ceiling. Refused, with what to tell them, for an "
             "option above the ceiling.",
             args_schema=ChooseOptionArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=set_rolling_plan,
+            name="set_rolling_plan",
+            description="In a rolling check, change the plan: any of the purchase price, the own "
+            "capital, the years and the expected sale price. Send only the figures the person "
+            "asked to change; the others stay. Code derives the two loans from the four and "
+            "prices the offers again on them; one whose lender stated a shorter longest term waits "
+            "on its lender. Never call it for a question of what would happen, "
+            "nor to end with less than the own capital the person starts with. Refused, with the "
+            "figure that does not fit, when the four make no plan.",
+            args_schema=SetRollingPlanArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=open_rolling_plan,
+            name="open_rolling_plan",
+            description="Open the rolling plan once the person gave all four figures, each as they "
+            "said it. Code derives the two loans and the screen shows them with a reply of its "
+            "own, and the turn ends; write nothing beside the call. Refused, with the figure that "
+            "does not fit, when the four make no plan.",
+            args_schema=OpenRollingPlanArgs,
         ),
         StructuredTool.from_function(
             coroutine=ask,
@@ -1263,7 +1513,8 @@ _SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN})
 def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
     """Ends the turn once a tool of _QUESTION_TOOLS put a question on the person's screen, or when
     every result of the reply's calls is a reading on the screen, which the person answers there, or
-    the check's status, which needs no words beside it. A refused question, an identified offer, a
+    the check's status, which needs no words beside it. An opened rolling plan ends it whatever ran
+    beside it, since the runner's fixed reply follows. A refused question, an identified offer, a
     refusal and any other tool's result go back to the model."""
     asked = _question_call_ids(state)
     results: list[ToolMessage] = []
@@ -1273,6 +1524,8 @@ def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:
         if isinstance(message, ToolMessage):
             results.append(message)
     if any(result.tool_call_id in asked and result.status != "error" for result in results):
+        return "__end__"
+    if any(result.content == PLAN_OPENED for result in results):
         return "__end__"
     if results and all(_shown_with_no_reply(result) for result in results):
         return "__end__"
@@ -1382,29 +1635,35 @@ def build_agent_graph(
 
     async def call_model(state: MessagesState, config: RunnableConfig) -> MessagesState:
         configurable = config["configurable"]
-        check_tools = _tools_for(config, tool_deps)
+        user_id, check_id = configurable[_USER_ID], configurable[_CHECK_ID]
+        check = await tool_deps.checks.get(user_id, check_id)
         # The card is code's to keep up to date, so the model's call reads the recommendation that
         # the tools' changes call for as a result of its own.
-        recorded: list[AIMessage | ToolMessage] = []
-        if await check_tools.recommendation_due():
-            recorded = code_call(RECOMMEND, {}, await check_tools.recommend())
+        recommended = await _recommend_when_due(user_id, check, tool_deps)
+        recorded: list[AIMessage | ToolMessage] = (
+            [] if recommended is None else code_call(RECOMMEND, {}, recommended)
+        )
         messages = [*state["messages"], *recorded]
-        block = await turn_state(configurable[_USER_ID], configurable[_CHECK_ID], tool_deps)
-        check = await tool_deps.checks.get(configurable[_USER_ID], configurable[_CHECK_ID])
-        kind = turn_kind(check)
+        kind = await turn_kind(check, tool_deps.sink)
+        # Nothing of a collecting check is stored, so its state would only distract the model.
+        state_block = (
+            []
+            if kind == "collecting"
+            else [SystemMessage(await turn_state(user_id, check_id, tool_deps))]
+        )
         if isinstance(check, MortgageFolder):
             statements = await track_statements(check, tool_deps, archived=True)
             read = _folder_conversation(messages, [text for _, text in statements])
         else:
             read = _without_earlier_recommendations(messages)
-        conversation = [instructions[kind], SystemMessage(block), *read]
+        conversation = [instructions[kind], *state_block, *read]
         step = _model_calls_this_turn(messages) + 1
         chosen = (reading if step == 1 else following)[kind]
-        check_id = configurable[_CHECK_ID]
         await tool_deps.sink.publish_live(check_id, TURN_STEP, {"step": step, "tools": []})
         reply = await _reply_of(chosen, conversation, config)
-        recommended = await tool_deps.recommendations.latest(check_id) is not None
-        correction = _correction_for(reply, messages, check_id, recommended)
+        correction = _correction_for(
+            reply, messages, check_id, await holds_recommendation(tool_deps, check)
+        )
         if correction is not None:
             reply = await _reply_of(
                 chosen, [*conversation, reply, HumanMessage(correction)], config
@@ -1415,9 +1674,28 @@ def build_agent_graph(
             await tool_deps.sink.publish_live(check_id, TURN_STEP, {"step": step, "tools": names})
         return {"messages": [*recorded, reply]}
 
+    tool_node = ToolNode(tools, handle_tool_errors=_tool_error_text)
+    rolling_tool_node = ToolNode(_of_a_rolling_turn(tools), handle_tool_errors=_tool_error_text)
+
+    async def run_tools(state: MessagesState, config: RunnableConfig) -> MessagesState:
+        """Runs a reply's tool calls together, or one after another for the kinds of
+        _CALLS_IN_ORDER."""
+        configurable = config["configurable"]
+        check = await tool_deps.checks.get(configurable[_USER_ID], configurable[_CHECK_ID])
+        kind = await turn_kind(check, tool_deps.sink)
+        if kind not in _CALLS_IN_ORDER:
+            return cast(MessagesState, await tool_node.ainvoke(state, config))
+        node = rolling_tool_node if kind == "rolling" else tool_node
+        results: list[AnyMessage] = []
+        for call in _last_ai_message(state).tool_calls:
+            # Given a list of calls, the tool node reads the graph's state by itself.
+            ran = await node.ainvoke([{**call, "type": "tool_call"}], config)
+            results += ran["messages"]
+        return {"messages": results}
+
     builder = StateGraph(MessagesState)
     builder.add_node(MODEL_NODE, call_model)
-    builder.add_node("tools", ToolNode(tools, handle_tool_errors=_tool_error_text))
+    builder.add_node("tools", run_tools)
     builder.add_node("refuse_nul", _refuse_nul)
     builder.add_edge(START, MODEL_NODE)
     builder.add_conditional_edges(MODEL_NODE, _after_model, ["tools", "refuse_nul", END])

@@ -19,6 +19,7 @@ import {
   openingLine,
   PAYMENT_PLANNING,
   readingText,
+  rollingLine,
   scenarioLine,
   SKIP,
   skipLine,
@@ -42,6 +43,19 @@ test('the opening card reads as wanting a loan for its purpose', () => {
   for (const stored of ['אחר', 'כללי']) {
     expect(said(openingLine(stored, '20000', false))).toBe('אני רוצה הלוואה בסך 20,000 ₪.')
   }
+})
+
+test("a rolling check's opening reads as its four amounts, whatever its goal", () => {
+  const amounts = { price: '150000', own_capital: '50000', sale_price: '90000' }
+  const spoken = (years: number, purpose: string | null) =>
+    said(rollingLine({ ...amounts, years }, purpose))
+  const sentence = (period: string) =>
+    `אני רוצה הלוואה מתגלגלת: רכב ב-150,000 ₪, הון עצמי 50,000 ₪, ${period}, ` +
+    'שווי במכירה 90,000 ₪.'
+  expect(spoken(4, null)).toBe(sentence('ל-4 שנים'))
+  expect(spoken(4, 'קונה')).toBe(sentence('ל-4 שנים'))
+  expect(spoken(1, null)).toBe(sentence('לשנה'))
+  expect(spoken(2, null)).toBe(sentence('לשנתיים'))
 })
 
 test('a ceiling reads the same from the term card and from its question', () => {

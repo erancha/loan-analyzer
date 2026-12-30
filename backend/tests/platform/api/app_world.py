@@ -30,6 +30,7 @@ from fakes import (
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     InMemoryReminderLog,
+    InMemoryRollingRecommendationRepository,
     RecordingMailer,
     ScriptedChatModel,
     SnapshotTransaction,
@@ -81,6 +82,9 @@ class World:
     recommendations: InMemoryRecommendationRepository = field(
         default_factory=InMemoryRecommendationRepository
     )
+    rolling_recommendations: InMemoryRollingRecommendationRepository = field(
+        default_factory=InMemoryRollingRecommendationRepository
+    )
     database_error: Exception | None = None
     reminders: InMemoryReminderLog = field(default_factory=InMemoryReminderLog)
     mailer: RecordingMailer = field(default_factory=RecordingMailer)
@@ -104,6 +108,7 @@ class World:
             options=self.options,
             awaiting=self.awaiting,
             recommendations=self.recommendations,
+            rolling_recommendations=self.rolling_recommendations,
             plans=self.plans,
             events=self.events,
             transaction=SnapshotTransaction(
@@ -111,6 +116,7 @@ class World:
                 self.options,
                 self.awaiting,
                 self.recommendations,
+                self.rolling_recommendations,
                 self.plans,
                 self.events,
             ),

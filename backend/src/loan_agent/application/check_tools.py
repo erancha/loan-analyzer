@@ -3,12 +3,16 @@ payment ceiling, the person's finances and the offers they received, and to put 
 chart or a table on the person's screen, with the recommendation code makes from what is saved.
 
 - ToolDeps: the ports, the clock and the id generator the tools act through
-- CheckTools: the tools, and the saves code makes on the check without a model call. A save
-  returns a compact key: value summary for the model and emits an event for the page; a question
-  emits it and returns ASKED_RESULT, after which the turn ends. A new loan amount or term
-  withdraws the recommendation, and each real offer follows it: one its lender's quote covers is
-  priced again, one whose grace period reaches the term leaves the check, and any other waits for
-  its lender's answer, so the options compared are always of one amount and one term
+- OfferTools: the tools on a loan's offers and examples, which a check's loan and each part of a
+  rolling check share: it saves, reads and prices offers, and settles those awaiting a lender
+- CheckTools: OfferTools on a check's loan, with the tools of the check as a whole (its amount,
+  term, ceiling, finances, recommendation, scenarios and mortgage tracks) and the saves code
+  makes on it without a model call. A save returns a compact key: value summary for the model and
+  emits an event for the page; a question emits it and returns ASKED_RESULT, after which the turn
+  ends. A new loan amount or term withdraws the recommendation, and each real offer follows it:
+  one its lender's quote covers is priced again, one whose grace period reaches the term leaves
+  the check, and any other waits for its lender's answer, so the options compared are always of
+  one amount and one term
 - TermChange, DroppedOffer: what a saved term did to the real offers, and an offer that left
 - recommendation_due and recommend: whether the person's card no longer describes the check, and
   the recommendation that brings it up to date with no model call: the person's choice while it
@@ -42,14 +46,17 @@ chart or a table on the person's screen, with the recommendation code makes from
   the model reads, and an option's price and track, and a track's balloon or grace period, as that
   text states them
 - min_term, max_term: the shortest and longest term the engine prices a check's loan at
+- goal_argument, ceiling_argument: a loan's goal and a payment ceiling as a tool saves them, each
+  refused when it is out of its limits
 - READING_ON_SCREEN, STATUS_ON_SCREEN, DROPPED_ON_SCREEN, TRACKS_ON_SCREEN: the results that
   tell the model the screen already showed the outcome
 """
 
 import operator
 import re
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from typing import Any, Literal, cast, get_args
@@ -95,16 +102,21 @@ from loan_agent.domain.models import (
     OptionFigures,
     OptionPrice,
     OptionSource,
+    Part,
     PlanTerms,
     RateAgainstMarket,
     Reading,
     ReadingKind,
     Recommendation,
+    RollingCheck,
     TypeWord,
     compares_options,
     grace_months_of,
+    part_of,
     plan_totals,
     quote_covers,
+    shekels,
+    whole_balloon,
 )
 from loan_agent.ports.engine import (
     EngineError,
@@ -148,6 +160,7 @@ from loan_agent.ports.repositories import (
     MortgagePlanRepository,
     OptionRepository,
     RecommendationRepository,
+    RollingRecommendationRepository,
     Transaction,
 )
 
@@ -243,7 +256,7 @@ LOAN_FIELDS = frozenset({"amount", "purpose"})
 
 # Code recommends once a step's tools have run, before the model's next call, so the model reads
 # the new recommendation's result right after these.
-_RECOMMENDED_NEXT = (
+RECOMMENDED_NEXT = (
     "the card's recommendation is made again from the saved options, and its result, under "
     "recommend, follows this one: write the reply from it"
 )
@@ -272,7 +285,7 @@ _FALLING_PAYMENT = (
 )
 
 # A lender's offer is for the term it quoted, so another term waits on its answer.
-_OFFERS_AWAIT_THE_TERM = (
+OFFERS_AWAIT_THE_TERM = (
     "these real offers were quoted for another term, so each left the options and now waits on "
     "the person's screen, which asks whether its lender lends for the new term on the same "
     "terms; never save such an offer at the new term yourself, and do not repeat the screen"
@@ -287,18 +300,18 @@ _GRACE_REACHES_TERM = (
 _OFFERS_DROPPED = (
     f"{_GRACE_REACHES_TERM} and left the check. The person's screen shows this on a card. Say in "
     "one sentence of your reply which offer left the check and why, and that they may enter it "
-    "again at a longer term; do not save it again yourself"
+    "again {back}; do not save it again yourself"
 )
 
 # A lender who lends an amount lends less on the same terms, as read_offer saves an offer quoted
 # for more than the loan.
 _REPRICED = (
     "the recommendation of the previous amount was withdrawn, and the real offers were saved "
-    f"again at the new amount; {_RECOMMENDED_NEXT}"
+    f"again at the new amount; {RECOMMENDED_NEXT}"
 )
 
 _RECOMMEND_FOR_THE_AMOUNT = (
-    f"the recommendation of the previous amount was withdrawn; {_RECOMMENDED_NEXT}"
+    f"the recommendation of the previous amount was withdrawn; {RECOMMENDED_NEXT}"
 )
 
 _EXAMPLES_OF_THE_AMOUNT = (
@@ -308,7 +321,7 @@ _EXAMPLES_OF_THE_AMOUNT = (
 
 _RECHECK_THE_RECOMMENDATION = (
     f"the check's recommendation was made before this ceiling, so it is checked against it: "
-    f"{_RECOMMENDED_NEXT}"
+    f"{RECOMMENDED_NEXT}"
 )
 
 # read_offer prices equal payments from the first month, so a correction made through it would drop
@@ -335,15 +348,16 @@ _RULE_TEXT = (
 
 # The card's sentence on why the preferred option is recommended, one per case of the rule. The
 # payment it names is today's calculation's; the card shows the worst past period beside it.
-_WHY_CHEAPEST = "המסלול הזול ביותר בסך הכול מבין המסלולים שנבדקו."
+CHEAPEST_IN_TOTAL = "המסלול הזול ביותר בסך הכול"
+WHY_CHEAPEST = f"{CHEAPEST_IN_TOTAL} מבין המסלולים שנבדקו."
 _WHY_CHEAPEST_FITTING = (
-    "המסלול הזול ביותר בסך הכול מבין המסלולים שההחזר החודשי שלהם לא עולה על ההחזר המרבי שקבעת."
+    f"{CHEAPEST_IN_TOTAL} מבין המסלולים שההחזר החודשי שלהם לא עולה על ההחזר המרבי שקבעת."
 )
 _WHY_ONE_FITS = "המסלול היחיד שההחזר החודשי שלו לא עולה על ההחזר המרבי שקבעת."
 _WHY_NONE_FITS = (
     "באף מסלול ההחזר החודשי לא נשאר בתוך ההחזר המרבי שקבעת; במסלול הזה הוא הנמוך ביותר."
 )
-_WHY_ONLY = "זו ההצעה היחידה שנבדקה עד עכשיו."
+WHY_ONLY = "זו ההצעה היחידה שנבדקה עד עכשיו."
 _WHY_ONLY_FITS = "ההחזר החודשי שלה לא עולה על ההחזר המרבי שקבעת."
 _WHY_ONLY_ABOVE = "ההחזר החודשי שלה עולה על ההחזר המרבי שקבעת."
 _WHY_CHOSEN = 'בחרת במסלול הזה: "{words}".'
@@ -357,7 +371,7 @@ _ONLY_OPTION = (
 )
 # The card already shows this preferred option, so a message presenting it again says nothing
 # new; the person still has to read that what they changed was weighed against it.
-_PREFERRED_UNCHANGED = (
+PREFERRED_UNCHANGED = (
     "the card already recommended this preferred option before this change: write no "
     "recommendation message, only one sentence that says the recommendation stays and how what "
     "is new stands against it: a new offer by how it compares with the preferred option, a new "
@@ -492,11 +506,41 @@ class _ShorterTerm:
 
 
 @dataclass(frozen=True)
+class PricedOptions:
+    """Options ready to be saved, with every price already taken and every refusal behind, so
+    saving them calls no engine but for the first term of a loan's check."""
+
+    priced: Sequence[tuple[Option, Simulation]]
+    replaced: Sequence[Option]
+    """The saved offers they correct, which leave the check."""
+    source: OptionSource
+    keeps_held: bool
+    """An option of the same terms and figures the check already holds is kept in place of the new
+    one: the model does not choose the examples, and a confirmed reading may amount to an offer
+    already saved. A new offer like a held one is refused before it gets here."""
+    first_term: int | None
+    """The term a check with none takes from its first offer; None where it had one when the
+    options were priced, and for the person's existing loan."""
+    # Key: option id. Value: the amount its lender quoted, where the option may borrow another.
+    quoted: Mapping[str, Decimal] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class PricedReading:
+    """A reading of an offer ready to be saved, and the awaiting offer it settles, if any."""
+
+    reading: Reading
+    options: PricedOptions
+    awaiting_id: str | None
+
+
+@dataclass(frozen=True)
 class ToolDeps:
     checks: CheckRepository
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
+    rolling_recommendations: RollingRecommendationRepository
     plans: MortgagePlanRepository
     finances: FinancesRepository
     engine: LoanEngine
@@ -507,114 +551,28 @@ class ToolDeps:
     new_id: Callable[[], str]
 
 
-class CheckTools:
-    """The tools of one person's check, and the saves code makes on it without a model call.
+class OfferTools(ABC):
+    """What the tools do with the offers and examples of one loan: price them, save them, read
+    those described in words, and settle the ones that await their lenders. CheckTools works on
+    the loan of a check, and PartTools of rolling_tools on one part of a rolling check.
 
-    Each method checks its arguments, writes through the ports of ToolDeps and emits the page's
-    events; a refusal raises ToolError, whose message the model reads as the call's result."""
+    A method belongs here only when it holds for both: one that sets the amount, the term or the
+    ceiling, or recommends, belongs to the class of the check. _check, _options, _awaiting_offers
+    and _answered_offer give the loan the offers are for and those that compete for it, the whole
+    check's here; a subclass states what else its loan decides through the abstract members."""
+
+    _figure_missing_step: str
+    """What the model does about an offer in words that states no figure."""
+    _interest_only: bool
+    """Whether an offer in words is read as a balloon on the whole loan, whose months pay the
+    interest alone; as equal payments otherwise."""
+    _unread_structures: str
+    """The structures no reading has, as a refusal names them to the model."""
 
     def __init__(self, user_id: str, check_id: str, deps: ToolDeps) -> None:
         self._user_id = user_id
         self._check_id = check_id
         self._deps = deps
-
-    async def set_loan(
-        self,
-        purpose: str | None,
-        amount: object,
-        payment_ceiling: object | None = None,
-        *,
-        mortgage: bool | None = None,
-    ) -> str:
-        """Saves the loan, and the payment ceiling as stated when the person named one with it,
-        so a ceiling in the message that states the loan is saved before the term card proposes
-        a term. Everything is checked before anything is saved, and a mortgage folder refuses
-        every loan. A goal is saved trimmed, and one longer than PURPOSE_MAX_LENGTH is refused.
-        mortgage is given by the opening card alone; left out, the loan stays what
-        the check holds, a consumer loan when it holds none.
-
-        A recommendation and an option hold for the loan amount they were made for, so a new
-        amount withdraws the recommendation of another and removes every option of another:
-        the examples, which save_examples makes anew; a real offer of a smaller amount, which
-        waits on its lender's answer on the new amount, as read_offer keeps an offer quoted for
-        less; and one of a larger amount, saved again at the new amount, as read_offer saves an
-        offer quoted for more. The person's existing loan is saved again at any new amount, since
-        no lender is asked: the new amount corrects a misread figure. Every offer saved again is
-        priced before anything is written, so an engine refusal leaves the check as it was."""
-        check = _require_borrowing(await self._check())
-        if purpose is not None:
-            purpose = purpose.strip()
-            if not purpose:
-                raise ToolError("purpose is empty; omit it when the person named no purpose")
-            if len(purpose) > PURPOSE_MAX_LENGTH:
-                raise ToolError(
-                    f"purpose is longer than {PURPOSE_MAX_LENGTH} characters; shorten it to a "
-                    "word or two of the person's, or omit it"
-                )
-        current = check.loan if isinstance(check, LoanCheck) else None
-        if mortgage is None:
-            mortgage = current is not None and current.mortgage
-        try:
-            loan = LoanRequest(purpose, decimal_argument("amount", amount), mortgage)
-        except LoanError as error:
-            raise ToolError(f"{error}; ask the person for the correct amount") from None
-        ceiling = None if payment_ceiling is None else _ceiling(payment_ceiling)
-        await self._require_priced(loan)
-        others = [
-            option
-            for option in await self._deps.options.list(self._check_id)
-            if option.principal != loan.amount
-        ]
-        moved = [option for option in others if option.source == "offer"]
-        awaiting = [
-            await self._awaiting_of(offer)
-            for offer in moved
-            if offer.principal < loan.amount and not offer.existing
-        ]
-        repriced = [
-            (offer, *await self._priced_at_amount(offer, loan))
-            for offer in moved
-            if offer.existing or offer.principal > loan.amount
-        ]
-        await self._deps.checks.set_loan(self._check_id, loan)
-        data = _json_ready(asdict(loan))
-        await self._deps.sink.emit(self._check_id, LOAN_SET, data)
-        if ceiling is not None:
-            data = {**data, **await self._save_stated_ceiling(ceiling)}
-        recommendation = await self._deps.recommendations.latest(self._check_id)
-        withdrawn = recommendation is not None and recommendation.loan_amount != loan.amount
-        if not withdrawn and not others:
-            return summary(data)
-        if withdrawn:
-            await self._deps.recommendations.remove(self._check_id)
-        removed = [option.id for option in others]
-        await self._deps.options.remove(self._check_id, removed)
-        await self._deps.sink.emit(
-            self._check_id,
-            OPTIONS_REMOVED,
-            {"option_ids": removed, "recommendation_removed": withdrawn},
-        )
-        await self._await_lenders(awaiting)
-        for offer, priced, simulation in repriced:
-            await self._save_options(
-                [priced],
-                "offer",
-                offer.lender,
-                None if offer.offer_date is None else offer.offer_date.isoformat(),
-                offer.max_term_months,
-                option_id=offer.id,
-                existing=offer.existing,
-                simulations=[simulation],
-            )
-        if awaiting:
-            next_step = _OFFERS_AWAIT_THE_AMOUNT
-        elif repriced:
-            next_step = _REPRICED
-        elif others:
-            next_step = _EXAMPLES_OF_THE_AMOUNT
-        else:
-            next_step = _RECOMMEND_FOR_THE_AMOUNT
-        return summary({**data, "next_step": next_step})
 
     async def _priced_at_amount(
         self, offer: Option, loan: LoanRequest
@@ -631,12 +589,18 @@ class CheckTools:
                 "ask for the correct amount"
             ) from None
 
-    async def _awaiting_of(self, offer: Option) -> AwaitingOffer:
+    async def _awaiting_of(self, offer: Option, quoted: Decimal | None = None) -> AwaitingOffer:
         """The real offer as one awaiting its lender's answer on a larger loan amount or another
         term, under the same id: its one reading is the track it was saved with, at the amount
         and term the lender quoted, so a yes saves that track at the check's and a no drops it.
-        The engine gives the reading's total rate and the prime it adds up from, which the card
-        shows."""
+        quoted is the amount the lender quoted when the offer borrows another; the offer is then
+        priced at it. The engine gives the reading's total rate and the prime it adds up from,
+        which the card shows; neither depends on how the loan is repaid, so the engine is asked
+        about equal payments whatever the track's method."""
+        loan = _require_loan(await self._check(), "the offer").loan
+        if quoted is not None and quoted != offer.principal:
+            at_quote, price = await self._priced_at_amount(offer, replace(loan, amount=quoted))
+            offer = replace(offer, loan=at_quote, summary=price.figures)
         (track,) = cast(list[Mapping[str, object]], offer.loan["tracks"])
         prime = track["rate_kind"] == "prime"
         kind: ReadingKind = (
@@ -644,10 +608,15 @@ class CheckTools:
         )
         rate = Decimal(str(track["prime_spread" if prime else "annual_rate"]))
         term_months = cast(int, track["term_months"])
-        loan = _require_loan(await self._check(), "the offer").loan
         try:
             priced = await self._deps.engine.offer_readings(
-                offer.principal, term_months, rate, None, prime_total=False, mortgage=loan.mortgage
+                offer.principal,
+                term_months,
+                rate,
+                None,
+                prime_total=False,
+                mortgage=loan.mortgage,
+                interest_only=False,
             )
         except EngineError as error:
             raise ToolError(f"The engine refused the saved offer {offer.id}: {error}") from None
@@ -677,6 +646,954 @@ class CheckTools:
             rate_as_of=priced.rate_as_of,
             created_at=self._deps.clock(),
         )
+
+    async def _waiting_past_term(self, term_months: int) -> list[DroppedOffer]:
+        """The awaiting offers whose grace period reaches term_months, which no term change
+        keeps."""
+        return [
+            _dropped_awaiting(offer, grace)
+            for offer in await self._awaiting_offers()
+            if (grace := _longest_grace(offer)) >= term_months
+        ]
+
+    async def _tell_dropped(
+        self, options: Sequence[DroppedOffer], waiting: Sequence[DroppedOffer], term_months: int
+    ) -> None:
+        """Tells the page of the offers a grace period took out of the check: options, already
+        removed, and waiting, removed here from the awaiting offers."""
+        for offer in waiting:
+            await self._deps.awaiting.remove(self._check_id, offer.id)
+        for left in [*options, *waiting]:
+            await self._emit_dropped(left, term_months)
+
+    async def _save_repriced(
+        self, option: Option, simulation: Simulation, quoted: Decimal | None = None
+    ) -> None:
+        """Saves the option, whose loan is the one simulation priced, in its own place; quoted is
+        _emit_saved's."""
+        priced = replace(option, summary=simulation.figures)
+        await self._deps.options.replace(priced)
+        await self._emit_saved(priced, simulation, quoted)
+
+    async def _emit_saved(
+        self, option: Option, simulation: Simulation, quoted: Decimal | None
+    ) -> None:
+        """Tells the page of a saved option. The event names the amount its lender quoted, given
+        as quoted, only where the option borrows another."""
+        data = {**_option_data(option), "result": simulation.structured}
+        if quoted is not None and quoted != option.principal:
+            data["quoted_amount"] = str(quoted)
+        await self._deps.sink.emit(self._check_id, OPTION_SAVED, data)
+
+    async def _remove_offers(self, option_ids: Sequence[str], *, withdraw: bool) -> None:
+        """Takes saved offers out of the options. The recommendation is withdrawn when withdraw
+        says the check changed under it, or when it names one of the offers."""
+        withdrawn = await self._withdraw_recommendation(option_ids, changed=withdraw)
+        if option_ids:
+            await self._deps.options.remove(self._check_id, option_ids)
+        if withdrawn or option_ids:
+            await self._deps.sink.emit(
+                self._check_id,
+                OPTIONS_REMOVED,
+                {"option_ids": option_ids, "recommendation_removed": withdrawn},
+            )
+
+    async def _await_lenders(self, awaiting: Sequence[AwaitingOffer]) -> None:
+        """Holds offers taken out of the options for their lenders' answers, each as the awaiting
+        offer _awaiting_of made of it."""
+        for held in awaiting:
+            await self._deps.awaiting.save(held)
+            await self._deps.sink.emit(
+                self._check_id, OFFER_AWAITING, {**_awaiting_data(held), "identified": True}
+            )
+
+    async def save_offer(
+        self,
+        tracks: Sequence[Mapping[str, object]],
+        lender: str | None = None,
+        offer_date: str | None = None,
+        max_term_months: int | None = None,
+        replaces: Sequence[str] = (),
+    ) -> str:
+        """Saves each track a lender offered as an option of its own, for the whole loan amount:
+        the tracks of an offer are alternatives the person chooses between, and the engine
+        prices a loan of one track. replaces names the saved offers the tracks correct, which
+        leave the check as the tracks are saved; a correction of the existing loan stays it.
+        With max_term_months the offer leaves its term open, so code decides the term: one for all
+        the tracks, since the options of a check are compared at one term. It is the longest
+        _offer_term gives any track but a balloon on the whole loan, or any when all are such
+        balloons. A track that states another term than that one or the maximum is refused."""
+        if not tracks:
+            raise ToolError("tracks is empty; list every track the offer names")
+        check = _require_loan(await self._check(), "save_offer")
+        tracks = await self._with_margins(tracks)
+        as_quoted = tracks
+        tracks = [self._taken_track(track, check.loan.amount) for track in tracks]
+        for index, track in enumerate(tracks):
+            # The term is decided before the engine prices a track, and it differs for a whole
+            # balloon, so the end sum the model may leave out is required here.
+            if track["method"] == "balloon" and "balloon_amount" not in track:
+                raise ToolError(
+                    f"tracks[{index}]: balloon_amount must be above 0 when method is 'balloon'; "
+                    "correct it and call save_offer again"
+                )
+        if max_term_months is not None:
+            tracks = [{**track, "term_months": max_term_months} for track in tracks]
+        for later, track in enumerate(tracks):
+            if track in tracks[:later]:
+                raise ToolError(
+                    f"tracks[{later}] repeats tracks[{tracks.index(track)}]; list each track once"
+                )
+        if max_term_months is not None:
+            # A longer term lowers no payment of a whole balloon, so it follows the term the
+            # tracks beside it need and sets one only when it has none beside it.
+            whole = [whole_balloon(track) for track in tracks]
+            term = max(
+                [
+                    await self._offer_term(check, track, max_term_months, f"tracks[{index}]: ")
+                    for index, track in enumerate(tracks)
+                    if all(whole) or not whole[index]
+                ]
+            )
+            for index, stated in enumerate(cast(int, track["term_months"]) for track in as_quoted):
+                if stated not in (max_term_months, term):
+                    # Without max_term_months the term is saved as the lender's fixed one, which
+                    # holds only below the maximum and while no confirmed term rules it out.
+                    way_out = (
+                        f" If the person chose {stated} themselves, omit max_term_months to save "
+                        "it at that term"
+                        if check.term_months is None and stated < max_term_months
+                        else ""
+                    )
+                    raise ToolError(
+                        f"tracks[{index}]: this offer allows up to {max_term_months} months and "
+                        f"the term to save is {term}, not {stated}; pass {max_term_months} as "
+                        f"term_months and the save decides the term.{way_out}"
+                    )
+            tracks = [{**track, "term_months": term} for track in tracks]
+        loans = [{"tracks": [track]} for track in tracks]
+        offered = await self._priced_options(
+            loans, "offer", lender, offer_date, max_term_months, replaces=replaces
+        )
+        # An offer whose longest term is below the check's was priced at that longest term, and one
+        # quoted for less than the loan, where _takes_principal admits it, at its own amount.
+        # Neither is an option of the check: it waits for its lender's answer on the check's loan.
+        options = [option for option, _ in offered.priced]
+        quoted = {
+            option.id: principal_of({"tracks": [track]})
+            for option, track in zip(options, as_quoted, strict=True)
+        }
+        covering = [
+            option
+            for option in options
+            if option.principal == check.loan.amount and option.for_term(check.term_months)
+        ]
+        uncovering = [option for option in options if option not in covering]
+        awaiting = [await self._awaiting_of(option, quoted[option.id]) for option in uncovering]
+        await self._write_offer(replace(offered, quoted=quoted), awaiting)
+        if not covering:
+            return READING_ON_SCREEN
+        saved = await self._saved_figures(covering)
+        # Key: option id. Value: what the model reads of its track.
+        told: dict[object, str] = {
+            **{
+                option.id: f"awaits its lender as {option.id}. {READING_ON_SCREEN}"
+                for option in uncovering
+            },
+            **{option["option_id"]: _inline(option) for option in saved},
+        }
+        lines: dict[str, object] = {
+            f"track {number}": told[option.id] for number, option in enumerate(options, start=1)
+        }
+        return summary({**lines, "next_step": RECOMMENDED_NEXT})
+
+    async def _with_margins(
+        self, tracks: Sequence[Mapping[str, object]]
+    ) -> Sequence[Mapping[str, object]]:
+        """The tracks, each prime track a lender stated as its whole rate today (prime_rate_today)
+        given the margin over today's prime that makes that rate. A lender names either figure,
+        and a track is priced by its margin alone."""
+        if not any("prime_rate_today" in track for track in tracks):
+            return tracks
+        prime = (await self._deps.engine.market_series(1)).prime[-1].value
+        with_margins: list[Mapping[str, object]] = []
+        for index, track in enumerate(tracks):
+            if "prime_rate_today" not in track:
+                with_margins.append(track)
+                continue
+            if track["rate_kind"] != "prime" or "prime_spread" in track:
+                raise ToolError(
+                    f"tracks[{index}]: prime_rate_today is the whole rate of a prime track whose "
+                    "margin the lender did not state; pass it alone, with rate_kind 'prime', or "
+                    "omit it"
+                )
+            today = decimal_argument("prime_rate_today", track["prime_rate_today"])
+            stated = {key: value for key, value in track.items() if key != "prime_rate_today"}
+            with_margins.append({**stated, "prime_spread": str(today - prime)})
+        return with_margins
+
+    async def _write_offer(self, offered: PricedOptions, awaiting: Sequence[AwaitingOffer]) -> None:
+        """Saves an offer's tracks, and holds those among them that wait on their lender, each as
+        the awaiting offer given."""
+        await self._write_options(offered)
+        if awaiting:
+            await self._remove_offers([offer.id for offer in awaiting], withdraw=False)
+            await self._await_lenders(awaiting)
+
+    async def save_form_offer(
+        self,
+        lender: str,
+        tracks: Sequence[Mapping[str, object]],
+        max_term_months: int,
+        method: str,
+        grace_months: int,
+    ) -> tuple[dict[str, object], str]:
+        """Puts the fields of the page's form as the save_offer arguments of the same offer typed
+        in words, and saves it there, where everything about the offer is decided. Each track is
+        rate_kind, rate (the annual percent of a fixed track, the margin over prime of a prime one)
+        and cpi_linked. The form names no amount, so each borrows the check's loan amount, a balloon
+        being the whole of it. Returns the arguments and the result save_offer gave, for the
+        model's conversation to record as its own call."""
+        amount = _require_loan(await self._check(), "save_offer").loan.amount
+        structure: dict[str, object] = {"method": method}
+        if method == "balloon":
+            structure["balloon_amount"] = str(amount)
+        if grace_months > 0:
+            structure["grace_months"] = grace_months
+        loan_tracks = [
+            {
+                "principal": str(amount),
+                "term_months": max_term_months,
+                "rate_kind": track["rate_kind"],
+                ("prime_spread" if track["rate_kind"] == "prime" else "annual_rate"): track["rate"],
+                "cpi_linked": track["cpi_linked"],
+                **structure,
+            }
+            for track in tracks
+        ]
+        result = await self.save_offer(loan_tracks, lender, max_term_months=max_term_months)
+        arguments: dict[str, object] = {
+            "tracks": loan_tracks,
+            "lender": lender,
+            "max_term_months": max_term_months,
+        }
+        return arguments, result
+
+    async def read_offer(
+        self,
+        lender: str | None,
+        amount: object | None,
+        term_months: int | None,
+        stated_rate: object | None,
+        monthly_payment: object | None,
+        type_words: Sequence[TypeWord],
+        awaiting_id: str | None,
+    ) -> str:
+        """Reads an offer described in words back as the loan it means. With awaiting_id it
+        starts from that awaiting offer: an argument given replaces its value and the type words
+        add to its own. The readings are priced on the amount and term the lender quoted, since
+        the payment belongs to them; a saved offer borrows the check's loan amount. Everything is
+        checked before anything is saved. An awaiting offer repaid as no reading is, such as one
+        with a grace period, is refused."""
+        check = _require_loan(await self._check(), "read_offer")
+        loan = check.loan
+        stored = None if awaiting_id is None else await self.awaiting_offer(awaiting_id)
+        if stored is not None and not self._reads_again(stored):
+            raise ToolError(
+                f"awaiting offer {stored.id} is not read again: {AWAITING_STRUCTURE_CORRECTION}"
+            )
+        base = (
+            _Quote(None, loan.amount, check.term_months, None, None, ())
+            if stored is None
+            else _quote_of(stored)
+        )
+        quote = _Quote(
+            base.lender if lender is None else lender,
+            base.amount if amount is None else decimal_argument("amount", amount),
+            base.term_months if term_months is None else term_months,
+            (
+                base.stated_rate
+                if stated_rate is None
+                else decimal_argument("stated_rate", stated_rate)
+            ),
+            (
+                base.monthly_payment
+                if monthly_payment is None
+                else decimal_argument("monthly_payment", monthly_payment)
+            ),
+            tuple(dict.fromkeys([*base.type_words, *type_words])),
+        )
+        require_named_lender(quote.lender)
+        if quote.lender is None:
+            raise ToolError(
+                "lender is missing; ask the person who made the offer, then call read_offer again"
+            )
+        if quote.term_months is None:
+            raise ToolError(
+                "the offer's term is unknown and the check has none; ask the person for the "
+                "number of months, then call read_offer again"
+            )
+        if quote.stated_rate is None and quote.monthly_payment is None:
+            raise ToolError(
+                "the offer states neither a number nor a monthly payment, so nothing can be read "
+                f"back; {self._figure_missing_step}"
+            )
+        if stored is None:
+            await self._refuse_awaiting_again(quote)
+        try:
+            priced = await self._deps.engine.offer_readings(
+                quote.amount,
+                quote.term_months,
+                quote.stated_rate,
+                quote.monthly_payment,
+                prime_total="prime" in quote.type_words,
+                mortgage=loan.mortgage,
+                interest_only=self._interest_only,
+            )
+        except EngineError as error:
+            raise ToolError(
+                f"The engine refused the offer: {error}; correct it and call read_offer again"
+            ) from None
+        decision = decide(priced, quote.stated_rate, quote.monthly_payment, quote.type_words)
+        if decision.outcome == "unrecognized":
+            await self._deps.sink.emit(self._check_id, OFFER_UNRECOGNIZED, {"lender": quote.lender})
+            return READING_ON_SCREEN
+        # The analyzer compares single loans of the check's amount and term, and a lender who
+        # quoted less, or another term, may not lend that, so such an offer waits for the
+        # lender's answer even when identified.
+        max_term_months = None if stored is None else stored.max_term_months
+        covers = quote_covers(
+            quote.amount, quote.term_months, max_term_months, loan.amount, check.term_months
+        )
+        if decision.outcome == "awaiting" or not covers:
+            offer = AwaitingOffer(
+                id=self._deps.new_id() if stored is None else stored.id,
+                check_id=self._check_id,
+                lender=quote.lender,
+                amount=quote.amount,
+                term_months=quote.term_months,
+                max_term_months=max_term_months,
+                stated_rate=quote.stated_rate,
+                monthly_payment=quote.monthly_payment,
+                payment_rate=priced.payment_rate,
+                type_words=quote.type_words,
+                readings=decision.readings,
+                likely=decision.likely,
+                prime=priced.prime,
+                rate_as_of=priced.rate_as_of,
+                created_at=self._deps.clock() if stored is None else stored.created_at,
+            )
+            await self._write_awaiting(offer, identified=decision.outcome == "identified")
+            return READING_ON_SCREEN
+        (reading,) = decision.readings
+        assert quote.monthly_payment is not None, "only a quoted payment identifies an offer"
+        priced_reading = await self._priced_reading(
+            reading,
+            quote.lender,
+            quote.term_months if check.term_months is None else check.term_months,
+            max_term_months,
+            None if stored is None else stored.id,
+        )
+        saved = await self._write_readings([priced_reading])
+        await self._deps.sink.emit(
+            self._check_id,
+            OFFER_IDENTIFIED,
+            {
+                "option_id": saved["option_id"],
+                "lender": quote.lender,
+                "reading": reading.to_json(),
+                "prime": str(priced.prime),
+                "rate_as_of": priced.rate_as_of.isoformat(),
+                "monthly_payment": str(quote.monthly_payment),
+                "quoted_amount": str(quote.amount),
+                "loan_amount": str(loan.amount),
+            },
+        )
+        return summary(
+            {
+                **saved,
+                "next_step": "the person's screen shows how the offer was identified, so do not "
+                f"repeat it; {RECOMMENDED_NEXT}",
+            }
+        )
+
+    async def _write_awaiting(self, offer: AwaitingOffer, *, identified: bool) -> None:
+        """Holds an offer read from words for its answer, removing the check's examples."""
+        await self._deps.awaiting.save(offer)
+        await self._remove_examples(await self._options())
+        await self._deps.sink.emit(
+            self._check_id, OFFER_AWAITING, {**_awaiting_data(offer), "identified": identified}
+        )
+
+    async def confirm_reading(self, awaiting_id: str, kind: ReadingKind) -> None:
+        """Saves the reading the person chose on an awaiting offer's card as the offer; an offer
+        whose quote does not cover the check is refused, since it is saved only through its
+        lender's answer. AwaitingOfferNotFoundError propagates for an offer the check does not
+        hold."""
+        offer = await self._answered_offer(awaiting_id)
+        check = _require_loan(await self._check(), "the offer")
+        loan = check.loan
+        if not offer.covers(loan.amount, check.term_months):
+            raise ToolError(
+                f"awaiting offer {awaiting_id} is quoted for {_quoted(offer)}, and the check is "
+                f"for {_asked(loan.amount, check.term_months)}; answer its lender's question "
+                "instead"
+            )
+        reading = _held_reading(offer, kind)
+        await self._write_readings([await self._priced_reading(*_saved_as(reading, offer, check))])
+
+    async def answer_amount(self, awaiting_id: str, covers: bool, kind: ReadingKind | None) -> str:
+        """The lender's answer to an offer whose quote does not cover the check, less than its
+        loan or another term than its own: covers saves its reading, the chosen kind or the only
+        one it holds, as an offer of the loan amount for the check's term on the same terms;
+        otherwise the offer leaves the check. Every reading is priced before anything is saved, so
+        an engine refusal leaves them all waiting. The answer is the lender's for its whole offer,
+        so it settles the same way every other track of that offer still awaiting it: an awaiting
+        offer of the same lender, quoted amount and term with its one reading known.
+        AwaitingOfferNotFoundError propagates for an offer the check does not hold."""
+        offer = await self._answered_offer(awaiting_id)
+        check = _require_loan(await self._check(), "the offer")
+        loan = check.loan
+        if offer.covers(loan.amount, check.term_months):
+            correction = (
+                "a later detail of it goes to read_offer with its awaiting_id"
+                if self._reads_again(offer)
+                else AWAITING_STRUCTURE_CORRECTION
+            )
+            raise ToolError(
+                f"awaiting offer {awaiting_id} is quoted for {_quoted(offer)}, which covers the "
+                f"check's {_asked(loan.amount, check.term_months)}, so it has no question for "
+                f"its lender; {correction}"
+            )
+        tracks = [
+            held
+            for held in await self._awaiting_offers()
+            if held.id != offer.id
+            and held.lender == offer.lender
+            and held.amount == offer.amount
+            and held.term_months == offer.term_months
+            and held.max_term_months == offer.max_term_months
+            and len(held.readings) == 1
+        ]
+        if not covers:
+            await self._write_declined([offer, *tracks], check.term_months)
+            return DROPPED_ON_SCREEN
+        if kind is None:
+            if len(offer.readings) > 1:
+                held = ", ".join(reading.kind for reading in offer.readings)
+                raise ToolError(
+                    f"awaiting offer {awaiting_id} still leaves its type open between {held}; "
+                    "pass the reading the person said the lender meant, or ask them"
+                )
+            (reading,) = offer.readings
+        else:
+            reading = _held_reading(offer, kind)
+        answered = [(reading, offer), *((track.readings[0], track) for track in tracks)]
+        saved = await self._write_readings(
+            [await self._priced_reading(*_saved_as(each, held, check)) for each, held in answered]
+        )
+        return summary({**saved, "next_step": RECOMMENDED_NEXT})
+
+    async def _write_declined(
+        self, declined: Sequence[AwaitingOffer], term_months: int | None
+    ) -> None:
+        """Takes the offers their lender declined out of the check, whose term is term_months."""
+        for offer in declined:
+            await self._deps.awaiting.remove(self._check_id, offer.id)
+            await self._emit_dropped(_dropped_awaiting(offer, None), term_months)
+
+    async def _emit_dropped(self, dropped: DroppedOffer, term_months: int | None) -> None:
+        """Tells the page that the offer left the check, whose term is term_months. The grace
+        period is in the event only when it is the reason."""
+        loan = _require_loan(await self._check(), "the offer").loan
+        data: dict[str, object] = {
+            "awaiting_id": dropped.id,
+            "lender": dropped.lender,
+            "quoted_amount": str(dropped.amount),
+            "loan_amount": str(loan.amount),
+            "quoted_term_months": dropped.term_months,
+            "max_term_months": dropped.max_term_months,
+            "term_months": term_months,
+        }
+        if dropped.grace_months is not None:
+            data["grace_months"] = dropped.grace_months
+        await self._deps.sink.emit(self._check_id, OFFER_DROPPED, data)
+
+    async def awaiting_offer(self, awaiting_id: str) -> AwaitingOffer:
+        """The awaiting offer the model names; the refusal of an id the check does not hold says
+        which ones it holds, since an offer the person answered on the screen no longer awaits:
+        it is a saved option or left the check."""
+        try:
+            return await self._deps.awaiting.get(self._check_id, awaiting_id)
+        except AwaitingOfferNotFoundError:
+            held = [offer.id for offer in await self._deps.awaiting.list(self._check_id)]
+            raise ToolError(
+                f"this check holds no awaiting offer {awaiting_id!r}; the offers awaiting their "
+                f"lenders are: {', '.join(held) if held else 'none'}. An offer the person answered "
+                "on the screen no longer awaits: it is among the saved options, or it left the "
+                "check. A new offer the person describes goes to read_offer without awaiting_id, "
+                f"or to save_offer when it has {self._unread_structures}"
+            ) from None
+
+    async def _refuse_awaiting_offer(
+        self,
+        track: Mapping[str, object],
+        lender: str | None,
+        check: LoanCheck,
+        amount: Decimal,
+        where: str,
+    ) -> None:
+        """Refuses saving, as an offer of the check, the track of an offer that awaits its
+        lender's answer on the check's loan amount and term: only the lender's yes saves it. A
+        save is always at the check's amount and term, so the track is told by its rate."""
+        for offer in await self._awaiting_offers():
+            if offer.covers(amount, check.term_months) or not _same_lender(offer.lender, lender):
+                continue
+            if any(_same_rate(reading.track, track) for reading in offer.readings):
+                raise ToolError(
+                    f"{where}this is {offer.lender}'s offer of {_quoted(offer)}, awaiting "
+                    f"{offer.id}: the person's screen asks whether the lender lends "
+                    f"{_asked(amount, check.term_months)} on the same terms. Save it only through "
+                    "answer_offer_amount, once the person tells the lender's answer"
+                )
+
+    async def _refuse_awaiting_again(self, quote: _Quote) -> None:
+        """Refuses a new offer equal to an awaiting one in all it quotes but its type words,
+        which a later message about the same offer adds."""
+        wordless = replace(quote, type_words=())
+        for offer in await self._awaiting_offers():
+            if replace(_quote_of(offer), type_words=()) == wordless:
+                correction = (
+                    f"to change it, call read_offer with awaiting_id {offer.id}"
+                    if self._reads_again(offer)
+                    else AWAITING_STRUCTURE_CORRECTION
+                )
+                raise ToolError(
+                    f"this offer is already awaiting its lender as {offer.id}; {correction}"
+                )
+
+    async def _priced_reading(
+        self,
+        reading: Reading,
+        lender: str,
+        term_months: int,
+        max_term_months: int | None,
+        awaiting_id: str | None,
+    ) -> PricedReading:
+        """The reading's track as a real offer of the check's loan amount at term_months, the
+        check's term once it has one, with the longest term its lender allows; the offer of an
+        awaiting one keeps its id."""
+        amount = _require_loan(await self._check(), "the offer").loan.amount
+        track = {**_at_amount(reading.track, amount), "term_months": term_months}
+        options = await self._priced_options(
+            [{"tracks": [track]}],
+            "offer",
+            lender,
+            None,
+            max_term_months,
+            confirmed_reading=True,
+            option_id=awaiting_id,
+        )
+        return PricedReading(reading, options, awaiting_id)
+
+    async def _write_readings(self, readings: Sequence[PricedReading]) -> dict[str, object]:
+        """Saves each reading as a real offer, removing the check's examples, and settles the
+        awaiting offer it answers. Returns the first one's figures, before the others are saved."""
+        figures: list[dict[str, object]] = []
+        for priced in readings:
+            options = await self._write_options(priced.options)
+            if not figures:
+                figures = await self._saved_figures(options)
+            if priced.awaiting_id is not None:
+                await self._settle(priced.awaiting_id, priced.reading)
+        (first,) = figures
+        return first
+
+    async def _settle(self, awaiting_id: str, reading: Reading) -> None:
+        await self._deps.awaiting.remove(self._check_id, awaiting_id)
+        await self._deps.sink.emit(
+            self._check_id,
+            OFFER_SETTLED,
+            {"awaiting_id": awaiting_id, "kind": reading.kind, "reading": reading.to_json()},
+        )
+
+    async def _priced_options(
+        self,
+        loans: Sequence[Mapping[str, object]],
+        source: OptionSource,
+        lender: str | None,
+        offer_date: str | None,
+        max_term_months: int | None,
+        *,
+        confirmed_reading: bool = False,
+        option_id: str | None = None,
+        replaces: Sequence[str] = (),
+        existing: bool = False,
+        simulations: Sequence[Simulation] = (),
+    ) -> PricedOptions:
+        """The loans as options ready to be saved. Nothing is written, so a refusal of one loan
+        saves none of them. replaces names the saved offers the loans correct. Each loan is
+        refused when it borrows other than the check's loan amount, when an offer is the track of
+        one awaiting its lender's answer on the loan amount (unless confirmed_reading says the save
+        is a reading the person or the lender confirmed), when an offer of a fixed term is not at
+        the check's term, and, for an offer that is no confirmed reading, when an option of the same
+        terms and figures is already saved. option_id names the one loan's option when it continues
+        an offer the check knew by that id, so the model's id for an offer holds through its waits;
+        new options get new ids. existing marks the options as the person's existing loan, as does
+        replacing it, the correction taking its change month when it states none; the existing loan
+        is one track, so its correction is one loan replacing it alone.
+        simulations, when given, are the loans' prices taken before the call, one per loan: they
+        replace the pricing alone, and every other refusal above still applies."""
+        assert option_id is None or len(loans) == 1, "an id names one option"
+        assert not simulations or len(simulations) == len(loans), "one price per loan"
+        tool = "save_offer" if source == "offer" else "save_examples"
+        require_named_lender(lender)
+        offered = None if offer_date is None else _offer_date(offer_date)
+        check = _require_loan(await self._check(), tool)
+        requested = check.loan
+        replaced = _replaced_offers(await self._deps.options.list(self._check_id), replaces)
+        corrected = [option for option in replaced if option.existing]
+        if len(corrected) > 1:
+            raise ToolError(
+                f"replaces names {', '.join(option.id for option in corrected)}, each marked as "
+                "the person's existing loan; a correction replaces one existing loan, so name "
+                "only the one the person corrects"
+            )
+        if corrected and len(loans) > 1:
+            raise ToolError(
+                f"replaces names {corrected[0].id}, the person's existing loan, and the existing "
+                "loan is one track: pass only its corrected track, and save any other track "
+                "with no replaces"
+            )
+        if corrected:
+            (loaded,) = corrected
+            existing = True
+            loans = [_keeping_rate_change(loan, loaded) for loan in loans]
+        kept = [option for option in await self._options() if option not in replaced]
+        priced: list[tuple[Option, Simulation]] = []
+        for index, loan in enumerate(_as_the_checks_loan(loans, requested)):
+            where = f"tracks[{index}]: " if source == "offer" else f"example {index + 1}: "
+            try:
+                simulation = (
+                    simulations[index] if simulations else await self._deps.engine.simulate(loan)
+                )
+            except EngineError as error:
+                remedy = (
+                    f"correct it and call {tool} again"
+                    if source == "offer"
+                    else "no example was saved"
+                )
+                raise ToolError(f"{where}The engine refused the loan: {error}; {remedy}") from None
+            principal = principal_of(loan)
+            if not self._takes_principal(principal, requested.amount):
+                raise ToolError(
+                    f"{where}this loan borrows {principal}, not the check's loan amount of "
+                    f"{requested.amount}; save it with a principal of {requested.amount}. If the "
+                    "person wants another amount, call set_loan first"
+                )
+            if source == "offer" and max_term_months is None and check.term_months is not None:
+                (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+                if track["term_months"] != check.term_months:
+                    if grace_months_of(track) >= check.term_months:
+                        remedy = (
+                            f"This offer has a grace period of {grace_months_of(track)} months: "
+                            f"{_GRACE_REACHES_TERM}. Put no question to its lender: tell the "
+                            "person why in one sentence, and that a longer term for the check "
+                            "lets it be compared"
+                        )
+                    elif not self._reads(track):
+                        remedy = (
+                            "This offer has a balloon or a grace period: ask the person whether "
+                            f"the lender gives it for {check.term_months} months, and save it "
+                            f"with term_months {check.term_months} only on a yes"
+                        )
+                    else:
+                        remedy = (
+                            "An offer its lender quoted for another term goes to read_offer with "
+                            "that term, and waits for the lender's answer on the check's term"
+                        )
+                    raise ToolError(
+                        f"{where}this offer runs for {track['term_months']} months and the check "
+                        f"is for {check.term_months}: options of different terms are never "
+                        f"compared. {remedy}"
+                    )
+            option = Option(
+                id=self._deps.new_id() if option_id is None else option_id,
+                check_id=self._check_id,
+                loan=loan,
+                source=source,
+                lender=lender,
+                offer_date=offered,
+                max_term_months=max_term_months,
+                summary=simulation.figures,
+                created_at=self._deps.clock(),
+                existing=existing,
+            )
+            if source == "offer" and not confirmed_reading:
+                (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+                await self._refuse_awaiting_offer(track, lender, check, requested.amount, where)
+            same = next((other for other in kept if _same_option(other, option)), None)
+            if same is not None and source == "offer" and not confirmed_reading:
+                raise ToolError(
+                    f"{where}this option is already saved as option {same.id}, with the "
+                    "same figures; use that option rather than saving it again"
+                )
+            priced.append((option, simulation))
+        first_term: int | None = None
+        if source == "offer" and not existing and check.term_months is None:
+            terms = sorted({cast(int, term) for option, _ in priced for term in _terms(option)})
+            if len(terms) > 1:
+                raise ToolError(
+                    f"the tracks run for {' and '.join(map(str, terms))} months, and a check "
+                    "compares offers of one term, which its first offer sets; nothing was saved. "
+                    "Ask the person which term to compare, then save the tracks of that term alone"
+                )
+            (first_term,) = terms
+        return PricedOptions(
+            priced,
+            replaced,
+            source,
+            keeps_held=source == "example" or confirmed_reading,
+            first_term=first_term,
+        )
+
+    async def _write_options(self, options: PricedOptions) -> list[Option]:
+        """Saves the options and returns them as the check holds them, with a held option in place
+        of a new one where keeps_held says so. The offers they replace leave the check first, with
+        a recommendation that names one, and an offer removes the examples."""
+        if options.replaced:
+            await self._remove_options([option.id for option in options.replaced], OPTIONS_REMOVED)
+        kept = await self._options()
+        held = []
+        for option, simulation in options.priced:
+            if options.keeps_held:
+                same = next((other for other in kept if _same_option(other, option)), None)
+                if same is not None:
+                    held.append(same)
+                    continue
+            held.append(option)
+            await self._deps.options.add(option)
+            await self._emit_saved(option, simulation, options.quoted.get(option.id))
+        if options.source == "offer":
+            await self._remove_examples(kept)
+        return held
+
+    async def _saved_figures(self, options: Sequence[Option]) -> list[dict[str, object]]:
+        """Each saved option's id, figures and comparisons with the options of its term, an
+        example's after its track."""
+        every = await self._options()
+        saved = []
+        for option in options:
+            figures = {
+                **({"track": track_text(option)} if option.source == "example" else {}),
+                "option_id": option.id,
+                **_money_figures(option),
+                "price": price_text(option),
+            }
+            comparisons = [
+                _comparison(option, other)
+                for other in every
+                if other.id != option.id and _terms(other) == _terms(option)
+            ]
+            if comparisons:
+                figures["compared"] = "; ".join(comparisons)
+            saved.append(figures)
+        return saved
+
+    async def _remove_examples(self, options: Iterable[Option]) -> None:
+        """A real offer replaces the check's examples: they leave its options, and a
+        recommendation that names one leaves with them, so no comparison, recommendation or
+        remedy measures an offer against an example."""
+        removed = [option.id for option in options if option.source == "example"]
+        if removed:
+            await self._remove_options(removed, EXAMPLES_REMOVED)
+
+    async def _remove_options(self, removed: Sequence[str], event: str) -> None:
+        """Removes the options from the check, and its recommendation when it names one of
+        them, then tells the page under the event given. The recommendation goes first, so a
+        failure between the two never leaves it naming a removed option."""
+        withdrawn = await self._withdraw_recommendation(removed, changed=False)
+        await self._deps.options.remove(self._check_id, removed)
+        await self._deps.sink.emit(
+            self._check_id,
+            event,
+            {"option_ids": list(removed), "recommendation_removed": withdrawn},
+        )
+
+    async def _offer_term(
+        self,
+        check: LoanCheck,
+        track: Mapping[str, object],
+        max_term_months: int,
+        where: str,
+    ) -> int:
+        """A track of an offer that leaves the term open is priced at the check's confirmed term, or
+        at the offer's maximum when that is shorter. Before a term is confirmed it takes the term
+        the engine's search over the track gives: without a ceiling the shortest whose first
+        payment is under the target, with one the shortest that fits it, else the longest. A
+        balloon on the whole loan pays the same each month at any term, so it takes its longest
+        with no search. The track given runs for max_term_months; where names it in a
+        refusal."""
+        if check.term_months is not None:
+            return min(check.term_months, max_term_months)
+        ceiling = check.payment_ceiling
+        if whole_balloon(track):
+            return max_term_months
+        (loan,) = _as_the_checks_loan([{"tracks": [track]}], check.loan)
+        (longest,) = cast(list[Mapping[str, object]], loan["tracks"])
+        engine = self._deps.engine
+        try:
+            if ceiling is None:
+                proposed = await engine.propose_offer_term(longest, FIRST_PAYMENT_TARGET)
+                term = proposed.term_months
+            elif ceiling == 0:
+                # No term fits a zero ceiling, and the engine's search takes a positive one.
+                term = max_term_months
+            else:
+                term = (await engine.offer_term(longest, ceiling)).term_months
+        except EngineError as error:
+            raise ToolError(
+                f"{where}The engine refused the offer: {error}; correct it and call save_offer "
+                "again"
+            ) from None
+        return term
+
+    async def _recommendable(self, check: LoanCheck, loan: LoanRequest) -> list[Option]:
+        """The options a recommendation may name: of the check's loan amount and term."""
+        return [
+            option
+            for option in await self._options()
+            if option.principal == loan.amount and option.for_term(check.term_months)
+        ]
+
+    async def _check(self) -> Check:
+        return await self._deps.checks.get(self._user_id, self._check_id)
+
+    async def _options(self) -> list[Option]:
+        return await self._deps.options.list(self._check_id)
+
+    async def _awaiting_offers(self) -> list[AwaitingOffer]:
+        return await self._deps.awaiting.list(self._check_id)
+
+    async def _answered_offer(self, awaiting_id: str) -> AwaitingOffer:
+        """The awaiting offer the person or its lender answers."""
+        return await self._deps.awaiting.get(self._check_id, awaiting_id)
+
+    def _reads_again(self, offer: AwaitingOffer) -> bool:
+        """Whether read_offer may take a later detail of the awaiting offer."""
+        return all(self._reads(reading.track) for reading in offer.readings)
+
+    @abstractmethod
+    def _reads(self, track: Mapping[str, object]) -> bool:
+        """Whether read_offer reads an offer as repaid the way the track is."""
+
+    @abstractmethod
+    def _taken_track(self, track: Mapping[str, object], amount: Decimal) -> Mapping[str, object]:
+        """An offer's track as it is priced on a loan of amount."""
+
+    @abstractmethod
+    def _takes_principal(self, principal: Decimal, loan_amount: Decimal) -> bool:
+        """Whether an option that borrows principal may be saved on a loan of loan_amount."""
+
+    @abstractmethod
+    async def _withdraw_recommendation(self, removed: Sequence[str], *, changed: bool) -> bool:
+        """Removes the recommendation that rests on the options about to be removed, or on what
+        changed says the check changed. Returns whether it did."""
+
+
+class CheckTools(OfferTools):
+    """The tools of one person's check, and the saves code makes on it without a model call.
+
+    Each method checks its arguments, writes through the ports of ToolDeps and emits the page's
+    events; a refusal raises ToolError, whose message the model reads as the call's result."""
+
+    async def set_loan(
+        self,
+        purpose: str | None,
+        amount: object,
+        payment_ceiling: object | None = None,
+        *,
+        mortgage: bool | None = None,
+    ) -> str:
+        """Saves the loan, and the payment ceiling as stated when the person named one with it,
+        so a ceiling in the message that states the loan is saved before the term card proposes
+        a term. Everything is checked before anything is saved, and a mortgage folder refuses
+        every loan. A goal is saved trimmed, and one longer than PURPOSE_MAX_LENGTH is refused.
+        mortgage is given by the opening card alone; left out, the loan stays what
+        the check holds, a consumer loan when it holds none.
+
+        A recommendation and an option hold for the loan amount they were made for, so a new
+        amount withdraws the recommendation of another and removes every option of another:
+        the examples, which save_examples makes anew; a real offer of a smaller amount, which
+        waits on its lender's answer on the new amount, as read_offer keeps an offer quoted for
+        less; and one of a larger amount, saved again at the new amount, as read_offer saves an
+        offer quoted for more. The person's existing loan is saved again at any new amount, since
+        no lender is asked: the new amount corrects a misread figure. Every offer saved again is
+        priced before anything is written, so an engine refusal leaves the check as it was."""
+        check = _require_borrowing(await self._check())
+        purpose = goal_argument(purpose)
+        current = check.loan if isinstance(check, LoanCheck) else None
+        if mortgage is None:
+            mortgage = current is not None and current.mortgage
+        try:
+            loan = LoanRequest(purpose, decimal_argument("amount", amount), mortgage)
+        except LoanError as error:
+            raise ToolError(f"{error}; ask the person for the correct amount") from None
+        ceiling = None if payment_ceiling is None else ceiling_argument(payment_ceiling)
+        await self._require_priced(loan)
+        others = [option for option in await self._options() if option.principal != loan.amount]
+        moved = [option for option in others if option.source == "offer"]
+        awaiting = [
+            await self._awaiting_of(offer)
+            for offer in moved
+            if offer.principal < loan.amount and not offer.existing
+        ]
+        repriced = [
+            (offer, *await self._priced_at_amount(offer, loan))
+            for offer in moved
+            if offer.existing or offer.principal > loan.amount
+        ]
+        await self._deps.checks.set_loan(self._check_id, loan)
+        data = _json_ready(asdict(loan))
+        await self._deps.sink.emit(self._check_id, LOAN_SET, data)
+        if ceiling is not None:
+            data = {**data, **await self.save_stated_ceiling(ceiling)}
+        recommendation = await self._deps.recommendations.latest(self._check_id)
+        withdrawn = recommendation is not None and recommendation.loan_amount != loan.amount
+        if not withdrawn and not others:
+            return summary(data)
+        if withdrawn:
+            await self._deps.recommendations.remove(self._check_id)
+        removed = [option.id for option in others]
+        await self._deps.options.remove(self._check_id, removed)
+        await self._deps.sink.emit(
+            self._check_id,
+            OPTIONS_REMOVED,
+            {"option_ids": removed, "recommendation_removed": withdrawn},
+        )
+        await self._await_lenders(awaiting)
+        for offer, priced, simulation in repriced:
+            await self._write_options(
+                await self._priced_options(
+                    [priced],
+                    "offer",
+                    offer.lender,
+                    None if offer.offer_date is None else offer.offer_date.isoformat(),
+                    offer.max_term_months,
+                    option_id=offer.id,
+                    existing=offer.existing,
+                    simulations=[simulation],
+                )
+            )
+        if awaiting:
+            next_step = _OFFERS_AWAIT_THE_AMOUNT
+        elif repriced:
+            next_step = _REPRICED
+        elif others:
+            next_step = _EXAMPLES_OF_THE_AMOUNT
+        else:
+            next_step = _RECOMMEND_FOR_THE_AMOUNT
+        return summary({**data, "next_step": next_step})
 
     async def _require_priced(self, loan: LoanRequest) -> None:
         """The engine alone knows the principal limits it prices; asking it for the example
@@ -806,8 +1723,11 @@ class CheckTools:
         """Shows the offer form with whatever the person already said filled in. The values are
         a starting point for the boxes: the form validates what the person submits, and
         save_offer what the model saves from it. An offer with nothing missing is refused, since
-        the form would only ask the person for what they already said."""
-        _require_loan(await self._check(), "ask_offer")
+        the form would only ask the person for what they already said. In a rolling check the
+        repayment method chosen on the form tells the part the offer is for."""
+        check = await self._check()
+        if not isinstance(check, RollingCheck):
+            _require_loan(check, "ask_offer")
         require_named_lender(lender)
         if (
             lender is not None
@@ -854,7 +1774,7 @@ class CheckTools:
             )
         preferred = await self._deps.options.get(self._check_id, recommendation.preferred_option_id)
         (track,) = cast(list[Mapping[str, object]], preferred.loan["tracks"])
-        if _whole_balloon(track):
+        if whole_balloon(track):
             return await self._compare_balloon_terms(check, preferred, track, direction)
         if preferred.source == "offer" and preferred.max_term_months is None:
             raise ToolError(
@@ -1022,7 +1942,7 @@ class CheckTools:
         if option.source != "offer" or option.max_term_months is None or ceiling == 0:
             return False
         (track,) = cast(list[Mapping[str, object]], option.loan["tracks"])
-        if _whole_balloon(track):
+        if whole_balloon(track):
             return False
         longest = {**track, "term_months": option.max_term_months}
         found = await self._deps.engine.offer_term(longest, ceiling)
@@ -1095,14 +2015,10 @@ class CheckTools:
         if change.repriced:
             data["offers_repriced"] = ", ".join(change.repriced)
         if change.awaiting:
-            data["offers_awaiting"] = f"{', '.join(change.awaiting)}: {_OFFERS_AWAIT_THE_TERM}"
+            data["offers_awaiting"] = f"{', '.join(change.awaiting)}: {OFFERS_AWAIT_THE_TERM}"
         if change.dropped:
-            left = ", ".join(
-                f"{offer.id} ({offer.lender}, grace period of {offer.grace_months} months)"
-                for offer in change.dropped
-            )
-            data["offers_dropped"] = (
-                f"{left}, at the check's term of {term_months} months: {_OFFERS_DROPPED}"
+            data["offers_dropped"] = dropped_text(
+                change.dropped, term_months, back="at a longer term"
             )
         if settled:
             data["next_step"] = _TERM_CARD_SAVED.format(term_months=term_months)
@@ -1125,23 +2041,19 @@ class CheckTools:
         repriced = []
         awaiting = []
         dropped = []
-        for option in await self._deps.options.list(self._check_id):
+        for option in await self._options():
             if option.source != "offer" or option.for_term(term_months):
                 continue
             (track,) = cast(list[Mapping[str, object]], option.loan["tracks"])
             longest = option.max_term_months
             if not option.existing and grace_months_of(track) >= term_months:
-                dropped.append(_dropped_option(option, track))
+                dropped.append(dropped_option(option, track))
             elif option.existing or (longest is not None and term_months <= longest):
                 loan = {**option.loan, "tracks": [{**track, "term_months": term_months}]}
                 repriced.append((option, loan, await self._deps.engine.simulate(loan)))
             else:
                 awaiting.append(await self._awaiting_of(option))
-        dropped_waiting = [
-            _dropped_awaiting(offer, grace)
-            for offer in await self._deps.awaiting.list(self._check_id)
-            if (grace := _longest_grace(offer)) >= term_months
-        ]
+        dropped_waiting = await self._waiting_past_term(term_months)
         await self._deps.checks.set_term(self._check_id, term_months)
         await self._deps.sink.emit(self._check_id, TERM_SET, {"term_months": term_months})
         await self._remove_offers(
@@ -1149,56 +2061,20 @@ class CheckTools:
             withdraw=check.term_months != term_months,
         )
         await self._await_lenders(awaiting)
-        for waiting in dropped_waiting:
-            await self._deps.awaiting.remove(self._check_id, waiting.id)
-        for left in [*dropped, *dropped_waiting]:
-            await self._emit_dropped(left, term_months)
+        await self._tell_dropped(dropped, dropped_waiting, term_months)
         for option, loan, simulation in repriced:
-            priced = replace(option, loan=loan, summary=simulation.figures)
-            await self._deps.options.replace(priced)
-            await self._deps.sink.emit(
-                self._check_id,
-                OPTION_SAVED,
-                {**_option_data(priced), "result": simulation.structured},
-            )
+            await self._save_repriced(replace(option, loan=loan), simulation)
         return TermChange(
             repriced=[option.id for option, _, _ in repriced],
             awaiting=[offer.id for offer in awaiting],
             dropped=[*dropped, *dropped_waiting],
         )
 
-    async def _remove_offers(self, option_ids: Sequence[str], *, withdraw: bool) -> None:
-        """Takes saved offers out of the options. The recommendation is withdrawn when withdraw
-        says the check changed under it, or when it names one of the offers."""
-        recommendation = await self._deps.recommendations.latest(self._check_id)
-        withdrawn = recommendation is not None and (
-            withdraw or any(named in option_ids for named in recommendation.named_option_ids)
-        )
-        if withdrawn:
-            await self._deps.recommendations.remove(self._check_id)
-        if option_ids:
-            await self._deps.options.remove(self._check_id, option_ids)
-        if withdrawn or option_ids:
-            await self._deps.sink.emit(
-                self._check_id,
-                OPTIONS_REMOVED,
-                {"option_ids": option_ids, "recommendation_removed": withdrawn},
-            )
-
-    async def _await_lenders(self, awaiting: Sequence[AwaitingOffer]) -> None:
-        """Holds offers taken out of the options for their lenders' answers, each as the awaiting
-        offer _awaiting_of made of it."""
-        for held in awaiting:
-            await self._deps.awaiting.save(held)
-            await self._deps.sink.emit(
-                self._check_id, OFFER_AWAITING, {**_awaiting_data(held), "identified": True}
-            )
-
     async def set_ceiling(self, amount: object) -> str:
         """The ceiling the person states replaces any ceiling the check held."""
-        return await self._with_recheck(await self._save_stated_ceiling(_ceiling(amount)))
+        return await self._with_recheck(await self.save_stated_ceiling(ceiling_argument(amount)))
 
-    async def _save_stated_ceiling(self, ceiling: Decimal) -> dict[str, str]:
+    async def save_stated_ceiling(self, ceiling: Decimal) -> dict[str, str]:
         await self._deps.checks.set_ceiling(self._check_id, ceiling, "stated")
         data = {"payment_ceiling": str(ceiling), "ceiling_source": "stated"}
         await self._deps.sink.emit(self._check_id, CEILING_SET, data)
@@ -1221,6 +2097,16 @@ class CheckTools:
         return summary(data)
 
     async def update_finances(self, **fields: object) -> str:
+        data, finances = await self.save_told_finances(fields)
+        if finances.missing():
+            return summary(data)
+        return await self._with_recheck(data)
+
+    async def save_told_finances(
+        self, fields: Mapping[str, object]
+    ) -> tuple[dict[str, object], Finances]:
+        """Saves the figures the person told, and the check's ceiling, which they derive once none
+        is missing. Returns what the model reads of them, and the finances."""
         try:
             check, finances = await save_finances(self._check_id, self._user_id, fields, self._deps)
         except FinancesError as error:
@@ -1235,9 +2121,7 @@ class CheckTools:
             "payment_ceiling": check.payment_ceiling,
             "ceiling_source": check.ceiling_source,
         }
-        if finances.missing():
-            return summary(data)
-        return await self._with_recheck(data)
+        return data, finances
 
     async def save_examples(self) -> str:
         """Saves every example track the engine suggests for the check's loan amount and term, in
@@ -1253,10 +2137,13 @@ class CheckTools:
                 "the check has no term yet, and the examples are priced for its term; show the "
                 "term card with ask_term and save the examples once the person confirms it"
             )
-        if any(
-            option.source == "offer" and option.principal == amount
-            for option in await self._deps.options.list(self._check_id)
-        ) or await self._deps.awaiting.list(self._check_id):
+        if (
+            any(
+                option.source == "offer" and option.principal == amount
+                for option in await self._options()
+            )
+            or await self._awaiting_offers()
+        ):
             raise ToolError(_EXAMPLES_REFUSED)
         try:
             tracks = await self._deps.engine.suggest(
@@ -1267,660 +2154,40 @@ class CheckTools:
                 f"The engine refused to suggest the examples: {error}; no example was saved"
             ) from None
         loans = [{"tracks": [track]} for track in tracks]
-        saved = await self._save_options(loans, "example", None, None, None)
+        priced = await self._priced_options(loans, "example", None, None, None)
+        saved = await self._saved_figures(await self._write_options(priced))
         return summary(
             {f"example {number}": _inline(option) for number, option in enumerate(saved, start=1)}
         )
-
-    async def save_offer(
-        self,
-        tracks: Sequence[Mapping[str, object]],
-        lender: str | None = None,
-        offer_date: str | None = None,
-        max_term_months: int | None = None,
-        replaces: Sequence[str] = (),
-    ) -> str:
-        """Saves each track a lender offered as an option of its own, for the whole loan amount:
-        the tracks of an offer are alternatives the person chooses between, and the engine
-        prices a loan of one track. replaces names the saved offers the tracks correct, which
-        leave the check as the tracks are saved; a correction of the existing loan stays it."""
-        if not tracks:
-            raise ToolError("tracks is empty; list every track the offer names")
-        for later, track in enumerate(tracks):
-            if track in tracks[:later]:
-                raise ToolError(
-                    f"tracks[{later}] repeats tracks[{tracks.index(track)}]; list each track once"
-                )
-        loans = [{"tracks": [track]} for track in tracks]
-        saved = await self._save_options(
-            loans, "offer", lender, offer_date, max_term_months, replaces=replaces
-        )
-        # An offer whose longest term is below the check's was priced at that longest term, so
-        # it is not an option for the check's term: it waits for its lender's answer on it.
-        term_months = _require_loan(await self._check(), "save_offer").term_months
-        ids = [option["option_id"] for option in saved]
-        shorter = [
-            option
-            for option in await self._deps.options.list(self._check_id)
-            if option.id in ids and not option.for_term(term_months)
-        ]
-        if shorter:
-            awaiting = [await self._awaiting_of(option) for option in shorter]
-            await self._remove_offers([offer.id for offer in awaiting], withdraw=False)
-            await self._await_lenders(awaiting)
-            return READING_ON_SCREEN
-        lines: dict[str, object] = {
-            f"track {number}": _inline(option) for number, option in enumerate(saved, start=1)
-        }
-        return summary({**lines, "next_step": _RECOMMENDED_NEXT})
-
-    async def save_form_offer(
-        self,
-        lender: str,
-        tracks: Sequence[Mapping[str, object]],
-        max_term_months: int,
-        method: str,
-        grace_months: int,
-    ) -> tuple[dict[str, object], str]:
-        """Saves an offer the page's form sent as fields: each track is rate_kind, rate (the annual
-        percent of a fixed track, the margin over prime of a prime one) and cpi_linked. The form
-        leaves the term open up to max_term_months, so every track borrows the check's loan
-        amount at its confirmed term, repaid by the method the form asked for, as the model saves
-        a typed offer of that shape. The form's balloon is the whole loan amount, and the first
-        grace_months of the term pay the interest alone. Returns the save_offer arguments the
-        save amounts to and the result save_offer gave, for the model's conversation to record as
-        its own call."""
-        check = _require_loan(await self._check(), "save_offer")
-        amount = check.loan.amount
-        if check.term_months is None:
-            raise ToolError("the check has no confirmed term; an offer is priced at it")
-        structure: dict[str, object] = {"method": method}
-        if method == "balloon":
-            structure["balloon_amount"] = str(amount)
-        if grace_months > 0:
-            structure["grace_months"] = grace_months
-        loan_tracks = [
-            {
-                "principal": str(amount),
-                "term_months": min(check.term_months, max_term_months),
-                "rate_kind": track["rate_kind"],
-                ("prime_spread" if track["rate_kind"] == "prime" else "annual_rate"): track["rate"],
-                "cpi_linked": track["cpi_linked"],
-                **structure,
-            }
-            for track in tracks
-        ]
-        result = await self.save_offer(loan_tracks, lender, max_term_months=max_term_months)
-        arguments: dict[str, object] = {
-            "tracks": loan_tracks,
-            "lender": lender,
-            "max_term_months": max_term_months,
-        }
-        return arguments, result
-
-    async def read_offer(
-        self,
-        lender: str | None,
-        amount: object | None,
-        term_months: int | None,
-        stated_rate: object | None,
-        monthly_payment: object | None,
-        type_words: Sequence[TypeWord],
-        awaiting_id: str | None,
-    ) -> str:
-        """Reads an offer described in words back as the loan it means. With awaiting_id it
-        starts from that awaiting offer: an argument given replaces its value and the type words
-        add to its own. The readings are priced on the amount and term the lender quoted, since
-        the payment belongs to them; a saved offer borrows the check's loan amount. Everything is
-        checked before anything is saved. An awaiting offer with a balloon or a grace period is
-        refused, since every reading is of equal payments."""
-        check = _require_loan(await self._check(), "read_offer")
-        loan = check.loan
-        stored = None if awaiting_id is None else await self._awaiting_offer(awaiting_id)
-        if stored is not None and _awaits_balloon_or_grace(stored):
-            raise ToolError(
-                f"awaiting offer {stored.id} is not read again: {AWAITING_STRUCTURE_CORRECTION}"
-            )
-        base = (
-            _Quote(None, loan.amount, check.term_months, None, None, ())
-            if stored is None
-            else _quote_of(stored)
-        )
-        quote = _Quote(
-            base.lender if lender is None else lender,
-            base.amount if amount is None else decimal_argument("amount", amount),
-            base.term_months if term_months is None else term_months,
-            (
-                base.stated_rate
-                if stated_rate is None
-                else decimal_argument("stated_rate", stated_rate)
-            ),
-            (
-                base.monthly_payment
-                if monthly_payment is None
-                else decimal_argument("monthly_payment", monthly_payment)
-            ),
-            tuple(dict.fromkeys([*base.type_words, *type_words])),
-        )
-        require_named_lender(quote.lender)
-        if quote.lender is None:
-            raise ToolError(
-                "lender is missing; ask the person who made the offer, then call read_offer again"
-            )
-        if quote.term_months is None:
-            raise ToolError(
-                "the offer's term is unknown and the check has none; ask the person for the "
-                "number of months, then call read_offer again"
-            )
-        if quote.stated_rate is None and quote.monthly_payment is None:
-            raise ToolError(
-                "the offer states neither a number nor a monthly payment, so nothing can be read "
-                "back; open the offer form with ask_offer"
-            )
-        if stored is None:
-            await self._refuse_awaiting_again(quote)
-        try:
-            priced = await self._deps.engine.offer_readings(
-                quote.amount,
-                quote.term_months,
-                quote.stated_rate,
-                quote.monthly_payment,
-                prime_total="prime" in quote.type_words,
-                mortgage=loan.mortgage,
-            )
-        except EngineError as error:
-            raise ToolError(
-                f"The engine refused the offer: {error}; correct it and call read_offer again"
-            ) from None
-        decision = decide(priced, quote.stated_rate, quote.monthly_payment, quote.type_words)
-        if decision.outcome == "unrecognized":
-            await self._deps.sink.emit(self._check_id, OFFER_UNRECOGNIZED, {"lender": quote.lender})
-            return READING_ON_SCREEN
-        # The analyzer compares single loans of the check's amount and term, and a lender who
-        # quoted less, or another term, may not lend that, so such an offer waits for the
-        # lender's answer even when identified.
-        max_term_months = None if stored is None else stored.max_term_months
-        covers = quote_covers(
-            quote.amount, quote.term_months, max_term_months, loan.amount, check.term_months
-        )
-        if decision.outcome == "awaiting" or not covers:
-            offer = AwaitingOffer(
-                id=self._deps.new_id() if stored is None else stored.id,
-                check_id=self._check_id,
-                lender=quote.lender,
-                amount=quote.amount,
-                term_months=quote.term_months,
-                max_term_months=max_term_months,
-                stated_rate=quote.stated_rate,
-                monthly_payment=quote.monthly_payment,
-                payment_rate=priced.payment_rate,
-                type_words=quote.type_words,
-                readings=decision.readings,
-                likely=decision.likely,
-                prime=priced.prime,
-                rate_as_of=priced.rate_as_of,
-                created_at=self._deps.clock() if stored is None else stored.created_at,
-            )
-            await self._deps.awaiting.save(offer)
-            await self._remove_examples(await self._deps.options.list(self._check_id))
-            await self._deps.sink.emit(
-                self._check_id,
-                OFFER_AWAITING,
-                {**_awaiting_data(offer), "identified": decision.outcome == "identified"},
-            )
-            return READING_ON_SCREEN
-        (reading,) = decision.readings
-        assert quote.monthly_payment is not None, "only a quoted payment identifies an offer"
-        saved = await self._save_reading(
-            reading,
-            quote.lender,
-            quote.term_months if check.term_months is None else check.term_months,
-            max_term_months,
-            None if stored is None else stored.id,
-        )
-        if stored is not None:
-            await self._settle(stored.id, reading)
-        await self._deps.sink.emit(
-            self._check_id,
-            OFFER_IDENTIFIED,
-            {
-                "option_id": saved["option_id"],
-                "lender": quote.lender,
-                "reading": reading.to_json(),
-                "prime": str(priced.prime),
-                "rate_as_of": priced.rate_as_of.isoformat(),
-                "monthly_payment": str(quote.monthly_payment),
-                "quoted_amount": str(quote.amount),
-                "loan_amount": str(loan.amount),
-            },
-        )
-        return summary(
-            {
-                **saved,
-                "next_step": "the person's screen shows how the offer was identified, so do not "
-                f"repeat it; {_RECOMMENDED_NEXT}",
-            }
-        )
-
-    async def confirm_reading(self, awaiting_id: str, kind: ReadingKind) -> None:
-        """Saves the reading the person chose on an awaiting offer's card as the offer; an offer
-        whose quote does not cover the check is refused, since it is saved only through its
-        lender's answer. AwaitingOfferNotFoundError propagates for an offer the check does not
-        hold."""
-        offer = await self._deps.awaiting.get(self._check_id, awaiting_id)
-        check = _require_loan(await self._check(), "the offer")
-        loan = check.loan
-        if not offer.covers(loan.amount, check.term_months):
-            raise ToolError(
-                f"awaiting offer {awaiting_id} is quoted for {_quoted(offer)}, and the check is "
-                f"for {_asked(loan.amount, check.term_months)}; answer its lender's question "
-                "instead"
-            )
-        reading = _held_reading(offer, kind)
-        await self._save_reading(*_saved_as(reading, offer, check))
-        await self._settle(offer.id, reading)
-
-    async def answer_amount(self, awaiting_id: str, covers: bool, kind: ReadingKind | None) -> str:
-        """The lender's answer to an offer whose quote does not cover the check, less than its
-        loan or another term than its own: covers saves its reading, the chosen kind or the only
-        one it holds, as an offer of the loan amount for the check's term on the same terms;
-        otherwise the offer leaves the check. The answer is the lender's for its whole offer, so
-        it settles the same way every other track of that offer still awaiting it: an awaiting
-        offer of the same lender, quoted amount and term with its one reading known.
-        AwaitingOfferNotFoundError propagates for an offer the check does not hold."""
-        offer = await self._deps.awaiting.get(self._check_id, awaiting_id)
-        check = _require_loan(await self._check(), "the offer")
-        loan = check.loan
-        if offer.covers(loan.amount, check.term_months):
-            correction = (
-                AWAITING_STRUCTURE_CORRECTION
-                if _awaits_balloon_or_grace(offer)
-                else "a later detail of it goes to read_offer with its awaiting_id"
-            )
-            raise ToolError(
-                f"awaiting offer {awaiting_id} is quoted for {_quoted(offer)}, which covers the "
-                f"check's {_asked(loan.amount, check.term_months)}, so it has no question for "
-                f"its lender; {correction}"
-            )
-        tracks = [
-            held
-            for held in await self._deps.awaiting.list(self._check_id)
-            if held.id != offer.id
-            and held.lender == offer.lender
-            and held.amount == offer.amount
-            and held.term_months == offer.term_months
-            and held.max_term_months == offer.max_term_months
-            and len(held.readings) == 1
-        ]
-        if not covers:
-            for declined in [offer, *tracks]:
-                await self._deps.awaiting.remove(self._check_id, declined.id)
-                await self._emit_dropped(_dropped_awaiting(declined, None), check.term_months)
-            return DROPPED_ON_SCREEN
-        if kind is None:
-            if len(offer.readings) > 1:
-                held = ", ".join(reading.kind for reading in offer.readings)
-                raise ToolError(
-                    f"awaiting offer {awaiting_id} still leaves its type open between {held}; "
-                    "pass the reading the person said the lender meant, or ask them"
-                )
-            (reading,) = offer.readings
-        else:
-            reading = _held_reading(offer, kind)
-        saved = await self._save_reading(*_saved_as(reading, offer, check))
-        await self._settle(offer.id, reading)
-        for track in tracks:
-            (only,) = track.readings
-            await self._save_reading(*_saved_as(only, track, check))
-            await self._settle(track.id, only)
-        return summary({**saved, "next_step": _RECOMMENDED_NEXT})
-
-    async def _emit_dropped(self, dropped: DroppedOffer, term_months: int | None) -> None:
-        """Tells the page that the offer left the check, whose term is term_months. The grace
-        period is in the event only when it is the reason."""
-        loan = _require_loan(await self._check(), "the offer").loan
-        data: dict[str, object] = {
-            "awaiting_id": dropped.id,
-            "lender": dropped.lender,
-            "quoted_amount": str(dropped.amount),
-            "loan_amount": str(loan.amount),
-            "quoted_term_months": dropped.term_months,
-            "max_term_months": dropped.max_term_months,
-            "term_months": term_months,
-        }
-        if dropped.grace_months is not None:
-            data["grace_months"] = dropped.grace_months
-        await self._deps.sink.emit(self._check_id, OFFER_DROPPED, data)
 
     async def answer_offer_amount(
         self, awaiting_id: str, covers: bool, kind: ReadingKind | None
     ) -> str:
         """answer_amount for the model, whose unknown awaiting id is a refusal it can act on."""
-        await self._awaiting_offer(awaiting_id)
+        await self.awaiting_offer(awaiting_id)
         return await self.answer_amount(awaiting_id, covers, kind)
 
-    async def _awaiting_offer(self, awaiting_id: str) -> AwaitingOffer:
-        """The awaiting offer the model names; the refusal of an id the check does not hold says
-        which ones it holds, since an offer the person answered on the screen no longer awaits:
-        it is a saved option or left the check."""
-        try:
-            return await self._deps.awaiting.get(self._check_id, awaiting_id)
-        except AwaitingOfferNotFoundError:
-            held = [offer.id for offer in await self._deps.awaiting.list(self._check_id)]
-            raise ToolError(
-                f"this check holds no awaiting offer {awaiting_id!r}; the offers awaiting their "
-                f"lenders are: {', '.join(held) if held else 'none'}. An offer the person answered "
-                "on the screen no longer awaits: it is among the saved options, or it left the "
-                "check. A new offer the person describes goes to read_offer without awaiting_id, "
-                "or to save_offer when it has a balloon or a grace period"
-            ) from None
+    async def _write_options(self, options: PricedOptions) -> list[Option]:
+        """On a check with no term, the term of a lender's offer becomes the check's confirmed
+        term, since the offer form prices a new offer at it, as the term card would confirm it;
+        the person's existing loan confirms none. Tracks of one offer priced together each carry
+        that term, and the first one saved confirms it."""
+        held = await super()._write_options(options)
+        check = _require_loan(await self._check(), "the offer")
+        if options.first_term is not None and check.term_months is None:
+            await self.save_term(options.first_term)
+        return held
 
-    async def _refuse_awaiting_offer(
-        self,
-        track: Mapping[str, object],
-        lender: str | None,
-        check: LoanCheck,
-        amount: Decimal,
-        where: str,
-    ) -> None:
-        """Refuses saving, as an offer of the check, the track of an offer that awaits its
-        lender's answer on the check's loan amount and term: only the lender's yes saves it. A
-        save is always at the check's amount and term, so the track is told by its rate."""
-        for offer in await self._deps.awaiting.list(self._check_id):
-            if offer.covers(amount, check.term_months) or not _same_lender(offer.lender, lender):
-                continue
-            if any(_same_rate(reading.track, track) for reading in offer.readings):
-                raise ToolError(
-                    f"{where}this is {offer.lender}'s offer of {_quoted(offer)}, awaiting "
-                    f"{offer.id}: the person's screen asks whether the lender lends "
-                    f"{_asked(amount, check.term_months)} on the same terms. Save it only through "
-                    "answer_offer_amount, once the person tells the lender's answer"
-                )
-
-    async def _refuse_awaiting_again(self, quote: _Quote) -> None:
-        """Refuses a new offer equal to an awaiting one in all it quotes but its type words,
-        which a later message about the same offer adds."""
-        wordless = replace(quote, type_words=())
-        for offer in await self._deps.awaiting.list(self._check_id):
-            if replace(_quote_of(offer), type_words=()) == wordless:
-                correction = (
-                    AWAITING_STRUCTURE_CORRECTION
-                    if _awaits_balloon_or_grace(offer)
-                    else f"to change it, call read_offer with awaiting_id {offer.id}"
-                )
-                raise ToolError(
-                    f"this offer is already awaiting its lender as {offer.id}; {correction}"
-                )
-
-    async def _save_reading(
-        self,
-        reading: Reading,
-        lender: str,
-        term_months: int,
-        max_term_months: int | None,
-        awaiting_id: str | None,
-    ) -> dict[str, object]:
-        """Saves the reading's track as a real offer of the check's loan amount at term_months,
-        the check's term once it has one, with the longest term its lender allows, removing the
-        check's examples; the offer of an awaiting one keeps its id."""
-        amount = _require_loan(await self._check(), "the offer").loan.amount
-        track = {**_at_amount(reading.track, amount), "term_months": term_months}
-        (saved,) = await self._save_options(
-            [{"tracks": [track]}],
-            "offer",
-            lender,
-            None,
-            max_term_months,
-            confirmed_reading=True,
-            option_id=awaiting_id,
-        )
-        return saved
-
-    async def _settle(self, awaiting_id: str, reading: Reading) -> None:
-        await self._deps.awaiting.remove(self._check_id, awaiting_id)
-        await self._deps.sink.emit(
-            self._check_id,
-            OFFER_SETTLED,
-            {"awaiting_id": awaiting_id, "kind": reading.kind, "reading": reading.to_json()},
-        )
-
-    async def _save_options(
-        self,
-        loans: Sequence[Mapping[str, object]],
-        source: OptionSource,
-        lender: str | None,
-        offer_date: str | None,
-        max_term_months: int | None,
-        *,
-        confirmed_reading: bool = False,
-        option_id: str | None = None,
-        replaces: Sequence[str] = (),
-        existing: bool = False,
-        simulations: Sequence[Simulation] = (),
-    ) -> list[dict[str, object]]:
-        """Prices every loan before saving any, so a refusal of one saves none of them. replaces
-        names the saved offers the loans correct: they leave the check, with a recommendation
-        that names one, once every loan is priced, so a refusal removes none. Each loan is
-        refused when it borrows other than the check's loan amount, when an offer is the track of
-        one awaiting its lender's answer on the loan amount (unless confirmed_reading says the save
-        is a reading the person or the lender confirmed), when an offer that leaves its term open
-        is not at the term _offer_term gives, when an offer of a fixed term is not at the check's
-        term, and, for an offer, when an option of the same terms and figures is already saved; an
-        example already saved is kept in place of the new one, since the model does not choose
-        the examples, and so is an offer already saved that a confirmed reading amounts to.
-        Returns each option's id, figures and comparisons with the options of its term, an
-        example's after its track. option_id names the one loan's option when it continues an
-        offer the check knew by that id, so the model's id for an offer holds through its waits;
-        new options get new ids. existing marks the options as the person's existing loan, as
-        does replacing it, the correction taking its change month when it states none; the
-        existing loan is one track, so its correction is one loan replacing it alone.
-        simulations, when given, are the loans' prices taken before the call, one per loan: they
-        replace the pricing alone, and every other refusal above still applies. On a check with
-        no term, the term of a lender's offer becomes the check's confirmed term; the person's
-        existing loan confirms none."""
-        assert option_id is None or len(loans) == 1, "an id names one option"
-        assert not simulations or len(simulations) == len(loans), "one price per loan"
-        tool = "save_offer" if source == "offer" else "save_examples"
-        require_named_lender(lender)
-        offered = None if offer_date is None else _offer_date(offer_date)
-        check = _require_loan(await self._check(), tool)
-        requested = check.loan
-        held = await self._deps.options.list(self._check_id)
-        replaced = _replaced_offers(held, replaces)
-        corrected = [option for option in replaced if option.existing]
-        if len(corrected) > 1:
-            raise ToolError(
-                f"replaces names {', '.join(option.id for option in corrected)}, each marked as "
-                "the person's existing loan; a correction replaces one existing loan, so name "
-                "only the one the person corrects"
-            )
-        if corrected and len(loans) > 1:
-            raise ToolError(
-                f"replaces names {corrected[0].id}, the person's existing loan, and the existing "
-                "loan is one track: pass only its corrected track, and save any other track "
-                "with no replaces"
-            )
-        if corrected:
-            (loaded,) = corrected
-            existing = True
-            loans = [_keeping_rate_change(loan, loaded) for loan in loans]
-        kept = [option for option in held if option not in replaced]
-        priced: list[tuple[Option, Simulation]] = []
-        for index, loan in enumerate(_as_the_checks_loan(loans, requested)):
-            where = f"tracks[{index}]: " if source == "offer" else f"example {index + 1}: "
-            try:
-                simulation = (
-                    simulations[index] if simulations else await self._deps.engine.simulate(loan)
-                )
-            except EngineError as error:
-                remedy = (
-                    f"correct it and call {tool} again"
-                    if source == "offer"
-                    else "no example was saved"
-                )
-                raise ToolError(f"{where}The engine refused the loan: {error}; {remedy}") from None
-            principal = _principal(loan)
-            if principal != requested.amount:
-                raise ToolError(
-                    f"{where}this loan borrows {principal}, not the check's loan amount of "
-                    f"{requested.amount}; save it with a principal of {requested.amount}. If the "
-                    "person wants another amount, call set_loan first"
-                )
-            if max_term_months is not None:
-                term = await self._offer_term(check, loan, max_term_months)
-                (track,) = cast(list[Mapping[str, object]], loan["tracks"])
-                if track["term_months"] != term:
-                    raise ToolError(
-                        f"{where}this offer allows up to {max_term_months} months and the term "
-                        f"to save is {term}; save it with term_months {term}. If the person "
-                        "chose this term themselves, omit max_term_months"
-                    )
-            if source == "offer" and max_term_months is None and check.term_months is not None:
-                (track,) = cast(list[Mapping[str, object]], loan["tracks"])
-                if track["term_months"] != check.term_months:
-                    if grace_months_of(track) >= check.term_months:
-                        remedy = (
-                            f"This offer has a grace period of {grace_months_of(track)} months: "
-                            f"{_GRACE_REACHES_TERM}. Put no question to its lender: tell the "
-                            "person why in one sentence, and that a longer term for the check "
-                            "lets it be compared"
-                        )
-                    elif _has_balloon_or_grace(track):
-                        remedy = (
-                            "This offer has a balloon or a grace period: ask the person whether "
-                            f"the lender gives it for {check.term_months} months, and save it "
-                            f"with term_months {check.term_months} only on a yes"
-                        )
-                    else:
-                        remedy = (
-                            "An offer its lender quoted for another term goes to read_offer with "
-                            "that term, and waits for the lender's answer on the check's term"
-                        )
-                    raise ToolError(
-                        f"{where}this offer runs for {track['term_months']} months and the check "
-                        f"is for {check.term_months}: options of different terms are never "
-                        f"compared. {remedy}"
-                    )
-            option = Option(
-                id=self._deps.new_id() if option_id is None else option_id,
-                check_id=self._check_id,
-                loan=loan,
-                source=source,
-                lender=lender,
-                offer_date=offered,
-                max_term_months=max_term_months,
-                summary=simulation.figures,
-                created_at=self._deps.clock(),
-                existing=existing,
-            )
-            if source == "offer" and not confirmed_reading:
-                (track,) = cast(list[Mapping[str, object]], loan["tracks"])
-                await self._refuse_awaiting_offer(track, lender, check, requested.amount, where)
-            same = next((other for other in kept if _same_option(other, option)), None)
-            if same is not None and source == "offer" and not confirmed_reading:
-                raise ToolError(
-                    f"{where}this option is already saved as option {same.id}, with the "
-                    "same figures; use that option rather than saving it again"
-                )
-            priced.append((option if same is None else same, simulation))
-        if replaced:
-            await self._remove_options([option.id for option in replaced], OPTIONS_REMOVED)
-        for option, simulation in priced:
-            if option in kept:
-                continue
-            await self._deps.options.add(option)
-            await self._deps.sink.emit(
-                self._check_id,
-                OPTION_SAVED,
-                {**_option_data(option), "result": simulation.structured},
-            )
-        if source == "offer":
-            await self._remove_examples(kept)
-        if source == "offer" and not existing and check.term_months is None:
-            # The offer form prices a new offer at the check's term, so the first offer's term
-            # becomes the check's, as the term card would confirm it.
-            (first_term,) = {months for option, _ in priced for months in _terms(option)}
-            assert isinstance(first_term, int), "a track's term is a whole number of months"
-            await self.save_term(first_term)
-        every = await self._deps.options.list(self._check_id)
-        saved = []
-        for option, _ in priced:
-            figures = {
-                **({"track": track_text(option)} if source == "example" else {}),
-                "option_id": option.id,
-                **_money_figures(option),
-                "price": price_text(option),
-            }
-            comparisons = [
-                _comparison(option, other)
-                for other in every
-                if other.id != option.id and _terms(other) == _terms(option)
-            ]
-            if comparisons:
-                figures["compared"] = "; ".join(comparisons)
-            saved.append(figures)
-        return saved
-
-    async def _remove_examples(self, options: Iterable[Option]) -> None:
-        """A real offer replaces the check's examples: they leave its options, and a
-        recommendation that names one leaves with them, so no comparison, recommendation or
-        remedy measures an offer against an example."""
-        removed = [option.id for option in options if option.source == "example"]
-        if removed:
-            await self._remove_options(removed, EXAMPLES_REMOVED)
-
-    async def _remove_options(self, removed: Sequence[str], event: str) -> None:
-        """Removes the options from the check, and its recommendation when it names one of
-        them, then tells the page under the event given. The recommendation goes first, so a
-        failure between the two never leaves it naming a removed option."""
+    async def _withdraw_recommendation(self, removed: Sequence[str], *, changed: bool) -> bool:
+        """Removes the check's recommendation when it names an option about to be removed, or when
+        changed says the check changed under it. Returns whether it did."""
         recommendation = await self._deps.recommendations.latest(self._check_id)
-        names_removed = recommendation is not None and any(
-            option_id in removed
-            for option_id in (
-                recommendation.preferred_option_id,
-                recommendation.alternative_option_id,
-            )
+        withdrawn = recommendation is not None and (
+            changed or any(named in removed for named in recommendation.named_option_ids)
         )
-        if names_removed:
+        if withdrawn:
             await self._deps.recommendations.remove(self._check_id)
-        await self._deps.options.remove(self._check_id, removed)
-        await self._deps.sink.emit(
-            self._check_id,
-            event,
-            {"option_ids": list(removed), "recommendation_removed": names_removed},
-        )
-
-    async def _offer_term(
-        self, check: LoanCheck, loan: Mapping[str, object], max_term_months: int
-    ) -> int:
-        """An offer that leaves the term open is priced at the check's confirmed term, or at the
-        offer's maximum when that is shorter. Before a term is confirmed it takes the term the
-        engine's search over its own track gives: without a ceiling the shortest whose first
-        payment is under the target, with one the shortest that fits it, else the longest. A
-        balloon on the whole loan pays the same each month at any term, so it takes its longest
-        with no search. The simulation already refused a loan of several tracks."""
-        if check.term_months is not None:
-            return min(check.term_months, max_term_months)
-        ceiling = check.payment_ceiling
-        (track,) = cast(list[Mapping[str, object]], loan["tracks"])
-        if _whole_balloon(track):
-            return max_term_months
-        longest = {**track, "term_months": max_term_months}
-        engine = self._deps.engine
-        try:
-            if ceiling is None:
-                proposed = await engine.propose_offer_term(longest, FIRST_PAYMENT_TARGET)
-                term = proposed.term_months
-            elif ceiling == 0:
-                # No term fits a zero ceiling, and the engine's search takes a positive one.
-                term = max_term_months
-            else:
-                term = (await engine.offer_term(longest, ceiling)).term_months
-        except EngineError as error:
-            raise ToolError(
-                f"The engine refused the offer: {error}; correct it and call save_offer again"
-            ) from None
-        return term
+        return withdrawn
 
     async def ask(self, question: Mapping[str, object], lead_in: str | None) -> str:
         choices = question["choices"]
@@ -1929,6 +2196,9 @@ class CheckTools:
         _require_hebrew("text", question["text"])
         for choice in choices or []:
             _require_hebrew("choices", choice)
+        check = await self._check()
+        if question["offer_clone"] and isinstance(check, RollingCheck):
+            raise ToolError("a rolling check is not cloned; do what the person asked in this check")
         if (
             question["offer_clone"]
             and await self._deps.recommendations.latest(self._check_id) is None
@@ -1938,7 +2208,6 @@ class CheckTools:
                 "yet, so do what the person asked in this check"
             )
         field = question["field"]
-        check = await self._check()
         if isinstance(check, MortgageFolder) and field in LOAN_FIELDS:
             raise ToolError(FOLDER_HOLDS_NO_LOAN)
         known = _known_fields(check, await self._deps.finances.get(self._user_id))
@@ -1961,11 +2230,28 @@ class CheckTools:
         check = await self._check()
         term_months = check.term_months if isinstance(check, LoanCheck) else None
         # An example of a term the check has left stays saved; the table compares one term.
-        options = [
-            option
-            for option in await self._deps.options.list(self._check_id)
-            if option.for_term(term_months)
-        ]
+        options = [option for option in await self._options() if option.for_term(term_months)]
+        shown = await self.put_scenario(
+            options, cpi_per_year, prime_per_year, cpi_like_last_years, prime_like_last_years
+        )
+        recommendation = await self._deps.recommendations.latest(self._check_id)
+        preferred = None if recommendation is None else recommendation.preferred_option_id
+        kind = "example" if shown.cheapest.source == "example" else "offer"
+        return (
+            f"{shown.where} {shown.leader(preferred)} Reply with one sentence only: that {kind} "
+            f"is preferred in this scenario, {SCENARIO_REASON}"
+        )
+
+    async def put_scenario(
+        self,
+        options: Sequence[Option],
+        cpi_per_year: str | None,
+        prime_per_year: str | None,
+        cpi_like_last_years: int | None,
+        prime_like_last_years: int | None,
+    ) -> "ShownScenario":
+        """Prices the options on the scenario and puts their table, or the way to the same table
+        shown before, on the person's screen."""
         if not options:
             raise ToolError(
                 "the check has no saved option to price on a scenario yet; ask the person for an "
@@ -2016,29 +2302,11 @@ class CheckTools:
         else:
             await self._deps.sink.emit(self._check_id, SCENARIO_SHOWN, {**title, "rows": rows})
             where = "is on the person's screen under a title naming the scenario"
-        # The figures stay off the model's result: the table shows them, and a model that has
-        # them recites them.
-        cheapest, on, today = min(priced, key=lambda row: row[1].total_paid)
-        kind = "example" if cheapest.source == "example" else "offer"
-        examples = (
-            " The rows are examples, not offers the person received: write הדוגמא, never ההצעה."
-            if kind == "example"
-            else ""
-        )
-        recommendation = await self._deps.recommendations.latest(self._check_id)
-        still = (
-            " It is the option the recommendation prefers today: write עדיין מועדפת."
-            if recommendation is not None and recommendation.preferred_option_id == cheapest.id
-            else ""
-        )
-        return (
+        return ShownScenario(
             f"The table of every option on the scenario of the CPI rising {chosen.cpi_per_year}% "
-            f"a year and prime {chosen.prime_per_year} points a year {where}. The cheapest on "
-            f"the scenario: {scenario_outcome(rows)}. Its track: {track_text(cheapest)}. "
-            f"{_scenario_effect(cheapest, on, today)}.{examples}{still} Reply with one sentence "
-            f"only: that {kind} is preferred in this scenario, slightly when the gap is במקצת, and "
-            "why, from the effect stated here alone, with both yearly figures when it gives two; "
-            "give no other reason. The screen offers the next simulation itself."
+            f"a year and prime {chosen.prime_per_year} points a year {where}.",
+            priced,
+            rows,
         )
 
     async def schedule_table(self, option_id: str) -> dict[str, object]:
@@ -2084,7 +2352,9 @@ class CheckTools:
         """Puts on the person's screen where the check stands. The event holds no data: the page
         composes the status from the check's events up to it, words it and names the next step,
         so the model writes nothing beside it."""
-        _require_loan(await self._check(), "show_status")
+        check = await self._check()
+        if not isinstance(check, RollingCheck):
+            _require_loan(check, "show_status")
         await self._deps.sink.emit(self._check_id, STATUS_SHOWN, {})
         return STATUS_ON_SCREEN
 
@@ -2395,7 +2665,7 @@ class CheckTools:
         not a mortgage folder, and a folder before its tracks are loaded, which has no plan to
         hold the ceiling."""
         folder = _require_folder(await self._check(), _holds_no_tracks("set_mortgage_ceiling"))
-        ceiling = _ceiling(amount)
+        ceiling = ceiling_argument(amount)
         tracks = await open_tracks(folder, self._deps)
         if not tracks:
             raise ToolError(
@@ -2585,14 +2855,16 @@ class CheckTools:
         tools = CheckTools(self._user_id, check_id, self._deps)
         await tools.set_loan(MORTGAGE_PURPOSE, str(track.amount), mortgage=True)
         await tools.save_term(track.term_months)
-        await tools._save_options(
-            [{"tracks": [track.track]}],
-            "offer",
-            track.lender,
-            None,
-            None,
-            existing=True,
-            simulations=[simulation],
+        await tools._write_options(
+            await tools._priced_options(
+                [{"tracks": [track.track]}],
+                "offer",
+                track.lender,
+                None,
+                None,
+                existing=True,
+                simulations=[simulation],
+            )
         )
         await tools.recommend()
 
@@ -2607,7 +2879,7 @@ class CheckTools:
         options = await self._recommendable(check, loan)
         assert options, "a recommendation is due only while the check holds options to recommend"
         ceiling = check.payment_ceiling
-        fitting = _fitting(options, ceiling)
+        fitting = fitting_options(options, ceiling)
         latest = await self._deps.recommendations.latest(self._check_id)
         chosen = None
         if latest is not None and latest.person_choice is not None:
@@ -2626,8 +2898,7 @@ class CheckTools:
         for one whose highest payment in today's calculation is above the ceiling."""
         check = _require_loan(await self._check(), "a choice of option")
         loan = check.loan
-        if not person_words.strip():
-            raise ToolError("person_words is empty; quote what the person said they choose")
+        words = quoted_choice(person_words)
         option = await self._option("option_id", option_id)
         options = await self._recommendable(check, loan)
         if option.id not in {held.id for held in options}:
@@ -2637,21 +2908,12 @@ class CheckTools:
             )
         ceiling = check.payment_ceiling
         if ceiling is not None and not _fits(option, ceiling):
-            raise ToolError(
-                f"option {option.id} has a highest monthly payment of "
-                f"{option.summary.peak_payment}, above the payment_ceiling of {ceiling}, so it is "
-                "not recommended; tell the person in one sentence, with both amounts, and that a "
-                "higher ceiling would let them choose it"
+            raise choice_above_ceiling(
+                f"option {option.id} has a highest monthly payment",
+                option.summary.peak_payment,
+                ceiling,
             )
-        return await self._present(check, loan, options, option, person_words.strip())
-
-    async def _recommendable(self, check: LoanCheck, loan: LoanRequest) -> list[Option]:
-        """The options a recommendation may name: of the check's loan amount and term."""
-        return [
-            option
-            for option in await self._deps.options.list(self._check_id)
-            if option.principal == loan.amount and option.for_term(check.term_months)
-        ]
+        return await self._present(check, loan, options, option, words)
 
     async def _present(
         self,
@@ -2665,10 +2927,11 @@ class CheckTools:
         fits as the alternative, and returns what the model explains the card from."""
         ceiling = check.payment_ceiling
         alternative = next(
-            (option for option in _fitting(options, ceiling) if option.id != preferred.id), None
+            (option for option in fitting_options(options, ceiling) if option.id != preferred.id),
+            None,
         )
         named = [preferred] if alternative is None else [preferred, alternative]
-        all_options = await self._deps.options.list(self._check_id)
+        all_options = await self._options()
         only_option = not compares_options(
             all_options, [option.id for option in named], check.term_months
         )
@@ -2717,21 +2980,25 @@ class CheckTools:
             "payment_ceiling": ceiling,
             "checked": recommendation.checked,
         }
-        data["preferred_figures"] = _figures(preferred)
+        data["preferred_figures"] = figures_text(preferred)
         data["preferred_price"] = price_text(preferred)
         if alternative is not None:
-            data["alternative_figures"] = _figures(alternative)
+            data["alternative_figures"] = figures_text(alternative)
             data["alternative_price"] = price_text(alternative)
         if only_option:
             data["only_option"] = _ONLY_OPTION
         if previous is not None and previous.preferred_option_id == preferred.id:
             data["preferred_unchanged"] = (
-                _PREFERRED_UNCHANGED if shorter is None else _PREFERRED_UNCHANGED_WITH_CARD
+                PREFERRED_UNCHANGED if shorter is None else _PREFERRED_UNCHANGED_WITH_CARD
             )
         if ceiling is not None and above_ceiling is None:
-            data["preferred_ceiling_margin"] = _margin(preferred, ceiling)
+            data["preferred_ceiling_margin"] = ceiling_margin(
+                preferred.summary.peak_payment, ceiling
+            )
             if alternative is not None:
-                data["alternative_ceiling_margin"] = _margin(alternative, ceiling)
+                data["alternative_ceiling_margin"] = ceiling_margin(
+                    alternative.summary.peak_payment, ceiling
+                )
         if above_ceiling is not None:
             data["next_step"] = above_ceiling
         elif shorter is not None:
@@ -2749,7 +3016,7 @@ class CheckTools:
         amount = check.loan.amount
         options = [
             option
-            for option in await self._deps.options.list(self._check_id)
+            for option in await self._options()
             if option.principal == amount and option.for_term(check.term_months)
         ]
         if not options:
@@ -2776,7 +3043,7 @@ class CheckTools:
         if preferred.source == "offer" and preferred.max_term_months is None:
             return None
         (track,) = cast(list[Mapping[str, object]], preferred.loan["tracks"])
-        if _whole_balloon(track):
+        if whole_balloon(track):
             return None
         from_term = cast(int, track["term_months"])
         found = await self._deps.engine.offer_term(track, ceiling)
@@ -2918,7 +3185,7 @@ class CheckTools:
         balloons = []
         for offer in offers:
             (track,) = cast(list[Mapping[str, object]], offer.loan["tracks"])
-            if _whole_balloon(track):
+            if whole_balloon(track):
                 balloons.append(offer.id)
                 continue
             if offer.max_term_months is None or ceiling == 0:
@@ -2954,8 +3221,19 @@ class CheckTools:
             f"{_PERSON_DECIDES}"
         )
 
-    async def _check(self) -> Check:
-        return await self._deps.checks.get(self._user_id, self._check_id)
+    _figure_missing_step = "open the offer form with ask_offer"
+    _interest_only = False
+    _unread_structures = "a balloon or a grace period"
+
+    def _reads(self, track: Mapping[str, object]) -> bool:
+        return not _has_balloon_or_grace(track)
+
+    def _taken_track(self, track: Mapping[str, object], amount: Decimal) -> Mapping[str, object]:
+        """A loan's offer is priced as quoted."""
+        return track
+
+    def _takes_principal(self, principal: Decimal, loan_amount: Decimal) -> bool:
+        return principal == loan_amount
 
     async def _option(self, argument: str, option_id: str) -> Option:
         """The option the model names; the refusal of an id the check does not hold lists the
@@ -2964,16 +3242,38 @@ class CheckTools:
             return await self._deps.options.get(self._check_id, option_id)
         except KeyError:
             check = _require_loan(await self._check(), "a recommendation")
-            loan = check.loan
-            held = [
-                f"{option.id} ({_inline({'lender': option.lender, 'track': track_text(option)})})"
-                for option in await self._deps.options.list(self._check_id)
-                if option.principal == loan.amount and option.for_term(check.term_months)
-            ]
+            held = option_names(await self._recommendable(check, check.loan))
             raise ToolError(
                 f"{argument}: this check has no option {option_id!r}; the options it can "
-                f"recommend are: {'; '.join(held) if held else 'none'}"
+                f"recommend are: {held}"
             ) from None
+
+
+def option_names(options: Sequence[Option]) -> str:
+    """The options by id, lender and track, as a refusal lists those the model may name."""
+    held = [
+        f"{option.id} ({_inline({'lender': option.lender, 'track': track_text(option)})})"
+        for option in options
+    ]
+    return "; ".join(held) if held else "none"
+
+
+def quoted_choice(person_words: str) -> str:
+    """What the person said when they chose an option; a choice that quotes nothing is refused."""
+    words = person_words.strip()
+    if not words:
+        raise ToolError("person_words is empty; quote what the person said they choose")
+    return words
+
+
+def choice_above_ceiling(chosen: str, payment: Decimal, ceiling: Decimal) -> ToolError:
+    """The refusal of a choice that passes the ceiling. chosen says what the choice is and which
+    payment of it is tested, up to the word before the amount."""
+    return ToolError(
+        f"{chosen} of {payment}, above the payment_ceiling of "
+        f"{ceiling}, so it is not recommended; tell the person in one sentence, with both "
+        "amounts, and that a higher ceiling would let them choose it"
+    )
 
 
 def _refused(error: EngineError) -> SkipReason:
@@ -3166,7 +3466,7 @@ def _all_above_ceiling(ceiling: Decimal | None, nearest: int) -> str:
 def _saved_as(
     reading: Reading, offer: AwaitingOffer, check: LoanCheck
 ) -> tuple[Reading, str, int, int | None, str]:
-    """The arguments of _save_reading for a reading of an awaiting offer. An offer is saved for
+    """The arguments of _priced_reading for a reading of an awaiting offer. An offer is saved for
     the check's term. A lender that answered yes for another term than the one it quoted allows
     both, so the offer is saved as one that leaves its term open up to the longer of the two."""
     term = offer.term_months if check.term_months is None else check.term_months
@@ -3224,7 +3524,7 @@ def _known_fields(check: Check, finances: Finances) -> dict[str, object]:
     """The question fields already answered: by the check, or by the person's finances."""
     if isinstance(check, MortgageFolder):
         return {}
-    assert isinstance(check, NewCheck | LoanCheck)
+    assert isinstance(check, BorrowingCheck)
     known: dict[str, object] = {
         name: value for name, value in asdict(finances).items() if value is not None
     }
@@ -3232,6 +3532,11 @@ def _known_fields(check: Check, finances: Finances) -> dict[str, object]:
         known["amount"] = check.loan.amount
         if check.loan.purpose is not None:
             known["purpose"] = check.loan.purpose
+    if isinstance(check, RollingCheck):
+        known["amount"] = check.plan.borrowed
+        known["own_capital"] = check.plan.own_capital
+        if check.purpose is not None:
+            known["purpose"] = check.purpose
     if check.payment_ceiling is not None:
         known["payment_ceiling"] = check.payment_ceiling
     return known
@@ -3249,7 +3554,7 @@ def _fits(option: Option, ceiling: Decimal) -> bool:
 ENGLISH_WORD = re.compile(r"[A-Za-z]{2,}")
 
 
-def _fitting(options: Iterable[Option], ceiling: Decimal | None) -> list[Option]:
+def fitting_options(options: Iterable[Option], ceiling: Decimal | None) -> list[Option]:
     """The options that fit the ceiling, all of them without one, cheapest in total first."""
     return sorted(
         (option for option in options if ceiling is None or _fits(option, ceiling)),
@@ -3285,18 +3590,18 @@ def _rule_sentence(
     fits = ceiling is None or _fits(preferred, ceiling)
     if only_option:
         if ceiling is None:
-            return _WHY_ONLY
-        return f"{_WHY_ONLY} {_WHY_ONLY_FITS if fits else _WHY_ONLY_ABOVE}"
+            return WHY_ONLY
+        return f"{WHY_ONLY} {_WHY_ONLY_FITS if fits else _WHY_ONLY_ABOVE}"
     if not fits:
         return _WHY_NONE_FITS
     if ceiling is None:
-        return _WHY_CHEAPEST
-    if len(_fitting(options, ceiling)) == 1:
+        return WHY_CHEAPEST
+    if len(fitting_options(options, ceiling)) == 1:
         return _WHY_ONE_FITS
     return _WHY_CHEAPEST_FITTING
 
 
-def _figures(option: Option) -> str:
+def figures_text(option: Option) -> str:
     """The option's term and figures as they stand now, amounts to the shekel, so a reply about
     a recommendation never quotes figures from before a term change."""
     (term,) = set(_terms(option))
@@ -3551,10 +3856,10 @@ def _shorter_term_step(shorter: _ShorterTerm) -> str:
     )
 
 
-def _margin(option: Option, ceiling: Decimal) -> str:
-    """How far the option's highest recurring payment in today's calculation is below the
-    ceiling, in shekels and as a share of the ceiling."""
-    margin = ceiling - option.summary.peak_payment
+def ceiling_margin(payment: Decimal, ceiling: Decimal) -> str:
+    """How far a highest recurring payment in today's calculation is below the ceiling, in
+    shekels and as a share of the ceiling."""
+    margin = ceiling - payment
     share = (margin / ceiling * 100).quantize(Decimal(1), ROUND_HALF_UP)
     return f"{margin.quantize(Decimal(1), ROUND_HALF_UP)} ({share}%)"
 
@@ -3580,7 +3885,7 @@ def _require_hebrew(argument: str, text: object) -> None:
         )
 
 
-def _principal(loan: Mapping[str, object]) -> Decimal:
+def principal_of(loan: Mapping[str, object]) -> Decimal:
     """The loan's total principal; raises ToolError when a track's principal is neither a string
     nor an integer, since a binary float cannot carry money exactly."""
     tracks = loan["tracks"]
@@ -3598,7 +3903,23 @@ def _principal(loan: Mapping[str, object]) -> Decimal:
     return total
 
 
-def _ceiling(amount: object) -> Decimal:
+def goal_argument(purpose: str | None) -> str | None:
+    """The goal trimmed, None when the person named none; one that is blank or longer than
+    PURPOSE_MAX_LENGTH is refused."""
+    if purpose is None:
+        return None
+    goal = purpose.strip()
+    if not goal:
+        raise ToolError("purpose is empty; omit it when the person named no purpose")
+    if len(goal) > PURPOSE_MAX_LENGTH:
+        raise ToolError(
+            f"purpose is longer than {PURPOSE_MAX_LENGTH} characters; shorten it to a "
+            "word or two of the person's, or omit it"
+        )
+    return goal
+
+
+def ceiling_argument(amount: object) -> Decimal:
     ceiling = decimal_argument("payment_ceiling", amount)
     if ceiling <= 0:
         raise ToolError(
@@ -3654,18 +3975,11 @@ def _one_edit_apart(a: str, b: str) -> bool:
     return True
 
 
-def _whole_balloon(track: Mapping[str, object]) -> bool:
-    """Whether the track pays the interest alone each month and all its principal at the end."""
-    return track["method"] == "balloon" and Decimal(str(track["balloon_amount"])) == Decimal(
-        str(track["principal"])
-    )
-
-
 def _at_amount(track: Mapping[str, object], amount: Decimal) -> dict[str, object]:
     """The track borrowing amount: a balloon on the whole principal follows it, and any other
     balloon keeps its sum."""
     moved = {**track, "principal": str(amount)}
-    if _whole_balloon(track):
+    if whole_balloon(track):
         moved["balloon_amount"] = str(amount)
     return moved
 
@@ -3677,7 +3991,7 @@ def _has_balloon_or_grace(track: Mapping[str, object]) -> bool:
 
 def structure_text(track: Mapping[str, object]) -> str | None:
     """The track's balloon or grace period in the words the model reads; None with neither."""
-    if _whole_balloon(track):
+    if whole_balloon(track):
         return "balloon of the whole loan at the end"
     if track["method"] == "balloon":
         return f"balloon of {track['balloon_amount']} at the end"
@@ -3700,7 +4014,7 @@ def _dropped_awaiting(offer: AwaitingOffer, grace_months: int | None) -> Dropped
     )
 
 
-def _dropped_option(offer: Option, track: Mapping[str, object]) -> DroppedOffer:
+def dropped_option(offer: Option, track: Mapping[str, object]) -> DroppedOffer:
     """The saved offer, whose one track is track, as one its grace period takes out."""
     assert offer.lender is not None, "a real offer always names its lender"
     return DroppedOffer(
@@ -3713,8 +4027,16 @@ def _dropped_option(offer: Option, track: Mapping[str, object]) -> DroppedOffer:
     )
 
 
-def _awaits_balloon_or_grace(offer: AwaitingOffer) -> bool:
-    return any(_has_balloon_or_grace(reading.track) for reading in offer.readings)
+def dropped_text(dropped: Sequence[DroppedOffer], term_months: int, *, back: str) -> str:
+    """The offers a grace period took out at the new term, as the model reads them; back says
+    when the person may enter such an offer again."""
+    left = ", ".join(
+        f"{offer.id} ({offer.lender}, grace period of {offer.grace_months} months)"
+        for offer in dropped
+    )
+    return (
+        f"{left}, at the check's term of {term_months} months: {_OFFERS_DROPPED.format(back=back)}"
+    )
 
 
 def _same_rate(a: Mapping[str, object], b: Mapping[str, object]) -> bool:
@@ -3756,6 +4078,62 @@ def _gap(mine: Decimal, theirs: Decimal, share: Decimal, small: str) -> str:
 def _weight(mine: Decimal, theirs: Decimal, share: Decimal, small: str) -> str:
     """Small below the share of the larger figure, clear otherwise."""
     return small if abs(mine - theirs) < share * max(mine, theirs) else "ברור"
+
+
+# How a reply explains the option it calls preferred on a scenario.
+SCENARIO_REASON = (
+    "slightly when the gap is במקצת, and why, from the effect stated here alone, with both yearly "
+    "figures when it gives two; give no other reason. The screen offers the next simulation itself."
+)
+
+
+@dataclass(frozen=True)
+class ShownScenario:
+    """A scenario table on the person's screen, as the model reads it. The figures stay off the
+    model's result: the table shows them, and a model that has them recites them."""
+
+    where: str
+    """The scenario and where its table is."""
+    priced: Sequence[tuple[Option, ScenarioFigures, ScenarioFigures]]
+    """Each option with its figures on the scenario and in today's calculation."""
+    rows: Sequence[Mapping[str, object]]
+    """The table's rows, in the order of priced."""
+
+    @property
+    def _cheapest(self) -> tuple[Option, ScenarioFigures, ScenarioFigures]:
+        return min(self.priced, key=lambda row: row[1].total_paid)
+
+    @property
+    def cheapest(self) -> Option:
+        return self._cheapest[0]
+
+    def of_part(self, part: Part) -> "ShownScenario":
+        """The table's options of one part of a rolling check, whose parts never compete."""
+        kept = [
+            (priced, row)
+            for priced, row in zip(self.priced, self.rows, strict=True)
+            if part_of(priced[0]) == part
+        ]
+        return replace(self, priced=[each for each, _ in kept], rows=[row for _, row in kept])
+
+    def leader(self, preferred_id: str | None) -> str:
+        """The cheapest option on the scenario and what moves its total; preferred_id is the
+        option the recommendation prefers today."""
+        cheapest, on, today = self._cheapest
+        examples = (
+            " The rows are examples, not offers the person received: write הדוגמא, never ההצעה."
+            if cheapest.source == "example"
+            else ""
+        )
+        still = (
+            " It is the option the recommendation prefers today: write עדיין מועדפת."
+            if preferred_id == cheapest.id
+            else ""
+        )
+        return (
+            f"The cheapest on the scenario: {scenario_outcome(self.rows)}. Its track: "
+            f"{track_text(cheapest)}. {_scenario_effect(cheapest, on, today)}.{examples}{still}"
+        )
 
 
 def scenario_outcome(rows: Sequence[Mapping[str, object]]) -> str:
@@ -3893,11 +4271,6 @@ def _money_figures(option: Option) -> dict[str, object]:
     return told
 
 
-def shekels(amount: Decimal) -> Decimal:
-    """The amount to the shekel, as the person reads it."""
-    return amount.quantize(Decimal(1), ROUND_HALF_UP)
-
-
 def _json_ready(values: Mapping[str, object]) -> dict[str, object]:
     return {key: _json_value(value) for key, value in values.items()}
 
@@ -3964,6 +4337,13 @@ async def holds_option(deps: ToolDeps, check_id: str) -> bool:
     if await deps.options.list(check_id):
         return True
     return bool(await deps.awaiting.list(check_id))
+
+
+async def holds_recommendation(deps: ToolDeps, check: Check) -> bool:
+    """The check holds a recommendation of its kind."""
+    if isinstance(check, RollingCheck):
+        return await deps.rolling_recommendations.latest(check.id) is not None
+    return await deps.recommendations.latest(check.id) is not None
 
 
 async def scenario_offer_next(sink: EventSink, check_id: str) -> ScenarioMovement | None:

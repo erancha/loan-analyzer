@@ -31,6 +31,8 @@ AGENT_TABLES = (
     "reminders_sent",
     "mortgage_plans",
     "mortgage_tracks",
+    "rolling_checks",
+    "rolling_recommendations",
 )
 
 

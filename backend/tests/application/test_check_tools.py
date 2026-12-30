@@ -6,7 +6,7 @@ quoted for less than the loan, awaiting the person's answer. The tools that show
 save put a question, an offer form, a term card, a comparison of terms, the check's status, a
 market chart or the options on a scenario on the person's screen."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -38,9 +38,11 @@ from fakes import (
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
+    InMemoryRollingRecommendationRepository,
     RecordedEvent,
     RecordingSink,
     SnapshotTransaction,
+    awaiting_offer,
     engine_fixture,
     folder_of,
     lender_of,
@@ -51,13 +53,11 @@ from fakes import (
 )
 from loan_agent.application.check_tools import (
     _REPRICED,
-    _WHY_CHEAPEST,
     _WHY_CHEAPEST_FITTING,
     _WHY_CHOSEN,
     _WHY_END_SUM,
     _WHY_NONE_FITS,
     _WHY_ONE_FITS,
-    _WHY_ONLY,
     _WHY_ONLY_ABOVE,
     _WHY_ONLY_FITS,
     ASKED_RESULT,
@@ -66,6 +66,8 @@ from loan_agent.application.check_tools import (
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
     TRACKS_ON_SCREEN,
+    WHY_CHEAPEST,
+    WHY_ONLY,
     CheckTools,
     DroppedOffer,
     TermChange,
@@ -76,10 +78,8 @@ from loan_agent.application.check_tools import (
     _compared_terms,
     _comparison,
     _money_figures,
-    _whole_balloon,
     is_mortgage,
     scenario_offer_next,
-    shekels,
     summary,
 )
 from loan_agent.application.loaded_tracks import DEFAULT_LENDER, MAX_TRACKS
@@ -90,6 +90,7 @@ from loan_agent.domain.models import (
     PURPOSE_MAX_LENGTH,
     AwaitingOffer,
     Check,
+    LoanCheck,
     LoanRequest,
     MortgageFolder,
     OfferRates,
@@ -99,11 +100,13 @@ from loan_agent.domain.models import (
     RateAgainstMarket,
     TrackCheck,
     UntilChange,
+    shekels,
 )
 from loan_agent.ports.engine import (
     EngineError,
     OfferTerm,
     PrimeMargin,
+    ProposedTerm,
     ScenarioFigures,
     Simulation,
 )
@@ -186,11 +189,16 @@ class World:
 
 @pytest.fixture
 async def world() -> World:
+    return await new_world()
+
+
+async def new_world() -> World:
     clock = Clock()
     checks = InMemoryCheckRepository()
     options = InMemoryOptionRepository()
     awaiting = InMemoryAwaitingOfferRepository()
     recommendations = InMemoryRecommendationRepository()
+    rolling_recommendations = InMemoryRollingRecommendationRepository()
     plans = InMemoryMortgagePlanRepository(checks)
     engine = FakeLoanEngine()
     sink = RecordingSink()
@@ -202,10 +210,13 @@ async def world() -> World:
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
+        rolling_recommendations=rolling_recommendations,
         plans=plans,
         engine=engine,
         sink=sink,
-        transaction=SnapshotTransaction(checks, options, awaiting, recommendations, plans, sink),
+        transaction=SnapshotTransaction(
+            checks, options, awaiting, recommendations, rolling_recommendations, plans, sink
+        ),
         clock=clock,
         new_id=new_id,
     )
@@ -1004,13 +1015,178 @@ async def test_an_offer_up_to_a_maximum_uses_the_first_payment_search_without_a_
     world.engine.simulations = [PRIME_SIMULATION]
     long_offer = [{**PRIME_TRACK, "term_months": 84}]
 
-    with pytest.raises(ToolError, match="save it with term_months 24"):
-        await world.tools.save_offer(long_offer, "Fund", None, 84)
+    await world.tools.save_offer(long_offer, "Fund", None, 84)
 
-    name, asked = world.engine.calls[-1]
-    assert name == "propose_offer_term"
+    (asked,) = [args for name, args in world.engine.calls if name == "propose_offer_term"]
     assert asked == {"track": {**PRIME_TRACK, "term_months": 84}, "payment_limit": Decimal(1000)}
+    (option,) = await world.options.list(CHECK)
+    assert (only_track(option)["term_months"], option.max_term_months) == (24, 84)
+    assert (await world.check()).term_months == 24
+    assert world.events_of(TERM_SET) == [{"term_months": 24}]
+
+
+@pytest.mark.parametrize("term_months", [None, 60])
+@pytest.mark.parametrize("max_term_months", [None, 60])
+async def test_a_balloon_with_no_end_sum_is_refused_to_the_model(
+    world: World, term_months: int | None, max_term_months: int | None
+) -> None:
+    await world.tools.set_loan(None, "100000")
+    if term_months is not None:
+        await world.tools.set_term(term_months)
+    before = list(world.sink.events)
+    track = {name: said for name, said in WHOLE_CAR_BALLOON.items() if name != "balloon_amount"}
+
+    with pytest.raises(ToolError) as refused:
+        await world.tools.save_offer(
+            [{**track, "term_months": 60}], "Bank", max_term_months=max_term_months
+        )
+
+    assert str(refused.value) == (
+        "tracks[0]: balloon_amount must be above 0 when method is 'balloon'; correct it and call "
+        "save_offer again"
+    )
+    assert world.sink.events == before
+
+
+CHOSEN_TERM_WAY_OUT = (
+    " If the person chose 36 themselves, omit max_term_months to save it at that term"
+)
+
+
+@pytest.mark.parametrize(
+    ("term_months", "stated", "longest", "decided", "way_out"),
+    [
+        (None, 36, 84, 24, CHOSEN_TERM_WAY_OUT),
+        (None, 72, 60, 24, ""),
+        (48, 36, 84, 48, ""),
+        (48, 72, 60, 48, ""),
+        (72, 72, 60, 60, ""),
+        (96, 36, 84, 84, ""),
+    ],
+)
+async def test_a_term_beside_the_longest_one_is_refused_with_the_way_out_that_saves_it_right(
+    world: World,
+    term_months: int | None,
+    stated: int,
+    longest: int,
+    decided: int,
+    way_out: str,
+) -> None:
+    """Leaving the longest term out saves a fixed term, so it is named only for one the lender
+    allows and no check term rules out."""
+    await world.tools.set_loan(None, "80000")
+    if term_months is not None:
+        await world.checks.set_term(CHECK, term_months)
+    before = list(world.sink.events)
+    track = {**PRIME_TRACK, "term_months": stated}
+
+    with pytest.raises(ToolError) as refused:
+        await world.tools.save_offer([track], "Fund", max_term_months=longest)
+
+    assert str(refused.value) == (
+        f"tracks[0]: this offer allows up to {longest} months and the term to save is {decided}, "
+        f"not {stated}; pass {longest} as term_months and the save decides the term.{way_out}"
+    )
     assert await world.options.list(CHECK) == []
+    assert world.sink.events == before
+
+
+@pytest.mark.parametrize(
+    ("term_months", "stated", "longest", "saved"),
+    [(None, 72, 60, 24), (48, 36, 84, 48), (48, 72, 60, 48), (72, 72, 60, None)],
+)
+async def test_the_longest_term_passed_after_a_refusal_saves_within_it_or_waits_for_the_lender(
+    world: World, term_months: int | None, stated: int, longest: int, saved: int | None
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    if term_months is not None:
+        await world.checks.set_term(CHECK, term_months)
+    world.engine.simulations = [PRIME_SIMULATION]
+    world.engine.readings = MAX_READINGS
+    with pytest.raises(ToolError):
+        await world.tools.save_offer(
+            [{**PRIME_TRACK, "term_months": stated}], "Fund", max_term_months=longest
+        )
+
+    await world.tools.save_offer(
+        [{**PRIME_TRACK, "term_months": longest}], "Fund", max_term_months=longest
+    )
+
+    options = await world.options.list(CHECK)
+    waiting = await world.awaiting.list(CHECK)
+    if saved is None:
+        assert options == []
+        assert [(offer.term_months, offer.max_term_months) for offer in waiting] == [(60, 60)]
+    else:
+        assert [only_track(option)["term_months"] for option in options] == [saved]
+        assert waiting == []
+
+
+async def test_a_chosen_term_saved_without_the_longest_one_becomes_the_checks(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    await world.tools.save_offer([{**PRIME_TRACK, "term_months": 36}], "Fund")
+
+    assert (await only_offer_track(world))["term_months"] == 36
+    assert (await world.check()).term_months == 36
+
+
+@pytest.mark.parametrize("stated", [24, 84])
+async def test_an_open_offer_is_saved_at_once_by_its_longest_term_or_the_decided_one(
+    world: World, stated: int
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    await world.tools.save_offer(
+        [{**PRIME_TRACK, "term_months": stated}], "Fund", max_term_months=84
+    )
+
+    assert (await only_offer_track(world))["term_months"] == 24
+
+
+async def test_tracks_of_two_fixed_terms_are_refused_on_a_check_with_no_term(world: World) -> None:
+    await world.tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    before = list(world.sink.events)
+
+    with pytest.raises(ToolError) as refused:
+        await world.tools.save_offer(
+            [{**PRIME_TRACK, "term_months": 60}, {**PRIME_TRACK, "term_months": 36}], "Fund"
+        )
+
+    assert str(refused.value) == (
+        "the tracks run for 36 and 60 months, and a check compares offers of one term, which its "
+        "first offer sets; nothing was saved. Ask the person which term to compare, then save the "
+        "tracks of that term alone"
+    )
+    assert await world.options.list(CHECK) == []
+    assert (await world.check()).term_months is None
+    assert world.sink.events == before
+
+
+async def test_the_tracks_of_an_open_offer_share_the_longest_term_the_search_gives_any(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    dearer = replace(PRIME_SIMULATION.figures, total_paid=Decimal(99999))
+    world.engine.simulations = [PRIME_SIMULATION, replace(PRIME_SIMULATION, figures=dearer)]
+
+    async def longer_for_a_higher_margin(
+        track: Mapping[str, object], payment_limit: Decimal
+    ) -> ProposedTerm:
+        return ProposedTerm(60 if track["prime_spread"] == "3" else 48, Decimal(990))
+
+    monkeypatch.setattr(world.engine, "propose_offer_term", longer_for_a_higher_margin)
+
+    open_track = {**PRIME_TRACK, "term_months": 84}
+    tracks = [{**open_track, "prime_spread": "3"}, open_track]
+    await world.tools.save_offer(tracks, "Fund", None, 84)
+
+    options = await world.options.list(CHECK)
+    assert [only_track(option)["term_months"] for option in options] == [60, 60]
+    assert world.events_of(TERM_SET) == [{"term_months": 60}]
 
 
 async def test_an_offer_up_to_a_maximum_uses_the_comfortable_search_with_a_ceiling(
@@ -1023,8 +1199,7 @@ async def test_an_offer_up_to_a_maximum_uses_the_comfortable_search_with_a_ceili
 
     await world.tools.save_offer([PRIME_TRACK], "Fund", None, 84)
 
-    name, asked = world.engine.calls[-1]
-    assert name == "offer_term"
+    (asked,) = [args for name, args in world.engine.calls if name == "offer_term"]
     assert asked == {
         "track": {**PRIME_TRACK, "term_months": 84},
         "payment_ceiling": Decimal(2500),
@@ -1045,16 +1220,14 @@ async def test_the_engine_refusing_an_offer_term_reaches_the_model(world: World)
 async def test_an_open_offer_is_priced_at_the_confirmed_term(world: World) -> None:
     await world.tools.set_loan(None, "80000")
     await world.tools.set_term(72)
-    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    world.engine.simulations = [PRIME_SIMULATION]
     world.engine.calls.clear()
 
-    with pytest.raises(ToolError, match="save it with term_months 72"):
-        await world.tools.save_offer([PRIME_TRACK], "Fund", None, 84)
-    await world.tools.save_offer([{**PRIME_TRACK, "term_months": 72}], "Fund", None, 84)
+    await world.tools.save_offer([{**PRIME_TRACK, "term_months": 84}], "Fund", None, 84)
 
     assert "propose_offer_term" not in [name for name, _ in world.engine.calls]
     (saved,) = await world.options.list(CHECK)
-    assert saved.max_term_months == 84
+    assert (only_track(saved)["term_months"], saved.max_term_months) == (72, 84)
 
 
 async def test_an_offer_shorter_than_the_term_is_priced_at_its_maximum(world: World) -> None:
@@ -1062,8 +1235,12 @@ async def test_an_offer_shorter_than_the_term_is_priced_at_its_maximum(world: Wo
     await world.tools.set_term(72)
     world.engine.simulations = [PRIME_SIMULATION]
 
-    with pytest.raises(ToolError, match="save it with term_months 60"):
-        await world.tools.save_offer([PRIME_TRACK], "Fund", None, 60)
+    world.engine.readings = MAX_READINGS
+
+    await world.tools.save_offer([{**PRIME_TRACK, "term_months": 60}], "Fund", None, 60)
+
+    (waiting,) = await world.awaiting.list(CHECK)
+    assert (waiting.term_months, waiting.max_term_months) == (60, 60)
 
 
 async def test_a_new_term_prices_the_open_offers_again_and_holds_fixed_ones_for_their_lender(
@@ -1181,7 +1358,7 @@ async def test_recommend_prefers_the_cheapest_in_total_with_the_next_as_the_alte
     )
     assert recommendation.person_choice is None
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
-    assert presented["reasoning"] == _WHY_CHEAPEST
+    assert presented["reasoning"] == WHY_CHEAPEST
     assert "chosen_by: the rule" in result
 
 
@@ -1551,7 +1728,7 @@ async def test_one_real_offer_alone_is_evaluated_with_its_price_not_recommended(
     assert "interest_cost" not in only
     assert "another offer" in only
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
-    assert presented["reasoning"] == _WHY_ONLY
+    assert presented["reasoning"] == WHY_ONLY
 
 
 async def test_an_option_saved_before_the_engine_priced_rates_gives_only_its_interest_cost(
@@ -1597,7 +1774,7 @@ async def test_recommendation_without_a_ceiling_is_unchecked(world: World) -> No
     }
     preferred = event.data["preferred"]
     assert isinstance(preferred, dict) and preferred["option_id"] == "option-1"
-    assert event.data["reasoning"] == _WHY_CHEAPEST
+    assert event.data["reasoning"] == WHY_CHEAPEST
     assert {"checked: false", "payment_ceiling: none"} <= set(summary.splitlines())
 
 
@@ -1739,7 +1916,7 @@ async def test_an_offer_above_the_ceiling_at_every_term_it_allows_sends_to_the_l
     assert "no saved offer fits the ceiling at any term its lender allows" in summary
     assert "comfortable_term" not in [name for name, _ in world.engine.calls]
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
-    assert presented["reasoning"] == f"{_WHY_ONLY} {_WHY_ONLY_ABOVE}"
+    assert presented["reasoning"] == f"{WHY_ONLY} {_WHY_ONLY_ABOVE}"
 
 
 async def test_an_option_of_another_term_is_neither_recommended_nor_offered_as_fitting(
@@ -1848,9 +2025,9 @@ async def test_a_zero_ceiling_keeps_an_open_offer_at_its_longest_term(world: Wor
     await world.checks.set_ceiling(CHECK, Decimal(0), "finances")
     world.engine.simulations = [PRIME_SIMULATION]
 
-    with pytest.raises(ToolError, match="save it with term_months 84"):
-        await world.tools.save_offer([PRIME_TRACK], "Fund", None, 84)
+    await world.tools.save_offer([{**PRIME_TRACK, "term_months": 84}], "Fund", None, 84)
 
+    assert (await only_offer_track(world))["term_months"] == 84
     assert "offer_term" not in [name for name, _ in world.engine.calls]
 
 
@@ -2573,6 +2750,18 @@ def offer_readings_calls(world: World) -> list[object]:
     return [args for name, args in world.engine.calls if name == "offer_readings"]
 
 
+async def test_a_loans_offer_with_no_figure_opens_the_form(world: World) -> None:
+    await car_loan(world)
+
+    with pytest.raises(ToolError) as refused:
+        await world.tools.read_offer("אוויס", "45000", 60, None, None, [], None)
+
+    assert str(refused.value) == (
+        "the offer states neither a number nor a monthly payment, so nothing can be read back; "
+        "open the offer form with ask_offer"
+    )
+
+
 async def test_leumis_offer_is_identified_as_prime_plus_6(world: World) -> None:
     await car_loan(world)
     world.engine.readings = LEUMI_READINGS
@@ -2621,6 +2810,84 @@ async def test_a_check_with_no_term_takes_its_first_offers_term_so_the_form_can_
 
 
 FORM_FIXED_TRACK = {"rate_kind": "fixed", "rate": "6", "cpi_linked": False}
+FORM_PRIME_TRACK = {"rate_kind": "prime", "rate": "0.5", "cpi_linked": False}
+
+
+@pytest.mark.parametrize("term_months", [None, 48, 96])
+@pytest.mark.parametrize("ceiling", [None, "0", "1500"])
+@pytest.mark.parametrize(
+    ("method", "grace_months", "structure"),
+    [
+        ("spitzer", 0, {}),
+        ("equal_principal", 12, {"grace_months": 12}),
+        ("balloon", 0, {"balloon_amount": "45000"}),
+    ],
+)
+async def test_an_offer_of_the_form_is_saved_as_the_same_offer_typed_in_words(
+    term_months: int | None,
+    ceiling: str | None,
+    method: str,
+    grace_months: int,
+    structure: Mapping[str, object],
+) -> None:
+    """96 months is above the offer's longest term, so the offer waits for its lender."""
+    of_the_check = {"principal": "45000", "term_months": 84, "method": method, **structure}
+    typed_tracks = [
+        {**of_the_check, "rate_kind": "fixed", "annual_rate": "6", "cpi_linked": False},
+        {**of_the_check, "rate_kind": "prime", "prime_spread": "0.5", "cpi_linked": False},
+    ]
+    dearer = replace(PRIME_SIMULATION.figures, total_paid=Decimal(99999))
+    form, typed = await new_world(), await new_world()
+    for each in (form, typed):
+        await each.checks.set_loan(CHECK, LoanRequest("רכב", Decimal(45000)))
+        if term_months is not None:
+            await each.checks.set_term(CHECK, term_months)
+        if ceiling is not None:
+            await each.checks.set_ceiling(CHECK, Decimal(ceiling), "stated")
+        each.engine.simulations = [PRIME_SIMULATION, replace(PRIME_SIMULATION, figures=dearer)]
+        each.engine.readings = LEUMI_READINGS
+
+    arguments, form_result = await form.tools.save_form_offer(
+        "לאומי", [FORM_FIXED_TRACK, FORM_PRIME_TRACK], 84, method, grace_months
+    )
+    typed_result = await typed.tools.save_offer(typed_tracks, "לאומי", max_term_months=84)
+
+    assert arguments == {"tracks": typed_tracks, "lender": "לאומי", "max_term_months": 84}
+    assert form_result == typed_result
+    assert await form.options.list(CHECK) == await typed.options.list(CHECK)
+    assert await form.awaiting.list(CHECK) == await typed.awaiting.list(CHECK)
+    assert await form.check() == await typed.check()
+    assert form.sink.events == typed.sink.events
+    assert form.engine.calls == typed.engine.calls
+    held = [*await form.options.list(CHECK), *await form.awaiting.list(CHECK)]
+    assert len(held) == 2
+
+
+async def test_a_form_offer_of_a_term_the_engine_refuses_leaves_a_check_with_no_term(
+    world: World,
+) -> None:
+    await world.tools.set_loan("רכב", "45000")
+    await world.tools.set_ceiling("1500")
+    world.engine.offer_term_error = EngineError("term_months is 120, must be 6 to 84")
+    before = list(world.sink.events)
+
+    with pytest.raises(ToolError, match="must be 6 to 84"):
+        await world.tools.save_form_offer("לאומי", [FORM_FIXED_TRACK], 120, "spitzer", 0)
+
+    assert (await world.check()).term_months is None
+    assert await world.options.list(CHECK) == []
+    assert world.sink.events == before
+
+
+async def test_a_confirmed_reading_gives_a_check_with_no_term_its_first(world: World) -> None:
+    await world.tools.set_loan("רכב", "45000")
+    await world.awaiting.save(awaiting_offer(CHECK, "a1", "לאומי", None))
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    await world.tools.confirm_reading("a1", "fixed_unlinked")
+
+    assert (await world.check()).term_months == 60
+    assert world.events_of(TERM_SET) == [{"term_months": 60}]
 
 
 async def test_save_form_offer_with_a_balloon_sets_it_to_the_loan_amount(world: World) -> None:
@@ -2633,7 +2900,7 @@ async def test_save_form_offer_with_a_balloon_sets_it_to_the_loan_amount(world: 
     (track,) = option.loan["tracks"]  # type: ignore[attr-defined]
     assert (track["method"], track["balloon_amount"]) == ("balloon", "45000")
     assert "grace_months" not in track
-    assert arguments["tracks"] == [track]
+    assert arguments["tracks"] == [{**track, "term_months": 84}]
 
 
 async def test_save_form_offer_with_grace_months(world: World) -> None:
@@ -2650,20 +2917,6 @@ async def test_save_form_offer_with_grace_months(world: World) -> None:
     assert option.summary.payment_after_grace == Decimal("2350.40")
 
 
-@pytest.mark.parametrize(
-    ("track", "whole"),
-    [
-        ({**BALLOON_TRACK, "balloon_amount": "80000.00"}, True),
-        (BALLOON_TRACK, False),
-        (PRIME_TRACK, False),
-    ],
-)
-def test_a_whole_balloon_leaves_all_the_principal_to_the_end(
-    track: Mapping[str, object], whole: bool
-) -> None:
-    assert _whole_balloon(track) is whole
-
-
 async def test_why_names_the_sum_due_at_the_end(world: World) -> None:
     await car_loan(world)
     figures = replace(BALLOON_SIMULATION.figures, balloon_due=Decimal("45000.40"))
@@ -2674,13 +2927,13 @@ async def test_why_names_the_sum_due_at_the_end(world: World) -> None:
 
     end_sum = _WHY_END_SUM.format(balloon_due="45,000 ₪")
     presented = world.events_of(RECOMMENDATION_PRESENTED)[-1]
-    assert presented["reasoning"] == f"{_WHY_ONLY} {end_sum}"  # type: ignore[index]
+    assert presented["reasoning"] == f"{WHY_ONLY} {end_sum}"  # type: ignore[index]
 
     await world.tools.save_form_offer("קרן", [FORM_FIXED_TRACK], 84, "spitzer", 0)
     await world.tools.recommend()
 
     presented = world.events_of(RECOMMENDATION_PRESENTED)[-1]
-    assert presented["reasoning"] == _WHY_CHEAPEST  # type: ignore[index]
+    assert presented["reasoning"] == WHY_CHEAPEST  # type: ignore[index]
 
     await world.tools.choose_option("option-1", "החזר נמוך")
 
@@ -2946,6 +3199,29 @@ async def test_an_open_offer_whose_longest_term_is_below_the_checks_awaits_its_l
     assert await world.options.list(CHECK) == []
     (offer,) = await world.awaiting.list(CHECK)
     assert (offer.lender, offer.term_months, offer.max_term_months) == ("Bank", 48, 48)
+
+
+async def test_a_lenders_yes_to_two_tracks_sets_the_term_of_a_check_with_none_once(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "45000")
+    for awaiting_id, rate in (("a1", "5.0"), ("a2", "6.0")):
+        offer = awaiting_offer(CHECK, awaiting_id, "לאומי", None, amount=Decimal(30000))
+        readings = (reading("fixed_unlinked", rate, "580", rate, "30000", 60),)
+        await world.awaiting.save(replace(offer, readings=readings))
+    dearer = replace(PRIME_SIMULATION.figures, total_paid=Decimal(99999))
+    world.engine.simulations = [PRIME_SIMULATION, replace(PRIME_SIMULATION, figures=dearer)]
+    before = len(world.sink.events)
+
+    await world.tools.answer_amount("a1", True, None)
+
+    assert [event.type for event in world.sink.events[before:]] == [
+        OPTION_SAVED,
+        TERM_SET,
+        OFFER_SETTLED,
+        OPTION_SAVED,
+        OFFER_SETTLED,
+    ]
 
 
 async def test_lending_the_loan_amount_on_a_card_of_readings_takes_the_chosen_one(
@@ -3541,6 +3817,8 @@ async def test_lender_yes_saves_a_waiting_whole_balloon_at_the_checks_amount(
     await world.tools.set_loan(None, "120000")
     (waiting,) = await world.awaiting.list(CHECK)
     assert waiting.readings[0].track["balloon_amount"] == "100000"
+    (asked,) = [args for name, args in world.engine.calls if name == "offer_readings"]
+    assert "interest_only" not in asked, "the total rate and prime read here depend on no method"
 
     await world.tools.answer_amount(waiting.id, True, None)
 
@@ -3675,6 +3953,77 @@ async def test_whole_balloon_takes_its_longest_term_before_a_term_is_confirmed(
     assert (await only_offer_track(world))["term_months"] == 60
     called = {name for name, _ in world.engine.calls}
     assert called.isdisjoint({"propose_offer_term", "offer_term"})
+
+
+OPEN_EQUAL_PAYMENTS = {
+    "principal": "45000",
+    "term_months": 60,
+    "rate_kind": "fixed",
+    "annual_rate": "6",
+    "cpi_linked": False,
+    "method": "spitzer",
+}
+OPEN_BALLOON = {**OPEN_EQUAL_PAYMENTS, "method": "balloon", "balloon_amount": "45000"}
+
+
+def priced_by_repayment(loan: Mapping[str, object]) -> Simulation:
+    """45,000 at 6%, unlinked: the interest alone each month for a balloon, else equal payments."""
+    (track,) = cast(list[Mapping[str, Any]], loan["tracks"])
+    months, principal, rate = track["term_months"], Decimal(45000), Decimal("0.005")
+    if track["method"] == "balloon":
+        payment, due = principal * rate, principal
+    else:
+        payment, due = principal * rate / (1 - (1 + rate) ** -months), None
+    total = payment * months + (0 if due is None else due)
+    figures = replace(
+        PRIME_SIMULATION.figures,
+        first_payment=payment,
+        peak_payment=payment,
+        total_paid=total,
+        balloon_due=due,
+    )
+    return replace(PRIME_SIMULATION, figures=figures)
+
+
+async def saved_in_calls(*offers: Sequence[Mapping[str, object]]) -> tuple[object, list[object]]:
+    """The term and the options, as method, term and total, of a loan with no term that got the
+    offers of up to 60 months, one call each; the engine's search gives equal payments 54."""
+    world = await new_world()
+    await world.tools.set_loan("רכב", "45000")
+    world.engine.pricing = priced_by_repayment
+    world.engine.proposed = ProposedTerm(54, Decimal(953))
+    for tracks in offers:
+        await world.tools.save_offer(tracks, "Bank", max_term_months=60)
+    check = await world.check()
+    assert isinstance(check, LoanCheck)
+    assert world.events_of(TERM_SET) == [{"term_months": check.term_months}]
+    options = await world.options.list(CHECK)
+    return check.term_months, [
+        (only_track(o)["method"], only_track(o)["term_months"], o.summary.total_paid)
+        for o in options
+    ]
+
+
+@pytest.mark.parametrize("balloon_first", [False, True])
+async def test_a_whole_balloon_follows_the_term_searched_for_the_track_beside_it(
+    balloon_first: bool,
+) -> None:
+    tracks = [OPEN_EQUAL_PAYMENTS, OPEN_BALLOON]
+    term, options = await saved_in_calls(tracks[::-1] if balloon_first else tracks)
+
+    assert term == 54
+    assert [saved[1] for saved in options] == [54, 54]
+    in_two_calls = await saved_in_calls([OPEN_EQUAL_PAYMENTS], [OPEN_BALLOON])
+    assert in_two_calls == (term, options[::-1] if balloon_first else options)
+
+
+async def test_an_offer_of_whole_balloons_alone_takes_its_longest_term() -> None:
+    dearer = {**OPEN_BALLOON, "annual_rate": "7"}
+    linked = {**OPEN_BALLOON, "cpi_linked": True}
+
+    term, options = await saved_in_calls([dearer, linked])
+
+    assert (term, [saved[1] for saved in options]) == (60, [60, 60])
 
 
 async def test_no_shorter_term_is_suggested_for_a_whole_balloon(world: World) -> None:
@@ -3938,7 +4287,7 @@ async def test_an_offer_above_the_ceiling_only_in_the_worst_period_fits_it(
     assert "preferred_ceiling_margin: 78 (4%)" in summary.splitlines()
     assert world.recommendations.rows[CHECK].preferred_option_id == "option-1"
     (presented,) = world.events_of(RECOMMENDATION_PRESENTED)
-    assert presented["reasoning"] == f"{_WHY_ONLY} {_WHY_ONLY_FITS}"
+    assert presented["reasoning"] == f"{WHY_ONLY} {_WHY_ONLY_FITS}"
 
 
 async def test_schedule_table_names_the_option_and_lists_its_months_with_no_engine_call(
@@ -5140,6 +5489,7 @@ async def loaded_check(
         options=world.options,
         awaiting=world.awaiting,
         recommendations=world.recommendations,
+        rolling_recommendations=world.tools._deps.rolling_recommendations,
         plans=world.plans,
         engine=world.engine,
         sink=world.sink,
@@ -5462,3 +5812,38 @@ async def test_a_folder_whose_plan_events_were_copied_but_holds_no_plan_has_no_o
     world.engine.simulations = list(SAMPLE_SIMULATIONS)
     await world.tools.add_mortgage_tracks(SAMPLE_TRACKS, MORTGAGE_SAMPLE)
     assert await world.tools._planned_offer(await a_folder(world)) is None
+
+
+async def test_a_prime_track_stated_as_its_rate_today_is_saved_at_the_margin_over_prime(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "24000")
+    world.engine.simulations = [figures_of("751", "27035")]
+    track = {**PRIME_TRACK, "principal": "24000", "prime_rate_today": "6"}
+    del track["prime_spread"]
+
+    await world.tools.save_offer([track], "Fund")
+
+    (priced,) = [loan for name, loan in world.engine.calls if name == "simulate"]
+    (saved,) = cast(Mapping[str, Any], priced)["tracks"]
+    # The fixture's prime is 4.75.
+    assert saved["prime_spread"] == "1.25"
+    assert "prime_rate_today" not in saved
+
+
+@pytest.mark.parametrize(
+    "stated",
+    [
+        {"prime_spread": "1.5", "prime_rate_today": "6"},
+        {"rate_kind": "fixed", "annual_rate": "6", "prime_rate_today": "6"},
+    ],
+)
+async def test_a_rate_today_beside_a_margin_or_on_a_fixed_track_is_refused(
+    world: World, stated: Mapping[str, str]
+) -> None:
+    await world.tools.set_loan(None, "24000")
+    track = {**PRIME_TRACK, "principal": "24000", **stated}
+
+    with pytest.raises(ToolError, match="prime_rate_today"):
+        await world.tools.save_offer([track], "Fund")
+    assert not [name for name, _ in world.engine.calls if name == "simulate"]

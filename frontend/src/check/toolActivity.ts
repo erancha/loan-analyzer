@@ -5,6 +5,8 @@
  */
 export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   set_loan: 'שומר את סכום ההלוואה',
+  set_rolling_plan: 'מחשב מחדש את התכנית',
+  open_rolling_plan: 'בונה את התכנית',
   set_term: 'שומר את מספר החודשים',
   set_ceiling: 'שומר את התקרה להחזר החודשי',
   update_finances: 'שומר את הנתונים הכספיים',

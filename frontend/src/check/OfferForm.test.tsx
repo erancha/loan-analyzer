@@ -1,8 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { Question } from '../api/types.ts'
-import { MARKET_RATES } from '../test/fixtures.ts'
+import type { Question, RollingPlan } from '../api/types.ts'
+import { MARKET_RATES, rollingPlan } from '../test/fixtures.ts'
 import {
   CONTINUE,
   OFFER_ADD_TRACK,
@@ -53,6 +53,7 @@ function form(
   onDraft = vi.fn(),
   range: TermRange = LOAN_TERMS,
   checkTerm: number | null = null,
+  plan?: RollingPlan,
 ) {
   const entry: QuestionEntry = { id: 'q-1', role: 'question', question, leadIn: null, answered: false }
   const onAnswer = vi.fn().mockResolvedValue(true)
@@ -61,6 +62,7 @@ function form(
       marketRates={MARKET_RATES}
       termRange={range}
       checkTerm={checkTerm}
+      plan={plan}
       entry={entry}
       live
       finances={null}
@@ -93,6 +95,17 @@ async function pickMethod(
 const graceBox = () => screen.getByRole('textbox', { name: OFFER_GRACE_LABEL })
 const proceed = () => screen.getByRole('button', { name: CONTINUE })
 
+/** A form with everything but the method and the grace period, over 60 months. */
+const FILLED: OfferQuestion = {
+  kind: 'offer',
+  lender: 'הבנק',
+  tracks: [{ rate_kind: 'fixed', rate: '4', cpi_linked: false }],
+  max_term_months: 60,
+}
+const FILLED_LINE =
+  'קיבלתי הצעה. הגורם המממן: הבנק. (1) ריבית קבועה 4%, לא צמוד למדד. לתקופה של עד 60 חודשים, '
+const BALLOON_SAID = 'בבלון חלקי, כשמשלמים כל חודש ריבית בלבד ואת הקרן בסוף'
+
 test('the worded offer names the lender, every track with its linkage, and the period', () => {
   const line = offerLine(
     'קרן הפנסיה',
@@ -116,6 +129,86 @@ test('the form says what it is for', () => {
   expect(document.querySelector('.card-note')).toHaveTextContent(
     "אפשר למלא כאן, או לתאר במילים בצ'אט למטה.",
   )
+})
+
+/** A rolling check's form, of a plan of 60,000 regular and 40,000 balloon over 48 months. */
+function rollingForm(question: OfferQuestion, onDraft = vi.fn()) {
+  const unset = undefined
+  return form(question, unset, unset, unset, onDraft, unset, 48, rollingPlan)
+}
+
+const partBox = () => screen.getByRole('combobox', { name: 'סכום ההלוואה' })
+const amountRow = () => document.querySelector('.offer-form')!.firstElementChild!
+/** Opens the part box and taps a part in its list. */
+async function pickPart(user: Pick<typeof userEvent, 'click'>, part: string) {
+  await user.click(partBox())
+  await user.click(screen.getByRole('option', { name: part }))
+}
+
+test("a rolling check's form opens on the regular part and states the chosen part's amount", async () => {
+  rollingForm(EMPTY)
+  expect(partBox()).toHaveTextContent('עבור החלק הרגיל')
+  expect(amountRow()).toHaveTextContent('60,000 ₪ ·')
+  await userEvent.click(partBox())
+  const options = within(screen.getByRole('listbox')).getAllByRole('option')
+  expect(options.map((option) => option.textContent)).toEqual(['עבור החלק הרגיל', 'עבור הבלון'])
+
+  await userEvent.click(options[1])
+  expect(partBox()).toHaveTextContent('עבור הבלון')
+  expect(amountRow()).toHaveTextContent('40,000 ₪ ·')
+  expect(amountRow()).not.toHaveTextContent('60,000')
+})
+
+test('the regular part offers no balloon method', async () => {
+  rollingForm(EMPTY)
+  await userEvent.click(methodBox())
+  const options = within(screen.getByRole('listbox')).getAllByRole('option')
+  expect(options.map((option) => option.textContent)).toEqual([
+    OFFER_METHOD_CHOICE.spitzer,
+    OFFER_METHOD_CHOICE.equal_principal,
+  ])
+})
+
+test('the balloon part has no method or grace row, and sends a balloon offer', async () => {
+  const user = userEvent.setup()
+  const onDraft = vi.fn()
+  const onAnswer = rollingForm(FILLED, onDraft)
+  await user.type(graceBox(), '12')
+  await pickPart(user, 'עבור הבלון')
+  expect(screen.queryByRole('combobox', { name: OFFER_METHOD_LABEL })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: OFFER_GRACE_LABEL })).toBeNull()
+  expect(onDraft).toHaveBeenLastCalledWith(`${FILLED_LINE}${BALLOON_SAID}.`)
+
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledWith({
+    line: `${FILLED_LINE}${BALLOON_SAID}.`,
+    offer: expect.objectContaining({ method: 'balloon', grace_months: 0 }),
+  })
+})
+
+test('the regular part brings back the method and grace period the person chose', async () => {
+  const user = userEvent.setup()
+  const onAnswer = rollingForm(FILLED)
+  await pickMethod(user, 'equal_principal')
+  await user.type(graceBox(), '12')
+  await pickPart(user, 'עבור הבלון')
+  await pickPart(user, 'עבור החלק הרגיל')
+  expect(methodBox()).toHaveTextContent(OFFER_METHOD_CHOICE.equal_principal)
+  expect(graceBox()).toHaveValue('12')
+
+  await user.click(proceed())
+  expect(onAnswer).toHaveBeenCalledWith(
+    expect.objectContaining({
+      offer: expect.objectContaining({ method: 'equal_principal', grace_months: 12 }),
+    }),
+  )
+})
+
+test("a loan's form states no amount", async () => {
+  form(EMPTY)
+  await pickMethod(userEvent, 'balloon')
+  expect(screen.queryByText('סכום ההלוואה')).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'סכום ההלוואה' })).not.toBeInTheDocument()
 })
 
 test('the form reports what it holds as an offer in words, the method only once picked, and nothing while empty', async () => {
@@ -451,17 +544,6 @@ test('the no-offer button stands in for the cancel button', () => {
   expect(screen.getByRole('button', { name: NO_OFFER_YET })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: OFFER_CANCEL })).toBeNull()
 })
-
-/** A form with everything but the method and the grace period, over 60 months. */
-const FILLED: OfferQuestion = {
-  kind: 'offer',
-  lender: 'הבנק',
-  tracks: [{ rate_kind: 'fixed', rate: '4', cpi_linked: false }],
-  max_term_months: 60,
-}
-const FILLED_LINE =
-  'קיבלתי הצעה. הגורם המממן: הבנק. (1) ריבית קבועה 4%, לא צמוד למדד. לתקופה של עד 60 חודשים, '
-const BALLOON_SAID = 'בבלון חלקי, כשמשלמים כל חודש ריבית בלבד ואת הקרן בסוף'
 
 test('the method box lists equal payments, equal principal and a balloon', async () => {
   form(EMPTY)

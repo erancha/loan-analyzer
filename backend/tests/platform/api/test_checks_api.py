@@ -7,7 +7,7 @@ database."""
 
 import asyncio
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -26,6 +26,7 @@ from app_world import (
     seed_recommended_check,
 )
 from fastapi.testclient import TestClient
+from httpx import Response
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -34,6 +35,7 @@ from fakes import (
     NOW,
     PRIME_SIMULATION,
     PRIME_TRACK,
+    PROPOSED_TERM,
     SAMPLE_SIMULATIONS,
     awaiting_offer,
     folder_of,
@@ -49,10 +51,12 @@ from loan_agent.domain.models import (
     Finances,
     LoanRequest,
     OptionSource,
+    RollingCheck,
+    whole_balloon,
 )
 from loan_agent.platform.api.checks import MAX_STATEMENT_BYTES
 from loan_agent.platform.check_runner import FAILURE_MESSAGE
-from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin
+from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin, Simulation
 from pdf_files import page_stream, pdf
 
 TIMEOUT_SECONDS = 5.0
@@ -578,6 +582,137 @@ def test_an_opening_with_no_goal_saves_the_loan_without_one(
     assert loan_of(world.checks.rows[check_id]) == LoanRequest(None, Decimal(45000))
 
 
+ROLLING = {
+    "text": "אני רוצה הלוואה מתגלגלת",
+    "price": "150000",
+    "own_capital": "50000",
+    "years": 4,
+    "sale_price": "90000",
+    "purpose": None,
+}
+
+
+def test_a_rolling_plan_is_accepted_with_202_and_answered_with_no_model_call(
+    world: World, client: TestClient
+) -> None:
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    check_id = client.post("/api/checks").json()["id"]
+
+    response = client.post(f"/api/checks/{check_id}/rolling", json=ROLLING)
+    world.drain(client)
+
+    assert response.status_code == 202
+    check = world.checks.rows[check_id]
+    assert isinstance(check, RollingCheck)
+    assert (check.plan.amount_of("regular"), check.plan.amount_of("balloon")) == (60000, 40000)
+    types = [event.type for event in world.events.rows[check_id]]
+    assert types[:4] == ["rolling.set", "option.saved", "option.saved", "message.user"]
+    assert "message.assistant" in types
+    assert "message.counted" not in types
+    assert world.model.received == []
+
+
+def test_a_rolling_plan_the_engine_cannot_price_is_422_and_may_be_sent_again(
+    world: World, client: TestClient
+) -> None:
+    world.engine.simulations = [PRIME_SIMULATION, EngineError("the engine is down")]
+    check_id = client.post("/api/checks").json()["id"]
+
+    refused = client.post(f"/api/checks/{check_id}/rolling", json=ROLLING)
+    world.drain(client)
+
+    assert refused.status_code == 422
+    assert "the engine is down" in refused.json()["detail"]
+    assert world.checks.rows[check_id] == new_check(check_id, DANA.id, NOW)
+    assert check_id not in world.events.rows
+
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    again = client.post(f"/api/checks/{check_id}/rolling", json=ROLLING)
+    world.drain(client)
+
+    assert again.status_code == 202
+    assert len(world.options.rows[check_id]) == 2
+
+
+def test_a_rolling_plan_built_in_the_chat_is_accepted_once_with_202(
+    world: World, client: TestClient
+) -> None:
+    check_id = client.post("/api/checks").json()["id"]
+    line = {"text": "אני רוצה לבנות הלוואה מתגלגלת יחד בצ'אט."}
+
+    response = client.post(f"/api/checks/{check_id}/rolling-chat", json=line)
+    world.drain(client)
+
+    assert response.status_code == 202
+    assert world.events.rows[check_id][0].type == "rolling.collecting"
+    assert world.model.received == []
+    assert client.post(f"/api/checks/{check_id}/rolling-chat", json=line).status_code == 409
+
+
+def test_a_rolling_check_refuses_every_other_opening_with_409(
+    world: World, client: TestClient
+) -> None:
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    check_id = client.post("/api/checks").json()["id"]
+    client.post(f"/api/checks/{check_id}/rolling", json=ROLLING)
+    world.drain(client)
+    check, events = world.checks.rows[check_id], list(world.events.rows[check_id])
+
+    answers = [
+        client.post(f"/api/checks/{check_id}/rolling", json=ROLLING),
+        client.post(f"/api/checks/{check_id}/opening", json=OPENING),
+        client.post(f"/api/checks/{check_id}/folder"),
+        client.post(
+            f"/api/checks/{check_id}/mortgage-plan",
+            json={"amount": "900000", "prime_share": "33", "term_months": 240},
+        ),
+        client.post(
+            f"/api/checks/{check_id}/statement", content=pdf(page_stream((72, 720, "text")))
+        ),
+    ]
+
+    assert [(answer.status_code, answer.json()["check_id"]) for answer in answers] == [
+        (409, check_id)
+    ] * 5
+    assert world.checks.rows[check_id] == check
+    assert world.events.rows[check_id] == events
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"sale_price": "59999"}, "sale_price"),
+        ({"years": 8}, "years"),
+    ],
+)
+def test_amounts_that_make_no_rolling_plan_are_422_naming_the_field(
+    world: World, client: TestClient, change: Mapping[str, object], field: str
+) -> None:
+    check_id = client.post("/api/checks").json()["id"]
+
+    response = client.post(f"/api/checks/{check_id}/rolling", json={**ROLLING, **change})
+
+    assert response.status_code == 422
+    assert response.json()["field"] == field
+    assert field in response.json()["detail"]
+    assert check_id not in world.events.rows
+
+
+def test_a_rolling_plan_with_a_blank_or_long_goal_or_a_figure_of_0_is_422(
+    client: TestClient,
+) -> None:
+    check_id = client.post("/api/checks").json()["id"]
+    for change in (
+        {"purpose": ""},
+        {"purpose": "   "},
+        {"purpose": "א" * (PURPOSE_MAX_LENGTH + 1)},
+        {"price": "0"},
+        {"own_capital": "0"},
+    ):
+        response = client.post(f"/api/checks/{check_id}/rolling", json={**ROLLING, **change})
+        assert response.status_code == 422
+
+
 def test_an_opening_with_a_blank_or_long_goal_or_no_amount_is_422(client: TestClient) -> None:
     check_id = client.post("/api/checks").json()["id"]
     for body in (
@@ -615,6 +750,382 @@ def test_an_offer_from_the_form_is_accepted_with_202_and_saved(
     texts = [e.data.get("text") for e in world.events.rows[check_id] if e.type == "message.user"]
     assert texts[-1] == FORM_OFFER["line"]
     assert "option.saved" in [event.type for event in world.events.rows[check_id]]
+
+
+def test_an_offer_from_the_form_after_the_term_card_was_skipped_sets_the_term_and_is_recommended(
+    world: World, client: TestClient
+) -> None:
+    world.replies(AIMessage("מוכן"))
+    world.engine.simulations = [PRIME_SIMULATION] * 6
+    check_id = client.post("/api/checks").json()["id"]
+    client.post(f"/api/checks/{check_id}/opening", json=OPENING)
+    world.drain(client)
+    skip = {"text": "אקבע החזר חודשי מרבי בהמשך."}
+    client.post(f"/api/checks/{check_id}/unanswered", json=skip)
+    world.drain(client)
+    start = len(world.events.rows[check_id])
+
+    response = client.post(f"/api/checks/{check_id}/messages", json={"offer": FORM_OFFER})
+    assert response.status_code == 202, response.text
+    world.drain(client)
+
+    types = [event.type for event in world.events.rows[check_id][start:]]
+    saved = ["message.user", "option.saved", "term.set"]
+    assert types[: len(saved)] == saved
+    assert types.count("term.set") == 1
+    assert "recommendation.presented" in types
+    assert "turn.failed" not in types
+    check = client.get(f"/api/checks/{check_id}").json()
+    assert check["term_months"] == PROPOSED_TERM.term_months
+    conversation = world.model.received[-1]
+    (call,) = [
+        call
+        for message in conversation
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+        if call["name"] == "save_offer"
+    ]
+    assert call["args"]["tracks"][0]["term_months"] == 84
+
+
+def priced_by_part(loan: Mapping[str, object]) -> Simulation:
+    """A payment of 1,400 for a regular loan and of 200 for a whole balloon."""
+    (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+    balloon = whole_balloon(track)
+    figures = replace(
+        PRIME_SIMULATION.figures,
+        peak_payment=Decimal(200 if balloon else 1400),
+        balloon_due=Decimal(str(track["principal"])) if balloon else None,
+    )
+    return replace(PRIME_SIMULATION, figures=figures)
+
+
+@pytest.fixture
+def rolling_id(world: World, client: TestClient) -> str:
+    """Dana's check of the plan of ROLLING, with an example for each part."""
+    world.engine.pricing = priced_by_part
+    check_id: str = client.post("/api/checks").json()["id"]
+    assert client.post(f"/api/checks/{check_id}/rolling", json=ROLLING).status_code == 202
+    world.drain(client)
+    return check_id
+
+
+def send_rolling_offer(
+    world: World, client: TestClient, check_id: str, method: str, **change: object
+) -> None:
+    world.replies(AIMessage("שמרתי"))
+    offer = {**FORM_OFFER, "method": method, **change}
+    response = client.post(f"/api/checks/{check_id}/messages", json={"offer": offer})
+    assert response.status_code == 202
+    world.drain(client)
+
+
+def offered_ids(world: World, check_id: str) -> list[str]:
+    return [option.id for option in world.options.rows[check_id] if option.source == "offer"]
+
+
+ROLLING_PLAN = {
+    "price": "150000",
+    "own_capital": "50000",
+    "sale_price": "90000",
+    "months": 48,
+    "regular": "60000",
+    "balloon": "40000",
+    "borrowed": "100000",
+}
+
+
+def test_a_rolling_check_with_no_offer_is_listed_and_viewed_with_its_plan(
+    world: World, client: TestClient, rolling_id: str
+) -> None:
+    [listed] = client.get("/api/account-data").json()["checks"]
+    viewed = client.get(f"/api/checks/{rolling_id}").json()
+
+    assert listed == {
+        "id": rolling_id,
+        "kind": "rolling",
+        "created_at": listed["created_at"],
+        "archived": False,
+        "messages": listed["messages"],
+        "plan": ROLLING_PLAN,
+        "purpose": None,
+        "recommendation": None,
+        "compares_options": False,
+        "has_finances": False,
+        "awaiting_offers": [],
+    }
+    assert [option["source"] for option in viewed.pop("options")] == ["example", "example"]
+    assert viewed == {
+        "id": rolling_id,
+        "kind": "rolling",
+        "created_at": listed["created_at"],
+        "archived": False,
+        "plan": ROLLING_PLAN,
+        "purpose": None,
+        "payment_ceiling": None,
+        "ceiling_source": None,
+        "finances": {"net_fixed_income": None, "fixed_expenses": None},
+        "recommendation": None,
+        "awaiting_offers": [],
+    }
+
+
+def test_a_rolling_form_offer_is_saved_at_its_parts_amount_and_recommended(
+    world: World, client: TestClient, rolling_id: str
+) -> None:
+    send_rolling_offer(world, client, rolling_id, "balloon")
+
+    (balloon,) = [o for o in world.options.rows[rolling_id] if o.source == "offer"]
+    assert balloon.principal == 40000
+    expected = {
+        "regular": {"preferred_option_id": None, "alternative_option_id": None},
+        "balloon": {"preferred_option_id": balloon.id, "alternative_option_id": None},
+        "payment_together": "1600",
+        "payment_ceiling": None,
+        "checked": False,
+        "above_ceiling": False,
+        "example_parts": ["regular"],
+    }
+    [listed] = client.get("/api/account-data").json()["checks"]
+    assert listed["recommendation"] == expected
+    assert listed["compares_options"] is False
+    recommendation = client.get(f"/api/checks/{rolling_id}").json()["recommendation"]
+    assert recommendation.pop("reasoning")
+    assert recommendation == expected
+
+
+def test_a_typed_message_to_a_rolling_check_changes_its_plan_and_saves_its_offer(
+    world: World, client: TestClient, rolling_id: str
+) -> None:
+    offered = {
+        "principal": "70000",
+        "term_months": 60,
+        "rate_kind": "fixed",
+        "annual_rate": "5.0",
+        "cpi_linked": False,
+        "method": "spitzer",
+    }
+    changes = [
+        ("set_rolling_plan", {"price": "160000", "years": 5}),
+        ("save_offer", {"tracks": [offered], "lender": "לאומי"}),
+    ]
+    world.replies(
+        AIMessage(
+            "",
+            tool_calls=[
+                {"name": name, "args": args, "id": f"call-{name}", "type": "tool_call"}
+                for name, args in changes
+            ],
+        ),
+        AIMessage("עדכנתי את התכנית ושמרתי את ההצעה."),
+    )
+    before = len(world.events.rows[rolling_id])
+    text = "המחיר עלה ל-160,000 ואני רוצה 5 שנים. לאומי הציעו 70,000 בריבית קבועה של 5%"
+
+    response = client.post(f"/api/checks/{rolling_id}/messages", json={"text": text})
+    world.drain(client)
+
+    assert response.status_code == 202
+    viewed = client.get(f"/api/checks/{rolling_id}").json()
+    assert (viewed["plan"]["price"], viewed["plan"]["months"]) == ("160000", 60)
+    (offer,) = [option for option in viewed["options"] if option["source"] == "offer"]
+    assert (offer["lender"], offer["loan"]["tracks"]) == ("לאומי", [offered])
+    recommendation = viewed["recommendation"]
+    assert recommendation["regular"]["preferred_option_id"] == offer["id"]
+    assert recommendation["example_parts"] == ["balloon"]
+    events = world.events.rows[rolling_id][before:]
+    said = [event.data["text"] for event in events if event.type == "message.user"]
+    assert said == [text]
+    assert "message.counted" in [event.type for event in events]
+    assert len(world.model.received) == 2
+
+
+def test_a_rolling_recommendation_names_a_parts_alternative_and_a_sum_above_the_ceiling(
+    world: World, client: TestClient, rolling_id: str
+) -> None:
+    client.put(
+        f"/api/checks/{rolling_id}/finances",
+        json={"net_fixed_income": "14000", "fixed_expenses": "6500"},
+    )
+    check = world.checks.rows[rolling_id]
+    assert isinstance(check, RollingCheck)
+    world.checks.rows[rolling_id] = replace(check, payment_ceiling=Decimal(1500))
+    send_rolling_offer(world, client, rolling_id, "spitzer")
+    send_rolling_offer(world, client, rolling_id, "balloon")
+    send_rolling_offer(world, client, rolling_id, "balloon", lender="סוכנות הרכב")
+
+    [listed] = client.get("/api/account-data").json()["checks"]
+
+    regular, first, second = offered_ids(world, rolling_id)
+    recommendation = listed["recommendation"]
+    assert recommendation["regular"] == {
+        "preferred_option_id": regular,
+        "alternative_option_id": None,
+    }
+    assert set(recommendation["balloon"].values()) == {first, second}
+    assert (recommendation["payment_together"], recommendation["payment_ceiling"]) == (
+        "1600",
+        "1500",
+    )
+    assert (recommendation["checked"], recommendation["above_ceiling"]) == (True, True)
+    assert recommendation["example_parts"] == []
+    assert listed["compares_options"] is True
+    assert listed["has_finances"] is True
+
+
+def test_an_awaiting_offer_of_a_rolling_check_is_served_with_its_part_until_answered(
+    world: World, client: TestClient, rolling_id: str
+) -> None:
+    send_rolling_offer(world, client, rolling_id, "balloon", max_term_months=36)
+    (waiting,) = world.awaiting.rows[rolling_id]
+    served = [
+        {
+            "id": waiting.id,
+            "lender": FORM_OFFER["lender"],
+            "monthly_payment": None,
+            "part": "balloon",
+        }
+    ]
+
+    [listed] = client.get("/api/account-data").json()["checks"]
+    assert listed["awaiting_offers"] == served
+    assert client.get(f"/api/checks/{rolling_id}").json()["awaiting_offers"] == served
+
+    answered = client.put(
+        f"/api/checks/{rolling_id}/awaiting-offers/{waiting.id}/amount", json={"covers": True}
+    )
+
+    assert answered.status_code == 204
+    assert client.get(f"/api/checks/{rolling_id}").json()["awaiting_offers"] == []
+    assert offered_ids(world, rolling_id) == [waiting.id]
+
+
+def test_a_confirmed_reading_of_a_rolling_check_is_saved_for_the_regular_part(
+    world: World, client: TestClient, rolling_id: str
+) -> None:
+    offer = awaiting_offer(rolling_id, "a1", "בנק", None, amount=Decimal(60000))
+    track = {**offer.readings[0].track, "term_months": 48}
+    readings = (replace(offer.readings[0], track=track),)
+    world.awaiting.rows[rolling_id] = [replace(offer, term_months=48, readings=readings)]
+
+    response = client.put(
+        f"/api/checks/{rolling_id}/awaiting-offers/a1", json={"reading": "fixed_unlinked"}
+    )
+    unknown = client.put(
+        f"/api/checks/{rolling_id}/awaiting-offers/a9", json={"reading": "fixed_unlinked"}
+    )
+
+    assert (response.status_code, unknown.status_code) == (204, 404)
+    (saved,) = [o for o in world.options.rows[rolling_id] if o.source == "offer"]
+    assert saved.principal == 60000
+
+
+def test_put_finances_on_a_rolling_check_answers_it_with_the_derived_ceiling(
+    client: TestClient, rolling_id: str
+) -> None:
+    response = client.put(
+        f"/api/checks/{rolling_id}/finances",
+        json={"net_fixed_income": "14000", "fixed_expenses": "6500"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["kind"], body["ceiling_source"]) == ("rolling", "finances")
+    assert Decimal(body["payment_ceiling"]) > 0
+    assert body["finances"] == {"net_fixed_income": "14000", "fixed_expenses": "6500"}
+
+
+@pytest.mark.parametrize(
+    "send",
+    [
+        lambda client, url: client.put(f"{url}/term", json={"term_months": 60}),
+        lambda client, url: client.post(
+            f"{url}/term-ceiling", json={"text": "עד 1,000", "payment_ceiling": "1000"}
+        ),
+        lambda client, url: client.post(f"{url}/term-confirmation", json={"text": "אישור"}),
+        lambda client, url: client.post(f"{url}/clone"),
+        lambda client, url: client.post(f"{url}/folder"),
+        lambda client, url: client.post(f"{url}/statement-confirmation"),
+        lambda client, url: client.put(f"{url}/statement", json={"tracks": [CORRECTED_TRACK]}),
+    ],
+    ids=[
+        "term",
+        "term-ceiling",
+        "term-confirmation",
+        "clone",
+        "folder",
+        "statement-confirmation",
+        "statement-correction",
+    ],
+)
+def test_what_a_rolling_check_does_not_have_is_refused_with_409(
+    world: World,
+    client: TestClient,
+    rolling_id: str,
+    send: Callable[[TestClient, str], Response],
+) -> None:
+    check, events = world.checks.rows[rolling_id], list(world.events.rows[rolling_id])
+
+    answer = send(client, f"/api/checks/{rolling_id}")
+    world.drain(client)
+
+    assert (answer.status_code, answer.json()["check_id"]) == (409, rolling_id)
+    assert world.checks.rows == {rolling_id: check}
+    assert world.events.rows[rolling_id] == events
+
+
+def test_a_rolling_check_answers_the_pages_own_lines_with_no_model_call(
+    world: World, client: TestClient, rolling_id: str
+) -> None:
+    option_id = world.options.rows[rolling_id][0].id
+    for route, extra, shown in (
+        ("offer-sample", {}, "question.asked"),
+        ("market-sample", {}, "chart.shown"),
+        ("methods-question", {}, "message.assistant"),
+        ("schedule", {"option_id": option_id}, "schedule.shown"),
+        ("unanswered", {}, "turn.status"),
+    ):
+        start = len(world.events.rows[rolling_id])
+
+        response = client.post(f"/api/checks/{rolling_id}/{route}", json={"text": "שורה", **extra})
+        world.drain(client)
+
+        assert response.status_code == 202, route
+        types = [event.type for event in world.events.rows[rolling_id][start:]]
+        assert shown in types, route
+        assert "turn.failed" not in types, route
+    assert world.model.received == []
+
+
+def test_an_admins_prime_average_is_recorded_from_a_rolling_check(
+    world: World, public_key: Path
+) -> None:
+    world.engine.pricing = priced_by_part
+    with world.client(public_key, admin_emails=DANA.email) as admin:
+        check_id = admin.post("/api/checks").json()["id"]
+        admin.post(f"/api/checks/{check_id}/rolling", json=ROLLING)
+        world.drain(admin)
+
+        response = admin.post(f"/api/checks/{check_id}/prime-average", json=PRIME_AVERAGE)
+        world.drain(admin)
+
+    assert response.status_code == 202
+    assert "turn.failed" not in [event.type for event in world.events.rows[check_id]]
+
+
+def test_a_rolling_check_is_archived_restored_and_deleted(
+    client: TestClient, rolling_id: str
+) -> None:
+    assert client.post(f"/api/checks/{rolling_id}/archive").status_code == 204
+    [archived] = client.get("/api/archived-checks").json()
+    assert (archived["kind"], archived["archived"]) == ("rolling", True)
+    assert client.get("/api/account-data").json()["archived_count"] == 1
+
+    assert client.post(f"/api/checks/{rolling_id}/restore").status_code == 204
+    assert client.get(f"/api/checks/{rolling_id}").json()["archived"] is False
+
+    assert client.delete(f"/api/checks/{rolling_id}").status_code == 204
+    assert client.get("/api/account-data").json()["checks"] == []
 
 
 def refused_form_offer(

@@ -38,6 +38,10 @@ test("ticks the opening card's loan type and types its amount and goal, which en
   render(
     <OpeningCard
       onSubmit={() => Promise.resolve(true)}
+      onRolling={() => Promise.resolve(true)}
+      onRollingChat={() => Promise.resolve(true)}
+      rollingChat={false}
+      turnRunning={false}
       onFolder={() => Promise.resolve(true)}
       explained={false}
     />,

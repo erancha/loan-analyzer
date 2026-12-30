@@ -5,6 +5,7 @@ import type {
   MarketRates,
   Question,
   QuestionField,
+  RollingPlan,
   TermBasis,
   TermRow,
   TermMarket,
@@ -123,6 +124,9 @@ interface Props {
   termRange: TermRange
   /** The check's confirmed term, which bounds the offer form's grace months; null before one. */
   checkTerm: number | null
+  /** A rolling check's plan, which the offer form states a part's amount of; absent for any other
+   * check. */
+  plan?: RollingPlan
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused save. */
   onAnswer: (answer: Answer) => Promise<boolean>
   onSkip: (line: string) => Promise<boolean>
@@ -215,6 +219,7 @@ export function QuestionBubble(props: Props) {
         market={props.marketRates}
         termRange={props.termRange}
         checkTerm={props.checkTerm}
+        plan={props.plan}
         onAnswer={props.onAnswer}
         onSkip={props.onSkip}
         onNoOffer={props.onNoOffer}

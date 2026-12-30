@@ -1,15 +1,17 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
-import type { AwaitingOffer, MarketRates, Reading } from '../api/types.ts'
+import type { AwaitingOffer, MarketRates, Part, Reading } from '../api/types.ts'
 import {
   avisReading,
   awaitingAvis,
+  awaitingBalloonShort,
   awaitingMaxShort,
   identifiedMax,
   graceDropped,
   offerDropped,
+  typedBalloon,
 } from '../test/fixtures.ts'
 import type { ReadingsEntry } from './events.ts'
 import { MARKET_RATES } from '../test/fixtures.ts'
@@ -40,6 +42,7 @@ function entry(
 
 interface Options {
   offer?: AwaitingOffer
+  part?: Part | null
   settled?: ReadingsEntry['settled']
   dropped?: ReadingsEntry['dropped']
   loanAmount?: string
@@ -60,6 +63,7 @@ const MARKET: MarketRates = {
 
 function renderCard({
   offer = LIKELY_FIXED,
+  part = null,
   market = USUAL_MARKET,
   settled = null,
   dropped = null,
@@ -72,6 +76,7 @@ function renderCard({
   render(
     <ReadingsCard
       entry={entry(offer, settled, dropped)}
+      part={part}
       market={market}
       loanAmount={loanAmount}
       termMonths={termMonths}
@@ -217,6 +222,7 @@ const checkedKinds = () =>
 /** Renders the card, then hands back a re-render of it with the same awaiting id. */
 function renderReplaced(first: AwaitingOffer, onConfirm = vi.fn(() => Promise.resolve())) {
   const props = {
+    part: null,
     market: USUAL_MARKET,
     loanAmount: '45000',
     termMonths: null,
@@ -326,6 +332,7 @@ test("an offer's other tracks show on its card, and its yes answers for them all
   render(
     <ReadingsCard
       entry={{ ...entry(awaitingMaxShort), tracks: [fixed] }}
+      part={null}
       market={USUAL_MARKET}
       loanAmount="45000"
       termMonths={null}
@@ -353,6 +360,38 @@ test('an offer short of both the amount and the term asks for both at once', () 
     'ההצעה על 20,000 ₪ עד 48 חודשים, הבדיקה על 45,000 ₪ ל-54 חודשים.',
   )
   expect(maxCard()).toHaveTextContent('האם תוכלו להציע 45,000 ₪ ל-54 חודשים באותם תנאים?')
+})
+
+test.each([
+  {
+    gap: 'the amount',
+    offer: awaitingBalloonShort,
+    termMonths: 48,
+    states: 'ההצעה על 30,000 ₪, הבדיקה על 40,000 ₪.',
+    asks: 'האם תוכלו להציע 40,000 ₪ באותם תנאים?',
+  },
+  {
+    gap: 'the term',
+    offer: { ...awaitingBalloonShort, amount: '40000', max_term_months: 50 },
+    termMonths: 60,
+    states: 'ההצעה עד 50 חודשים, הבדיקה ל-60 חודשים.',
+    asks: 'האם תוכלו להציע 60 חודשים באותם תנאים?',
+  },
+  {
+    gap: 'both',
+    offer: { ...awaitingBalloonShort, max_term_months: 50 },
+    termMonths: 60,
+    states: 'ההצעה על 30,000 ₪ עד 50 חודשים, הבדיקה על 40,000 ₪ ל-60 חודשים.',
+    asks: 'האם תוכלו להציע 40,000 ₪ ל-60 חודשים באותם תנאים?',
+  },
+])('a balloon offer short of $gap states the gap and asks its lender', (short) => {
+  renderCard({ offer: short.offer, loanAmount: '40000', termMonths: short.termMonths })
+  const balloonCard = document.getElementById('awaiting-a-balloon')!
+  expect(balloonCard).toHaveTextContent(short.states)
+  expect(balloonCard).toHaveTextContent('כדי להשוות את ההצעה הזאת לאחרות, צריך לשאול את סוכנות הרכב:')
+  expect(balloonCard).toHaveTextContent(short.asks)
+  expect(screen.getByRole('button', { name: 'כן, באותם תנאים' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'לא' })).toBeEnabled()
 })
 
 test('לא answers that the lender does not lend the loan amount', async () => {
@@ -456,4 +495,54 @@ test('a card whose rates are all usual carries no flag and no rate colour', () =
   renderCard()
   expect(card().querySelector('.rate-flag')).toBeNull()
   expect(card().querySelector('.rate-high, .rate-very-high')).toBeNull()
+})
+
+const repayment = (amount: string) => `כל חודש ריבית בלבד, והקרן, ${amount} ₪, בסוף`
+
+/** Taps the balloon's words and returns the tooltip they open. */
+async function balloonTip(): Promise<HTMLElement> {
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'עבור הבלון' }))
+  return screen.getByRole('tooltip')
+}
+
+test('a balloon typed with its rate tells how it is repaid in a tooltip on its part', async () => {
+  renderCard({ offer: typedBalloon, part: 'balloon', loanAmount: '40000', termMonths: 48 })
+  const card = document.getElementById('awaiting-a-typed-balloon')!
+  expect(card).toHaveTextContent('עבור הבלון')
+  expect(card).not.toHaveTextContent('ריבית בלבד')
+  expect(await balloonTip()).toHaveTextContent(repayment('40,000'))
+  expect(screen.getByRole('button', { name: 'עבור הבלון' })).toHaveAccessibleDescription(
+    repayment('40,000'),
+  )
+  expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
+    'ריבית פריים + 6% · 358 ₪ בחודש — משתנה עם הפריים',
+    'ריבית קבועה 6%, לא צמודה למדד · 200 ₪ בחודש — החזר קבוע',
+  ])
+})
+
+test('a balloon typed with its payment shows the rate and does not repeat the payment', () => {
+  const offer = { ...typedBalloon, monthly_payment: '200', payment_rate: '6' }
+  renderCard({ offer, part: 'balloon', loanAmount: '40000', termMonths: 48 })
+  const card = document.getElementById('awaiting-a-typed-balloon')!
+  expect(card).toHaveTextContent('ההחזר הזה שקול לריבית של כ-6% לשנה.')
+  expect(card).not.toHaveTextContent('200 ₪ בחודש')
+})
+
+test('a balloon held for its lender states its payment, and a settled one its part', async () => {
+  renderCard({ offer: awaitingBalloonShort, part: 'balloon', loanAmount: '40000', termMonths: 48 })
+  const card = document.getElementById('awaiting-a-balloon')!
+  expect(await balloonTip()).toHaveTextContent(repayment('30,000'))
+  expect(card).toHaveTextContent('לא צמודה למדד. 150 ₪ בחודש.')
+  cleanup()
+
+  renderCard({ offer: typedBalloon, part: 'balloon', settled: typedBalloon.readings[1] })
+  expect(await balloonTip()).toHaveTextContent(repayment('40,000'))
+})
+
+test('an offer for the regular part names it alone', () => {
+  renderCard({ part: 'regular' })
+  expect(screen.getByText('עבור החלק הרגיל')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'עבור החלק הרגיל' })).not.toBeInTheDocument()
+  expect(card()).not.toHaveTextContent('בחודש')
 })

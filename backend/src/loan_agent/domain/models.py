@@ -4,10 +4,16 @@ await their lender's answer, and recommendations.
 - User, the VerifiedToken that names them, and MessageStatus, their standing against the
   message cap
 - Finances (partial until the person has told both figures), LoanRequest
-- Check, one class per kind of check: new, a loan's, a mortgage folder and a folder's track
+- RollingPlan, the amounts of a rolling check, which derives its two loans: a regular one and a
+  balloon, the Parts; RollingPlanError names the amount at fault
+- Check, one class per kind of check: new, a loan's, a mortgage folder, a folder's track and a
+  rolling check; part_of and part_of_track, the part of a rolling check an option or a track is
+  for, and whole_balloon
 - Option, which may be the person's existing loan, with its OptionFigures, their OptionPrice
   and UntilChange; Recommendation, and compares_options: whether a recommendation's card ranks
   more than one option
+- RollingRecommendation, the preferred option of each part of a rolling check, each part's with
+  its alternative in a PartChoice
 - Reading, one loan an offer of open type may mean; AwaitingOffer, an offer that awaits its
   lender's answer, with its readings; quote_covers, whether what a lender quoted covers the
   check's loan amount and term
@@ -20,10 +26,10 @@ Money is Decimal. Datetimes are timezone-aware UTC.
 
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
-from typing import Any, Literal, cast, get_args
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any, Final, Literal, cast, get_args
 
 from loan_agent.domain.errors import FinancesError, LoanError
 
@@ -139,6 +145,92 @@ class LoanRequest:
 CeilingSource = Literal["stated", "finances"]
 
 
+# The two loans of a rolling check, which run for the same months: the balloon is repaid whole
+# from the car's sale, the regular loan repays the value the car loses.
+Part = Literal["regular", "balloon"]
+PARTS: Final[tuple[Part, ...]] = get_args(Part)
+
+# MIN_PRINCIPAL and MAX_PRINCIPAL of the engine's limits, which the agent cannot import: the engine
+# prices no consumer loan outside them, so a part of a rolling check stays within them.
+MIN_PART = Decimal(10000)
+MAX_PRINCIPAL = Decimal(10000000)
+ROLLING_YEARS = range(1, 8)
+
+
+class RollingPlanError(ValueError):
+    """Amounts that make no rolling plan; field names the one at fault."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+
+
+@dataclass(frozen=True)
+class RollingPlan:
+    """A purchase financed by the two loans of a rolling check, amounts in ₪. The sale at the end
+    repays the balloon and leaves the person their own capital."""
+
+    price: Decimal
+    own_capital: Decimal
+    sale_price: Decimal
+    """The price the person expects to sell the purchase for when the loans end."""
+    months: int
+
+    def __post_init__(self) -> None:
+        if self.price <= 0:
+            raise RollingPlanError("price", "price must be greater than zero")
+        if self.own_capital <= 0:
+            raise RollingPlanError("own_capital", "own_capital must be greater than zero")
+        if self.borrowed < len(PARTS) * MIN_PART:
+            raise RollingPlanError(
+                "own_capital",
+                f"own_capital leaves under {MIN_PART} to each loan at any sale_price",
+            )
+        for part in PARTS:
+            if self.amount_of(part) < MIN_PART:
+                raise RollingPlanError(
+                    "sale_price", f"sale_price leaves the {part} loan under {MIN_PART}"
+                )
+        if self.amount_of("regular") > MAX_PRINCIPAL:
+            raise RollingPlanError("price", f"price makes a regular loan over {MAX_PRINCIPAL}")
+        if self.amount_of("balloon") > MAX_PRINCIPAL:
+            raise RollingPlanError(
+                "sale_price", f"sale_price makes a balloon loan over {MAX_PRINCIPAL}"
+            )
+        if self.months % 12 != 0 or self.months // 12 not in ROLLING_YEARS:
+            raise RollingPlanError(
+                "months",
+                f"months must be whole years, {ROLLING_YEARS[0]} to {ROLLING_YEARS[-1]}",
+            )
+
+    def amount_of(self, part: Part) -> Decimal:
+        if part == "balloon":
+            return self.sale_price - self.own_capital
+        return self.price - self.sale_price
+
+    @property
+    def borrowed(self) -> Decimal:
+        """What the two loans borrow together."""
+        return self.price - self.own_capital
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "price": str(self.price),
+            "own_capital": str(self.own_capital),
+            "sale_price": str(self.sale_price),
+            "months": self.months,
+        }
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "RollingPlan":
+        return cls(
+            price=Decimal(data["price"]),
+            own_capital=Decimal(data["own_capital"]),
+            sale_price=Decimal(data["sale_price"]),
+            months=data["months"],
+        )
+
+
 @dataclass(frozen=True, kw_only=True)
 class Check:
     """What every kind of check shares; a check is always one of the subclasses. archived_at is
@@ -178,7 +270,8 @@ class _Borrowing(Check):
 
 @dataclass(frozen=True, kw_only=True)
 class NewCheck(_Borrowing):
-    """A check with no loan yet. It becomes a loan's check or a mortgage folder, once."""
+    """A check with no loan yet. It becomes a loan's check, a mortgage folder or a rolling check,
+    once."""
 
     def with_loan(self, loan: LoanRequest) -> "LoanCheck":
         return LoanCheck(
@@ -189,6 +282,18 @@ class NewCheck(_Borrowing):
             payment_ceiling=self.payment_ceiling,
             ceiling_source=self.ceiling_source,
             loan=loan,
+        )
+
+    def as_rolling(self, plan: RollingPlan, purpose: str | None) -> "RollingCheck":
+        return RollingCheck(
+            id=self.id,
+            user_id=self.user_id,
+            created_at=self.created_at,
+            archived_at=self.archived_at,
+            payment_ceiling=self.payment_ceiling,
+            ceiling_source=self.ceiling_source,
+            plan=plan,
+            purpose=purpose,
         )
 
     def as_folder(self) -> "MortgageFolder":
@@ -256,8 +361,30 @@ class MortgageFolder(Check):
         return replace(self, id=check_id, created_at=at, archived_at=None)
 
 
+@dataclass(frozen=True, kw_only=True)
+class RollingCheck(_Borrowing):
+    """A check of one purchase financed by a regular loan and a balloon for the same months. Its
+    ceiling is on the two payments together. purpose is the goal of both loans, None when the
+    person named none. A rolling check is not cloned, so copied raises."""
+
+    plan: RollingPlan
+    purpose: str | None = None
+
+    def part_check(self, part: Part) -> LoanCheck:
+        """The loan check of one part, under this check's id, so what prices and saves a loan's
+        offers does the same for a part. It holds no ceiling, which no part has on its own."""
+        return LoanCheck(
+            id=self.id,
+            user_id=self.user_id,
+            created_at=self.created_at,
+            archived_at=self.archived_at,
+            loan=LoanRequest(self.purpose, self.plan.amount_of(part)),
+            term_months=self.plan.months,
+        )
+
+
 # A check that may hold a ceiling: every kind but a folder.
-BorrowingCheck = NewCheck | LoanCheck
+BorrowingCheck = NewCheck | LoanCheck | RollingCheck
 
 
 # An example illustrates a loan before any lender's offer; nobody can take it, and a check that
@@ -470,6 +597,25 @@ class Option:
         return all(track["term_months"] == term_months for track in tracks)
 
 
+def whole_balloon(track: Mapping[str, object]) -> bool:
+    """Whether the track pays the interest alone each month and all its principal at the end."""
+    return track["method"] == "balloon" and Decimal(str(track["balloon_amount"])) == Decimal(
+        str(track["principal"])
+    )
+
+
+def part_of(option: Option) -> Part:
+    """The part of a rolling check an option is for."""
+    (track,) = cast(list[Mapping[str, object]], option.loan["tracks"])
+    return part_of_track(track)
+
+
+def part_of_track(track: Mapping[str, object]) -> Part:
+    """The part of a rolling check a track is for, told by its repayment method: a balloon on
+    the whole principal is the balloon part, any other loan the regular part."""
+    return "balloon" if whole_balloon(track) else "regular"
+
+
 def quote_covers(
     amount: Decimal,
     term_months: int,
@@ -527,6 +673,89 @@ class Recommendation:
         if self.alternative_option_id is None:
             return (self.preferred_option_id,)
         return (self.preferred_option_id, self.alternative_option_id)
+
+
+@dataclass(frozen=True)
+class PartChoice:
+    """What a rolling recommendation names for one part, by option id."""
+
+    preferred: str | None
+    """None while the part has no real offer."""
+    alternative: str | None
+    person_choice: str | None
+    """The option the person picked for the part themselves; None when the rule chose it."""
+
+
+def shekels(amount: Decimal) -> Decimal:
+    """The amount to the shekel, as the person reads it."""
+    return amount.quantize(Decimal(1), ROUND_HALF_UP)
+
+
+def within_ceiling_together(payment_together: Decimal, ceiling: Decimal | None) -> bool:
+    """Whether the two payments of a rolling check, summed, fit its ceiling; every sum does when
+    there is no ceiling. Both are compared in whole shekels, as the person reads them, so the sum is
+    never above a ceiling stated as the same figure."""
+    return ceiling is None or shekels(payment_together) <= shekels(ceiling)
+
+
+@dataclass(frozen=True)
+class RollingRecommendation:
+    """The options a rolling check recommends, one of each part, and the two payments its
+    ceiling is tested against."""
+
+    check_id: str
+    regular: PartChoice
+    balloon: PartChoice
+    payment_ceiling: Decimal | None
+    ceiling_source: CeilingSource | None
+    payment_together: Decimal
+    """The monthly payments of the two parts, summed."""
+    example_parts: tuple[Part, ...]
+    """The parts with no real offer, whose payment in the sum is an example's."""
+    reasoning: str
+
+    def choice(self, part: Part) -> PartChoice:
+        return self.regular if part == "regular" else self.balloon
+
+    @property
+    def checked(self) -> bool:
+        return self.payment_ceiling is not None
+
+    @property
+    def above_ceiling(self) -> bool:
+        """The two payments together pass the ceiling; False without one."""
+        return not within_ceiling_together(self.payment_together, self.payment_ceiling)
+
+    @property
+    def compares_options(self) -> bool:
+        """A part has more than one offer, so the recommendation ranks them; one offer per part
+        is evaluated, not recommended."""
+        return any(self.choice(part).alternative is not None for part in PARTS)
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "check_id": self.check_id,
+            "regular": asdict(self.regular),
+            "balloon": asdict(self.balloon),
+            "payment_ceiling": _text_or_none(self.payment_ceiling),
+            "ceiling_source": self.ceiling_source,
+            "payment_together": str(self.payment_together),
+            "example_parts": list(self.example_parts),
+            "reasoning": self.reasoning,
+        }
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "RollingRecommendation":
+        return cls(
+            check_id=data["check_id"],
+            regular=PartChoice(**data["regular"]),
+            balloon=PartChoice(**data["balloon"]),
+            payment_ceiling=_decimal_or_none(data["payment_ceiling"]),
+            ceiling_source=data["ceiling_source"],
+            payment_together=Decimal(data["payment_together"]),
+            example_parts=tuple(data["example_parts"]),
+            reasoning=data["reasoning"],
+        )
 
 
 # The loans an offer of open type may mean, in the order its card lists them. prime_margin is

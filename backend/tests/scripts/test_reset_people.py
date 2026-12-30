@@ -1,5 +1,5 @@
 """sql-helper.sh --reset deletes every record of one account with reset-people.sql, a mortgage
-folder's plan and tracks among them, and leaves every other account's."""
+folder's plan and tracks and a rolling check's rows among them, and leaves every other account's."""
 
 import uuid
 from datetime import UTC, datetime
@@ -60,4 +60,40 @@ def test_a_reset_person_leaves_no_plan_and_no_track(pg_url: str) -> None:
         checks = conn.execute("SELECT count(*) FROM checks WHERE user_id = 'reset-me'").fetchone()
     assert plans == [(kept,)]
     assert tracks == [(kept,)]
+    assert checks == (0,)
+
+
+def test_a_reset_person_leaves_no_rolling_check(pg_url: str) -> None:
+    dsn = libpq_dsn(pg_url)
+    gone, kept = (str(uuid.uuid4()) for _ in range(2))
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        for check_id, person in ((gone, "rolling-reset"), (kept, "rolling-kept")):
+            conn.execute(
+                "INSERT INTO checks (id, user_id, created_at) VALUES (%s, %s, %s)",
+                (check_id, person, AT),
+            )
+            conn.execute(
+                "INSERT INTO rolling_checks (check_id, price, own_capital, sale_price, months) "
+                "VALUES (%s, 150000, 50000, 90000, 48)",
+                (check_id,),
+            )
+            conn.execute(
+                "INSERT INTO rolling_recommendations (check_id, data) VALUES (%s, '{}')",
+                (check_id,),
+            )
+
+    in_database_container(
+        dsn,
+        *("psql", "-U", database_user(dsn), "-d", database_name(dsn), "-v", "ON_ERROR_STOP=1"),
+        *("-v", "person=rolling-reset"),
+        stdin=RESET_SQL.read_bytes(),
+    )
+
+    with psycopg.connect(dsn) as conn:
+        for table in ("rolling_checks", "rolling_recommendations"):
+            left = conn.execute(f"SELECT check_id FROM {table}").fetchall()
+            assert left == [(kept,)]
+        checks = conn.execute(
+            "SELECT count(*) FROM checks WHERE user_id = 'rolling-reset'"
+        ).fetchone()
     assert checks == (0,)

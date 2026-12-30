@@ -9,6 +9,7 @@ import {
   OFFER_IN_WORDS_LINK,
   OFFER_IN_WORDS_SAMPLE,
   openingLine,
+  rollingCardPhrases,
   SCENARIO_SAMPLES,
   SHORTER_TERMS_CHIP,
   TO_CARD,
@@ -30,11 +31,14 @@ import {
   optionGrace,
   refinanceThree,
   scenarioCpi5,
+  optionBalloon,
+  optionRegular,
+  rollingPlan,
   statusPrime,
 } from '../test/fixtures.ts'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import { MARKET_RATES, PLAN_AVERAGES, trackLoaded, tracksAdded } from '../test/fixtures.ts'
-import type { ChatEntry, ChatMessage, CheckState, QuestionEntry } from './events.ts'
+import type { ChatEntry, ChatMessage, CheckState, CheckStatus, QuestionEntry } from './events.ts'
 
 const AT = '2026-12-18T09:30:00+00:00'
 
@@ -62,12 +66,14 @@ const noQuestion = {
   folderPlanAmount: null,
   onConfirmReading: vi.fn(() => Promise.resolve()),
   onAnswerAmount: vi.fn(() => Promise.resolve()),
-  loanAmount: '45000',
+  loanAskedOf: () => ({ amount: '45000', termMonths: null }),
   termMonths: null,
   marketRates: MARKET_RATES,
   planAverages: PLAN_AVERAGES,
   offerLender: null,
   opening: null,
+  openingChat: false,
+  openingChatAsked: false,
   mortgage: false,
   loadedTrack: false,
   offersOpen: false,
@@ -79,6 +85,8 @@ const noQuestion = {
   cardReplyId: null,
   cardPhrases: [],
   onShowCard: vi.fn(),
+  onShowDecision: vi.fn(),
+  onShowNextStep: vi.fn(),
   cardShown: false,
   ceilingAlert: null,
   returnStatus: null,
@@ -229,8 +237,8 @@ test("the recommendation reply's own words lead into the card, in place of the l
       messages={messages}
       cardReplyId="a1"
       cardPhrases={[
-        { phrase: 'ההמלצה שלי', title: TO_OFFER, optionId: 'fixed-36' },
-        { phrase: 'בסך הכול', title: TO_CARD, optionId: null },
+        { phrase: 'ההמלצה שלי', title: TO_OFFER, leadsTo: { optionId: 'fixed-36' } },
+        { phrase: 'בסך הכול', title: TO_CARD, leadsTo: 'figures' },
       ]}
       onShowCard={onShowCard}
       onShowOption={onShowOption}
@@ -264,8 +272,8 @@ test('a later reply leads into the card from its own words too', async () => {
       messages={messages}
       cardReplyId="a1"
       cardPhrases={[
-        { phrase: 'ההמלצה שלי', title: TO_OFFER, optionId: 'fixed-36' },
-        { phrase: 'בסך הכול', title: TO_CARD, optionId: null },
+        { phrase: 'ההמלצה שלי', title: TO_OFFER, leadsTo: { optionId: 'fixed-36' } },
+        { phrase: 'בסך הכול', title: TO_CARD, leadsTo: 'figures' },
       ]}
       onShowCard={onShowCard}
       onShowOption={onShowOption}
@@ -1014,6 +1022,15 @@ test('with no ceiling yet, a monthly payment chip sits beside the market chip an
   expect(screen.getByRole('textbox')).toHaveFocus()
 })
 
+test('while the term card waits, which asks for the payment itself, the monthly payment chip is not offered', () => {
+  const termCard: QuestionEntry = {
+    ...question,
+    question: { kind: 'term', term_months: 60, first_payment: '910.00' },
+  }
+  renderChat({ messages: [...exchange, termCard], liveQuestionId: 'q-3', ceilingOffered: true })
+  expect(chipLabels()).toEqual(['פריים ומדדים'])
+})
+
 test('with every step chip and the monthly payment chip, the market chip gives way', () => {
   renderChat({
     offersOpen: true,
@@ -1248,6 +1265,45 @@ test(IDENTIFIED, async () => {
   expect(input).toHaveFocus()
 })
 
+test('an identified offer of a rolling check names its part', () => {
+  const messages = [{ id: 'i-1', role: 'identified' as const, offer: identifiedMax }]
+  render(
+    <Chat
+      {...noQuestion}
+      messages={messages}
+      plan={rollingPlan}
+      turn="idle"
+      failure={null}
+      notice={null}
+      onSend={vi.fn()}
+    />,
+  )
+  expect(screen.getByText('עבור החלק הרגיל')).toBeInTheDocument()
+})
+
+test("an identified balloon of a rolling check tells how it is repaid in a tooltip", async () => {
+  const reading = { ...identifiedMax.reading, track: { ...identifiedMax.reading.track } }
+  reading.track.method = 'balloon'
+  reading.track.balloon_amount = reading.track.principal
+  const offer = { ...identifiedMax, reading, quoted_amount: '40000' }
+  render(
+    <Chat
+      {...noQuestion}
+      messages={[{ id: 'i-1', role: 'identified' as const, offer }]}
+      plan={rollingPlan}
+      turn="idle"
+      failure={null}
+      notice={null}
+      onSend={vi.fn()}
+    />,
+  )
+  expect(screen.queryByText(/ריבית בלבד, והקרן/)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'עבור הבלון' }))
+  expect(screen.getByRole('tooltip')).toHaveTextContent(
+    'כל חודש ריבית בלבד, והקרן, 40,000 ₪, בסוף',
+  )
+})
+
 test('an unrecognized offer shows what to ask the lender', () => {
   renderChat({ messages: [{ id: 'n-1', role: 'unrecognized', lender: 'מקס' }] })
   expect(
@@ -1476,4 +1532,135 @@ test('only the statement read last waits for a confirmation', () => {
   renderUploadChat([...exchange, statementEntry, { ...statementEntry, id: 'st-8' }])
 
   expect(screen.getAllByRole('button', { name: STATEMENT_CARD.confirm })).toHaveLength(1)
+})
+
+describe("a rolling check's status", () => {
+  const rollingStatus = (
+    fields: Partial<CheckStatus>,
+    rolling: NonNullable<CheckStatus['rolling']>,
+  ): ChatEntry => ({
+    id: 's-1',
+    role: 'status',
+    status: {
+      ...statusPrime,
+      loan_amount: '100000',
+      term_months: 48,
+      recommended: null,
+      ...fields,
+      rolling,
+    },
+  })
+
+  const linesOf = (entry: ChatEntry) => {
+    renderChat({ messages: [entry] })
+    return [...document.querySelectorAll('.bubble.status p')].map((line) => line.textContent)
+  }
+
+  const HOW = 'אפשר לתאר אותה בצ\'אט למטה או ללחוץ על "קיבלתי הצעה".'
+  const HELD = 'הבדיקה הנוכחית היא של הלוואה מתגלגלת בסך 100,000 ₪ ל-48 חודשים, '
+
+  test('with no offer names both parts', () => {
+    const entry = rollingStatus({}, { missing: ['regular', 'balloon'], recommended: null })
+    expect(linesOf(entry)).toEqual([
+      `${HELD}עדיין בלי הצעה אמיתית.`,
+      `לכשתהיה הצעה מגורם מממן, עבור החלק הרגיל או עבור הבלון, ${HOW}`,
+    ])
+  })
+
+  test.each([
+    { missing: 'balloon', offered: 'regular', lacks: 'עבור הבלון', has: 'עבור החלק הרגיל' },
+    { missing: 'regular', offered: 'balloon', lacks: 'עבור החלק הרגיל', has: 'עבור הבלון' },
+  ] as const)('with an offer for one part names the missing $missing', (part) => {
+    const recommended = {
+      offers: [{ part: part.offered, lender: 'קרן ההשתלמות' }],
+      payment_together: '1599.09',
+      example_parts: [part.missing],
+    }
+    const entry = rollingStatus({ real_offers: 1 }, { missing: [part.missing], recommended })
+    expect(linesOf(entry)).toEqual([
+      `${HELD}עם הצעה אמיתית אחת.`,
+      `ההמלצה כרגע: הצעה מקרן ההשתלמות ${part.has}. ` +
+        `ביחד: 1,599 ₪ בחודש, עם דוגמא ${part.lacks}.`,
+      `חסרה הצעה ${part.lacks}. לכשתהיה, ${HOW}`,
+    ])
+  })
+
+  test('with an offer for each part names both lenders and their sum, and links to the card', () => {
+    const recommended = {
+      offers: [
+        { part: 'regular' as const, lender: 'קרן ההשתלמות' },
+        { part: 'balloon' as const, lender: 'חברת מימון' },
+      ],
+      payment_together: '1581.76',
+      example_parts: [],
+    }
+    const entry = rollingStatus({ real_offers: 2 }, { missing: [], recommended })
+    expect(linesOf(entry).slice(1)).toEqual([
+      'ההמלצה כרגע: הצעה מקרן ההשתלמות עבור החלק הרגיל, הצעה מחברת מימון עבור הבלון. ' +
+        'ביחד: 1,582 ₪ בחודש.',
+      `לכשתהיה הצעה נוספת מגורם מממן, ${HOW}`,
+    ])
+    render(
+      <Chat
+        {...noQuestion}
+        messages={[entry]}
+        turn="idle"
+        failure={null}
+        notice={null}
+        onSend={vi.fn()}
+        cardShown
+      />,
+    )
+    expect(screen.getByRole('button', { name: TO_CARD_PANE })).toBeInTheDocument()
+  })
+
+  test('puts an offer that waits on its lender before the part with no offer', () => {
+    const entry = rollingStatus({ awaiting_offers: 1 }, { missing: ['balloon'], recommended: null })
+    expect(linesOf(entry).slice(1)).toEqual([
+      'הצעד הבא: לענות בכרטיס של ההצעה שמחכה לתשובת הגורם המממן, כאן בשיחה.',
+      `חסרה הצעה עבור הבלון. לכשתהיה, ${HOW}`,
+    ])
+  })
+})
+
+test("a rolling check's replies lead from their words into the card", async () => {
+  const onShowDecision = vi.fn()
+  const onShowNextStep = vi.fn()
+  const onShowOption = vi.fn()
+  const reply = (id: string, text: string): ChatMessage => ({
+    id,
+    role: 'assistant',
+    text,
+    complete: true,
+  })
+  const messages = [
+    reply('a1', 'בניתי תכנית של שתי הלוואות. בכרטיס מופיע מה לבקש מהגורמים המממנים.'),
+    reply('a2', 'ההמלצה שלי: קרן ההשתלמות עבור החלק הרגיל וחברת מימון עבור הבלון.'),
+  ]
+  render(
+    <Chat
+      {...noQuestion}
+      messages={messages}
+      turn="idle"
+      failure={null}
+      notice={null}
+      onSend={vi.fn()}
+      cardPhrases={rollingCardPhrases([optionRegular.data, optionBalloon.data])}
+      onShowDecision={onShowDecision}
+      onShowNextStep={onShowNextStep}
+      onShowOption={onShowOption}
+    />,
+  )
+  for (const name of ['תכנית', 'ההמלצה שלי']) {
+    await userEvent.click(screen.getByRole('button', { name }))
+  }
+  expect(onShowDecision).toHaveBeenCalledTimes(2)
+  await userEvent.click(
+    screen.getByRole('button', { name: 'בכרטיס מופיע מה לבקש מהגורמים המממנים' }),
+  )
+  expect(onShowNextStep).toHaveBeenCalledTimes(1)
+  expect(onShowDecision).toHaveBeenCalledTimes(2)
+  await userEvent.click(screen.getByRole('button', { name: 'קרן ההשתלמות' }))
+  await userEvent.click(screen.getByRole('button', { name: 'חברת מימון' }))
+  expect(onShowOption.mock.calls).toEqual([['rolling-regular'], ['rolling-balloon']])
 })

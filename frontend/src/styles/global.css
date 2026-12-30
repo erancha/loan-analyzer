@@ -38,7 +38,7 @@
   --side: #e9edf2;
   --fine-print: calc(0.85rem - 2px);
   /* The widest a card with a form gets: room for its buttons, still a readable line. */
-  --form-card-width: 26rem;
+  --form-card-width: 30rem;
   color-scheme: light dark;
 }
 
@@ -474,11 +474,44 @@ fieldset.field.changed {
   font-size: 0.85rem;
 }
 
-/* The goal's hint, with the count of its characters at the row's other end. */
+.opening-chat-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* An error inside a box's row takes its distance from the row's gap. */
+.opening-card .opening-row .field-error {
+  margin: 0;
+}
+
+/* The two loans of a rolling plan, in green since its figures are within the limits. */
+.opening-preview {
+  background: var(--green-bg);
+  border-color: var(--green);
+}
+
+.opening-preview p {
+  margin: 2px 0;
+  font-size: calc(1em - 1px);
+}
+
+/* The goal's hint, with the count of its characters at the row's other end, a pixel smaller than
+   the card's other hints so the two fit one line of a phone. */
 .opening-goal-hint {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  font-size: calc(0.85rem - 1px);
+}
+
+.opening-goal-hint span:last-child {
+  white-space: nowrap;
+}
+
+/* The years box takes digits left to right, and its empty state holds Hebrew words, which start
+   at the right as every other line of the card. */
+.rolling-years:placeholder-shown {
+  direction: rtl;
 }
 
 /* The plan form's tick that opens a bank's offer. */
@@ -682,6 +715,7 @@ fieldset.field.changed {
 }
 
 /* A label sits closer to its own box than to the box above it. */
+.opening-card .opening-row + .opening-row,
 .plan-form .opening-row + .opening-row {
   margin-top: 14px;
 }
@@ -875,12 +909,13 @@ fieldset.field.changed {
   color: var(--accent);
 }
 
-/* An example or a hint in any empty box of the page is fainter than the labels and the typed
-   text, so it never reads as a typed value. */
+/* An example or a hint in any empty box of the page is fainter and smaller than the labels and
+   the typed text, so it never reads as a typed value. */
 input::placeholder,
 textarea::placeholder {
   color: var(--mute);
   opacity: 0.5;
+  font-size: calc(1em - 2px);
 }
 
 .offer-track select {
@@ -1363,10 +1398,17 @@ button.primary.looks-disabled,
   font-weight: 600;
 }
 
+/* The plan of a rolling check, set apart from the loan above it and the sum below it, and a pixel
+   smaller than both, as the detail of the loan. */
+.decision .rolling-plan {
+  margin: 4px 0;
+  font-size: calc(1rem - 3px - var(--narrow-shrink, 0px));
+}
+
 /* A grace payment beside an option's payment reads at the size of the decision's own line. */
 .decision p,
 .option-payment > .grace-note {
-  font-size: calc(1rem - 1px - var(--narrow-shrink, 0px));
+  font-size: calc(1rem - 2px - var(--narrow-shrink, 0px));
 }
 
 .decision .check-note,
@@ -1460,10 +1502,7 @@ button.primary.looks-disabled,
 }
 
 .examples-note {
-  margin: 0 0 12px;
-  color: var(--example);
-  font-size: 0.9rem;
-  font-weight: 600;
+  margin: 8px 0 12px;
 }
 
 .option-label {
@@ -1495,7 +1534,8 @@ button.primary.looks-disabled,
 /* Words that offer a question about themselves. The tooltip anchors to their line, not to the
    words: it opens under the line from its start, so it never passes the card's edge. */
 .option-track,
-.option-lender {
+.option-lender,
+.part-line {
   position: relative;
 }
 
@@ -1636,6 +1676,7 @@ button.primary.looks-disabled,
 
 .next-step p {
   margin: 4px 0;
+  font-size: calc(1em - 1px);
 }
 
 .fold summary {
@@ -1691,8 +1732,14 @@ button.primary.looks-disabled,
   color: var(--gap-large);
 }
 
+/* The two preferred offers of a rolling check together, the last row of its card's table. */
+.totals-together :is(th, td) {
+  font-weight: 700;
+}
+
 /* An option's name is the longest text of its row, so it is set smaller than the figures. */
 .fold .totals th[scope='row'] {
+  position: relative;
   font-size: var(--fine-print);
 }
 
@@ -1958,6 +2005,8 @@ button.primary.looks-disabled,
   margin-block-start: 2px;
 }
 
+/* The note on what the example cards are is a side note, so it reads as the fold's notes do. */
+.examples-note,
 .assumptions {
   color: var(--mute);
   font-size: var(--fine-print);

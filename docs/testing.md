@@ -34,11 +34,13 @@ whose prime is 4.75%: each reading of a stated number with its first payment, th
 reading only when asked, Max's prime + 6.45% at 934.01 ₪, the rate a payment alone gives
 (Avis's 969 ₪ as 10.58%, prime + 5.83%, and the linked reading marked approximate), a reading
 outside the priced ranges left out, a payment no rate gives with no reading, and an offer with
-neither a number nor a payment refused. A track's rate today is its first month's rate on the
-base path, and an unlinked one is set against the average consumer rate: prime + 6% at a prime of
-4.75% is above 7.9%, rates 0.25 points either side of it are similar and one beyond is above or
-below, while a linked track gets no comparison; a mortgage's fixed track is set against the
-mortgage average of its kind, and its prime track against none.
+neither a number nor a payment refused. An interest-only offer is read both ways on the same
+history: 6% on 40,000 ₪ starts at 200 ₪ and 200 ₪ gives 6%, and the rate a payment gives pays it
+back in whole shekels up to the largest loan priced. A track's rate today is its first month's rate
+on the base path, and an unlinked one is set against the average consumer rate: prime + 6% at a
+prime of 4.75% is above 7.9%, rates 0.25 points either side of it are similar and one beyond is
+above or below, while a linked track gets no comparison; a mortgage's fixed track is set against
+the mortgage average of its kind, and its prime track against none.
 
 **Market** tests drive the parsers with recorded Bank of Israel and CBS responses, the monthly
 alignment, the stored-series fallback when a source fails, and the failure when nothing is stored
@@ -163,6 +165,28 @@ question. For `read_offer` it proves that an offer carded on the screen ends the
 identified one, a refusal, or a card beside an identified offer goes back to the model; that its
 schema takes only the three type words; and Harel's offer, saved directly from the form and,
 described in words without a term, opening the form filled in.
+
+**Rolling checks.** The domain tests prove the plan's two derived amounts, each of its limits with
+the figure it names at fault, and a part seen as a loan's check with no ceiling.
+`test_rolling_tools.py` proves the part an offer is for by its method, a partial balloon refused, an
+offer quoted for more priced at the part's amount and one quoted for less waiting on its lender, and
+one example per part that leaves with that part's first offer and returns once the part is emptied.
+A balloon in words is proved to be read as paying the interest alone, saved only by the person's
+confirmation or its lender's yes, read again with a later detail, and refused when the call names no
+part or another part than the waiting offer's.
+It proves the pair rule: the cheapest pair with no ceiling, the pair that fits a ceiling between
+two, the lowest payments when none fits, an example's payment in the sum, and a pick that holds
+while its sum fits, refused above the ceiling and dropped by a changed plan. For a changed plan it
+proves every offer priced again at its part's new amount and months, an offer whose lender stated a
+shorter longest term held for that lender with its term as stated and the amount it quoted, also
+when an earlier change priced the offer at another amount, and nothing kept when the engine refuses
+or a write fails. The opening, the save of a smaller offer and a lender's answer each leave nothing
+behind when the engine fails. Every test there also fails when the engine is called while a save is
+open, since a save holds a database transaction. The graph's tests prove the tools and instructions
+a rolling turn alone gets, and that a plan change beside an offer in one reply, in either order, or
+two corrections, take effect in the reply's order while every read and price lets other tasks run;
+the runner's, the opening's fixed reply with no model call, the ceiling asked once and none of a
+loan's cards about the term; the API's, each route a rolling check refuses.
 
 **Repayment schedule.** `tests/application/test_schedule_table.py` builds an option's schedule table
 from a simulation: an unlinked track keeps the engine's rows but an agora of rounding, a linked
@@ -322,13 +346,14 @@ The term card opens on the maximum payment at the check's ceiling with no term b
 typed, asks for a card from a new payment, confirms its term when the check's ceiling is left as it
 is, shows the term box at the card's term once the term is chosen, confirms a typed term, refuses
 one outside 6 to 84 months, and sends its own line when skipped. Its title leads with the payment,
-is titled "אפשר לקצר" with what it saves on a suggested shorter term, and its excess when a near
-miss, whose card opens on that payment and confirms its term with it as the new ceiling; a card
-stored without a basis shows its term line alone. The terms card lists each term with its payment
-today and in the worst window, marks a payment above the ceiling while keeping its term a choice,
-confirms a chosen term as the term card does, and keeps its table without buttons once answered. It
-also proves that a refused save or a non-number keeps the question open with its reason, and that a
-closed bubble shows only the question.
+is titled "הנחת עבודה ראשונית" only on the basis of the assumed payment, and "אפשר לקצר" with what
+it saves on a suggested shorter term, and its excess when a near miss, whose card opens on that
+payment and confirms its term with it as the new ceiling; a card stored without a basis shows its
+term line alone. The terms card lists each term with its payment today and in the worst window,
+marks a payment above the ceiling while keeping its term a choice, confirms a chosen term as the
+term card does, and keeps its table without buttons once answered. It also proves that a refused
+save or a non-number keeps the question open with its reason, and that a closed bubble shows only
+the question.
 
 **Check page.** `CheckPage.test.tsx` replays a recorded conversation into all three panes and proves
 sending, the cap notice with the local time on a 429, the silent 409, the clone offer's two choices
@@ -375,6 +400,17 @@ nothing; that a refused loan shows the card's own line and keeps the card; that 
 disabled; and that an amount is grouped by thousands as it is typed and sent as plain digits, with
 the caret kept after a digit typed in its middle.
 
+**Rolling check.** `OpeningCard.test.tsx` proves the rolling type's four boxes, its limits, the
+preview of the two loans and that the plan is sent once; `events.test.ts` the plan and the
+recommendation held from their events, and a recommendation withdrawn by a removal, of offers or
+of none;
+`part.test.ts` that only a balloon on the whole loan is the balloon part. `card.test.ts` and
+`RecommendationCard.test.tsx` prove the plan's sentence, the two payments summed and tested against
+the ceiling, the options under a heading per part, the next step while only examples stand and the
+fold's row of the two preferred offers; `OfferForm.test.tsx` the amount that follows the method; and
+`CheckPage.test.tsx` the plan sent to its route, the chips, an awaiting card per part, and a card
+that stands after its recommended offer is replaced.
+
 **Readings card and offer replies.** `ReadingsCard.test.tsx` proves the card's parts and its likely
 reading chosen; that with no likely reading none is chosen and אישור asks for one; that אישור
 confirms the chosen reading, and a refused confirmation shows its reason and keeps the card, while
@@ -385,7 +421,9 @@ showing the confirmed reading and no buttons; that an offer emitted again, or wi
 narrowed, starts its choice from its new likely reading; the questions and answers on the loan
 amount for an offer quoted for less, on the term for one quoted for another, and on both; and a rate
 above the bank average flagged once, in the colour of its level, with how many times the average it
-is from twice. `copy.test.ts` proves the wording: the identified reply with the prime, its date, the
+is from twice. They also prove that in a rolling check the card names the offer's part, and that a
+balloon's shows its repayment and, when no payment was typed, what each reading pays.
+`copy.test.ts` proves the wording: the identified reply with the prime, its date, the
 total and the payment, and the line for an offer quoted on another amount; each reading by its kind;
 the question for the lender; what "קבוע" and "צמוד" suggest; and the equivalent rate.
 `Chat.test.tsx` proves that a readings card stays answerable after later messages, the identified
@@ -475,7 +513,10 @@ opening card and planned on its form, the tracks listed under the folder once lo
 stream as its whole history, the two steps and their gestures ending on the plan's send,
 and the end panel's figures held to the recording. `backend/tests/scripts/test_turn_timing.py`
 proves the scenario that records it: the offer at each average plus 0.3, and that a track not
-above its average is reported.
+above its average is reported. It also proves that `turn-timing.sh` takes every scenario, the
+requests of the `rolling` one, whose two regular offers change places once its ceiling is set, and
+that a run holds that scenario to the pair rule: a plan changed, an option of another amount or
+term, or a recommendation against the rule is reported.
 
 **Smaller modules.** `check/emphasis.test.tsx` proves a reply's marks: bold spans, a marked line as
 a heading, amounts, percentages and months marked as values, and a phrase given as a link linked

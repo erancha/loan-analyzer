@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from loan_agent.application.loaded_tracks import MAX_TRACKS
 from loan_agent.application.mortgage_plan import PlanOffer
+from loan_agent.application.rolling_tools import awaiting_part
 from loan_agent.application.statement import CorrectedTrack
 from loan_agent.application.tool_arguments import (
     MAX_ANNUAL_RATE,
@@ -25,10 +26,10 @@ from loan_agent.application.tool_arguments import (
 from loan_agent.domain.models import (
     PURPOSE_MAX_LENGTH,
     AwaitingOffer,
+    BorrowingCheck,
     CeilingSource,
     Check,
     Finances,
-    LoanCheck,
     LoanRequest,
     MortgageFolder,
     MortgageTrack,
@@ -36,8 +37,13 @@ from loan_agent.domain.models import (
     Option,
     OptionFigures,
     OptionSource,
+    Part,
+    PartChoice,
     PlanTotals,
     ReadingKind,
+    RollingCheck,
+    RollingPlan,
+    RollingRecommendation,
     TrackCheck,
 )
 from loan_agent.domain.models import Recommendation as DomainRecommendation
@@ -77,6 +83,87 @@ class AwaitingSummary(BaseModel):
     @classmethod
     def of(cls, offer: AwaitingOffer) -> Self:
         return cls(id=offer.id, lender=offer.lender, monthly_payment=offer.monthly_payment)
+
+
+class RollingAwaitingSummary(AwaitingSummary):
+    """An offer of a rolling check that awaits its lender's answer, with the part it is for."""
+
+    part: Part
+
+    @classmethod
+    def of(cls, offer: AwaitingOffer) -> Self:
+        return cls(**AwaitingSummary.of(offer).model_dump(), part=awaiting_part(offer))
+
+
+class RollingPlanView(BaseModel):
+    """A rolling check's plan: the figures the person gave, the amount of each of its two loans,
+    which run for months, and what the two borrow together."""
+
+    price: Decimal
+    own_capital: Decimal
+    sale_price: Decimal
+    months: int
+    regular: Decimal
+    balloon: Decimal
+    borrowed: Decimal
+
+    @classmethod
+    def of(cls, plan: RollingPlan) -> Self:
+        return cls(
+            price=plan.price,
+            own_capital=plan.own_capital,
+            sale_price=plan.sale_price,
+            months=plan.months,
+            regular=plan.amount_of("regular"),
+            balloon=plan.amount_of("balloon"),
+            borrowed=plan.borrowed,
+        )
+
+
+class PartChoiceView(BaseModel):
+    """The offers a rolling recommendation names for one part."""
+
+    preferred_option_id: str | None
+    """None while the part has no real offer."""
+    alternative_option_id: str | None
+
+    @classmethod
+    def of(cls, choice: PartChoice) -> Self:
+        return cls(preferred_option_id=choice.preferred, alternative_option_id=choice.alternative)
+
+
+class RollingRecommendationSummary(BaseModel):
+    regular: PartChoiceView
+    balloon: PartChoiceView
+    payment_together: Decimal
+    """The highest monthly payments of the two parts, summed."""
+    payment_ceiling: Decimal | None
+    checked: bool
+    """The two payments together were checked against a payment ceiling."""
+    above_ceiling: bool
+    example_parts: list[Part]
+    """The parts with no real offer, whose payment in the sum is an example's."""
+
+    @classmethod
+    def of(cls, recommendation: RollingRecommendation) -> Self:
+        return cls(
+            regular=PartChoiceView.of(recommendation.regular),
+            balloon=PartChoiceView.of(recommendation.balloon),
+            payment_together=recommendation.payment_together,
+            payment_ceiling=recommendation.payment_ceiling,
+            checked=recommendation.checked,
+            above_ceiling=recommendation.above_ceiling,
+            example_parts=list(recommendation.example_parts),
+        )
+
+
+class RollingRecommendationView(RollingRecommendationSummary):
+    reasoning: str
+
+    @classmethod
+    def of(cls, recommendation: RollingRecommendation) -> Self:
+        summary = RollingRecommendationSummary.of(recommendation)
+        return cls(**dict(summary), reasoning=recommendation.reasoning)
 
 
 class TrackSummary(BaseModel):
@@ -200,6 +287,24 @@ class TrackCheckSummary(_ListedLoan):
     """The track's line under its folder; None when its stored figures hold no price."""
 
 
+class RollingCheckSummary(_Listed):
+    """A check of one purchase financed by a regular loan and a balloon."""
+
+    kind: Literal["rolling"] = "rolling"
+    plan: RollingPlanView
+    purpose: str | None
+    recommendation: RollingRecommendationSummary | None
+    """None until a part has a real offer."""
+    compares_options: bool
+    """A part has more than one offer, so the recommendation ranks them. False without a
+    recommendation."""
+    has_finances: bool
+    """The check holds a payment ceiling or the person told a finances figure: something its
+    finances line shows."""
+    awaiting_offers: list[RollingAwaitingSummary]
+    """Oldest first."""
+
+
 class FolderSummary(_Listed):
     """A mortgage folder, which holds no loan; its tracks are checks of their own."""
 
@@ -213,7 +318,7 @@ class FolderSummary(_Listed):
 
 
 CheckSummary = Annotated[
-    NewCheckSummary | LoanCheckSummary | TrackCheckSummary | FolderSummary,
+    NewCheckSummary | LoanCheckSummary | TrackCheckSummary | RollingCheckSummary | FolderSummary,
     Field(discriminator="kind"),
 ]
 """A check in the checks list, in the shape of its kind, which kind names."""
@@ -231,15 +336,24 @@ class ListedLoan:
     """Of a track's check; None for a check the person opened."""
 
 
+@dataclass(frozen=True)
+class HeldRolling:
+    """What a rolling check holds beyond the check itself."""
+
+    recommendation: RollingRecommendation | None
+    awaiting: list[AwaitingOffer]
+
+
 def check_summary(
     check: Check,
     messages: MessageSpan | None,
     finances: Finances,
     loan: ListedLoan | None,
+    rolling: HeldRolling | None,
     totals: PlanTotals | None,
 ) -> CheckSummary:
     """check in the list's shape of its kind. loan is given for a check that holds a loan and
-    for no other; totals for a folder that lists tracks."""
+    for no other; rolling for a rolling check alone; totals for a folder that lists tracks."""
     listed = _Listed(
         id=check.id,
         created_at=check.created_at,
@@ -252,8 +366,22 @@ def check_summary(
             lender=check.lender,
             totals=None if totals is None else PlanTotalsView.of(totals),
         )
-    assert isinstance(check, NewCheck | LoanCheck)
+    assert isinstance(check, BorrowingCheck)
     has_finances = check.payment_ceiling is not None or finances.has_figures()
+    if isinstance(check, RollingCheck):
+        assert rolling is not None, f"check {check.id} is a rolling check"
+        recommendation = rolling.recommendation
+        return RollingCheckSummary(
+            **listed,
+            plan=RollingPlanView.of(check.plan),
+            purpose=check.purpose,
+            recommendation=None
+            if recommendation is None
+            else RollingRecommendationSummary.of(recommendation),
+            compares_options=recommendation is not None and recommendation.compares_options,
+            has_finances=has_finances,
+            awaiting_offers=[RollingAwaitingSummary.of(offer) for offer in rolling.awaiting],
+        )
     if isinstance(check, NewCheck):
         return NewCheckSummary(**listed, has_finances=has_finances)
     assert loan is not None, f"check {check.id} holds a loan"
@@ -382,6 +510,23 @@ class TrackCheckView(_ViewedLoan):
     folder_id: str
 
 
+class RollingCheckView(_Viewed):
+    kind: Literal["rolling"] = "rolling"
+    plan: RollingPlanView
+    purpose: str | None
+    payment_ceiling: Decimal | None
+    """On the two payments together."""
+    ceiling_source: CeilingSource | None
+    finances: Finances
+    """The person's finances, the same in each of their checks."""
+    options: list[OptionView]
+    """Both parts' real offers and examples, oldest first."""
+    recommendation: RollingRecommendationView | None
+    """None until a part has a real offer."""
+    awaiting_offers: list[RollingAwaitingSummary]
+    """Oldest first."""
+
+
 class FolderView(_Viewed):
     """A mortgage folder, which holds no loan."""
 
@@ -391,7 +536,8 @@ class FolderView(_Viewed):
 
 
 CheckView = Annotated[
-    NewCheckView | LoanCheckView | TrackCheckView | FolderView, Field(discriminator="kind")
+    NewCheckView | LoanCheckView | TrackCheckView | RollingCheckView | FolderView,
+    Field(discriminator="kind"),
 ]
 """One check, in the shape of its kind, which kind names."""
 
@@ -401,15 +547,32 @@ def check_view(
     finances: Finances,
     options: list[Option],
     recommendation: DomainRecommendation | None,
+    rolling: HeldRolling | None,
 ) -> CheckView:
-    """check in a single check's shape of its kind; options and recommendation are those of a
-    check that holds a loan, which no other check has."""
+    """check in a single check's shape of its kind. options are those of a check that holds a
+    loan or a rolling plan, recommendation that of a loan's alone, and rolling is given for a
+    rolling check alone."""
     viewed = _Viewed(
         id=check.id, created_at=check.created_at, archived=check.archived_at is not None
     ).model_dump()
     if isinstance(check, MortgageFolder):
         return FolderView(**viewed, lender=check.lender)
-    assert isinstance(check, NewCheck | LoanCheck)
+    assert isinstance(check, BorrowingCheck)
+    if isinstance(check, RollingCheck):
+        assert rolling is not None, f"check {check.id} is a rolling check"
+        return RollingCheckView(
+            **viewed,
+            plan=RollingPlanView.of(check.plan),
+            purpose=check.purpose,
+            payment_ceiling=check.payment_ceiling,
+            ceiling_source=check.ceiling_source,
+            finances=finances,
+            options=[OptionView.of(option) for option in options],
+            recommendation=None
+            if rolling.recommendation is None
+            else RollingRecommendationView.of(rolling.recommendation),
+            awaiting_offers=[RollingAwaitingSummary.of(offer) for offer in rolling.awaiting],
+        )
     if isinstance(check, NewCheck):
         return NewCheckView(
             **viewed,
@@ -486,13 +649,28 @@ class ChatMessage(BaseModel):
         return self
 
 
+Goal = Annotated[str, Field(min_length=1, max_length=PURPOSE_MAX_LENGTH)]
+
+
 class Opening(Message):
     """The opening card's amount, its goal when the person typed one, and whether the loan is a
     track of a mortgage, with the line that tells them."""
 
-    purpose: str | None = Field(min_length=1, max_length=PURPOSE_MAX_LENGTH)
+    purpose: Goal | None
     amount: Decimal = Field(gt=0)
     mortgage: bool
+
+
+class RollingOpening(Message):
+    """The opening card's four amounts of a rolling check and its goal when the person typed one,
+    with the line that tells them. Whether the amounts make a plan is RollingPlan's to say."""
+
+    price: Decimal = Field(gt=0)
+    own_capital: Decimal = Field(gt=0)
+    years: int
+    sale_price: Decimal = Field(gt=0)
+    """The price the person expects to sell the purchase for once the years pass."""
+    purpose: Goal | None
 
 
 class PrimeAverage(Message):

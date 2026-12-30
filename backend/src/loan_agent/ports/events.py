@@ -35,7 +35,8 @@ OPTION_SAVED = "option.saved"
 EXAMPLES_REMOVED = "examples.removed"
 # What no longer holds left the check's options: on a new loan amount the options of another
 # amount, on a new term the offers held for their lenders' answer on it and those whose grace
-# period reaches it, and with either the recommendation made for the previous one. A corrected
+# period reaches it, on a changed plan of a rolling check the examples and the offers whose grace
+# period reaches its months, and with each the recommendation made for the previous one. A corrected
 # offer also sends it for the offer it replaces, and an offer saved with a longest term below the
 # check's for itself, each with a recommendation that names it.
 OPTIONS_REMOVED = "options.removed"
@@ -78,6 +79,15 @@ MORTGAGE_TERMS_CHANGED = "mortgage.terms_changed"
 # Stored on a mortgage folder once a statement the person uploaded is read: its totals, the
 # totals its tracks miss and each track's figures, which wait for the person's confirmation.
 STATEMENT_READ = "statement.read"
+# The plan of a rolling check, set or changed: its price, own capital, sale price and months, its
+# goal, null with none, and the amounts of its two loans, regular and balloon.
+ROLLING_SET = "rolling.set"
+# The person asked to build a rolling plan in the chat: until the check becomes a rolling check, a
+# loan's or a folder, its turns collect the plan's four figures. No data.
+ROLLING_COLLECTING = "rolling.collecting"
+# A rolling check's recommendation: each loan's preferred option and alternative, and the two
+# payments together with the ceiling they are tested against.
+ROLLING_RECOMMENDED = "rolling.recommended"
 SCENARIO_SHOWN = "scenario.shown"
 SCENARIO_RECALLED = "scenario.recalled"
 # Stored on a mortgage folder: the comparison of its named tracks with the market's average, a

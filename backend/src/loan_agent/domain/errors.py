@@ -41,10 +41,24 @@ class CheckArchivedError(Exception):
 
 
 class CheckNotFreshError(Exception):
-    """The check holds a loan or a message of the person's, so it cannot become a folder."""
+    """The check is no longer new, so it cannot become a folder or a rolling check, nor a rolling
+    check a loan's: it already is of one kind, or, for a folder or a plan built in the chat, holds
+    a message of the person's."""
 
     def __init__(self, check_id: str) -> None:
         super().__init__(f"check {check_id!r} is already under way")
+        self.check_id = check_id
+
+
+class NotOnRollingCheckError(Exception):
+    """What was asked for is not for a rolling check: its loans run for the plan's years, so it
+    has no term card, and it is not cloned."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(
+            f"check {check_id!r} is a rolling check, which takes its term from its plan and is "
+            "not cloned"
+        )
         self.check_id = check_id
 
 

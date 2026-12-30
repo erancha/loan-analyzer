@@ -180,7 +180,9 @@ FROM decided;
 -- and no such event is not listed. A mortgage folder, marked by its mortgage.folder event, copied
 -- or not, is not listed either: it holds no loan, so none of the steps apply to it. An offer
 -- awaits its lender while the latest event naming its id is offer.awaiting: a later
--- offer.settled or offer.dropped ends the wait.
+-- offer.settled or offer.dropped ends the wait. A check with a rolling.set event is labelled
+-- rolling: that event's plan gives its loans and their term, and its own recommendation event is
+-- stored only over a real offer.
 CREATE VIEW metrics.checks AS
 WITH placed AS (
   SELECT *, CASE WHEN type = 'check.cloned' THEN data->>'clone_id' ELSE check_id END AS subject
@@ -191,12 +193,15 @@ steps AS (
          min(user_id) FILTER (WHERE NOT copied) AS user_id,
          min(created_at) FILTER (WHERE NOT copied) AS opened,
          max(created_at) FILTER (WHERE NOT copied) AS last_event,
-         bool_or(type = 'loan.set') AS has_loan,
-         bool_or(type = 'term.set') AS has_term,
+         bool_or(type = 'rolling.set') AS rolling,
+         bool_or(type IN ('loan.set', 'rolling.set')) AS has_loan,
+         bool_or(type IN ('term.set', 'rolling.set')) AS has_term,
          bool_or(type = 'offer.awaiting'
                  OR (type = 'option.saved' AND data->>'source' = 'offer')) AS has_offer,
-         bool_or(type = 'recommendation.presented'
-                 AND 'offer' IN (data->'preferred'->>'source', data->'alternative'->>'source'))
+         bool_or(type = 'rolling.recommended'
+                 OR (type = 'recommendation.presented'
+                     AND 'offer' IN (data->'preferred'->>'source',
+                                     data->'alternative'->>'source')))
            AS has_recommendation,
          bool_or(type = 'scenario.shown') AS has_simulation,
          bool_or(type = 'mortgage.folder') AS folder
@@ -214,7 +219,7 @@ awaiting AS (
 )
 SELECT check_id, user_id, opened, metrics_public.day_of(opened) AS day,
        metrics_public.hour_of(opened) AS hour,
-       last_event, has_loan, has_term, has_offer, has_recommendation,
+       last_event, rolling, has_loan, has_term, has_offer, has_recommendation,
        awaiting.check_id IS NOT NULL AS has_awaiting_offer, has_simulation,
        CASE WHEN has_recommendation THEN NULL
             WHEN has_offer THEN 'offer'

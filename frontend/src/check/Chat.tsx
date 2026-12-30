@@ -9,6 +9,7 @@ import type {
   MessageStatus,
   Question,
   Reading,
+  RollingPlan,
 } from '../api/types.ts'
 import {
   FEW_MESSAGES_LEFT, INPUT_LABEL, INPUT_PLACEHOLDER,
@@ -76,6 +77,7 @@ import { StatusBubble } from './StatusBubble.tsx'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
 import { QuestionBubble } from './QuestionBubble.tsx'
 import type { Answer } from './QuestionBubble.tsx'
+import { awaitingPart, partOfTrack } from './part.ts'
 import { DroppedCard, ReadingsCard } from './ReadingsCard.tsx'
 import { spokenLine } from './spokenLine.ts'
 import { ThinkingBubble } from './ThinkingBubble.tsx'
@@ -157,10 +159,13 @@ interface Props {
     covers: boolean,
     readings: Reading[] | null,
   ) => Promise<void>
-  /** The check's loan amount, which an offer's card measures its quoted amount against. */
-  loanAmount: string | null
-  /** The check's confirmed term, which an offer's card measures its quoted term against. */
+  /** The loan amount and term an awaiting offer's card measures its quote against. */
+  loanAskedOf: (offer: AwaitingOffer) => { amount: string | null; termMonths: number | null }
+  /** The check's confirmed term, or its rolling plan's months, which the offer form prices at. */
   termMonths: number | null
+  /** A rolling check's plan, for the offer form and to tell the part a described offer is for;
+   * absent for any other check. */
+  plan?: RollingPlan
   marketRates: MarketRates
   /** The market's averages an empty folder's plan form hints at in a bank's offer. */
   planAverages: MortgagePlanRates
@@ -174,6 +179,10 @@ interface Props {
   /** Brings the card's table of figures into view, first showing the card's pane on a screen
    * that shows one pane at a time. */
   onShowCard: () => void
+  /** Brings the decision that opens a rolling check's card into view, first showing its pane. */
+  onShowDecision: () => void
+  /** Brings the next step of a rolling check's card into view, first showing its pane. */
+  onShowNextStep: () => void
   /** The check has a recommendation, so a status can lead to its card. */
   cardShown: boolean
   /** The line marking a recommendation above its ceiling, with the entry it sits under; null
@@ -189,12 +198,18 @@ interface Props {
   /** The card a new check opens with; while it is given, the chat shows it alone, with no input
    * and no chips. */
   opening: ReactNode | null
+  /** The conversation builds a rolling plan under the opening card, so the chat box shows too. */
+  openingChat: boolean
+  /** The person asked for that chat with the card's link and its first question has come, so the
+   * chat box takes the cursor. */
+  openingChatAsked: boolean
   /** The check's loan is a track of a mortgage: its terms run longer, and it is named as one. */
   mortgage: boolean
   /** The check is a track loaded in a mortgage folder: its bank set its terms, so the chat offers
    * neither the offer chip nor the ceiling chip, and a status invites no offer. */
   loadedTrack: boolean
-  /** The check has a loan and a term, so real offers can be brought. */
+  /** The check has a loan, with no term card waiting for its first term, or a rolling plan, so
+   * real offers can be brought. */
   offersOpen: boolean
   /** The check has a loan, a term, no option and no awaiting offer, so its examples can be
    * asked for. */
@@ -280,9 +295,10 @@ function MessageStatusLine({ status }: { status: MessageStatus }) {
  * reply that presented the check's recommendation a link leads to the recommendation's pane, and
  * so does one under a status of the check. A check opened after a quiet period shows its status
  * where the conversation stopped. A new check shows its opening card alone until the card is
- * sent. Offer forms the person opened with the offer chip and declined show as one line that
- * opens to their entries. A request of the checks list scrolls an awaiting offer's card into view
- * and holds it there until the person scrolls, sends or answers on a card.
+ * sent, or with the chat box and no chips while the person builds a rolling plan in the chat. Offer
+ * forms the person opened with the offer chip and declined show as one line that opens to their
+ * entries. A request of the checks list scrolls an awaiting offer's card into view and holds it
+ * there until the person scrolls, sends or answers on a card.
  */
 export function Chat({
   messages: entries,
@@ -307,12 +323,15 @@ export function Chat({
   statementActions,
   onConfirmReading,
   onAnswerAmount,
-  loanAmount,
+  loanAskedOf,
   termMonths,
+  plan,
   marketRates,
   planAverages,
   offerLender,
   opening,
+  openingChat,
+  openingChatAsked,
   mortgage,
   loadedTrack,
   offersOpen,
@@ -324,6 +343,8 @@ export function Chat({
   cardReplyId,
   cardPhrases,
   onShowCard,
+  onShowDecision,
+  onShowNextStep,
   cardShown,
   returnStatus,
   ceilingAlert,
@@ -361,6 +382,9 @@ export function Chat({
   const offerFormWaits = liveEntry?.role === 'question' && liveEntry.question.kind === 'offer'
   const stepsOffered = !offerFormWaits
   const offerChipDeclines = offerFormWaits && samplesOffered
+  // The term card asks for the maximum payment in a box of its own, so a chip for it beside the
+  // card would be a second place to answer one question.
+  const termCardWaits = liveEntry?.role === 'question' && liveEntry.question.kind === 'term'
   const holdsTracks = entries.some(
     (entry) => entry.role === 'tracksAdded' && entry.added.created.length > 0,
   )
@@ -372,7 +396,9 @@ export function Chat({
     ...(stepsOffered && termChips.longer ? [LONGER_TERMS_CHIP] : []),
     ...((stepsOffered || offerChipDeclines) && offersOpen && !loadedTrack ? [OFFER_SAMPLE] : []),
     ...(stepsOffered && scenarioSample !== null ? [scenarioSample] : []),
-    ...(stepsOffered && ceilingOffered && !loadedTrack && !folder ? [CEILING_CHIP] : []),
+    ...(stepsOffered && ceilingOffered && !termCardWaits && !loadedTrack && !folder
+      ? [CEILING_CHIP]
+      : []),
   ]
   // The examples teach and analyze nothing of the person's own, so their chip closes the row,
   // after every chip that does.
@@ -491,15 +517,26 @@ export function Chat({
     })
   }
 
-  /** A question's skip. A skipped term card leaves the payment unset, so an arc sweeps the edge
-   * of the chip that sets a maximum payment, when the check offers it. */
+  // True from the term card's skip until the card has closed; a skip that does not go through
+  // leaves the card waiting and clears it.
+  const pointingAtCeiling = useRef(false)
+
+  /** A question's skip. A skipped term card leaves the payment unset, so once the card has closed
+   * an arc sweeps the edge of the chip that sets a maximum payment. */
   async function skipQuestion(line: string): Promise<boolean> {
+    if (line === TERM_CARD_SKIP) pointingAtCeiling.current = true
     const sent = await onSkip(line)
-    if (sent && line === TERM_CARD_SKIP && ceilingChip.current !== null) {
-      drawAttention(ceilingChip.current)
-    }
+    if (!sent) pointingAtCeiling.current = false
     return sent
   }
+
+  // The chip is not shown beside the waiting card, so the sweep waits for the card to close, and
+  // is skipped in a check that does not offer the chip.
+  useEffect(() => {
+    if (!pointingAtCeiling.current || termCardWaits) return
+    pointingAtCeiling.current = false
+    if (ceilingChip.current !== null) drawAttention(ceilingChip.current)
+  }, [termCardWaits])
 
   // Once the declined form has closed and the chips are back, an arc sweeps the edges of the two
   // ways forward, the examples chip and the offer chip, so the person decides which to take. The
@@ -577,6 +614,11 @@ export function Chat({
     if (input.current !== null) input.current.focus()
   }, [running])
 
+  useEffect(() => {
+    // A check archived meanwhile, as another tab may do, has no box.
+    if (openingChatAsked && input.current !== null) input.current.focus()
+  }, [openingChatAsked])
+
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     void submit()
@@ -588,13 +630,42 @@ export function Chat({
     void submit()
   }
 
-  const cardLinks: ReplyLink[] = cardPhrases.map(({ phrase, title, optionId }) => ({
+  const openerOf = (leadsTo: CardPhrase['leadsTo']) => {
+    if (leadsTo === 'figures') return onShowCard
+    if (leadsTo === 'decision') return onShowDecision
+    if (leadsTo === 'next-step') return onShowNextStep
+    return () => onShowOption(leadsTo.optionId)
+  }
+  const cardLinks: ReplyLink[] = cardPhrases.map(({ phrase, title, leadsTo }) => ({
     phrase,
     title,
-    onOpen: optionId === null ? onShowCard : () => onShowOption(optionId),
+    onOpen: openerOf(leadsTo),
   }))
 
   const leadsIntoCard = (text: string) => cardLinks.some((link) => text.includes(link.phrase))
+
+  function renderReadings(entry: ReadingsEntry) {
+    const asked = loanAskedOf(entry.offer)
+    return (
+      <ReadingsCard
+        entry={entry}
+        part={plan === undefined ? null : awaitingPart(entry.offer)}
+        market={marketRates}
+        loanAmount={asked.amount}
+        termMonths={asked.termMonths}
+        live={answerable}
+        onConfirm={(reading) => onConfirmReading(entry.offer.awaiting_id, reading)}
+        onAnswerAmount={(covers, reading) =>
+          onAnswerAmount(
+            entry.offer,
+            covers,
+            // Each other track holds the one reading it was saved with.
+            reading === null ? null : [reading, ...entry.tracks.flatMap((t) => t.readings)],
+          )
+        }
+      />
+    )
+  }
 
   /** An entry's bubble or card with the time it was said under it. Every reply leads into the
    * card from its own words, so a later answer points at the card's figures rather than repeats
@@ -613,6 +684,7 @@ export function Chat({
             marketRates={marketRates}
             termRange={termRange(mortgage)}
             checkTerm={termMonths}
+            plan={plan}
             onAnswer={onAnswer}
             onSkip={skipQuestion}
             onNoOffer={samplesOffered ? declineOfferForm : null}
@@ -681,27 +753,13 @@ export function Chat({
             live={answerable}
           />
         ) : entry.role === 'readings' ? (
-          <ReadingsCard
-            entry={entry}
-            market={marketRates}
-            loanAmount={loanAmount}
-            termMonths={termMonths}
-            live={answerable}
-            onConfirm={(reading) => onConfirmReading(entry.offer.awaiting_id, reading)}
-            onAnswerAmount={(covers, reading) =>
-              onAnswerAmount(
-                entry.offer,
-                covers,
-                // Each other track holds the one reading it was saved with.
-                reading === null ? null : [reading, ...entry.tracks.flatMap((t) => t.readings)],
-              )
-            }
-          />
+          renderReadings(entry)
         ) : entry.role === 'dropped' ? (
           <DroppedCard dropped={entry.dropped} />
         ) : entry.role === 'identified' ? (
           <IdentifiedBubble
             offer={entry.offer}
+            part={plan === undefined ? null : partOfTrack(entry.offer.reading.track)}
             live={answerable}
             onMarketChip={fillMarketSample}
           />
@@ -763,6 +821,8 @@ export function Chat({
       </p>
     </li>
   )
+
+  const boxShown = opening === null || openingChat
 
   return (
     <div className="chat">
@@ -842,7 +902,7 @@ export function Chat({
           ))}
         </div>
       )}
-      {!archived && opening === null && (
+      {!archived && boxShown && (
         <form className="chat-input" onSubmit={onSubmit}>
           {statementFile !== null && (
             <div className="chat-input-file">
@@ -928,7 +988,7 @@ export function Chat({
         </form>
       )}
       {notice !== null && <p className="chat-notice" role="status">{notice}</p>}
-      {!archived && opening === null && messageStatus !== null && (
+      {!archived && boxShown && messageStatus !== null && (
         <MessageStatusLine key={messageStatus.next_free} status={messageStatus} />
       )}
     </div>

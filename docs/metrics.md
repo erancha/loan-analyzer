@@ -116,8 +116,9 @@ nothing and are current on every read. The metrics deploy applies it each time i
 - `metrics.round_trips` — one row per round trip: its check, person, start and end, whether it
   involved the AI, whether it failed, its response time and the example options it saved.
 - `metrics.checks` — one row per check, mortgage folders left out: its person, when it opened,
-  the steps it has, whether an offer of it awaits its lender, whether it has a simulation, and
-  where it stopped.
+  whether it is a rolling check, the steps it has (a rolling check's plan gives both its loan and
+  its term), whether an offer of it awaits its lender, whether it has a simulation, and where it
+  stopped.
 - `metrics.people` — each person's first event.
 - `metrics.model_calls` — one row per answered model call: its day, hour, kind and dollars.
 - `metrics_public.hours` — the totals of each hour, with its day: checks opened, checks with each

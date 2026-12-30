@@ -32,6 +32,12 @@ export function exceeds(amount: string, limit: string): boolean {
   return scaled(amount, places) > scaled(limit, places)
 }
 
+/** Whether the first amount is greater than the second as both read in whole shekels, so an excess
+ * that formatAmount would show as two equal figures is none. */
+export function exceedsInShekels(amount: string, limit: string): boolean {
+  return exceeds(wholeShekels(amount), wholeShekels(limit))
+}
+
 /** Whether the first amount is more than the given percent, of at most one decimal, above the
  * second. */
 export function exceedsByPercent(amount: string, base: string, percent: number): boolean {
@@ -193,6 +199,16 @@ export function normaliseMoneyInput(text: string): string | null {
   if (stripped === '') return null
   assertDecimal(stripped)
   return stripped
+}
+
+/** The decimal a box holds; null when it is empty or no number. */
+export function typedAmount(text: string): string | null {
+  try {
+    return normaliseMoneyInput(text)
+  } catch (caught) {
+    if (caught instanceof RangeError) return null
+    throw caught
+  }
 }
 
 /** "2026-09-01" gives "09/2026". */

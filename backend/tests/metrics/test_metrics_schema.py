@@ -236,6 +236,31 @@ def test_a_check_with_no_step_stopped_when_opened(metrics_db: str, seed: Seed) -
     assert check["opened"] == at(0)
 
 
+def test_a_rolling_check_is_labelled_and_holds_its_loan_and_term_from_its_plan(
+    metrics_db: str, seed: Seed
+) -> None:
+    seed(
+        [
+            Event("c-loan", "u1", "loan.set", at(0)),
+            Event("c-roll", "u1", "rolling.set", at(0)),
+            Event("c-roll", "u1", "option.saved", at(0), EXAMPLE),
+            Event("c-roll", "u1", "message.user", at(1)),
+        ]
+    )
+    assert check_of(metrics_db, "c-loan")["rolling"] is False
+    check = check_of(metrics_db, "c-roll")
+    assert check["rolling"] is True
+    assert (check["has_loan"], check["has_term"], check["has_offer"]) == (True, True, False)
+    assert check["stopped_at"] == "term"
+
+    seed([Event("c-roll", "u1", "option.saved", at(2), OFFER)])
+    assert check_of(metrics_db, "c-roll")["stopped_at"] == "offer"
+    seed([Event("c-roll", "u1", "rolling.recommended", at(3))])
+    check = check_of(metrics_db, "c-roll")
+    assert check["has_recommendation"] is True
+    assert check["stopped_at"] is None
+
+
 def test_a_mortgage_folder_is_not_a_check(metrics_db: str, seed: Seed) -> None:
     seed(
         [

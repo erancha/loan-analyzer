@@ -164,6 +164,7 @@ class McpLoanEngine:
         *,
         prime_total: bool,
         mortgage: bool,
+        interest_only: bool,
     ) -> OfferReadings:
         result = await self._call(
             "offer_readings",
@@ -174,6 +175,7 @@ class McpLoanEngine:
                 "monthly_payment": None if monthly_payment is None else str(monthly_payment),
                 "prime_total": prime_total,
                 "mortgage": mortgage,
+                "interest_only": interest_only,
             },
         )
         return offer_readings_of(result)

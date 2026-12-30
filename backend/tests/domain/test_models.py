@@ -24,10 +24,18 @@ from loan_agent.domain.models import (
     OptionFigures,
     OptionPrice,
     OptionSource,
+    Part,
+    PartChoice,
     Reading,
     Recommendation,
+    RollingCheck,
+    RollingPlan,
+    RollingPlanError,
+    RollingRecommendation,
     UntilChange,
+    part_of,
     quote_covers,
+    whole_balloon,
 )
 
 
@@ -375,3 +383,152 @@ def test_a_quote_covers_the_check_at_its_amount_and_term(
     amount: int, term: int, longest: int | None, check_term: int | None, covers: bool
 ) -> None:
     assert quote_covers(Decimal(amount), term, longest, Decimal(45000), check_term) is covers
+
+
+def plan(**overrides: Any) -> RollingPlan:
+    amounts: dict[str, Any] = {
+        "price": Decimal(150000),
+        "own_capital": Decimal(50000),
+        "sale_price": Decimal(90000),
+        "months": 48,
+    }
+    return RollingPlan(**{**amounts, **overrides})
+
+
+def rolling_check(**overrides: Any) -> RollingCheck:
+    return make_check(**overrides).as_rolling(plan(), "רכב")
+
+
+def test_a_rolling_plan_derives_its_two_amounts() -> None:
+    assert plan().amount_of("regular") == Decimal(60000)
+    assert plan().amount_of("balloon") == Decimal(40000)
+    assert plan().borrowed == Decimal(100000)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"sale_price": Decimal(60000)},
+        {"sale_price": Decimal(140000)},
+        {"own_capital": Decimal(1)},
+        {"own_capital": Decimal(130000), "sale_price": Decimal(140000)},
+        {"price": Decimal(10090000)},
+        {"price": Decimal(10110000), "sale_price": Decimal(10050000)},
+        {"months": 12},
+        {"months": 84},
+    ],
+)
+def test_a_rolling_plan_holds_its_limits(overrides: dict[str, Any]) -> None:
+    plan(**overrides)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field"),
+    [
+        ({"price": Decimal(0)}, "price"),
+        ({"own_capital": Decimal(0)}, "own_capital"),
+        ({"own_capital": Decimal(-1)}, "own_capital"),
+        ({"sale_price": Decimal(59999)}, "sale_price"),
+        ({"sale_price": Decimal(140001)}, "sale_price"),
+        ({"own_capital": Decimal(130001), "sale_price": Decimal(140000)}, "own_capital"),
+        ({"own_capital": Decimal(140000)}, "own_capital"),
+        ({"price": Decimal(10090001)}, "price"),
+        ({"price": Decimal(10110001), "sale_price": Decimal(10050001)}, "sale_price"),
+        ({"months": 0}, "months"),
+        ({"months": 50}, "months"),
+        ({"months": 90}, "months"),
+        ({"months": 96}, "months"),
+    ],
+)
+def test_a_rolling_plan_names_the_amount_at_fault(overrides: dict[str, Any], field: str) -> None:
+    with pytest.raises(RollingPlanError) as raised:
+        plan(**overrides)
+    assert raised.value.field == field
+
+
+def test_a_rolling_plan_encodes_as_json_ready_text_and_decodes_back() -> None:
+    encoded = plan().to_json()
+    assert encoded == {
+        "price": "150000",
+        "own_capital": "50000",
+        "sale_price": "90000",
+        "months": 48,
+    }
+    assert RollingPlan.from_json(encoded) == plan()
+
+
+def test_a_new_check_made_rolling_keeps_its_ceiling() -> None:
+    check = rolling_check(payment_ceiling=Decimal(2000), ceiling_source="stated", archived_at=NOW)
+
+    assert (check.id, check.user_id, check.created_at, check.archived_at) == (
+        "c1",
+        "1001",
+        NOW,
+        NOW,
+    )
+    assert (check.payment_ceiling, check.ceiling_source) == (Decimal(2000), "stated")
+    assert (check.plan, check.purpose) == (plan(), "רכב")
+
+
+@pytest.mark.parametrize(("part", "amount"), [("regular", 60000), ("balloon", 40000)])
+def test_a_part_of_a_rolling_check_is_a_loan_check_with_no_ceiling(part: Part, amount: int) -> None:
+    check = rolling_check(payment_ceiling=Decimal(2000), ceiling_source="stated")
+
+    of_part = check.part_check(part)
+
+    assert type(of_part) is LoanCheck
+    assert (of_part.id, of_part.user_id, of_part.created_at) == ("c1", "1001", NOW)
+    assert of_part.loan == LoanRequest("רכב", Decimal(amount))
+    assert of_part.term_months == 48
+    assert (of_part.payment_ceiling, of_part.ceiling_source) == (None, None)
+
+
+def test_a_rolling_check_is_not_copied() -> None:
+    with pytest.raises(NotImplementedError):
+        rolling_check().copied("c2", NOW)
+
+
+def test_a_rolling_recommendation_encodes_as_json_ready_text_and_decodes_back() -> None:
+    recommendation = RollingRecommendation(
+        check_id="c1",
+        regular=PartChoice(preferred="o1", alternative="o2", person_choice="o1"),
+        balloon=PartChoice(preferred=None, alternative=None, person_choice=None),
+        payment_ceiling=Decimal("1500.00"),
+        ceiling_source="stated",
+        payment_together=Decimal("1582.40"),
+        example_parts=("balloon",),
+        reasoning="הזולה",
+    )
+
+    encoded = recommendation.to_json()
+
+    assert encoded == {
+        "check_id": "c1",
+        "regular": {"preferred": "o1", "alternative": "o2", "person_choice": "o1"},
+        "balloon": {"preferred": None, "alternative": None, "person_choice": None},
+        "payment_ceiling": "1500.00",
+        "ceiling_source": "stated",
+        "payment_together": "1582.40",
+        "example_parts": ["balloon"],
+        "reasoning": "הזולה",
+    }
+    assert RollingRecommendation.from_json(encoded) == recommendation
+    unchecked = replace(recommendation, payment_ceiling=None, ceiling_source=None)
+    assert RollingRecommendation.from_json(unchecked.to_json()) == unchecked
+
+
+def option_of(track: dict[str, object]) -> Option:
+    return Option("o1", "c1", {"tracks": [track]}, "offer", "בנק", None, None, figures(None), NOW)
+
+
+@pytest.mark.parametrize(
+    ("track", "part"),
+    [
+        ({"method": "balloon", "principal": "40000", "balloon_amount": "40000.00"}, "balloon"),
+        ({"method": "balloon", "principal": "40000", "balloon_amount": "20000"}, "regular"),
+        ({"method": "equal_payment", "principal": "40000"}, "regular"),
+    ],
+)
+def test_only_a_whole_balloon_is_the_balloon_part(track: dict[str, object], part: str) -> None:
+    assert whole_balloon(track) is (part == "balloon")
+    assert part_of(option_of(track)) == part

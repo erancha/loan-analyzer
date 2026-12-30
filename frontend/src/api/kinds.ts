@@ -1,8 +1,29 @@
 /** Narrowing of a check in the checks list to the kinds that share a part. */
-import type { CheckSummary, LoanCheckSummary, TrackCheckSummary } from './types.ts'
+import type {
+  CheckSummary,
+  LoanCheckSummary,
+  RollingCheckSummary,
+  TrackCheckSummary,
+} from './types.ts'
 
-/** check when it holds a loan, as a loan's check and a track's do; null for a new check and for
- * a mortgage folder. */
+/** check when it holds a loan, as a loan's check and a track's do; null for a new check, for a
+ * mortgage folder and for a rolling check, which holds a plan of two loans. */
 export function withLoan(check: CheckSummary): LoanCheckSummary | TrackCheckSummary | null {
-  return check.kind === 'loan' || check.kind === 'track' ? check : null
+  switch (check.kind) {
+    case 'loan':
+    case 'track':
+      return check
+    case 'new':
+    case 'folder':
+    case 'rolling':
+      return null
+  }
+}
+
+/** check when it may hold a recommendation and offers awaiting their lenders: one with a loan or
+ * a rolling plan; null for a new check and for a mortgage folder. */
+export function withOffers(
+  check: CheckSummary,
+): LoanCheckSummary | TrackCheckSummary | RollingCheckSummary | null {
+  return check.kind === 'rolling' ? check : withLoan(check)
 }

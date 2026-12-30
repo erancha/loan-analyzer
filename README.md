@@ -26,30 +26,38 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   Hebrew, on a right-to-left page. Any Google account can sign in, and each person sees only
   their own checks. Each person may send 20 messages per 24 hours as shipped; a setting gives
   the people it lists by email address a limit of their own.
-- **Offers first**: a check opens with a card for the type of loan (regular or mortgage) and, for a
-  regular loan, its amount. The mortgage type opens a mortgage folder, which plans a new mortgage as
-  a few tracks, or takes the tracks of the mortgage the person already holds, from its payoff
-  statement's PDF; each track becomes a check of its own, which may owe from 1,000 ₪, runs from 1 to
-  360 months and shows no worst case. A terms card proposes a term with its first payment (with a
-  stated monthly limit, the shortest term that fits it; otherwise the shortest term whose first
-  payment is under 1,000 ₪, up to 84 months, or 360 for a mortgage), and the person confirms it,
-  changes it or leaves it for later. The offer form follows. An offer entered there is saved as it
-  is; one described in words is read back in the analyzer's terms ("prime + 6.45%, which is 11.2%
+- **Offers first**: a check opens with a card for the type of loan (regular, rolling or mortgage)
+  and, for a regular loan, its amount. The mortgage type opens a mortgage folder, which plans a new
+  mortgage as a few tracks, or takes the tracks of the mortgage the person already holds, from its
+  payoff statement's PDF; each track becomes a check of its own, which may owe from 1,000 ₪, runs
+  from 1 to 360 months and shows no worst case. A terms card proposes a term with its first payment
+  (with a stated monthly limit, the shortest term that fits it; otherwise the shortest term whose
+  first payment is under 1,000 ₪, up to 84 months, or 360 for a mortgage), and the person confirms
+  it, changes it or leaves it for later. The offer form follows. An offer entered there is saved as
+  it is; one described in words is read back in the analyzer's terms ("prime + 6.45%, which is 11.2%
   today"). When its words fit several loans and its payment does not tell them apart, the person
   sees each and the exact question to ask the lender, and the offer waits for that answer, out of
   the comparison, while other offers are entered. Three example tracks, fixed and prime as most
   lenders offer and a pension fund's fixed loan linked to the CPI, are priced only on request,
   before any offer exists.
+- **A rolling loan**: for a car replaced every few years, financed by a regular loan that repays the
+  value the car loses and a balloon loan that its sale repays. The person gives the price, their own
+  capital, the years and the expected sale price; code derives the two loans, each shown with an
+  example until it has an offer, and at the end the person holds the own capital they started with.
+  Each loan's offers are compared apart, so each may come from another lender, and the two payments
+  are tested together against the ceiling.
 - **An optional payment ceiling**: the person may state the highest monthly payment that suits
   them, or ask for help, and the engine derives one from their net income and fixed expenses.
   These figures belong to the check and show as one line above its conversation once given. A
-  check can be paused to collect offers and resumed days later, cloned to try a variant beside it,
-  archived and restored.
-- **Worst case and what-ifs**: every option shows today's payment and its worst-case payment: the
-  highest payment had rates and inflation moved as in any stretch of past months as long as the
-  loan's term, starting in the last ten years, and which stretch that was. A person who asks what
-  happens if the CPI or prime rises by a given amount each year gets every offer priced on that
-  future, as a table in the chat beside its total today.
+  check can be paused to collect offers and resumed days later, cloned to try a variant beside it (a
+  rolling one aside), archived and restored.
+- **Worst case, what-ifs and market data**: every option shows today's payment and its worst-case
+  payment: the highest payment had rates and inflation moved as in any stretch of past months as
+  long as the loan's term, starting in the last ten years, and which stretch that was. A person who
+  asks what happens if the CPI or prime rises by a given amount each year gets every offer priced on
+  that future, as a table in the chat beside its total today. The market data is refreshed daily
+  from public sources: the Bank of Israel rate and its average rates on new consumer loans and on
+  new fixed-rate mortgages, and the consumer price index of the Central Bureau of Statistics (CBS).
 - **Recommendation**: a card with the loan amount, term and payment, each option's worst case,
   and the ceiling when there is one. Every figure on it comes from the engine's results, never
   from the model's text. The amount recommended is always the amount the person asked for.
@@ -59,9 +67,6 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   decides nothing: an option that passes the ceiling only in the worst past window fits, with
   that payment shown beside it; the "קיצור תקופה" and "הארכת תקופה" chips compare the term with
   two shorter or longer ones.
-- **Market data**: refreshed daily from public sources: the Bank of Israel rate and its average
-  rates on new consumer loans and on new fixed-rate mortgages, and the consumer price index of the
-  Central Bureau of Statistics (CBS).
 - **A public usage dashboard**: open to anyone, with no sign-in. It charts the exchanges with
   the assistant and the AI's response times over time, and how far checks get, as totals only.
   The site's administrator has a second dashboard, behind a password, with the non-public data.
@@ -174,7 +179,7 @@ Each script's header comment is its full documentation, and `--help` prints it.
   agent, storage, sign-in, the model setting, Compose, the page, EC2, the loan-first flow,
   reading a vague offer in code, the instance shared by several repos, the preview, which repo
   hosts the instance, who may sign in, the recommendation chosen in code, the dashboard as a
-  stack of its own, and request metrics in Prometheus
+  stack of its own, request metrics in Prometheus, and the rolling check of two loans
 
 ## License
 

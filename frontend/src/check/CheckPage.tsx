@@ -16,6 +16,8 @@ import {
   correctStatement,
   sendOffer,
   sendPrimeAverage,
+  sendRolling,
+  sendRollingChat,
   sendUnanswered,
   sendOfferSample,
   sendOpening,
@@ -24,7 +26,7 @@ import {
   sendTermConfirmation,
 } from '../api/checks.ts'
 import { ApiException, isRecord } from '../api/client.ts'
-import { buildCard, type OptionCard } from './card.ts'
+import { buildCard, buildRollingCard, recommendedOffers, type OptionCard } from './card.ts'
 import { CardBoundary } from './CardBoundary.tsx'
 import { CardResizer, useCardWidth } from './CardResizer.tsx'
 import { Chat, revealMessage } from './Chat.tsx'
@@ -38,10 +40,14 @@ import {
   declinedLine,
   offerFormClosed,
   cardPhrases,
+  type CardPhrase,
   ceilingFormula,
   confirmedReadingLine,
   OFFER_FORM_CLOSING_LINES,
   openingLine,
+  ROLLING_CHAT_LINE,
+  rollingCardPhrases,
+  rollingLine,
   questionLabel,
   SCENARIO_SAMPLES,
   scheduleRequest,
@@ -55,9 +61,17 @@ import { OpeningCard } from './OpeningCard.tsx'
 import { termConfirmation, typedTerm } from './QuestionBubble.tsx'
 import { isRefusal } from './rejection.ts'
 import type { Answer } from './QuestionBubble.tsx'
-import { RecommendationCard, revealFigures, revealOption } from './RecommendationCard.tsx'
+import {
+  RecommendationCard,
+  revealDecision,
+  revealNextStep,
+  revealFigures,
+  revealOption,
+  RollingRecommendationCard,
+} from './RecommendationCard.tsx'
 import { revealSchedule } from './ScheduleTable.tsx'
 import {
+  borrowingOf,
   holdsOption,
   isArchived,
   liveQuestion,
@@ -72,8 +86,8 @@ import {
   withoutClosedOfferForms,
   withoutSupersededStatuses,
 } from './events.ts'
-import { currentSchedule, lenderGap, type CheckState } from './events.ts'
-import { withLoan } from '../api/kinds.ts'
+import { currentSchedule, lenderGap, loanAskedOf, type CheckState } from './events.ts'
+import { withLoan, withOffers } from '../api/kinds.ts'
 import type {
   AwaitingOffer,
   CheckSummary,
@@ -83,6 +97,7 @@ import type {
   MessageStatus,
   MortgagePlanned,
   Reading,
+  RollingAmounts,
 } from '../api/types.ts'
 import { isMarketSample, isMethodsQuestion, isOfferSample } from './serverSamples.ts'
 import { useCheckEvents } from './useCheckEvents.ts'
@@ -109,7 +124,8 @@ function statementRefusal(error: unknown): string | null {
     : null
 }
 
-/** Builds the card while rendering, inside the boundary, so a throw from buildCard is contained. */
+/** Builds the card while rendering, inside the boundary, so a throw from its builder is
+ * contained. */
 function BuiltCard({
   state,
   onShowSchedule,
@@ -120,33 +136,64 @@ function BuiltCard({
   onAskMethods: () => void
 }) {
   const takesRequests = state.turn !== 'running' && !isArchived(state)
-  return (
-    <RecommendationCard
-      model={buildCard(state)}
-      onShowSchedule={takesRequests ? onShowSchedule : null}
-      onAskMethods={takesRequests ? onAskMethods : null}
-    />
+  const requests = {
+    onShowSchedule: takesRequests ? onShowSchedule : null,
+    onAskMethods: takesRequests ? onAskMethods : null,
+  }
+  return state.rolling === null ? (
+    <RecommendationCard model={buildCard(state)} {...requests} />
+  ) : (
+    <RollingRecommendationCard model={buildRollingCard(state)} {...requests} />
   )
+}
+
+/** Whether the check has a recommendation of its kind, a loan's or a rolling check's. */
+function hasRecommendation(state: CheckState): boolean {
+  return state.recommendation !== null || state.rollingRecommendation !== null
+}
+
+function cardPhrasesOf(state: CheckState): CardPhrase[] {
+  if (state.rolling !== null) return rollingCardPhrases(recommendedOffers(state))
+  return state.recommendation === null ? [] : cardPhrases(state.recommendation)
 }
 
 function ceilingAmountOf(state: CheckState): string | null {
   return state.ceiling === null ? null : state.ceiling.amount
 }
 
+/** Whether the checks list holds the check's loan and term, or its rolling plan, as its events
+ * do. */
+function borrowsAsShown(listed: CheckSummary, { loan, termMonths, rolling }: CheckState): boolean {
+  if (listed.kind === 'rolling') {
+    const { plan } = listed
+    return (
+      plan.price === rolling?.price &&
+      plan.own_capital === rolling.own_capital &&
+      plan.sale_price === rolling.sale_price &&
+      plan.months === rolling.months
+    )
+  }
+  const held = withLoan(listed)
+  return (
+    rolling === null &&
+    held?.loan.amount === loan?.amount &&
+    (held === null ? null : held.term_months) === termMonths
+  )
+}
+
 /**
  * Whether the checks list shows the check as its own events do: whether it is a mortgage folder,
- * its loan, its term, whether it has a recommendation or financial details, and how many offers
- * await their lender. They differ after a change this page did not make, such as the first turn
- * of a clone, which the page that cloned it sends, or a folder made in another tab.
+ * its loan and term or its rolling plan, whether it has a recommendation or financial details, and
+ * how many offers await their lender. They differ after a change this page did not make, such as
+ * the first turn of a clone, which the page that cloned it sends, or a folder made in another tab.
  */
 function listedAsShown(listed: CheckSummary, finances: Finances, state: CheckState): boolean {
   if (listed.kind === 'folder') return state.folder
-  const held = withLoan(listed)
+  const held = withOffers(listed)
   return (
     !state.folder &&
-    held?.loan.amount === state.loan?.amount &&
-    (held === null ? null : held.term_months) === state.termMonths &&
-    (held === null || held.recommendation === null) === (state.recommendation === null) &&
+    borrowsAsShown(listed, state) &&
+    (held !== null && held.recommendation !== null) === hasRecommendation(state) &&
     listed.has_finances === hasFinancialDetails(finances, ceilingAmountOf(state)) &&
     (held === null ? 0 : held.awaiting_offers.length) === state.awaiting.size
   )
@@ -218,7 +265,8 @@ function revealCardFigures(state: CheckState) {
 /**
  * One check: the checks list, the conversation, and the recommendation card, all fed by the
  * check's single event stream. A check nobody has written to, and not made a mortgage folder,
- * opens on its opening card alone. The finances line above the conversation shows the check's
+ * opens on its opening card alone, which stays above the conversation while the person builds a
+ * rolling plan in the chat. The finances line above the conversation shows the check's
  * figures only while the person asks for it with the checks list's finances link, and never while
  * the term card takes an answer: the card holds the ceiling then, and the line's edit would change
  * it from a second place. A mortgage folder's card column holds the folder card in place of the
@@ -267,6 +315,7 @@ export function CheckPage({
   // The moment the check was opened, which its quiet period is measured to.
   const [openedAt] = useState(() => new Date())
   const ceilingAmount = ceilingAmountOf(state)
+  const borrowing = borrowingOf(state)
   const isFolder = listed.kind === 'folder'
   const termCardLive = live !== null && live.question.kind === 'term'
 
@@ -343,13 +392,13 @@ export function CheckPage({
       revealMessage(answered)
       return Promise.resolve(true)
     }
-    // The offer form needs the check's loan, so before one the sentence goes to the model, which
-    // asks for the loan.
+    // The offer form needs the check's loan or its rolling plan, so before either the sentence goes
+    // to the model, which asks for the loan.
     const request = isMarketSample(text)
       ? sendMarketSample
       : isMethodsQuestion(text)
         ? sendMethodsQuestion
-        : isOfferSample(text) && state.loan !== null
+        : isOfferSample(text) && borrowing !== null
         ? sendOfferSample
         : isUnanswered(text)
           ? sendUnanswered
@@ -462,7 +511,7 @@ export function CheckPage({
     await deliver(() => sendMessage(checkId, confirmedReadingLine(reading)))
   }
 
-  /** The lender's answer on covering the check's loan amount or term, for an offer whose quote
+  /** The lender's answer on covering the loan amount or term asked of it, for an offer whose quote
    * does not: the offer is saved for the check or dropped, with every other track of it, then
    * sent as its line naming each track's reading; a refused answer propagates to the card. */
   async function answerOfferAmount(
@@ -470,9 +519,9 @@ export function CheckPage({
     covers: boolean,
     readings: Reading[] | null,
   ): Promise<void> {
-    if (state.loan === null) throw new Error('an offer awaits its lender on a check with no loan')
-    const gap = lenderGap(offer, state.loan.amount, state.termMonths)
-    const asked = askedText(gap, state.loan.amount, state.termMonths)
+    const { amount, termMonths } = loanAskedOf(state, offer)
+    if (amount === null) throw new Error('an offer awaits its lender on a check with no loan')
+    const asked = askedText(lenderGap(offer, amount, termMonths), amount, termMonths)
     const kind = readings === null ? null : readings[0].kind
     await answerAmount(checkId, offer.awaiting_id, covers, kind)
     const line =
@@ -487,6 +536,25 @@ export function CheckPage({
   function submitOpening(purpose: string | null, amount: string): Promise<boolean> {
     const text = openingLine(purpose, amount, false)
     return deliver(() => sendOpening(checkId, text, purpose, amount, false), isRefusal)
+  }
+
+  /** The opening card's rolling plan; resolves true when it was sent, and a refused one rejects to
+   * the card. */
+  function submitRolling(plan: RollingAmounts, purpose: string | null): Promise<boolean> {
+    return deliver(
+      () => sendRolling(checkId, rollingLine(plan, purpose), plan, purpose),
+      isRefusal,
+    )
+  }
+
+  // The person asked for the chat here, unlike in a check opened again while its plan is built.
+  const [chatAsked, setChatAsked] = useState(false)
+
+  /** The opening card's request to build a rolling plan in the chat. */
+  async function startRollingChat(): Promise<boolean> {
+    const sent = await deliver(() => sendRollingChat(checkId, ROLLING_CHAT_LINE))
+    if (sent) setChatAsked(true)
+    return sent
   }
 
   /** The folder's plan form; resolves true when it was sent, and a refused plan rejects to the
@@ -535,7 +603,13 @@ export function CheckPage({
 
   const cardWidth = useCardWidth(isFolder)
   const fresh = listed.messages === null && !isFolder && state.messages.length === 0
-  const offersOpen = state.loan !== null && state.termMonths !== null
+  // Until the check is of some type, the card stays above the chat that builds its rolling plan.
+  const rollingChat =
+    state.rollingChat && borrowing === null && !state.folder && !isArchived(state)
+  const hasTerm = borrowing !== null && borrowing.termMonths !== null
+  // An offer may be brought before the term is confirmed, but not beside the card that asks for it,
+  // which is then the one step on screen.
+  const offersOpen = borrowing !== null && (hasTerm || !termCardLive)
 
   return (
     <div
@@ -583,21 +657,30 @@ export function CheckPage({
             statementActions={statementActions}
             onConfirmReading={confirmOfferReading}
             onAnswerAmount={answerOfferAmount}
-            loanAmount={state.loan === null ? null : state.loan.amount}
+            loanAskedOf={(offer) => loanAskedOf(state, offer)}
             mortgage={isMortgage(state)}
-            termMonths={state.termMonths}
+            termMonths={state.rolling === null ? state.termMonths : state.rolling.months}
+            plan={state.rolling ?? undefined}
             marketRates={
               isMortgage(state) ? marketRates.mortgage_market_rates : marketRates.market_rates
             }
             planAverages={marketRates.mortgage_plan_rates}
             offerLender={offerLender(state.mortgagePlan)}
             cardReplyId={recommendationReplyId(state)}
-            cardPhrases={state.recommendation === null ? [] : cardPhrases(state.recommendation)}
+            cardPhrases={cardPhrasesOf(state)}
             onShowCard={() => {
               onShowCard()
               revealCardFigures(state)
             }}
-            cardShown={state.recommendation !== null}
+            onShowDecision={() => {
+              onShowCard()
+              revealDecision()
+            }}
+            onShowNextStep={() => {
+              onShowCard()
+              revealNextStep()
+            }}
+            cardShown={hasRecommendation(state)}
             ceilingAlert={ceilingAlert(state)}
             returnStatus={returnStatus(state, openedAt)}
             onShowCardPane={onShowCard}
@@ -606,18 +689,30 @@ export function CheckPage({
               revealOption(optionId)
             }}
             opening={
-              fresh ? (
+              fresh || rollingChat ? (
                 <OpeningCard
                   onSubmit={submitOpening}
+                  onRolling={submitRolling}
+                  onRollingChat={startRollingChat}
+                  rollingChat={rollingChat}
+                  turnRunning={state.turn === 'running'}
                   onFolder={openFolder}
                   explained={firstCheck}
                 />
               ) : null
             }
+            openingChat={rollingChat}
+            openingChatAsked={chatAsked && state.turnsEnded > 0}
             loadedTrack={listed.kind === 'track'}
             offersOpen={offersOpen}
-            samplesOffered={offersOpen && !holdsOption(state)}
-            scenarioSample={scenarioKind === null ? null : SCENARIO_SAMPLES[scenarioKind]}
+            // A rolling check's examples come with its plan, so none are left to ask for.
+            samplesOffered={state.rolling === null && hasTerm && !holdsOption(state)}
+            // A rolling check's chips are its next steps alone; a simulation is asked for in words.
+            scenarioSample={
+              scenarioKind === null || state.rolling !== null
+                ? null
+                : SCENARIO_SAMPLES[scenarioKind]
+            }
             ceilingOffered={state.ceiling === null}
             termChips={termComparisons(state)}
             focusAwaiting={focusAwaiting}

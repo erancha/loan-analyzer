@@ -2,7 +2,7 @@
 
 Core building blocks:
 - InMemoryCheckRepository, InMemoryOptionRepository, InMemoryAwaitingOfferRepository,
-  InMemoryRecommendationRepository: dict-backed storage
+  InMemoryRecommendationRepository, InMemoryRollingRecommendationRepository: dict-backed storage
 - Clock, Ids: a clock a test sets, and ids numbered in order
 - awaiting_offer: an awaiting offer of a given lender and payment
 - ASSESSED_BOUNDS, PRIME_SIMULATION, BALLOON_SIMULATION: the captured engine results as the
@@ -63,6 +63,9 @@ from loan_agent.domain.models import (
     Reading,
     ReadingKind,
     Recommendation,
+    RollingCheck,
+    RollingPlan,
+    RollingRecommendation,
     TrackCheck,
     track_positions,
 )
@@ -204,9 +207,17 @@ SAMPLE_TRACKS = described_tracks(_SAMPLE_LENDER, _SAMPLE_FIGURES)
 
 
 def reading(
-    kind: ReadingKind, rate: str, first_payment: str, total_rate: str, principal: str, term: int
+    kind: ReadingKind,
+    rate: str,
+    first_payment: str,
+    total_rate: str,
+    principal: str,
+    term: int,
+    *,
+    interest_only: bool = False,
 ) -> Reading:
-    """A reading as the engine prices it: prime readings carry the spread, fixed ones the rate."""
+    """A reading as the engine prices it: prime readings carry the spread, fixed ones the rate,
+    and an interest-only one is a balloon on the whole principal."""
     prime = kind in ("prime_margin", "prime_total")
     return Reading(
         kind=kind,
@@ -217,7 +228,8 @@ def reading(
             "annual_rate": None if prime else rate,
             "prime_spread": rate if prime else None,
             "cpi_linked": kind == "fixed_linked",
-            "method": "spitzer",
+            "method": "balloon" if interest_only else "spitzer",
+            "balloon_amount": principal if interest_only else "0",
         },
         first_payment=Decimal(first_payment),
         total_rate=Decimal(total_rate),
@@ -365,6 +377,7 @@ class InMemoryCheckRepository:
 
     async def set_loan(self, check_id: str, loan: LoanRequest) -> None:
         row = self.rows[check_id]
+        assert not isinstance(row, RollingCheck), f"check {check_id} is a rolling check"
         self.rows[check_id] = (
             row.with_loan(loan) if isinstance(row, NewCheck) else replace(row, loan=loan)
         )
@@ -375,6 +388,17 @@ class InMemoryCheckRepository:
     async def set_ceiling(self, check_id: str, ceiling: Decimal, source: CeilingSource) -> None:
         self.rows[check_id] = replace(
             self.rows[check_id], payment_ceiling=ceiling, ceiling_source=source
+        )
+
+    async def set_rolling(self, check_id: str, plan: RollingPlan, purpose: str | None) -> None:
+        if check_id not in self.rows:
+            raise CheckNotFoundError(check_id)
+        row = self.rows[check_id]
+        assert isinstance(row, NewCheck | RollingCheck), f"check {check_id} is not new"
+        self.rows[check_id] = (
+            row.as_rolling(plan, purpose)
+            if isinstance(row, NewCheck)
+            else replace(row, plan=plan, purpose=purpose)
         )
 
     async def set_folder(self, check_id: str) -> None:
@@ -396,6 +420,8 @@ class InMemoryCheckRepository:
         self.rows[check_id] = replace(self.rows[check_id], archived_at=None)
 
     async def clone(self, source_id: str, clone: Check, left_out: Collection[str]) -> None:
+        if isinstance(clone, RollingCheck):
+            raise NotImplementedError(f"rolling check {source_id} is not cloned")
         self.rows[clone.id] = clone
         if self.option_store is not None:
             self.option_store.rows[clone.id] = [
@@ -568,6 +594,22 @@ class InMemoryRecommendationRepository:
         self.rows[recommendation.check_id] = recommendation
 
     async def latest(self, check_id: str) -> Recommendation | None:
+        return self.rows.get(check_id)
+
+    async def remove(self, check_id: str) -> None:
+        self.rows.pop(check_id, None)
+
+
+class InMemoryRollingRecommendationRepository:
+    """Keeps one recommendation per rolling check, the one saved last."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, RollingRecommendation] = {}
+
+    async def save(self, recommendation: RollingRecommendation) -> None:
+        self.rows[recommendation.check_id] = recommendation
+
+    async def latest(self, check_id: str) -> RollingRecommendation | None:
         return self.rows.get(check_id)
 
     async def remove(self, check_id: str) -> None:
@@ -798,6 +840,7 @@ class FakeLoanEngine:
         *,
         prime_total: bool,
         mortgage: bool,
+        interest_only: bool,
     ) -> OfferReadings:
         self.calls.append(
             (
@@ -809,6 +852,8 @@ class FakeLoanEngine:
                     "monthly_payment": monthly_payment,
                     "prime_total": prime_total,
                     **_kind(mortgage),
+                    # Carried only when set, as mortgage is.
+                    **({"interest_only": True} if interest_only else {}),
                 },
             )
         )
@@ -894,6 +939,11 @@ class SnapshotTransaction:
     def __init__(self, *fakes: object) -> None:
         self._fakes = fakes
         self._open: ContextVar[bool] = ContextVar("snapshot_open", default=False)
+
+    @property
+    def is_open(self) -> bool:
+        """Whether this task is inside a block."""
+        return self._open.get()
 
     @asynccontextmanager
     async def __call__(self) -> AsyncIterator[None]:

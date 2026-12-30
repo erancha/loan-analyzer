@@ -1,4 +1,4 @@
-import { withLoan } from '../api/kinds.ts'
+import { withOffers } from '../api/kinds.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   archiveCheck,
@@ -121,6 +121,9 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   // creation the button started.
   const creating = useRef(false)
   const [createPending, setCreatePending] = useState(false)
+  // How many archive requests wait for their answer. A load answered meanwhile may still list such
+  // a check as live, so it is dropped; the load after the answer lists what the server holds.
+  const archiving = useRef(0)
 
   const latest = useLatest()
   const refresh = useCallback(() => {
@@ -136,7 +139,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
     return load().then(
       ({ live, archived, archived_count, finances, rates }) => {
-        if (!latest.accept(request)) return
+        if (archiving.current > 0 || !latest.accept(request)) return
         setMarketRates(rates)
         setFinances(finances)
         // On the page's load the archived group starts folded, unless it holds every check: a
@@ -229,7 +232,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   function open(id: string) {
     const check = checks?.find((listed) => listed.id === id)
     if (check === undefined) throw new Error(`check ${id} is not in the list it was picked from`)
-    const held = withLoan(check)
+    const held = withOffers(check)
     select(id, held === null || held.recommendation === null ? 'chat' : 'card')
   }
 
@@ -337,36 +340,58 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
     }
   }
 
-  // The archived group may be folded, so archiving the open check opens another in its place:
-  // the newest live one, or a new check when none is left. The other check opens before the
-  // refresh, which would take a wanted check that is no longer live as a reason to fetch the
-  // archived ones.
+  // The archive icon: the check, and a folder's tracks with it, moves to the archived group at
+  // the click, ahead of the server's answer. The group may be folded, so archiving the open check
+  // opens another in its place at once: the newest live one, or a new check when none is left. A
+  // refused archive brings the check back and reopens it; a new check opened meanwhile stays,
+  // unused, with its cancel icon.
   async function archive(id: string) {
+    if (checks === null) throw new Error(`check ${id} archived before the list arrived`)
     setCreateError(null)
+    const wasOpen = id === selectedId
+    const gone = new Set(
+      checks
+        .filter((check) => !check.archived)
+        .filter((check) => check.id === id || (check.kind === 'track' && check.folder_id === id))
+        .map((check) => check.id),
+    )
+    const place = (archived: boolean) => {
+      setChecks((listed) => {
+        if (listed === null) throw new Error(`check ${id} archived before the list arrived`)
+        return listed.map((check) => (gone.has(check.id) ? { ...check, archived } : check))
+      })
+      setArchivedCount((count) => count + (archived ? gone.size : -gone.size))
+    }
+    archiving.current += 1
+    place(true)
+    let creation: Promise<void> | null = null
+    if (wasOpen) {
+      const newestLive = checks.find((check) => !check.archived && !gone.has(check.id))
+      if (newestLive === undefined) creation = create()
+      else open(newestLive.id)
+    }
+    // The answer drops every load sent before it, which may list the check as it was.
+    const answered = () => {
+      archiving.current -= 1
+      latest.accept(latest.begin())
+    }
     try {
       await archiveCheck(id)
-      if (id !== selectedId) {
-        await refresh()
-        return
-      }
-      // A folder's tracks are archived with it.
-      const newestLive = checks?.find(
-        (check) =>
-          !check.archived && check.id !== id && !(check.kind === 'track' && check.folder_id === id),
-      )
-      if (newestLive === undefined) {
-        await create()
-        return
-      }
-      open(newestLive.id)
-      await refresh()
+      answered()
     } catch (error) {
+      // A creation that answers after the reopening would open the new check over this one.
+      await creation
+      answered()
+      place(false)
+      if (wasOpen) open(id)
       setCreateError(
         error instanceof ApiException && error.status === 409
           ? ARCHIVE_WHILE_ANSWERING
           : archiveFailed(errorText(error)),
       )
     }
+    await creation
+    await refresh()
   }
 
   // The cancel icon of an unused check: the check leaves the list at the click, ahead of the

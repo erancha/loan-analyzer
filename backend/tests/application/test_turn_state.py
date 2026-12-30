@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from typing import cast
 
 import pytest
 
@@ -23,6 +24,7 @@ from fakes import (
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
+    InMemoryRollingRecommendationRepository,
     RecordingSink,
     SnapshotTransaction,
     awaiting_offer,
@@ -32,6 +34,7 @@ from fakes import (
 )
 from loan_agent.adapters.engine_mcp import offer_readings_of
 from loan_agent.application.check_tools import ToolDeps, price_text
+from loan_agent.application.rolling_tools import RollingTools
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
     HELD_TERMS,
@@ -41,8 +44,11 @@ from loan_agent.domain.models import (
     Option,
     OptionFigures,
     OptionPrice,
+    Part,
     Recommendation,
+    RollingPlan,
 )
+from loan_agent.ports.engine import Simulation
 from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
 
 PERSON = "1001"
@@ -65,6 +71,7 @@ async def deps() -> ToolDeps:
         InMemoryRecommendationRepository(),
         InMemoryMortgagePlanRepository(checks),
     )
+    rolling_recommendations = InMemoryRollingRecommendationRepository()
     sink = RecordingSink()
     return ToolDeps(
         checks=checks,
@@ -72,10 +79,13 @@ async def deps() -> ToolDeps:
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
+        rolling_recommendations=rolling_recommendations,
         plans=plans,
         engine=FakeLoanEngine(),
         sink=sink,
-        transaction=SnapshotTransaction(checks, options, awaiting, recommendations, plans, sink),
+        transaction=SnapshotTransaction(
+            checks, options, awaiting, recommendations, rolling_recommendations, plans, sink
+        ),
         clock=Clock(),
         new_id=Ids("option"),
     )
@@ -282,11 +292,12 @@ async def test_turn_state_names_an_awaiting_offers_balloon_or_grace_period(
     offer = awaiting_offer(CHECK, "awaiting-1", "מקס", Decimal(934), Decimal(20000))
     (plain,) = offer.readings
     structured = replace(plain, track={**plain.track, **structure})
-    await deps.awaiting.save(replace(offer, readings=(structured,)))
+    linked = replace(structured, kind="fixed_linked")
+    await deps.awaiting.save(replace(offer, readings=(structured, linked)))
 
     state = await turn_state(PERSON, CHECK, deps)
 
-    assert f"likely none, {named}, quoted for 20000 over 60 months" in state
+    assert f"likely none, {named}, quoted for 20000 over 60 months" in state, "told once"
 
 
 async def test_turn_state_says_a_mortgage_track_has_no_worst_case(deps: ToolDeps) -> None:
@@ -601,3 +612,154 @@ async def test_turn_state_prices_a_steady_payment_against_each_moving_option_of_
         "is 6042 above the total_paid of option-1 (הפועלים) and equal to its highest total in "
         "past periods"
     ) in lines
+
+
+ROLLING_PLAN = RollingPlan(
+    price=Decimal(150000), own_capital=Decimal(50000), sale_price=Decimal(90000), months=48
+)
+
+
+def part_track(part: Part, rate: str, principal: str | None = None) -> dict[str, object]:
+    amount = str(ROLLING_PLAN.amount_of(part)) if principal is None else principal
+    track = {
+        "principal": amount,
+        "term_months": 48,
+        "rate_kind": "fixed",
+        "annual_rate": rate,
+        "cpi_linked": False,
+        "method": "spitzer",
+    }
+    return track if part == "regular" else {**track, "method": "balloon", "balloon_amount": amount}
+
+
+def priced_by_part(loan: Mapping[str, object]) -> Simulation:
+    """1,382 a month for the regular part and 200 for the balloon, whatever the rate; the rate
+    moves the total."""
+    (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+    balloon = track["method"] == "balloon"
+    figures = replace(
+        PRIME_SIMULATION.figures,
+        peak_payment=Decimal(200 if balloon else 1382),
+        balloon_due=Decimal(str(track["balloon_amount"])) if balloon else None,
+        total_paid=Decimal(60000) + 1000 * Decimal(str(track["annual_rate"])),
+    )
+    return replace(PRIME_SIMULATION, figures=figures)
+
+
+async def rolling_state(deps: ToolDeps) -> dict[str, str]:
+    block = await turn_state(PERSON, CHECK, deps)
+    return dict(line.split(": ", 1) for line in block.splitlines())
+
+
+@pytest.fixture
+async def rolling(deps: ToolDeps) -> RollingTools:
+    await deps.checks.set_rolling(CHECK, ROLLING_PLAN, "רכב")
+    cast(FakeLoanEngine, deps.engine).pricing = priced_by_part
+    return RollingTools(PERSON, CHECK, deps)
+
+
+async def test_a_rolling_check_with_examples_alone_tells_its_plan_and_its_parts(
+    deps: ToolDeps, rolling: RollingTools
+) -> None:
+    await rolling.save_examples()
+
+    state = await rolling_state(deps)
+
+    assert "loan" not in state
+    assert state["goal"] == "רכב"
+    assert state["plan"] == "price 150000, own_capital 50000, sale_price 90000, years 4"
+    assert state["after_the_sale"] == (
+        "the sale_price less the balloon loan leaves 50000, the own_capital"
+    )
+    assert state["regular_loan"] == "60000 for 48 months"
+    assert state["balloon_loan"] == "40000 for 48 months"
+    assert state["regular_example"].startswith("option-1: source example")
+    assert state["balloon_example"].startswith("option-2: source example")
+    assert (state["regular_offers"], state["balloon_awaiting_offers"]) == ("none", "none")
+    assert state["option_counts"] == "real offers 0, examples 2"
+    assert state["recommendation"] == "none"
+
+
+async def test_a_rolling_check_tells_its_two_preferred_payments_against_the_ceiling(
+    deps: ToolDeps, rolling: RollingTools
+) -> None:
+    await rolling.save_offer([part_track("regular", "5.0")], "קרן")
+    await rolling.save_offer([part_track("regular", "6.0")], "בנק")
+    await rolling.save_offer([part_track("balloon", "6.0")], "מימון")
+    await rolling.recommend()
+    preferred = (
+        "regular part: preferred option-1 (lender קרן, highest monthly payment 1382), "
+        "alternative option-2; balloon part: preferred option-3 (lender מימון, highest monthly "
+        "payment 200), alternative none; payment_together 1582"
+    )
+
+    state = await rolling_state(deps)
+    assert state["recommendation"] == f"{preferred}, not checked against a ceiling"
+    assert "option-3" not in state["regular_offers"]
+    assert state["balloon_offers"].startswith("option-3: source offer, lender מימון")
+
+    await rolling.set_ceiling("1500")
+    await rolling.recommend()
+    state = await rolling_state(deps)
+    assert (state["payment_ceiling"], state["ceiling_source"]) == ("1500", "stated")
+    assert state["recommendation"] == f"{preferred}, above the payment_ceiling of 1500 by 82"
+
+    await rolling.set_ceiling("1600")
+    await rolling.choose_option("option-2", "את הבנק")
+    recommendation = (await rolling_state(deps))["recommendation"]
+    assert "preferred option-2 (lender בנק, highest monthly payment 1382), picked by the" in (
+        recommendation
+    )
+    assert recommendation.endswith("payment_together 1582, within the payment_ceiling of 1600")
+
+
+async def test_a_waiting_rolling_offer_is_told_under_its_part_beside_the_example_in_the_sum(
+    deps: ToolDeps, rolling: RollingTools
+) -> None:
+    await rolling.save_offer([part_track("regular", "5.0")], "קרן")
+    await rolling.save_offer([part_track("balloon", "6.0", "30000")], "מימון")
+    await rolling.recommend()
+
+    state = await rolling_state(deps)
+
+    assert state["regular_awaiting_offers"] == "none"
+    assert (
+        "quoted for 30000 over 48 months, which does not cover the check"
+        in (state["balloon_awaiting_offers"])
+    )
+    example = state["balloon_example"].split(":")[0]
+    assert (
+        f"balloon part: no compared offer, the payment of {example} (lender none, highest monthly "
+        "payment 200) stands in as an example; payment_together 1582"
+    ) in state["recommendation"]
+
+
+async def test_a_rolling_checks_certainty_is_told_within_a_part_alone(
+    deps: ToolDeps, rolling: RollingTools
+) -> None:
+    def priced(loan: Mapping[str, object]) -> Simulation:
+        """An offer at 5.0 is steady; every other one moves."""
+        simulation = priced_by_part(loan)
+        (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+        if track["annual_rate"] != "5.0":
+            return simulation
+        steady = replace(
+            simulation.figures,
+            worst_peak_payment=None,
+            worst_start=None,
+            worst_end=None,
+            total_paid_low=None,
+            total_paid_high=None,
+        )
+        return replace(simulation, figures=steady)
+
+    cast(FakeLoanEngine, deps.engine).pricing = priced
+    await rolling.save_offer([part_track("regular", "5.0")], "קרן")
+    await rolling.save_offer([part_track("balloon", "6.0")], "מימון")
+    assert (await rolling_state(deps))["certainty_price"] == "none"
+
+    await rolling.save_offer([part_track("regular", "6.0")], "בנק")
+    assert (
+        "option-1 (קרן) total_paid is 1000 below the total_paid of option-3 (בנק)"
+        in ((await rolling_state(deps))["certainty_price"])
+    )

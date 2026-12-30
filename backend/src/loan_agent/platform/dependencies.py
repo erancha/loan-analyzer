@@ -32,6 +32,7 @@ from loan_agent.ports.repositories import (
     MortgagePlanRepository,
     OptionRepository,
     RecommendationRepository,
+    RollingRecommendationRepository,
     Transaction,
 )
 
@@ -51,6 +52,7 @@ class Infrastructure:
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
+    rolling_recommendations: RollingRecommendationRepository
     plans: MortgagePlanRepository
     events: CheckEventStore
     transaction: Transaction
@@ -81,6 +83,7 @@ class AppDeps:
     options: OptionRepository
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
+    rolling_recommendations: RollingRecommendationRepository
     plans: MortgagePlanRepository
     events: CheckEventStore
     engine: LoanEngine

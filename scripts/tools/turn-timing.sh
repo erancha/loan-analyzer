@@ -5,8 +5,8 @@
 # turn_timing.py beside this script.
 #
 #   ./scripts/tools/turn-timing.sh [--scenario one-track|two-tracks|words-60|words-36|five-offers|
-#                                  mortgage-folder|mortgage-changes|demo-car|demo-mortgage|
-#                                  demo-mortgage-earlier]
+#                                  mortgage-folder|mortgage-changes|rolling|demo-car|
+#                                  demo-mortgage|demo-mortgage-earlier]
 #                                  [--ask TEXT] [--replies] [--runs N] [--pause S]
 #                                  [--keep-as ACCOUNT_ID]
 #
@@ -37,6 +37,15 @@
 #                 payment ceiling just above the tracks' first payments together, a longer
 #                 term for track 4 that stays within it, and a term of 60 months for track 8
 #                 that passes it; the last message asks track 5's own chat for a shorter term;
+#                 --ask does not combine with it
+#                 rolling: a rolling check opened on its card, a car of 150,000 ₪ with 50,000 ₪ of
+#                 own capital, sold for 90,000 ₪ after 4 years: a regular loan of 60,000 ₪ and a
+#                 balloon of 40,000 ₪, for 48 months each. Two offers for the regular loan come
+#                 from the offer form, a fixed 5% in equal payments and a fixed 5.1% in equal
+#                 principal, cheaper in total from a higher first payment, and one for the
+#                 balloon is typed in words, at a fixed 6%; then a ceiling of 1,500 ₪, which every
+#                 pair of offers passes, so the lower payment is preferred in place of the
+#                 cheaper total, and a wish to end with 45,000 ₪, less than the own capital;
 #                 --ask does not combine with it
 #                 demo-car: the demo's check, a 150,000 ₪ car loan with its term card left open;
 #                 a dealer's offer typed as 60 payments of 3,190 ₪ with no rate, whose fixed,
@@ -72,12 +81,15 @@
 # the card is made for the check's ceiling, and each recommendation prefers the cheapest option in
 # total among those that fit the ceiling. In five-offers, the Bank ABGD offer that passes the
 # ceiling must end its turn with the card of longer terms, and an offer that never waited on its
-# lender is reported in place of its answer. In mortgage-folder, each total must come through
-# sum_tracks and state the sum of the balances the checks list shows for the tracks that fit, and
-# the linkage differences must come through track_statement. In mortgage-changes, the ceiling
-# must come through set_mortgage_ceiling and each term through set_track_terms, track 4 must
-# end at 180 months, and tracks 8 and 5 must keep their terms. A summary gives each turn's median
-# and slowest time across the runs.
+# lender is reported in place of its answer. In rolling, the plan must keep the opening card's
+# amounts to the last reply, every option must run 48 months at its part's amount, and each
+# recommendation must name the pair of offers, one per part, that is cheapest in total among those
+# whose payments together fit the ceiling, or the pair of the lowest payments when none fits. In
+# mortgage-folder, each total must come through sum_tracks and state the sum of the balances the
+# checks list shows for the tracks that fit, and the linkage differences must come through
+# track_statement. In mortgage-changes, the ceiling must come through set_mortgage_ceiling and each
+# term through set_track_terms, track 4 must end at 180 months, and tracks 8 and 5 must keep their
+# terms. A summary gives each turn's median and slowest time across the runs.
 #
 # The script starts an agent of its own on this machine, at 127.0.0.1:8111, on the Compose stack's
 # database and engine, so the stack must be up (./scripts/deploy.sh). That agent verifies sign-ins
@@ -88,7 +100,8 @@
 #
 # A run makes real model calls on LLM_API_KEY: a one-track run 1 call, a two-tracks run about 5, a
 # words-60 or words-36 run 2, a five-offers run about 12, a mortgage-folder run 6, a
-# mortgage-changes run about 8, a demo-car run 6, a demo-mortgage run none, and --ask adds 1 or 2.
+# mortgage-changes run about 8, a rolling run about 6, a demo-car run 6, a demo-mortgage run none,
+# and --ask adds 1 or 2.
 # With gpt-6.1-terra a call costs under half a cent while the provider's cache holds the fixed
 # instructions, and about 3 cents when it has to write them: a turn's first call and a later call
 # of a turn keep an entry each, which lives 30 minutes after its last use.
@@ -123,7 +136,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --scenario)
       scenarios='one-track|two-tracks|words-60|words-36|five-offers|mortgage-folder|demo-car'
-      scenarios+='|mortgage-changes|demo-mortgage|demo-mortgage-earlier'
+      scenarios+='|mortgage-changes|rolling|demo-mortgage|demo-mortgage-earlier'
       [[ "${2:-}" =~ ^($scenarios)$ ]] || { print_help >&2; exit 2; }
       SCENARIO="$2"
       shift 2

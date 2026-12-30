@@ -28,6 +28,8 @@ import type {
   Reading,
   ReadingKind,
   RecommendationPresented,
+  RollingCheckSummary,
+  RollingPlan,
   Track,
   TrackSimulation,
   TrackSkipped,
@@ -265,7 +267,8 @@ export const optionOfferFixed = savedOption({
   },
 })
 
-export const optionBalloon = savedOption({
+/** A balloon of a part of the loan, whose monthly payments repay the rest. */
+export const optionPartialBalloon = savedOption({
   option_id: 'balloon-36',
   source: 'example',
   lender: null,
@@ -349,12 +352,150 @@ export const recommendationPrime: EventOf<'recommendation.presented'> = {
 export const REFERENCE_DECISION =
   /^הלוואה של 29,000 ₪ ל-36 חודשים \(עד \d{2}\/\d{4}\)\.$/
 
+/** 150,000 ₪ financed for 48 months by a regular loan and a balloon, with 50,000 ₪ of the
+ * person's own. */
+export const rollingPlan: RollingPlan = {
+  price: '150000',
+  own_capital: '50000',
+  sale_price: '90000',
+  months: 48,
+  regular: '60000',
+  balloon: '40000',
+  borrowed: '100000',
+}
+
+/** The plan as the agent sends it, with a goal and without what the two loans borrow together. */
+export const rollingSet: EventOf<'rolling.set'> = {
+  type: 'rolling.set',
+  data: {
+    price: '150000',
+    own_capital: '50000',
+    sale_price: '90000',
+    months: 48,
+    purpose: 'קונה',
+    regular: '60000',
+    balloon: '40000',
+  },
+  seq: 1,
+}
+
+const NO_WORST_PERIOD = {
+  worst: null,
+  max_payment_range: null,
+  total_paid_range: null,
+  windows: 0,
+}
+
+/** A real offer for rollingPlan's regular part. Together with optionBalloon it is paid at
+ * 1,581.76 ₪ a month and 115,924.48 ₪ in total. Figures are hand-made. */
+export const optionRegular = savedOption({
+  option_id: 'rolling-regular',
+  source: 'offer',
+  lender: 'קרן ההשתלמות',
+  offer_date: null,
+  track: { ...fixedTrack, principal: '60000', term_months: 48, annual_rate: '5' },
+  seq: 2,
+  simulation: {
+    first_payment: '1381.76',
+    max_base_payment: '1381.76',
+    total_paid: '66324.48',
+    ...NO_WORST_PERIOD,
+  },
+})
+
+/** A real offer for rollingPlan's balloon part. */
+export const optionBalloon = savedOption({
+  option_id: 'rolling-balloon',
+  source: 'offer',
+  lender: 'חברת מימון',
+  offer_date: null,
+  track: {
+    ...fixedTrack,
+    principal: '40000',
+    term_months: 48,
+    annual_rate: '6',
+    method: 'balloon',
+    balloon_amount: '40000',
+  },
+  seq: 3,
+  simulation: {
+    first_payment: '200.00',
+    max_base_payment: '200.00',
+    balloon_due: '40000.00',
+    total_paid: '49600.00',
+    ...NO_WORST_PERIOD,
+  },
+})
+
+/** One more option of a rolling check's part: another offer, or the part's example. */
+function besideOption(
+  option: EventOf<'option.saved'>,
+  id: string,
+  seq: number,
+  lender: string | null,
+  payment: string,
+  total: string,
+): EventOf<'option.saved'> {
+  const { data } = option
+  return {
+    ...option,
+    seq,
+    data: {
+      ...data,
+      option_id: id,
+      source: lender === null ? 'example' : 'offer',
+      lender,
+      figures: {
+        ...data.figures,
+        first_payment: payment,
+        peak_payment: payment,
+        total_paid: total,
+      },
+    },
+  }
+}
+
+/** A dearer offer for each part, the alternatives to optionRegular and optionBalloon. */
+export const optionRegularDearer = besideOption(
+  optionRegular, 'rolling-regular-2', 5, 'בנק לאומי', '1423.00', '68304.00',
+)
+export const optionBalloonDearer = besideOption(
+  optionBalloon, 'rolling-balloon-2', 6, 'סוכנות הרכב', '233.33', '51200.00',
+)
+/** The parts' examples; the balloon's beside optionRegular is paid at 1,599.09 ₪ a month. */
+export const exampleRegular = besideOption(
+  optionRegular, 'example-regular', 7, null, '1460.00', '70080.00',
+)
+export const exampleBalloon = besideOption(
+  optionBalloon, 'example-balloon', 8, null, '217.33', '50432.00',
+)
+
+/** The recommendation of the two offers, checked against no ceiling. */
+export const rollingRecommended: EventOf<'rolling.recommended'> = {
+  type: 'rolling.recommended',
+  data: {
+    regular: { preferred: 'rolling-regular', alternative: null },
+    balloon: { preferred: 'rolling-balloon', alternative: null },
+    payment_ceiling: null,
+    payment_together: '1581.76',
+    example_parts: [],
+    reasoning: 'בכל חלק, המסלול הזול ביותר בסך הכול מבין המסלולים שנבדקו.',
+  },
+  seq: 4,
+}
+
 export function examplesRemoved(
   seq: number,
   option_ids: string[],
   recommendation_removed: boolean,
 ): EventOf<'examples.removed'> {
   return { type: 'examples.removed', data: { option_ids, recommendation_removed }, seq }
+}
+
+export function optionsRemoved(
+  ...removal: Parameters<typeof examplesRemoved>
+): EventOf<'options.removed'> {
+  return { ...examplesRemoved(...removal), type: 'options.removed' }
 }
 
 export function checkArchived(seq: number): EventOf<'check.archived'> {
@@ -447,6 +588,80 @@ export const awaitingMaxShort: AwaitingOffer = {
   identified: true,
   prime: '4.75',
   rate_as_of: '2026-11-15',
+}
+
+/** A dealer's balloon offer at 6%, quoted on 30,000 for up to 60 months: short of the 40,000 that
+ * rollingPlan's balloon part borrows, so it awaits the dealer's answer. */
+export const awaitingBalloonShort: AwaitingOffer = {
+  awaiting_id: 'a-balloon',
+  lender: 'סוכנות הרכב',
+  amount: '30000',
+  term_months: 48,
+  max_term_months: 60,
+  monthly_payment: null,
+  payment_rate: null,
+  type_words: [],
+  readings: [
+    {
+      kind: 'fixed_unlinked',
+      track: {
+        ...AVIS_TRACK,
+        principal: '30000',
+        term_months: 48,
+        annual_rate: '6',
+        method: 'balloon',
+        balloon_amount: '30000',
+      },
+      first_payment: '150',
+      total_rate: '6',
+      approximate: false,
+    },
+  ],
+  likely: null,
+  identified: true,
+  prime: '4.75',
+  rate_as_of: '2026-11-15',
+}
+
+/** A balloon of 40,000 ₪ typed as "6%", with neither its type nor its payment. */
+export const typedBalloon: AwaitingOffer = {
+  ...awaitingBalloonShort,
+  awaiting_id: 'a-typed-balloon',
+  amount: '40000',
+  max_term_months: null,
+  readings: [
+    {
+      kind: 'prime_margin',
+      track: {
+        ...AVIS_TRACK,
+        principal: '40000',
+        term_months: 48,
+        rate_kind: 'prime',
+        annual_rate: null,
+        prime_spread: '6',
+        method: 'balloon',
+        balloon_amount: '40000',
+      },
+      first_payment: '358.33',
+      total_rate: '10.75',
+      approximate: false,
+    },
+    {
+      kind: 'fixed_unlinked',
+      track: {
+        ...AVIS_TRACK,
+        principal: '40000',
+        term_months: 48,
+        annual_rate: '6',
+        method: 'balloon',
+        balloon_amount: '40000',
+      },
+      first_payment: '200.00',
+      total_rate: '6',
+      approximate: false,
+    },
+  ],
+  identified: false,
 }
 
 export function offerDropped(
@@ -658,6 +873,7 @@ export const statusPrime: CheckStatus = {
     loan: optionPrime36.data.loan,
     first_payment: optionPrime36.data.figures.first_payment,
   },
+  rolling: null,
 }
 
 export function statusShown(seq: number): EventOf<'status.shown'> {
@@ -750,6 +966,28 @@ export function listedCheck(
     compares_options: false,
     awaiting_offers: [],
     ...ofLoan,
+  }
+}
+
+/** A rolling check of rollingPlan as the checks list holds it, with no goal and no offer. */
+export function listedRolling(
+  id: string,
+  created_at: string,
+  fields: Fields<RollingCheckSummary> = {},
+): RollingCheckSummary {
+  return {
+    id,
+    created_at,
+    kind: 'rolling',
+    archived: false,
+    messages: { first_at: created_at, last_at: created_at },
+    plan: rollingPlan,
+    purpose: null,
+    recommendation: null,
+    compares_options: false,
+    has_finances: false,
+    awaiting_offers: [],
+    ...fields,
   }
 }
 

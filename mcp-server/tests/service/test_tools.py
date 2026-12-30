@@ -376,6 +376,23 @@ async def test_offer_readings_prices_each_reading_with_money_in_agorot(
     assert all(len(r["first_payment"].split(".")[1]) == 2 for r in offer["readings"])
 
 
+async def test_offer_readings_reads_an_interest_only_offer_as_a_whole_balloon(
+    settings: Settings, history: MarketHistory
+) -> None:
+    async with client(settings, history) as c:
+        result = await c.call_tool(
+            "offer_readings",
+            {"principal": 40000, "term_months": 48, "monthly_payment": 200, "interest_only": True},
+        )
+    assert not result.is_error, result.content
+    offer = result.structured_content
+    assert offer is not None
+    fixed = offer["readings"][0]
+    assert Decimal(offer["payment_rate"]) == 6
+    assert (fixed["kind"], fixed["first_payment"]) == ("fixed_unlinked", "200.00")
+    assert (fixed["track"]["method"], fixed["track"]["balloon_amount"]) == ("balloon", "40000")
+
+
 async def test_offer_readings_without_a_number_or_a_payment_is_tool_error(
     settings: Settings, history: MarketHistory
 ) -> None:

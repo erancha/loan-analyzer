@@ -8,11 +8,15 @@ import type {
   LoanRequest,
   OfferDropped,
   OfferIdentified,
+  OptionData,
   OptionPrice,
+  Part,
   Question,
   QuestionField,
   Reading,
   ReadingKind,
+  RollingAmounts,
+  RollingPlan,
   RecommendationPresented,
   ScenarioMovement,
   ScenarioShown,
@@ -24,7 +28,7 @@ import type {
   TypeWord,
 } from '../api/types.ts'
 import { OFFER_SOURCES } from '../copy.ts'
-import type { CheckStatus } from './events.ts'
+import type { CheckStatus, RollingStatus } from './events.ts'
 import {
   decimalText,
   exceeds,
@@ -34,6 +38,7 @@ import {
   formatMonth,
   formatShekels,
   roundedPercent,
+  sumAmounts,
   timesOf,
 } from '../money.ts'
 import type { RateLevel } from './rateLevel.ts'
@@ -57,8 +62,11 @@ export const METHOD = {
   equal_principal: `${EQUAL_PRINCIPAL} (התשלום יורד עם הזמן)`,
   balloon: 'בלון (חלק מהקרן נדחה לסוף)',
 } as const satisfies Record<Track['method'], string>
-/** A balloon of the whole loan, in a track's line. */
-export const METHOD_WHOLE_BALLOON = 'בלון (הקרן כולה נדחית לסוף)'
+/** A balloon of the whole loan, in a track's line: its name, and what it means in brackets, which
+ * a card shows as a tooltip on the name. */
+export const BALLOON_NAME = 'בלון'
+export const WHOLE_BALLOON_MEANING = 'תשלום הקרן כולה נדחה לסוף ההלוואה'
+export const METHOD_WHOLE_BALLOON = `${BALLOON_NAME} (${WHOLE_BALLOON_MEANING})`
 
 /** A method on an option's card, where a chip says how the payment behaves, so the method goes
  * by its name alone. */
@@ -91,8 +99,8 @@ export const EXAMPLE_LENDER = {
 /** Marks an option nobody can take, so it never reads as a real offer. */
 export const CHIP_EXAMPLE = 'דוגמא'
 export const EXAMPLES_NOTE =
-  'מחושב לפי ממוצעים ותנאים מפורסמים. אי אפשר לקחת הלוואה כזו: היא מוצגת רק עד שתוזן הצעה' +
-  ' אמיתית.'
+  'הדוגמאות למטה מחושבות לפי ממוצעים ותנאים מפורסמים. אי אפשר לקחת הלוואה כזאת: היא מוצגת רק' +
+  ' עד שתוזן הצעה אמיתית.'
 
 const HEBREW_LETTER = /^[\u05D0-\u05EA]/
 
@@ -275,6 +283,38 @@ function termWithEnd(termMonths: number, today: Date): string {
   return `${termText(termMonths)} (עד ${lastMonthText(termMonths, today)})`
 }
 
+/** What a rolling check looks for, its two loans together, as a loan card's decision says it. */
+export function rollingDecisionText(plan: RollingPlan, today: Date): string {
+  return `${ROLLING_LOAN} של ${formatShekels(plan.borrowed)} ל-${termWithEnd(plan.months, today)}.`
+}
+
+/** The whole plan of a rolling check in one place: its two loans, and what the sale leaves. */
+export function rollingPlanText(plan: RollingPlan): string {
+  return (
+    `רגילה ${formatShekels(plan.regular)} ועוד בלון ${formatShekels(plan.balloon)}. ` +
+    `אחרי מכירת הרכב ב-${formatShekels(plan.sale_price)} ${keptAfterSale(plan.own_capital)}`
+  )
+}
+
+/** What the car's sale leaves a rolling plan's owner, closing a sentence about the sale. */
+function keptAfterSale(ownCapital: string): string {
+  return `נשארים בידך ${formatShekels(ownCapital)}, ההון העצמי איתו התחלת.`
+}
+
+/** The monthly payments of a rolling check's two parts as one sum, saying which of them is an
+ * example's. */
+export function rollingTogetherText(payment: string, exampleParts: readonly Part[]): string {
+  const sum = `ביחד: ${monthlyPayment(formatShekels(payment))}`
+  if (exampleParts.length === 0) return `${sum}.`
+  if (exampleParts.length > 1) return `${sum}, עם דוגמאות עבור שני החלקים.`
+  return `${sum}, עם ${CHIP_EXAMPLE} ${FOR_PART[exampleParts[0]]}.`
+}
+
+const PART_LOAN: Record<Part, string> = { regular: 'הלוואה רגילה', balloon: 'הלוואת בלון' }
+/** Over the offers of a rolling check's part on its card. */
+export const partHeading = (plan: RollingPlan, part: Part) =>
+  titled(PART_LOAN[part], formatShekels(plan[part]))
+
 /** Under the decision of a recommendation made without a payment ceiling. */
 export const UNCHECKED_NOTE = 'ההמלצה לפי ההלוואות עצמן; עוד לא נבדקה מול ההחזר שנוח לך'
 
@@ -290,7 +330,9 @@ export function loanNoun(mortgage: boolean): string {
 }
 
 /** How a check of one loan is named, as against a mortgage. */
-const REGULAR_LOAN = 'הלוואה רגילה'
+const REGULAR_LOAN = PART_LOAN.regular
+/** How a check of one purchase financed by a regular loan and a balloon is named. */
+const ROLLING_LOAN = 'הלוואה מתגלגלת'
 
 /** The parts of a check's title as one line, set apart by middle dots. */
 const titled = (...parts: string[]) => parts.join(' · ')
@@ -304,11 +346,19 @@ export function checkTitle(loan: LoanRequest): string {
   return goal === null ? titled(REGULAR_LOAN, amount) : titled(goal, REGULAR_LOAN, amount)
 }
 
+/** A rolling check's title: its goal when it has one, its kind and what its two loans borrow
+ * together. */
+function rollingTitle(plan: RollingPlan, purpose: string | null): string {
+  const amount = formatShekels(plan.borrowed)
+  const goal = goalOf(purpose)
+  return goal === null ? titled(ROLLING_LOAN, amount) : titled(goal, ROLLING_LOAN, amount)
+}
+
 export const UNTITLED_CHECK = 'בדיקה חדשה'
 
 /** A check's title in the checks list and in a link to it: a mortgage folder's own, with its bank
- * once its tracks name one, a title built from the check's loan, or the new-check title until it
- * has a loan. */
+ * once its tracks name one, a title built from the check's loan or rolling plan, or the new-check
+ * title until it has either. */
 export function listedTitle(check: Titled): string {
   switch (check.kind) {
     case 'folder':
@@ -318,6 +368,8 @@ export function listedTitle(check: Titled): string {
     case 'loan':
     case 'track':
       return checkTitle(check.loan)
+    case 'rolling':
+      return rollingTitle(check.plan, check.purpose)
   }
 }
 
@@ -326,6 +378,7 @@ export function listedTitle(check: Titled): string {
 type Titled =
   | { kind: 'new' }
   | { kind: 'loan' | 'track'; loan: LoanRequest }
+  | { kind: 'rolling'; plan: RollingPlan; purpose: string | null }
   | { kind: 'folder'; lender: string | null }
 
 export const OTHERS_TITLE = {
@@ -459,6 +512,16 @@ export const OFFER_DETAILS =
   'בכל הצעה כדאי לבקש: ריבית (או פריים ומרווח), הצמדה, מספר חודשים, שיטת החזר, עמלות, בלון, שם' +
   ' הגורם המממן ותאריך.'
 
+/** The next step on a rolling check's card before any offer: what to ask lenders for. */
+export const ROLLING_NEXT_STEP_TITLE = 'הצעד הבא'
+export const rollingNextStep = (plan: RollingPlan) =>
+  `לבקש מגורמים מממנים שתי הצעות ל-${termText(plan.months)}: ` +
+  `${PART_LOAN.regular} של ${formatShekels(plan.regular)}, ` +
+  `ו${PART_LOAN.balloon} של ${formatShekels(plan.balloon)}. אפשר לקחת כל אחת מגורם אחר.`
+
+/** The last row of a rolling card's table of figures: the two preferred offers' totals summed. */
+export const PREFERRED_TOGETHER = 'שתי המועדפות יחד'
+
 export const EMPTY_CARD = 'ההמלצה תופיע כאן אחרי שנכיר את ההלוואה.'
 
 export const THINKING = 'העוזר חושב…'
@@ -553,14 +616,18 @@ function goalOf(purpose: string | null): string | null {
 export const GOAL_MAX_LENGTH = 12
 /** The opening card's type of one loan for any goal. */
 export const REGULAR_TYPE = 'רגילה'
+/** The opening card's type of one purchase financed by a regular loan and a balloon. */
+export const ROLLING_TYPE = 'מתגלגלת'
 /** The opening card's type that makes the check a mortgage folder; also the goal a check of one
  * mortgage track holds. */
 export const MORTGAGE_PURPOSE = 'משכנתא'
 /** The loan types on the opening card. */
-export const OPENING_TYPE_CHOICES = [REGULAR_TYPE, MORTGAGE_PURPOSE]
+export const OPENING_TYPE_CHOICES = [REGULAR_TYPE, ROLLING_TYPE, MORTGAGE_PURPOSE]
 /** The hover tooltip of each loan type on the opening card. */
 export const OPENING_TYPE_HINTS: Record<string, string> = {
-  [REGULAR_TYPE]: 'הלוואה אחת לכל מטרה: רכב, שיפוץ, חתונה וכיו"ב.',
+  [REGULAR_TYPE]: 'הלוואה אחת, למטרה כלשהי: רכב, שיפוץ, חתונה ועוד.',
+  [ROLLING_TYPE]:
+    'החלפת רכב כל כמה שנים: שתי הלוואות - אחת רגילה, ושניה בלון, שנפרעת ממכירת הרכב.',
   [MORTGAGE_PURPOSE]: 'תכנון משכנתא חדשה, או בדיקת המסלולים של משכנתא קיימת.',
 }
 export const SKIP = 'דילוג'
@@ -702,8 +769,10 @@ export const EXPENSES_HINT =
   'מה שיוצא ממך כל חודש: שכר דירה, מזון וקניות, חשבונות, ביטוחים, תחבורה, בילויים, וגם' +
   ' החזרים על הלוואות קיימות. גרים עם עוד אנשים? רק החלק שלך.'
 
-/** Under a box that takes a loan's goal: what the goal is for, and how long it may be. */
-const GOAL_HINT = `רק כדי לזהות את הבדיקה ברשימה. עד ${GOAL_MAX_LENGTH} תווים.`
+/** Under a box that takes a loan's goal: what the goal is for. */
+const GOAL_USE = 'רק כדי לזהות את הבדיקה ברשימה.'
+/** The same under a box with no count beside it, so the line also says how long it may be. */
+const GOAL_HINT = `${GOAL_USE} עד ${GOAL_MAX_LENGTH} תווים.`
 
 /**
  * What each asked field shows: `label` names it in the person's answer line, `text` is the
@@ -767,6 +836,7 @@ export const CLONE_CHOICE = 'לשכפל ולבדוק בנפרד'
 export const cloneLine = (request: string) => `${CLONE_CHOICE}: ${request}`
 export const STAY_CHOICE = 'לעדכן את הבדיקה הזאת'
 
+const INITIAL_CALCULATION = 'הנחת עבודה ראשונית: '
 const SHORTER_TERM = 'אפשר לקצר: '
 const ASSUMED_PAYMENT = 'החזר (הנחת עבודה)'
 
@@ -775,8 +845,10 @@ const ASSUMED_PAYMENT = 'החזר (הנחת עבודה)'
  * one figure most people come with, then the term; a term the person typed, or one that cannot
  * keep to the payment, leads with the term and its first payment. That payment is marked a
  * working assumption on the card of a typed term and of a suggested shorter one, where the
- * person chose no payment. The card of a shorter term the recommendation suggests is titled a
- * possible shortening, so a card the person did not ask for says what it is.
+ * person chose no payment; the first card's title says it of the whole line. The card worked
+ * out from the analyzer's own assumed payment is titled an initial calculation, and the card of
+ * a shorter term the recommendation suggests is titled a possible shortening, so a card the
+ * person did not ask for says what it is.
  */
 export function termLine(termMonths: number, firstPayment: string, basis?: TermBasis): string {
   const term = termText(termMonths)
@@ -788,6 +860,7 @@ export function termLine(termMonths: number, firstPayment: string, basis?: TermB
       : basis?.kind === 'typed' || basis?.kind === 'shorter'
         ? `${term} · ${ASSUMED_PAYMENT} ${formatShekels(firstPayment)}`
         : `${term} · החזר מ-${formatShekels(firstPayment)}`
+  if (basis?.kind === 'first_payment_target') return `${INITIAL_CALCULATION}${line}`
   return basis?.kind === 'shorter' ? `${SHORTER_TERM}${line}` : line
 }
 
@@ -966,12 +1039,21 @@ export const REPLY_TOTAL = 'בסך הכול'
  * the heading leads. */
 export const TO_TRACK = 'למסלול בכרטיס ההמלצה'
 
-/** A phrase of the reply presenting a recommendation and where it leads, which title says: the
- * card of the option with that id, or the card's table of figures when optionId is null. */
+/** A phrase of a reply and where on the card it leads, which title says: the card of the option
+ * with that id, the table of figures, the decision that opens the card, or its next step. */
 export interface CardPhrase {
   phrase: string
   title: string
-  optionId: string | null
+  leadsTo: { optionId: string } | 'figures' | 'decision' | 'next-step'
+}
+
+/** The lenders of the options, each leading to its offer. Two offers of one lender share its name,
+ * which then leads to the first of them. */
+function lenderPhrases(options: Pick<OptionData, 'option_id' | 'lender'>[]): CardPhrase[] {
+  const named = options.flatMap(({ option_id: optionId, lender }) =>
+    lender === null ? [] : [{ phrase: lender, title: TO_OFFER, leadsTo: { optionId } }],
+  )
+  return named.filter((link, index) => named.findIndex((l) => l.phrase === link.phrase) === index)
 }
 
 /**
@@ -981,21 +1063,42 @@ export interface CardPhrase {
  */
 export function cardPhrases(recommendation: RecommendationPresented): CardPhrase[] {
   const { preferred, alternative } = recommendation
-  const named = [preferred, alternative].flatMap((option) =>
-    option === null || option.lender === null
-      ? []
-      : [{ phrase: option.lender, title: TO_OFFER, optionId: option.option_id }],
-  )
   const toPreferred = preferred.source === 'offer' ? TO_OFFER : TO_TRACK
   return [
     ...REPLY_HEADINGS.map((phrase) => ({
       phrase,
       title: toPreferred,
-      optionId: preferred.option_id,
+      leadsTo: { optionId: preferred.option_id },
     })),
-    // Two tracks of one lender share its name, which then leads to the first of them.
-    ...named.filter((link, index) => named.findIndex((l) => l.phrase === link.phrase) === index),
-    { phrase: REPLY_TOTAL, title: TO_CARD, optionId: null },
+    ...lenderPhrases(alternative === null ? [preferred] : [preferred, alternative]),
+    { phrase: REPLY_TOTAL, title: TO_CARD, leadsTo: 'figures' },
+  ]
+}
+
+/** The words a rolling check's replies name its plan and its card by, as the agent's prompt and its
+ * opening reply write them. */
+const ROLLING_PLAN_PHRASES = ['תכנית', 'התכנית', 'בכרטיס']
+/** The sentence of a rolling check's opening reply on what the card says to ask of the lenders. */
+const ROLLING_NEXT_STEP_PHRASE = 'בכרטיס מופיע מה לבקש מהגורמים המממנים'
+
+/**
+ * The phrases of a rolling check's replies that lead into its card: its plan, its card and its
+ * recommendation, which is of two offers, to the decision that states the plan and the two payments
+ * together; the opening reply's sentence on what to ask of the lenders to the card's next step; and
+ * each recommended lender to its offer.
+ */
+export function rollingCardPhrases(
+  recommended: Pick<OptionData, 'option_id' | 'lender'>[],
+): CardPhrase[] {
+  const headings = recommended.length === 0 ? [] : [...REPLY_HEADINGS, REPLY_TOTAL]
+  return [
+    ...[...ROLLING_PLAN_PHRASES, ...headings].map((phrase) => ({
+      phrase,
+      title: TO_CARD_PANE,
+      leadsTo: 'decision' as const,
+    })),
+    { phrase: ROLLING_NEXT_STEP_PHRASE, title: TO_CARD_PANE, leadsTo: 'next-step' },
+    ...lenderPhrases(recommended),
   ]
 }
 
@@ -1034,10 +1137,28 @@ function statusNextStep(status: CheckStatus, loadedTrack: boolean): string | nul
   }
   if (loadedTrack) return null
   const another = status.real_offers === 0 ? '' : ' נוספת'
-  return (
-    `לכשתהיה הצעה${another} מגורם מממן, אפשר לתאר אותה ${IN_CHAT_BELOW} או ללחוץ על` +
-    ` "${OFFER_SAMPLE.label}".`
+  return `לכשתהיה הצעה${another} מגורם מממן, ${BRING_OFFER}`
+}
+
+const BRING_OFFER = `אפשר לתאר אותה ${IN_CHAT_BELOW} או ללחוץ על "${OFFER_SAMPLE.label}".`
+
+/** The step to the offers a rolling check lacks, naming the part it is for; null once each part
+ * has an offer, when its next step is a loan's. */
+function missingPartStep(missing: Part[]): string | null {
+  if (missing.length === 0) return null
+  if (missing.length === 1) return `חסרה הצעה ${FOR_PART[missing[0]]}. לכשתהיה, ${BRING_OFFER}`
+  return `לכשתהיה הצעה מגורם מממן, ${FOR_PART.regular} או ${FOR_PART.balloon}, ${BRING_OFFER}`
+}
+
+/** A rolling check's recommendation in a status: each part's lender, then the two payments. */
+function rollingRecommendedLine(
+  recommended: NonNullable<RollingStatus['recommended']>,
+): string {
+  const offers = recommended.offers.map(
+    ({ part, lender }) => `${offerLender(lender, null)} ${FOR_PART[part]}`,
   )
+  const together = rollingTogetherText(recommended.payment_together, recommended.example_parts)
+  return `ההמלצה כרגע: ${offers.join(', ')}. ${together}`
 }
 
 /**
@@ -1045,7 +1166,8 @@ function statusNextStep(status: CheckStatus, loadedTrack: boolean): string | nul
  * with its payment (a grace option's grace payment in parentheses after it), and the
  * next step. A check with no term says so in place of its offers, and that it has no ceiling
  * when it has none. The recommendation has a line only once the check holds a real offer: before
- * that it names an example, which the person did not bring.
+ * that it names an example, which the person did not bring. A rolling check's step names the part
+ * that has no offer, after the step of an offer that waits on its lender.
  */
 export function statusLines(
   status: CheckStatus,
@@ -1058,7 +1180,8 @@ export function statusLines(
   mortgage: boolean,
   loadedTrack: boolean,
 ): string[] {
-  const noun = loanNoun(mortgage)
+  const { rolling } = status
+  const noun = rolling === null ? loanNoun(mortgage) : ROLLING_LOAN
   const loan = `הבדיקה הנוכחית היא של ${noun} בסך ${formatShekels(status.loan_amount)}`
   const offers = statusOffers(status.real_offers, status.awaiting_offers)
   const noCeiling = status.payment_ceiling === null ? ' ובלי החזר חודשי מרבי' : ''
@@ -1073,8 +1196,13 @@ export function statusLines(
     const line = graceNote === null ? paid : `${paid} ${graceNote}`
     lines.push(`ההמלצה כרגע: ${track}, ${lender}, ${line}.`)
   }
-  const next = statusNextStep(status, loadedTrack)
-  return next === null ? lines : [...lines, next]
+  if (rolling !== null && rolling.recommended !== null) {
+    lines.push(rollingRecommendedLine(rolling.recommended))
+  }
+  const missing = rolling === null ? null : missingPartStep(rolling.missing)
+  const next =
+    missing === null || status.awaiting_offers > 0 ? statusNextStep(status, loadedTrack) : null
+  return [...lines, ...[next, missing].filter((line) => line !== null)]
 }
 
 /** Where a lender's chip in a scenario's table, or a lender named in the reply presenting the
@@ -1082,15 +1210,23 @@ export function statusLines(
 export const TO_OFFER = 'להצעה בכרטיס ההמלצה'
 
 export const OFFER_FORM_TITLE = 'פרטי הצעה מגורם מממן'
-/** The offer form's opening line: its lead, then the link that fills the chat box with a sample
- * offer in words. */
-export const OFFER_FORM_INTRO_LEAD = 'אפשר למלא כאן, או '
+/** The opening line of a form the chat can take the place of: this lead, then a link to the chat.
+ * The offer form's link fills the chat box with a sample offer in words. */
+export const FORM_INTRO_LEAD = 'אפשר למלא כאן, או '
 export const OFFER_IN_WORDS_LINK = `לתאר במילים ${IN_CHAT_BELOW}`
 /** An offer as lenders tend to quote it, by its amount, period and monthly payment with no
  * interest rate, each a blank for the person to fill in; the agent works the rate out of the
  * payment. */
 export const OFFER_IN_WORDS_SAMPLE =
   'קיבלתי הצעה מ-___: הלוואה של ___ ₪ ל-___ חודשים, בהחזר חודשי של ___ ₪.'
+const LOAN_AMOUNT = 'סכום ההלוואה'
+/** Beside the amount an offer is priced at in a rolling check, shown under the form's intro. */
+export const OFFER_AMOUNT_LABEL = LOAN_AMOUNT
+/** The part of a rolling check something is for. */
+export const FOR_PART: Record<Part, string> = { regular: 'עבור החלק הרגיל', balloon: 'עבור הבלון' }
+/** The amount an offer for the part is priced at, ahead of the box that names the part:
+ * "60,000 ₪ ·". */
+export const offerAmountText = (plan: RollingPlan, part: Part) => `${formatShekels(plan[part])} ·`
 export const OFFER_LENDER_LABEL = 'מי הגורם המממן?'
 export const OFFER_MONTHS_LABEL = 'לכמה חודשים לכל היותר?'
 /** What an empty box of the offer form shows, so the person sees what goes in it. */
@@ -1609,10 +1745,10 @@ export const OPENING_EXPLANATION =
   ' נלמד מהצעות לדוגמא.'
 export const OPENING_TYPE_LABEL = 'סוג ההלוואה'
 export const OPENING_GOAL_LABEL = 'מטרה (לא חובה)'
-export const OPENING_GOAL_HINT = GOAL_HINT
+export const OPENING_GOAL_HINT = GOAL_USE
 /** Beside the goal's label: how many of the characters it may hold are typed. */
 export const goalCount = (typed: number) => `${typed} / ${GOAL_MAX_LENGTH}`
-export const OPENING_AMOUNT_LABEL = 'סכום ההלוואה'
+export const OPENING_AMOUNT_LABEL = LOAN_AMOUNT
 
 // The engine's MIN_PRINCIPAL and MAX_PRINCIPAL, in
 // mcp-server/src/loan_engine/domain/limits.py.
@@ -1622,11 +1758,75 @@ export const LOAN_MAX_AMOUNT = '10000000'
 export const OPENING_AMOUNT_INVALID =
   `צריך סכום הלוואה בין ${formatAmount(LOAN_MIN_AMOUNT)} ל-${formatShekels(LOAN_MAX_AMOUNT)}`
 
+/** The boxes of the opening card's rolling type. */
+export const ROLLING_LABELS: Record<keyof RollingAmounts, string> = {
+  price: 'כמה עולה הרכב המתוכנן לרכישה?',
+  own_capital: 'כמה כסף יש לך לשים? (כולל תמורה מרכב נוכחי)',
+  years: 'בעוד כמה שנים הרכב מתוכנן להימכר?',
+  sale_price: 'בכמה הוא יימכר אז, להערכתך?',
+}
+/** In the empty box of the years, so the question above it stays on one line of a phone. */
+export const ROLLING_YEARS_PLACEHOLDER = 'אפשר לשנות בהמשך'
+
+/** The link of the line that opens those boxes: it sends ROLLING_CHAT_LINE. */
+export const ROLLING_CHAT_LINK = `לבנות את התכנית יחד ${IN_CHAT_BELOW}`
+/** The person's message that asks to build a rolling plan in the chat. */
+export const ROLLING_CHAT_LINE = "אני רוצה לבנות הלוואה מתגלגלת יחד בצ'אט."
+
+/** The two loans the opening card's amounts make, a line each under their heading, and what the
+ * sale then leaves. */
+export function rollingPreview(months: number, regular: string, balloon: string, own: string) {
+  return {
+    heading: `ייבדקו שתי הלוואות ל-${months} חודשים:`,
+    regular: `רגילה של ${formatShekels(regular)}, שמחזירה את ירידת הערך.`,
+    balloon: `בלון של ${formatShekels(balloon)}, שנפרע ממכירת הרכב.`,
+    outcome: `אחרי המכירה ${keptAfterSale(own)}`,
+  }
+}
+
+/** The agent's ROLLING_YEARS, in backend/src/loan_agent/domain/models.py. */
+export const ROLLING_MIN_YEARS = 1
+export const ROLLING_MAX_YEARS = 7
+/** The least a rolling plan borrows, the smallest loan for each of its two parts. */
+export const ROLLING_MIN_BORROWED = sumAmounts([LOAN_MIN_AMOUNT, LOAN_MIN_AMOUNT])
+
+/** Under the box of a rolling plan's amount that breaks a limit: the limit it breaks. */
+export const ROLLING_LIMITS = {
+  years: `צריך מספר שנים שלם, בין ${ROLLING_MIN_YEARS} ל-${ROLLING_MAX_YEARS}`,
+  notAnAmount: 'צריך סכום בספרות, גדול מאפס',
+  borrowsTooLittle:
+    `הסכום שיש לך לשים צריך להיות נמוך ממחיר הרכב ב-${formatShekels(ROLLING_MIN_BORROWED)} לפחות`,
+  regularTooSmall:
+    `מחיר המכירה צריך להיות נמוך ממחיר הרכב היום ב-${formatShekels(LOAN_MIN_AMOUNT)} לפחות`,
+  noBalloon:
+    'מחיר המכירה צריך להיות גבוה מהסכום שיש לך לשים. בלי זה אין בלון, ואפשר לבדוק הלוואה רגילה.',
+  balloonTooSmall:
+    `מחיר המכירה צריך להיות גבוה מהסכום שיש לך לשים ב-${formatShekels(LOAN_MIN_AMOUNT)} לפחות`,
+  regularTooLarge:
+    `מחיר הרכב יכול להיות גבוה ממחיר המכירה ב-${formatShekels(LOAN_MAX_AMOUNT)} לכל היותר`,
+  balloonTooLarge:
+    `מחיר המכירה יכול להיות גבוה מהסכום שיש לך לשים ב-${formatShekels(LOAN_MAX_AMOUNT)} לכל היותר`,
+} as const
+/** Under the box whose value the agent refused, though the card's own limits took it. */
+export const ROLLING_VALUE_REFUSED = 'אי אפשר לבנות תכנית עם הערך הזה'
+/** Under the boxes when the plan was refused with no value at fault. */
+export const ROLLING_NOT_BUILT = 'התכנית לא נבנתה. אפשר לשנות את הסכומים או לנסות שוב.'
+
 /** The person's message for the opening card, with the loan's goal when it has one; the agent's
  * prompt quotes this form. */
 export function openingLine(purpose: string | null, amount: string, mortgage: boolean): string {
   const loan = `${loanNoun(mortgage)} בסך ${formatShekels(amount)}`
   return mortgage || purpose === null ? loan : `${purpose}: ${loan}`
+}
+
+/** The person's message for the opening card of a rolling check: its four amounts, with the
+ * check's goal when it has one. */
+export function rollingLine(plan: RollingAmounts, purpose: string | null): string {
+  const amounts =
+    `${ROLLING_LOAN}: מחיר הקנייה ${formatShekels(plan.price)}, ` +
+    `הון עצמי ${formatShekels(plan.own_capital)}, מספר שנים ${plan.years}, ` +
+    `שווי במכירה ${formatShekels(plan.sale_price)}`
+  return purpose === null ? amounts : `${purpose}: ${amounts}`
 }
 
 /** Beside the term card's confirm button: its figures are a calculation, not an offer. The
@@ -1745,6 +1945,14 @@ export function readingChoiceText(reading: Reading, paymentRate: string | null):
       return readingText(reading)
   }
 }
+
+/** How the balloon of a described offer is repaid, on the amount its lender quoted. */
+export const balloonRepaymentText = (amount: string) =>
+  `כל חודש ריבית בלבד, והקרן, ${formatShekels(amount)}, בסוף`
+
+/** What a balloon's reading pays each month, for an offer that states no payment. */
+export const readingPaymentText = (reading: Reading) =>
+  monthlyPayment(formatShekels(reading.first_payment))
 
 export const READING_BEHAVIOUR = {
   prime_margin: 'משתנה עם הפריים',
@@ -1974,7 +2182,7 @@ export function droppedText(dropped: OfferDropped): string {
 export const AWAITING_ONLY = 'ההמלצה תופיע אחרי קבלת התשובה מהגורם המממן.'
 export const awaitingNote = (lender: string) =>
   `${lender}: ממתינה לבירור סוג ההלוואה, לא נכללת בהשוואה`
-const GAP_SUBJECT = { amount: 'סכום ההלוואה', term: 'תקופת ההלוואה', both: 'סכום ההלוואה ותקופתה' }
+const GAP_SUBJECT = { amount: LOAN_AMOUNT, term: 'תקופת ההלוואה', both: 'סכום ההלוואה ותקופתה' }
 export const gapAwaitingNote = (lender: string, gap: LenderGap) =>
   `${lender}: ממתינה לתשובה על ${
     GAP_SUBJECT[gap.amount && gap.term ? 'both' : gap.amount ? 'amount' : 'term']
@@ -1994,6 +2202,16 @@ export const SPOKEN = {
     return goal === null ? `אני רוצה הלוואה בסך ${amount}.` : `אני רוצה הלוואה ל${goal} בסך ${amount}.`
   },
   mortgageOpening: (amount: string) => `אני רוצה מסלול במשכנתא בסך ${amount}.`,
+  /** The goal stays out: it only names the check in the checks list. */
+  rolling: (price: string, ownCapital: string, years: number, salePrice: string) => {
+    const period = termInYearsText(years * 12)
+    // A count written in digits takes a hyphen after the "for"; one written as a word joins it.
+    const lasting = /^\d/.test(period) ? `ל-${period}` : `ל${period}`
+    return (
+      `אני רוצה ${ROLLING_LOAN}: רכב ב-${price}, הון עצמי ${ownCapital}, ${lasting}, ` +
+      `שווי במכירה ${salePrice}.`
+    )
+  },
   ceiling: (amount: string) => `אוכל להחזיר עד ${amount} בחודש.`,
   term: (term: string) => `מתאים לי: ${term}.`,
   termWithoutCeiling: (term: string) => `מתאים לי: ${term}. אקבע החזר מרבי בהמשך.`,

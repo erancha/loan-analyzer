@@ -29,7 +29,6 @@ from loan_agent.application.tool_arguments import (
     MAX_ANNUAL_RATE,
     MAX_MORTGAGE_TERM,
     MAX_PRIME_SPREAD,
-    MAX_PRINCIPAL,
     MIN_ANNUAL_RATE,
     MIN_MORTGAGE_PRINCIPAL,
     MIN_PRIME_SPREAD,
@@ -37,6 +36,7 @@ from loan_agent.application.tool_arguments import (
     decimal_argument,
     require_named_lender,
 )
+from loan_agent.domain.models import MAX_PRINCIPAL
 
 # failed: the track was priced, and building its check failed.
 SkipReason = Literal["missing", "ended", "amount", "rate", "term", "change", "failed"]

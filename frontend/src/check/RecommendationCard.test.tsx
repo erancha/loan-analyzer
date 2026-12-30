@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 import type { CheckEvent } from '../api/types.ts'
@@ -11,13 +11,25 @@ import {
   optionGrace,
   optionOfferFixed,
   optionPrime36,
+  exampleBalloon,
+  exampleRegular,
+  optionBalloon,
+  optionBalloonDearer,
+  optionRegular,
+  optionRegularDearer,
   recommendationPrime,
   REFERENCE_DECISION,
+  rollingRecommended,
+  rollingSet,
   withSeq,
 } from '../test/fixtures.ts'
-import { buildCard } from './card.ts'
+import { buildCard, buildRollingCard } from './card.ts'
 import { initialState, reduce } from './events.ts'
-import { RecommendationCard } from './RecommendationCard.tsx'
+import {
+  RecommendationCard,
+  RollingRecommendationCard,
+  revealNextStep,
+} from './RecommendationCard.tsx'
 import {
   AWAITING_ONLY,
   EMPTY_CARD,
@@ -26,6 +38,7 @@ import {
   TO_SCHEDULE,
   awaitingNote,
 } from './copy.ts'
+import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import { wholeText } from '../test/wholeText.ts'
 
 function modelOf(...events: CheckEvent[]) {
@@ -200,11 +213,41 @@ test('the fold is open and lists totals; it can be closed', async () => {
   )
   expect(rows[2]).toContain('32,667 ₪—')
   const rowHeaders = within(fold).getAllByRole('rowheader')
-  expect(rowHeaders[0]).toHaveTextContent('לפי ריבית ממוצעת בבנקים')
+  expect(rowHeaders[0]).toHaveTextContent('דוגמא')
+  expect(rowHeaders[0]).not.toHaveTextContent('לפי ריבית ממוצעת בבנקים')
   expect(rowHeaders[2]).toHaveTextContent('הצעה מבנק הפועלים · 02.11.2026')
 
   await userEvent.click(screen.getByText('למה המספרים האלה'))
   expect(fold).not.toHaveAttribute('open')
+})
+
+test("the fold names a pension fund's example by its terms, unlike a bank average one", () => {
+  const track = { ...optionFixed36.data.loan.tracks[0], annual_rate: 4, cpi_linked: true }
+  const pension = {
+    ...optionFixed36,
+    data: { ...optionFixed36.data, loan: { tracks: [track] } },
+  }
+  const model = modelOf(optionPrime36, pension, recommendationPrime, optionOfferFixed)
+  render(<RecommendationCard model={model} onShowSchedule={null} onAskMethods={null} />)
+  const fold = screen.getByText('למה המספרים האלה').closest('details')!
+  const named = within(fold)
+    .getAllByRole('rowheader')
+    .filter((header) => header.textContent.includes('לפי תנאים שקרן פנסיה מפרסמת לעמיתיה'))
+  expect(named).toHaveLength(1)
+})
+
+test("a regular loan's whole balloon is named the same way", async () => {
+  render(
+    <RecommendationCard
+      model={modelOf(optionBalloon)}
+      onShowSchedule={null}
+      onAskMethods={null}
+    />,
+  )
+  const track = document.querySelector<HTMLElement>('.option-track')!
+  expect(track).toHaveTextContent(/בלון, 48 חודשים$/)
+  await userEvent.click(within(track).getByRole('button', { name: 'בלון' }))
+  expect(screen.getByRole('tooltip')).toHaveTextContent('תשלום הקרן כולה נדחה לסוף ההלוואה')
 })
 
 test('a total today past 5% above the cheapest one is marked, with its gap in words', () => {
@@ -443,5 +486,145 @@ describe("a grace option's payment line", () => {
     const line = paymentLine('2000')
     expect(redValues(line)).toEqual(['2,652 ₪'])
     expect(line).toHaveAttribute('title', 'מעל התקרה שלך: 2,652 ₪ מול 2,000 ₪')
+  })
+})
+
+describe("a rolling check's card", () => {
+  function renderRolling(events: CheckEvent[], onShowSchedule = vi.fn()) {
+    const state = [rollingSet, ...events].reduce(reduce, initialState)
+    const { container } = render(
+      <RollingRecommendationCard
+        model={buildRollingCard(state)}
+        onShowSchedule={onShowSchedule}
+        onAskMethods={null}
+      />,
+    )
+    return container.querySelector<HTMLElement>('.card')!
+  }
+
+  const recommended: CheckEvent = {
+    ...rollingRecommended,
+    data: {
+      ...rollingRecommended.data,
+      regular: { preferred: 'rolling-regular', alternative: 'rolling-regular-2' },
+      balloon: { preferred: 'rolling-balloon', alternative: 'rolling-balloon-2' },
+      payment_ceiling: '1500',
+    },
+    seq: 10,
+  }
+  const ceiling: CheckEvent = {
+    ...ceilingSet,
+    data: { ...ceilingSet.data, payment_ceiling: '1500' },
+    seq: 9,
+  }
+  const compared = [
+    optionRegular,
+    optionBalloon,
+    optionRegularDearer,
+    optionBalloonDearer,
+    ceiling,
+    recommended,
+  ]
+
+  test('opens with the plan, the sum in the colour of values and the ceiling line in red', () => {
+    const decision = renderRolling(compared).querySelector<HTMLElement>('.decision')!
+    expect(decision).toHaveTextContent('מה מחפשים')
+    expect(decision).toHaveTextContent('נשארים בידך 50,000 ₪, ההון העצמי איתו התחלת.')
+    const sum = within(decision).getByText(wholeText('ביחד: 1,582 ₪ בחודש.'))
+    expect(within(sum).getByText('1,582 ₪')).toHaveClass('reply-value')
+    const note = within(decision).getByText('מעל התקרה שלך: 1,582 ₪ מול 1,500 ₪')
+    expect(note).toHaveClass('ceiling-alert')
+    expect(note.querySelector('.reply-value')).toBeNull()
+    expect(decision).toHaveTextContent('החזר חודשי מרבי: 1,500 ₪')
+  })
+
+  test('shows the offers of each part in its own named group, then why they are preferred', () => {
+    const card = renderRolling(compared)
+    for (const name of ['הלוואה רגילה · 60,000 ₪', 'הלוואת בלון · 40,000 ₪']) {
+      const options = within(screen.getByRole('region', { name })).getAllByRole('article')
+      expect(options.map((o) => o.querySelector('.option-label')!.textContent)).toEqual([
+        'מועדפת',
+        'חלופה',
+      ])
+      expect(options[0]).toHaveClass('option-preferred')
+      expect(options[1]).not.toHaveClass('option-preferred')
+    }
+    expect(card.querySelector('.reasoning')).toHaveTextContent(
+      `למה המועדפת: ${rollingRecommended.data.reasoning}`,
+    )
+    expect(card.querySelector('.next-step')).toBeNull()
+    expect(card).not.toHaveTextContent('דוגמא')
+  })
+
+  test('ends its figures with the two preferred offers together', async () => {
+    const onShowSchedule = vi.fn()
+    renderRolling(compared, onShowSchedule)
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(5)
+    const last = rows.at(-1)!
+    expect(last).toHaveClass('totals-together')
+    expect(last).toHaveTextContent('שתי המועדפות יחד')
+    expect(within(last).getByText('115,924 ₪')).toHaveClass('interest-value')
+    expect(within(last).queryByRole('button')).not.toBeInTheDocument()
+
+    await userEvent.click(within(rows[2]).getByTitle(TO_SCHEDULE))
+    expect(onShowSchedule).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'rolling-balloon' }),
+    )
+  })
+
+  test("says what a whole balloon defers in a tooltip on its word, on the card and in the fold", async () => {
+    renderRolling(compared)
+    const card = within(screen.getByRole('region', { name: 'הלוואת בלון · 40,000 ₪' }))
+    const [option] = card.getAllByRole('article')
+    const table = within(screen.getByRole('table'))
+    expect(option.querySelector('.option-track')).toHaveTextContent(/בלון, 48 חודשים$/)
+    expect(table.getAllByRole('button', { name: 'בלון' })).toHaveLength(2)
+
+    for (const words of [option, table.getAllByRole('row')[3]]) {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+      await userEvent.click(within(words).getByRole('button', { name: 'בלון' }))
+      expect(screen.getByRole('tooltip')).toHaveTextContent('תשלום הקרן כולה נדחה לסוף ההלוואה')
+      await userEvent.keyboard('{Escape}')
+    }
+    expect(document.body).not.toHaveTextContent('(הקרן כולה')
+  })
+
+  test('the opening reply leads to the next step, and once an offer hides it to the decision', async () => {
+    const scrolled = stubScrollIntoView()
+    try {
+      const shown = renderRolling([exampleRegular, exampleBalloon])
+      revealNextStep()
+      await vi.waitFor(() => expect(scrolled).toHaveBeenCalledOnce())
+      expect(scrolled.mock.contexts[0]).toBe(shown.querySelector('.next-step'))
+      cleanup()
+
+      const offered = renderRolling(compared)
+      expect(offered.querySelector('.next-step')).toBeNull()
+      revealNextStep()
+      await vi.waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2))
+      const decision = offered.querySelector('.decision')
+      expect(scrolled.mock.contexts[1]).toBe(decision)
+      expect(decision).toHaveClass('card-focus')
+    } finally {
+      restoreScrollIntoView()
+    }
+  })
+
+  test('before any offer, shows an example per part and the next step', () => {
+    const card = renderRolling([exampleRegular, exampleBalloon])
+    const options = within(card).getAllByRole('article')
+    expect(options).toHaveLength(2)
+    for (const option of options) {
+      expect(option).toHaveClass('option-example')
+      expect(option).not.toHaveClass('option-preferred')
+      expect(within(option).getByText('דוגמא')).toHaveClass('chip-example')
+    }
+    expect(card).toHaveTextContent(EXAMPLES_NOTE)
+    const step = card.querySelector('.next-step')!
+    expect(step).toHaveTextContent('הצעד הבא')
+    expect(step).toHaveTextContent('לבקש מגורמים מממנים שתי הצעות ל-48 חודשים')
+    expect(card.querySelector('.reasoning')).toBeNull()
+    expect(card.querySelector('.totals-together')).toBeNull()
   })
 })

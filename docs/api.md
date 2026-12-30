@@ -14,8 +14,10 @@ route under `/api/checks`, and `GET /api/account-data`, needs the session cookie
 [Sign-in](sign-in.md#how-it-works) has the cookie's lifetime and the 401 that ends it. The check
 routes share their errors: 404 for a check, or an awaiting offer, the person does not hold; 409
 while the check runs a turn, on an archived check, for a restore of a check that is open, for a
-folder of a check that holds a loan or a message of the person's, for an opening on a folder, and
-for a term, a ceiling or an offer saved on a mortgage's track, which changes in its folder alone;
+folder of a check that holds a loan or a message of the person's other than those that built a
+rolling plan in the chat, for an opening on a folder or a rolling check, for a rolling plan on a
+check that is no longer new, for a term, a term ceiling or a clone of a rolling check, and for a
+term, a ceiling or an offer saved on a mortgage's track, which changes in its folder alone;
 422 naming the figure, or what the engine or a tool refused; 429 over the message cap, with the
 time of the next allowed message in the body and in `Retry-After`
 ([Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap)).
@@ -59,6 +61,16 @@ time of the next allowed message in the body and in `Retry-After`
     `position` among its folder's tracks, its rate kind (`fixed`, `prime` or `changing`), rate
     today, CPI linkage, first month's payment and `total_paid`, everything it repays with its
     interest (`track` is null when its stored figures hold no price).
+  - `rolling`, a check of one purchase financed by a regular loan and a balloon: `has_finances`;
+    `purpose`, its goal or null; its `plan`, the figures the person gave (`price`, `own_capital`,
+    `sale_price`, `months`), the amount of each loan (`regular`, `balloon`) and what the two
+    borrow together (`borrowed`); its latest `recommendation`, null until a part has a real offer;
+    `compares_options`, whether a part has more than one offer; and `awaiting_offers`, each with
+    the `part` it is for, `regular` or `balloon`. The recommendation has, under `regular` and
+    `balloon`, the part's `preferred_option_id` and `alternative_option_id` (null where the part
+    has none), and then `payment_together`, the two highest monthly payments summed,
+    `payment_ceiling`, `checked` (whether there was a ceiling to test the sum against),
+    `above_ceiling`, and `example_parts`, the parts whose payment in the sum is an example's.
   - `folder`, a mortgage folder, which holds no loan: `lender`, the bank its tracks come from
     (null until one is named), and `totals`, what the tracks listed with it owe (`balance`), pay
     in their first month (`first_payment`) and repay together (`total_paid`), each the sum of
@@ -69,28 +81,33 @@ time of the next allowed message in the body and in `Retry-After`
   opened, or no live check), so its load does not pay for checks kept folded away.
 - `GET /api/checks/{check_id}` — one check in the shape of its `kind`: a `new` check with its
   ceiling and the person's finances; a `loan` or a `track` with those and its loan, term,
-  options and recommendation, a `track` also with its `folder_id`; a `folder` with its `lender`.
+  options and recommendation, a `track` also with its `folder_id`; a `rolling` check with its
+  ceiling, the person's finances, its plan, purpose, awaiting offers, the options of both parts
+  and its recommendation, with the `reasoning`; a `folder` with its `lender`.
   Every kind has `id`, `created_at` and `archived`. 404 for a deleted or unknown check.
 - `POST /api/checks/{check_id}/clone` — copies an idle check, its conversation and all it
-  produced into a new check, and answers the copy's id (201).
+  produced into a new check, and answers the copy's id (201). 409 for a rolling check, which is
+  not cloned.
 - `POST /api/checks/{check_id}/archive` — closes an idle check (204). A mortgage folder closes
   with the open checks of its tracks, and is refused (409) while one of them runs a turn.
 - `POST /api/checks/{check_id}/restore` — reopens an archived check (204). A mortgage folder
   reopens with the tracks closed with it; a track archived on its own stays archived.
 - `POST /api/checks/{check_id}/folder` — makes an idle, open check with no loan and no message of
-  the person's a mortgage folder, which holds no loan, and stores `mortgage.folder` (204).
+  the person's, but for those that built a rolling plan in the chat, a mortgage folder, which holds
+  no loan, and stores `mortgage.folder` (204).
 - `DELETE /api/checks/{check_id}` — removes an idle check, its conversation and all it produced
   (204); [Turns and the turn cap](architecture/agent.md#turns-and-the-turn-cap) has the order.
 - `PUT /api/checks/{check_id}/finances` — replaces the person's figures the body names (net fixed
   income, fixed expenses) and answers the check, with this check's ceiling derived once both are
   known; the person's other checks keep their ceilings.
 - `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 84 months (1 to
-  360 for a mortgage), with a ceiling typed beside it (204).
+  360 for a mortgage), with a ceiling typed beside it (204). 409 for a rolling check, whose
+  loans run for its plan's years.
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}` — the reading the person confirms
   on an awaiting offer's card, saved as their offer (204).
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}/amount` — the lender's answer to an
-  offer whose quote does not cover the check's loan amount and term: `covers`, with the chosen
-  `reading` (204).
+  offer whose quote does not cover the check's loan amount and term, in a rolling check its part's
+  amount and the plan's months: `covers`, with the chosen `reading` (204).
 
 ### Messages and cards
 
@@ -107,11 +124,27 @@ that holds an option or an awaiting offer, reach the model, and only those count
   priced at and 0 with `balloon`), never both. An offer is saved before its line is stored, so the
   model starts from presenting the recommendation, and the save's events follow the line in the
   check's events, so the card of an offer that waits for its lender shows under the person's
-  message; 422 with the reason when it cannot be saved.
+  message; 422 with the reason when it cannot be saved. In a rolling check `balloon` makes it an
+  offer for the balloon and any other method one for the regular loan, priced at that part's
+  amount.
 - `POST /api/checks/{check_id}/opening` — the opening card's `amount`, `mortgage` (whether the
   loan is a track of a mortgage) and `purpose` (the loan's goal, up to 12 characters, or null when
-  the person typed none), saved as the loan before the line is stored; a mortgage folder refuses
-  it.
+  the person typed none), saved as the loan before the line is stored; a mortgage folder and a
+  rolling check refuse it.
+- `POST /api/checks/{check_id}/rolling` — the opening card's plan of a rolling check, one purchase
+  financed by a regular loan and a balloon: `price`, `own_capital` and `sale_price` (the expected
+  price at the end), all in ₪ and above 0, `years` (1 to 7) and `purpose` as in the opening. The
+  regular loan is the price less the sale price, the balloon the sale price less the own capital,
+  and each is 10,000 to 10,000,000 ₪. The plan and an example for each loan are saved
+  before the line is stored, and a fixed reply follows with no model call. 409 for a check that
+  already holds a loan, is a folder or holds a plan; 422 for amounts that make no plan, with the
+  reason in `detail` and the field at fault in `field`, and, with the reason, when the engine
+  refuses an example, which leaves the check new.
+- `POST /api/checks/{check_id}/rolling-chat` — the opening card's request to build that plan in the
+  chat, as `text`: the check is marked as collecting the plan's four figures, and a fixed reply asks
+  for the first one with no model call. The messages after it are ordinary ones, counted, which the
+  model answers until it opens the plan, or a regular loan in its place. 409 for a check that
+  already holds a loan, a plan or a message, or is a folder.
 - `POST /api/checks/{check_id}/prime-average` — admins only (`ADMIN_EMAILS`): the `margin`, in
   percentage points over prime, and the `month`, its first day, of the average margin on mortgage
   prime tracks, entered on the form an admin's request shows. The engine records them and a fixed
@@ -134,13 +167,14 @@ that holds an option or an awaiting offer, reach the model, and only those count
   message.
 - `POST /api/checks/{check_id}/statement` — the person's payoff statement from their bank, a PDF as
   the request's body, 5 MB at most and 40 pages at most, in an empty mortgage folder or in a check
-  with no loan and no message, which becomes a folder. The file's text is read by a model call of
-  its own ([agent](architecture/agent.md#turns-and-the-turn-cap)), counted as a message; the tracks
-  read follow on the event stream as `statement.read` and wait for the person's confirmation, and
-  the file is not kept. The page's sample statement is read from a stored reading, with no model
-  call, and is not counted. Answers 202; 413 for a larger body; 422 with `reason` for a file with no
-  text to read (`not_pdf`, `protected`, `no_text`, `too_long`); 409 for a check that holds a loan, a
-  message or a track; otherwise the errors of a message.
+  with no loan and no message but those that built a rolling plan in the chat, which becomes a
+  folder. The file's text is read by a model call of its own
+  ([agent](architecture/agent.md#turns-and-the-turn-cap)), counted as a message; the tracks read
+  follow on the event stream as `statement.read` and wait for the person's confirmation, and the
+  file is not kept. The page's sample statement is read from a stored reading, with no model call,
+  and is not counted. Answers 202; 413 for a larger body; 422 with `reason` for a file with no text
+  to read (`not_pdf`, `protected`, `no_text`, `too_long`); 409 for a check that holds a loan, a
+  rolling plan, a track or any other message; otherwise the errors of a message.
 - `PUT /api/checks/{check_id}/statement` — the tracks of the statement last read, as the person
   corrected them on its card: `{tracks}`, every track the card still holds, each with `name`,
   `rate_kind` (`fixed`, `prime` or `changing`), `rate` (for a prime track, the margin),
@@ -156,10 +190,10 @@ that holds an option or an awaiting offer, reach the model, and only those count
   otherwise the errors of a message.
 - `POST /api/checks/{check_id}/term-ceiling` — a `payment_ceiling` typed on the term card, which
   decides the term: the card for it is shown and its term saved, then the offer form follows, or,
-  on a check that holds an option or an awaiting offer, a model turn.
+  on a check that holds an option or an awaiting offer, a model turn. 409 for a rolling check.
 - `POST /api/checks/{check_id}/term-confirmation` — the line of a term saved through the term
   route above; a check with no option and no awaiting offer gets the offer form, after the card
-  of a term the person typed, and any other a model turn.
+  of a term the person typed, and any other a model turn. 409 for a rolling check.
 - `POST /api/checks/{check_id}/offer-sample` — the offer chip, answered with the offer form.
 - `POST /api/checks/{check_id}/unanswered` — a line nothing answers (a skip of the ceiling
   question or of the term card, the offer form's "אין לי עדיין הצעה" or "ביטול"), stored as the
@@ -239,7 +273,8 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   two caps it is the lower of and reason codes.
 - `offer_readings` — the one-track loans an offer may mean, from the number it states or from its
   monthly payment alone, each with its first payment and today's total rate, and the fixed rate the
-  payment amounts to.
+  payment amounts to. Each is read as equal payments, or with `interest_only` as a balloon on the
+  whole loan.
 
 The model calls `simulate_loan` and `market_series`; the agent's own check code calls the
 rest, `offer_readings` among them, so the examples, the term card, the ceiling, the reading of

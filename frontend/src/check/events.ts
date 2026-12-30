@@ -19,6 +19,9 @@
  * were described in, with the checks created and the tracks skipped, and `track.loaded` at the
  * start of each created check. `mortgage.folder` becomes the note that opens a mortgage folder.
  *
+ * A rolling check holds a plan in place of a loan, from `rolling.set`, and an offer recommended for
+ * each of its two parts, from `rolling.recommended`.
+ *
  * A `status.shown` becomes a status entry that holds the check as the state held it at that
  * event, and the state records where the conversation last resumed after a quiet period, for
  * the status a returning person sees.
@@ -41,9 +44,13 @@ import type {
   OfferDropped,
   OfferIdentified,
   OptionSaved,
+  Part,
   Question,
   Reading,
   RecommendationPresented,
+  RollingPlan,
+  RollingRecommendation,
+  RollingRecommended,
   OptionData,
   OptionFigures,
   RefinanceShown,
@@ -53,13 +60,14 @@ import type {
   TrackLoaded,
   TurnStep,
 } from '../api/types.ts'
-import { exceeds } from '../money.ts'
+import { exceeds, exceedsInShekels, sumAmounts } from '../money.ts'
 import {
   aboveCeilingText,
   COMPARED_TERM_MIN_MONTHS,
   termRange,
   type LenderGap,
 } from './copy.ts'
+import { awaitingPart, PARTS, partOf } from './part.ts'
 
 export interface ChatMessage {
   id: string
@@ -90,8 +98,9 @@ export interface ChartEntry {
 
 /** Where a check stands: what it holds and the option it recommends. */
 export interface CheckStatus {
+  /** What the check borrows, a rolling check's two loans together. */
   loan_amount: string
-  /** Null until the person confirms a term. */
+  /** Null until the person confirms a term; a rolling check's is its plan's. */
   term_months: number | null
   /** The ceiling the check holds, in ₪; null while it has none. */
   payment_ceiling: string | null
@@ -102,10 +111,24 @@ export interface CheckStatus {
   awaiting_offers: number
   /** The recommended option, by the fields its card names it by, with its first payment and,
    * for a grace option, the payment after the grace period; null while the check has no
-   * recommendation. */
+   * recommendation, and for a rolling check, which recommends an option per part. */
   recommended:
     | (Pick<OptionData, 'option_id' | 'source' | 'lender' | 'offer_date' | 'loan'> &
         Pick<OptionFigures, 'first_payment' | 'payment_after_grace'>)
+    | null
+  /** What a rolling check still lacks and recommends, part by part; null for any other check. */
+  rolling: RollingStatus | null
+}
+
+export interface RollingStatus {
+  /** The parts with no real offer and none that waits on its lender. */
+  missing: Part[]
+  /** The offer preferred for each part that has one, with the two parts' payments together and the
+   * parts whose payment in that sum is an example's; null while nothing is recommended. */
+  recommended:
+    | (Pick<RollingRecommendation, 'payment_together' | 'example_parts'> & {
+        offers: { part: Part; lender: string | null }[]
+      })
     | null
 }
 
@@ -377,12 +400,21 @@ export interface CheckState {
    * by its lender's no or by a grace period that reaches the check's term. */
   awaiting: Map<string, AwaitingOffer>
   recommendation: RecommendationPresented | null
+  /** A rolling check's recommendation, whose offers are held by id in options: it goes once one of
+   * them is removed or the plan changes. Null for any other check, whose recommendation is the
+   * field above. */
+  rollingRecommendation: RollingRecommendation | null
   /** How many settled entries the conversation held when the recommendation was presented, so
    * the reply that followed it can be found; null while the check has no recommendation. */
   recommendationAt: number | null
   /** Ids of options saved after the latest recommendation, excluding the ones it names. */
   optionsSinceRecommendation: string[]
   loan: LoanRequest | null
+  /** A rolling check's plan, in place of a loan and a term; null for any other check. */
+  rolling: RollingPlan | null
+  /** The person asked to build a rolling plan in the chat. It stays true once the check has its
+   * plan, a loan or a folder, which end the building. */
+  rollingChat: boolean
   /** A mortgage folder, marked by `mortgage.folder`: it never holds a loan. */
   folder: boolean
   /** What a folder's plan form asked for, once its tracks loaded; null for any other check. */
@@ -423,9 +455,12 @@ export const initialState: CheckState = {
   options: new Map(),
   awaiting: new Map(),
   recommendation: null,
+  rollingRecommendation: null,
   recommendationAt: null,
   optionsSinceRecommendation: [],
   loan: null,
+  rolling: null,
+  rollingChat: false,
   folder: false,
   mortgagePlan: null,
   termChanges: [],
@@ -453,6 +488,40 @@ function upsertAssistant(
   return messages.some((m) => m.id === id)
     ? messages.map((m) => (m.id === id ? message : m))
     : [...messages, message]
+}
+
+/** The recommendation as the agent serves it with the check, from its event. */
+function rollingRecommendationOf(event: RollingRecommended): RollingRecommendation {
+  const { regular, balloon, payment_together, payment_ceiling, example_parts, reasoning } = event
+  const choice = ({ preferred, alternative }: RollingRecommended['regular']) => ({
+    preferred_option_id: preferred,
+    alternative_option_id: alternative,
+  })
+  return {
+    regular: choice(regular),
+    balloon: choice(balloon),
+    payment_together,
+    payment_ceiling,
+    checked: payment_ceiling !== null,
+    above_ceiling:
+      payment_ceiling !== null && exceedsInShekels(payment_together, payment_ceiling),
+    example_parts,
+    reasoning,
+  }
+}
+
+/** The ids of the options the check's recommendation names, of both parts in a rolling check. */
+function recommendedIds(state: CheckState): string[] {
+  const { recommendation, rollingRecommendation: rolling } = state
+  const ids = [
+    recommendation?.preferred.option_id,
+    recommendation?.alternative?.option_id,
+    rolling?.regular.preferred_option_id,
+    rolling?.regular.alternative_option_id,
+    rolling?.balloon.preferred_option_id,
+    rolling?.balloon.alternative_option_id,
+  ]
+  return ids.filter((id) => typeof id === 'string')
 }
 
 function apply(state: CheckState, event: CheckEvent): CheckState {
@@ -508,6 +577,15 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
       }
     case 'loan.set':
       return { ...state, loan: event.data }
+    case 'rolling.collecting':
+      return { ...state, rollingChat: true }
+    case 'rolling.set': {
+      const { price, own_capital, sale_price, months, regular, balloon } = event.data
+      const borrowed = sumAmounts([regular, balloon])
+      const rolling = { price, own_capital, sale_price, months, regular, balloon, borrowed }
+      // The plan's figures are what the agent recommended on, so it withdraws the recommendation.
+      return { ...state, rolling, rollingRecommendation: null, recommendationAt: null }
+    }
     case 'term.set':
       return { ...state, termMonths: event.data.term_months }
     case 'ceiling.set':
@@ -530,9 +608,8 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
     }
     case 'option.saved': {
       const id = event.data.option_id
-      const named = [state.recommendation?.preferred, state.recommendation?.alternative]
       const isNew =
-        !named.some((o) => o?.option_id === id) && !state.optionsSinceRecommendation.includes(id)
+        !recommendedIds(state).includes(id) && !state.optionsSinceRecommendation.includes(id)
       return {
         ...state,
         options: new Map(state.options).set(id, event.data),
@@ -550,6 +627,7 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
         ...state,
         options,
         recommendation: recommendation_removed ? null : state.recommendation,
+        rollingRecommendation: recommendation_removed ? null : state.rollingRecommendation,
         recommendationAt: recommendation_removed ? null : state.recommendationAt,
         optionsSinceRecommendation: state.optionsSinceRecommendation.filter(
           (id) => !removed.includes(id),
@@ -560,6 +638,13 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
       return {
         ...state,
         recommendation: event.data,
+        recommendationAt: state.messages.filter(isSettled).length,
+        optionsSinceRecommendation: [],
+      }
+    case 'rolling.recommended':
+      return {
+        ...state,
+        rollingRecommendation: rollingRecommendationOf(event.data),
         recommendationAt: state.messages.filter(isSettled).length,
         optionsSinceRecommendation: [],
       }
@@ -751,7 +836,7 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
               : entry,
           )
       const shown = earlier.some(holds)
-      const card = shown ? null : trackCardOf(earlier, offer)
+      const card = shown ? null : trackCardOf(earlier, offer, state.rolling !== null)
       const messages: ChatEntry[] = shown
         ? earlier.map((entry) =>
             entry.id === id && entry.role === 'readings'
@@ -920,9 +1005,14 @@ function holdsTrack(entry: ChatEntry, awaitingId: string): boolean {
 /**
  * The open card the offer joins as another track: one of the same lender, quoted amount and term
  * with its reading known, still awaiting, as the tracks of one offer put to the lender together
- * are; the lender's answer settles them all. null when the offer starts a card of its own.
+ * are; the lender's answer settles them all. In a rolling check an answer is about one part, so
+ * offers for its two parts never share a card. null when the offer starts a card of its own.
  */
-function trackCardOf(messages: ChatEntry[], offer: AwaitingOffer): ReadingsEntry | null {
+function trackCardOf(
+  messages: ChatEntry[],
+  offer: AwaitingOffer,
+  rolling: boolean,
+): ReadingsEntry | null {
   if (!offer.identified) return null
   const card = messages.find(
     (entry): entry is ReadingsEntry =>
@@ -933,15 +1023,30 @@ function trackCardOf(messages: ChatEntry[], offer: AwaitingOffer): ReadingsEntry
       entry.offer.lender === offer.lender &&
       entry.offer.amount === offer.amount &&
       entry.offer.term_months === offer.term_months &&
-      entry.offer.max_term_months === offer.max_term_months,
+      entry.offer.max_term_months === offer.max_term_months &&
+      (!rolling || awaitingPart(entry.offer) === awaitingPart(offer)),
   )
   return card ?? null
+}
+
+/** The loan an awaiting offer's quote is measured against: the check's loan and confirmed term, or
+ * in a rolling check the amount of the offer's part and the plan's months. Its amount is null
+ * before the check has a loan. */
+export function loanAskedOf(
+  { loan, rolling, termMonths }: Pick<CheckState, 'loan' | 'rolling' | 'termMonths'>,
+  offer: AwaitingOffer,
+): { amount: string | null; termMonths: number | null } {
+  if (rolling !== null) {
+    return { amount: rolling[awaitingPart(offer)], termMonths: rolling.months }
+  }
+  return { amount: loan === null ? null : loan.amount, termMonths }
 }
 
 /**
  * What of the check the offer's quote does not cover, so it awaits its lender's answer on lending
  * it on the same terms: an amount below the loan; a fixed term other than the check's, or a
- * longest term below it. A check with no term takes any.
+ * longest term below it. A check with no term takes any. loanAskedOf gives the amount and the
+ * term to pass.
  */
 export function lenderGap(
   offer: AwaitingOffer,
@@ -972,6 +1077,15 @@ export function optionsKind(state: CheckState): 'offers' | 'examples' | null {
   const options = [...state.options.values()]
   if (options.length === 0) return null
   return options.some((option) => option.source === 'offer') ? 'offers' : 'examples'
+}
+
+/** A saved option a recommendation names. */
+export function storedOption(state: CheckState, id: string): OptionSaved {
+  const option = state.options.get(id)
+  if (option === undefined) {
+    throw new Error(`recommended option ${id} is not among the saved options`)
+  }
+  return option
 }
 
 /** Whether the check's loan is a track of a mortgage; a check with no loan yet holds none. */
@@ -1018,19 +1132,40 @@ export interface CeilingAlert {
   afterId: string | null
 }
 
+/** The payment a recommendation was checked by, with the ceiling and when the payment is above it:
+ * the preferred option's highest payment today, or a rolling check's two payments together, which
+ * are compared in whole shekels. */
+function paymentChecked(state: CheckState): {
+  payment: string
+  ceiling: string | null
+  passes: (payment: string, ceiling: string) => boolean
+} | null {
+  const { recommendation, rollingRecommendation: rolling } = state
+  if (rolling !== null) {
+    const { payment_together: payment, payment_ceiling: ceiling } = rolling
+    return { payment, ceiling, passes: exceedsInShekels }
+  }
+  if (recommendation === null) return null
+  return {
+    payment: recommendation.preferred.figures.peak_payment,
+    ceiling: recommendation.payment_ceiling,
+    passes: exceeds,
+  }
+}
+
 /**
- * The alert for the check's recommendation when its highest payment today passes the ceiling it
- * was checked against, from the recommendation's own figures, so it stands whatever the reply
+ * The alert for the check's recommendation when the payment it was checked by passes the ceiling
+ * it was checked against, from the recommendation's own figures, so it stands whatever the reply
  * says; null otherwise.
  */
 export function ceilingAlert(state: CheckState): CeilingAlert | null {
-  const { recommendation, recommendationAt } = state
-  if (recommendation === null || recommendationAt === null) return null
-  const ceiling = recommendation.payment_ceiling
-  const peak = recommendation.preferred.figures.peak_payment
-  if (ceiling === null || !exceeds(peak, ceiling)) return null
+  const { recommendationAt } = state
+  const checked = paymentChecked(state)
+  if (checked === null || recommendationAt === null) return null
+  const { payment, ceiling, passes } = checked
+  if (ceiling === null || !passes(payment, ceiling)) return null
   return {
-    text: aboveCeilingText(peak, ceiling),
+    text: aboveCeilingText(payment, ceiling),
     afterId: settledIdBefore(state, recommendationAt),
   }
 }
@@ -1044,10 +1179,21 @@ export interface ReturnStatus {
   afterId: string | null
 }
 
-/** Whether a status may close the conversation as the state holds it: the check has a loan, is
- * not archived, and does not already end on a status. */
+/** What the check borrows and for how many months: its loan and the term the person confirmed, or
+ * its rolling plan's two loans together; null while it holds neither. */
+export function borrowingOf(
+  state: CheckState,
+): { amount: string; termMonths: number | null } | null {
+  const { loan, rolling, termMonths } = state
+  if (rolling !== null) return { amount: rolling.borrowed, termMonths: rolling.months }
+  return loan === null ? null : { amount: loan.amount, termMonths }
+}
+
+/** Whether a status may close the conversation as the state holds it: the check has a loan or a
+ * rolling plan, is not archived, and does not already end on a status. */
 function statusFits(state: CheckState): boolean {
-  return state.loan !== null && !isArchived(state) && state.messages.at(-1)?.role !== 'status'
+  const borrows = borrowingOf(state) !== null
+  return borrows && !isArchived(state) && state.messages.at(-1)?.role !== 'status'
 }
 
 /** The id of the last of the conversation's first `count` settled entries. */
@@ -1088,15 +1234,43 @@ export function storedSince(at: string, openedAt: Date): boolean {
   return new Date(at).getTime() >= openedAt.getTime() - CLOCK_SLACK_MS
 }
 
+/** Whether the part of a rolling check has a real offer, or one that waits on its lender. */
+function partOffered(state: CheckState, part: Part): boolean {
+  return (
+    [...state.options.values()].some((o) => o.source === 'offer' && partOf(o) === part) ||
+    [...state.awaiting.values()].some((offer) => awaitingPart(offer) === part)
+  )
+}
+
+function rollingStatusOf(state: CheckState): RollingStatus | null {
+  if (state.rolling === null) return null
+  const recommendation = state.rollingRecommendation
+  return {
+    missing: PARTS.filter((part) => !partOffered(state, part)),
+    recommended:
+      recommendation === null
+        ? null
+        : {
+            offers: PARTS.flatMap((part) => {
+              const id = recommendation[part].preferred_option_id
+              return id === null ? [] : [{ part, lender: storedOption(state, id).lender }]
+            }),
+            payment_together: recommendation.payment_together,
+            example_parts: recommendation.example_parts,
+          },
+  }
+}
+
 /** The check's status as the state holds it: the one composer behind a status the person asked
  * for and the one a returning person sees. The agent shows a status only once the check has a
- * loan. */
+ * loan or a rolling plan. */
 function statusOf(state: CheckState): CheckStatus {
-  if (state.loan === null) throw new Error('a status needs the loan of its check')
+  const borrowing = borrowingOf(state)
+  if (borrowing === null) throw new Error('a status needs the loan or the plan of its check')
   const preferred = state.recommendation === null ? null : state.recommendation.preferred
   return {
-    loan_amount: state.loan.amount,
-    term_months: state.termMonths,
+    loan_amount: borrowing.amount,
+    term_months: borrowing.termMonths,
     payment_ceiling: state.ceiling === null ? null : state.ceiling.amount,
     term_card_open: liveQuestion(state)?.question.kind === 'term',
     real_offers: [...state.options.values()].filter((option) => option.source === 'offer').length,
@@ -1113,6 +1287,7 @@ function statusOf(state: CheckState): CheckStatus {
             first_payment: preferred.figures.first_payment,
             payment_after_grace: preferred.figures.payment_after_grace,
           },
+    rolling: rollingStatusOf(state),
   }
 }
 

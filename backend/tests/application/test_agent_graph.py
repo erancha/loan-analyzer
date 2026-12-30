@@ -1,13 +1,15 @@
 """The agent loop runs the model and its tools until the model answers, keeps each check's
 conversation in checkpoints keyed by that check, and shows the model tool summaries only."""
 
+import asyncio
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, cast, get_args
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -30,6 +32,7 @@ from fakes import (
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
+    InMemoryRollingRecommendationRepository,
     RecordingSink,
     ScriptedChatModel,
     SnapshotTransaction,
@@ -37,16 +40,20 @@ from fakes import (
     engine_fixture,
     loan_of,
     new_check,
+    reading,
+    readings_of,
     track_seed,
 )
 from loan_agent.adapters.engine_mcp import MODEL_ENGINE_TOOLS
 from loan_agent.adapters.model_call_recorder import ModelCallRecorder
 from loan_agent.application.agent_graph import (
+    COLLECTING_TOOLS,
     EVALUATION_HEADING,
     FOLDER_TOOLS,
     LOAN_TOOLS,
     RECOMMEND,
     RECOMMENDATION_HEADING,
+    ROLLING_TOOLS,
     SYSTEM_PROMPT,
     SYSTEM_PROMPTS,
     TRACK_TOOLS,
@@ -61,6 +68,7 @@ from loan_agent.application.agent_graph import (
     ReadOfferArgs,
     SetCeilingArgs,
     SetLoanArgs,
+    SetRollingPlanArgs,
     SetTermArgs,
     ShowScenarioArgs,
     TrackArgs,
@@ -70,6 +78,8 @@ from loan_agent.application.agent_graph import (
     build_agent_graph,
     check_config,
     prompt_for,
+    tools_for,
+    turn_kind,
 )
 from loan_agent.application.check_tools import (
     ASKED_RESULT,
@@ -77,26 +87,36 @@ from loan_agent.application.check_tools import (
     CheckTools,
     ToolDeps,
 )
+from loan_agent.application.rolling_tools import PLAN_OPENED, RollingTools
 from loan_agent.application.turn_state import turn_state
 from loan_agent.domain.models import (
     HELD_TERMS,
     PURPOSE_MAX_LENGTH,
+    Check,
     Finances,
+    LoanCheck,
     LoanRequest,
     OptionSource,
     Recommendation,
+    RollingCheck,
+    RollingPlan,
+    part_of,
 )
 from loan_agent.platform.checkpointer import checkpoint_serde
+from loan_agent.ports.engine import EngineError, ScenarioFigures, Simulation
 from loan_agent.ports.events import (
     OFFER_AWAITING,
     OFFER_DROPPED,
     OFFER_IDENTIFIED,
     OFFER_SETTLED,
     QUESTION_ASKED,
+    ROLLING_COLLECTING,
+    SCENARIO_SHOWN,
     STATUS_SHOWN,
     TURN_STEP,
 )
 from loan_agent.ports.model_calls import ModelCall
+from loan_agent.ports.repositories import Transaction
 
 PERSON = "1001"
 CHECK = "check-1"
@@ -108,6 +128,8 @@ CHECK_TOOL_NAMES = {
     "set_mortgage_ceiling",
     "set_track_terms",
     "set_loan",
+    "set_rolling_plan",
+    "open_rolling_plan",
     "ask_term",
     "compare_terms",
     "ask_offer",
@@ -146,6 +168,7 @@ async def world() -> World:
     checks = InMemoryCheckRepository()
     options = InMemoryOptionRepository()
     recommendations = InMemoryRecommendationRepository()
+    rolling_recommendations = InMemoryRollingRecommendationRepository()
     engine = FakeLoanEngine()
     sink = RecordingSink()
     await checks.add(new_check(CHECK, PERSON, NOW))
@@ -157,10 +180,13 @@ async def world() -> World:
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
+        rolling_recommendations=rolling_recommendations,
         plans=plans,
         engine=engine,
         sink=sink,
-        transaction=SnapshotTransaction(checks, options, awaiting, recommendations, plans, sink),
+        transaction=SnapshotTransaction(
+            checks, options, awaiting, recommendations, rolling_recommendations, plans, sink
+        ),
         clock=clock,
         new_id=Ids("option"),
     )
@@ -188,6 +214,15 @@ def fake_simulate_loan() -> BaseTool:
         description="Simulate a loan",
         response_format="content_and_artifact",
     )
+
+
+def engine_tool(name: str) -> BaseTool:
+    """Stands in for one of the engine's tools by its name alone."""
+
+    async def engine_call() -> str:
+        return ""
+
+    return StructuredTool.from_function(coroutine=engine_call, name=name, description=name)
 
 
 def failing_engine_tool(error: Exception) -> BaseTool:
@@ -563,7 +598,15 @@ def test_instructions_with_an_unbalanced_part_mark_are_refused(text: str) -> Non
 
 @pytest.mark.parametrize("kind", TURN_KINDS)
 def test_a_kind_s_instructions_name_no_tool_of_the_other_kind(kind: TurnKind) -> None:
-    other = LOAN_TOOLS if kind == "folder" else FOLDER_TOOLS
+    own = {
+        "loan": LOAN_TOOLS,
+        # A track's instructions are a loan's, with a part that says which tools it lacks.
+        "track": LOAN_TOOLS,
+        "folder": FOLDER_TOOLS,
+        "rolling": ROLLING_TOOLS,
+        "collecting": COLLECTING_TOOLS,
+    }[kind]
+    other = (LOAN_TOOLS | FOLDER_TOOLS | ROLLING_TOOLS | COLLECTING_TOOLS) - own
     named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", SYSTEM_PROMPTS[kind]))
 
     assert not named & other
@@ -635,16 +678,813 @@ async def test_a_loan_s_turn_is_offered_the_loan_s_tools_and_its_instructions(
 
 
 def test_every_check_tool_belongs_to_a_kind_or_is_named_as_shared() -> None:
-    """A new tool is placed on purpose: in a kind's set, or among the tools both kinds get."""
+    """A new tool is placed on purpose: in a kind's set, or among the tools every kind gets."""
     shared = {"ask", "show_chart"}
 
-    assert LOAN_TOOLS | FOLDER_TOOLS | shared == set(CHECK_TOOL_NAMES)
-    assert not LOAN_TOOLS & FOLDER_TOOLS
+    placed = LOAN_TOOLS | FOLDER_TOOLS | ROLLING_TOOLS | COLLECTING_TOOLS
+    assert placed | shared == set(CHECK_TOOL_NAMES)
+    assert COLLECTING_TOOLS - LOAN_TOOLS == {"open_rolling_plan"}
+    assert not COLLECTING_TOOLS & (FOLDER_TOOLS | ROLLING_TOOLS)
+    assert not (LOAN_TOOLS | ROLLING_TOOLS) & FOLDER_TOOLS
+    assert ROLLING_TOOLS - LOAN_TOOLS == {"set_rolling_plan"}
+    assert not shared & (LOAN_TOOLS | FOLDER_TOOLS | ROLLING_TOOLS)
+
+
+def test_a_rolling_turn_keeps_its_tools_and_no_other_kind_is_offered_its_own(world: World) -> None:
+    model = ScriptedChatModel(replies=[])
+    run(world, model, [engine_tool(name) for name in sorted(MODEL_ENGINE_TOOLS)])
+
+    def offered(kind: TurnKind) -> set[str]:
+        return {tool.name for tool in tools_for(kind, model.tools)}
+
+    # The shared instructions name market_series.
+    assert offered("rolling") == ROLLING_TOOLS | {"ask", "show_chart", "market_series"}
+    assert offered("collecting") == {"open_rolling_plan", "set_loan"}
+    for kind in set(TURN_KINDS) - {"rolling", "collecting"}:
+        assert not {"set_rolling_plan", "open_rolling_plan"} & offered(kind)
+        assert offered(kind) >= MODEL_ENGINE_TOOLS
+
+
+def test_a_rolling_turn_reads_save_offer_as_taking_the_amount_the_lender_quoted(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    run(world, model, [])
+
+    def shown(kind: TurnKind) -> tuple[str, dict[str, Any]]:
+        (tool,) = [tool for tool in tools_for(kind, model.tools) if tool.name == "save_offer"]
+        return tool.description, tool.args
+
+    description, args = shown("rolling")
+    loan_description, loan_args = shown("loan")
+    assert "the amount the lender quoted" in description
+    assert "the amount the lender quoted" in args["tracks"]["description"]
+    assert "whole loan amount" not in args["tracks"]["description"]
+    assert "priced for the check's loan amount" in loan_description
+    assert "each for the whole loan amount" in loan_args["tracks"]["description"]
+    # The arguments themselves are a loan's.
+    assert {**args, "tracks": None} == {**loan_args, "tracks": None}
+    assert args["tracks"]["items"] == loan_args["tracks"]["items"]
+
+
+def test_a_rolling_turn_reads_read_offer_as_taking_a_balloon_and_its_part(world: World) -> None:
+    model = ScriptedChatModel(replies=[])
+    run(world, model, [])
+
+    def shown(kind: TurnKind) -> tuple[str, dict[str, Any]]:
+        (tool,) = [tool for tool in tools_for(kind, model.tools) if tool.name == "read_offer"]
+        return tool.description, tool.args
+
+    description, args = shown("rolling")
+    loan_description, loan_args = shown("loan")
+    assert "A balloon is read as paying the interest alone each month" in description
+    assert "Never for an offer with a balloon or a grace period" in loan_description
+    assert args.keys() - loan_args.keys() == {"part"}
+    assert {name: args[name] for name in loan_args} == loan_args
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        # A typed offer with a payment or an open type gets its card for either part.
+        "עוברת ל-read_offer, גם עבור הבלון, עם part (regular או balloon)",
+        # A partial balloon reaches the tool with both sums, so the tool refuses it.
+        "ו-balloon_amount הוא הסכום שמשלמים בסוף",
+        # One stated sum, of the loan or of its end, is the whole balloon.
+        'כשנאמר סכום אחד בלבד, של ההלוואה או לסוף ("בלון של 30,000"), הוא שניהם',
+        "בבדיקה מתגלגלת הבלון נפרע כולו בסוף",
+        # The principal is the lender's, never raised to the part's.
+        "principal הוא הסכום שנקב הגורם המממן, או סכום החלק כשלא נקב בסכום",
+        # Words that tell no part.
+        "עם choices של 'הלוואה רגילה' ו-'בלון'",
+        # A waiting offer is corrected in place, or after its card.
+        "קודם עונים על הכרטיס שלה",
+    ],
+)
+def test_the_rolling_part_states_each_rule_of_an_offer(rule: str) -> None:
+    assert rule in " ".join(SYSTEM_PROMPTS["rolling"].split())
+
+
+def test_the_rolling_part_is_read_by_a_rolling_turn_alone() -> None:
+    before, opened, rest = SYSTEM_PROMPT.partition("<!-- rolling -->\n")
+    part, closed, after = rest.partition("<!-- /rolling -->\n")
+    assert opened and closed
+    assert len(part) < 6000
+
+    prompt = SYSTEM_PROMPTS["rolling"]
+    assert part in prompt
+    assert len(prompt) < 20000
+    for of_a_loan in ("ask_term", "כרטיס מספר החודשים", "## מהלך השיחה", "## הודעת ההמלצה"):
+        assert of_a_loan not in prompt
+    assert (
+        "בבדיקה מתגלגלת מסיימים עם ההון העצמי שמתחילים איתו. אפשר לעדכן את ההון העצמי או את שווי "
+        "המכירה, והתכנית תחושב מחדש."
+    ) in " ".join(prompt.split())
+    # Every other kind reads the file as if the part were not in it, to the last byte.
+    for kind in set(TURN_KINDS) - {"rolling"}:
+        assert SYSTEM_PROMPTS[kind] == prompt_for(kind, before + after)
+
+
+@pytest.mark.parametrize("kind", ["loan", "rolling"])
+def test_a_loans_turn_and_a_rolling_one_say_when_each_type_of_loan_fits(kind: TurnKind) -> None:
+    prompt = " ".join(SYSTEM_PROMPTS[kind].split())
+    assert prompt.count("מתי איזו הלוואה: הלוואה מתגלגלת מתאימה למי שההון העצמי שלו נמוך") == 1
+
+
+def test_the_collecting_part_is_short_and_read_with_the_manner_of_writing_alone() -> None:
+    before, opened, rest = SYSTEM_PROMPT.partition("<!-- collecting -->\n")
+    part, closed, after = rest.partition("<!-- /collecting -->\n")
+    assert opened and closed
+    assert len(part) < 3200
+
+    prompt = SYSTEM_PROMPTS["collecting"]
+    assert prompt.endswith(part)
+    assert re.findall("^## (.+)$", prompt, re.MULTILINE) == [
+        "סגנון ומילים",
+        "בניית תכנית מתגלגלת",
+    ]
+    for question in (
+        "כמה עולה הרכב המתוכנן לרכישה?",
+        "כמה כסף יש לך לשים? (כולל תמורה מרכב נוכחי)",
+        "בעוד כמה שנים הרכב מתוכנן להימכר? (אפשר לשנות בהמשך)",
+        "בכמה הוא יימכר אז, להערכתך?",
+    ):
+        assert f'"{question}"' in part
+    # Every other kind reads the file as if the part and the marks of the manner were not in it.
+    for kind in set(TURN_KINDS) - {"collecting"}:
+        unmarked = re.sub("<!-- /?manner -->\n", "", before + after)
+        assert SYSTEM_PROMPTS[kind] == prompt_for(kind, unmarked)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        # A question about the questions is answered, briefly and with no figure of the model's.
+        '("מה זה בלון?"), הסבר במשפט קצר אחד, בלי מספר, ושאל שוב את השאלה הפתוחה',
+        "על נושא אחר אל תענה: כתוב משפט אחד שמחזיר לשאלה הפתוחה",
+        "רק האדם נותן מספר",
+        # The one amount the model computes, which the person confirms before it is used.
+        "חוץ מסכום של הלוואה רגילה, שמחושב משני מספרים של האדם והוא מאשר אותו",
+        # No own capital makes no rolling plan, so the person hears it before the other questions,
+        # and with the other three figures already given the plan is not tried.
+        '"אין לי", גם כששאר הנתונים ידועים: אל תמשיך לשאלות הבאות ואל תקרא ל-open_rolling_plan',
+        '"הלוואה מתגלגלת צריכה סכום שיש לך לשים."',
+        '"מחיר המכירה צריך להיות גבוה מהסכום שיש לך לשים ב-10,000 ₪ לפחות. בלי זה אין בלון."',
+        # The chat opens the regular loan itself, once the person agrees to its amount.
+        '"לפתוח במקום זאת הלוואה רגילה על X ₪?", כש-X הוא מחיר הרכב פחות הסכום שיש לאדם לשים',
+        'כשאחד מהשניים לא ידוע, שאל "על איזה סכום לפתוח הלוואה רגילה?"',
+        "רק אחרי שהאדם אישר את הסכום, או כתב סכום אחר להלוואה, קרא ל-set_loan",
+        "כשהאדם לא רוצה הלוואה רגילה, שאל שוב את השאלה הפתוחה",
+        "כש-set_loan מסרב, אמור במשפט אחד למה ושאל על איזה סכום",
+        'כשהאדם רוצה משכנתא: "את סוג ההלוואה אפשר לשנות בכרטיס למעלה."',
+        # A figure given ahead of its question is said back, so the message does not read ignored.
+        'פתח במשפט קצר שחוזר עליו ("רשמתי: מחיר המכירה 65,000 ₪."), ואז שאל על הבא שחסר',
+        # Nothing holds an offer or a ceiling before the plan is built, so the person hears when.
+        '"את ההצעה אפשר לתת אחרי שהתכנית תיבנה."',
+        '"את ההחזר החודשי אפשר לקבוע אחרי שהתכנית תיבנה."',
+        # A plan runs whole years.
+        'מספר חודשים שמתחלק ב-12 הוא מספר השנים שלו ("48 חודשים" הם 4)',
+        'כתוב "התכנית נבנית לשנים שלמות, מ-1 עד 7." ושאל שוב את השאלה השלישית',
+        "כשהאדם שואל איזו הלוואה מתאימה לו",
+    ],
+)
+def test_the_collecting_part_states_each_rule_of_its_answers(rule: str) -> None:
+    assert rule in " ".join(SYSTEM_PROMPTS["collecting"].split())
+
+
+@pytest.mark.parametrize(
+    ("kind", "rule"),
+    [
+        # A sale below the balloon leaves a sum to bring, not a negative sum in hand.
+        ("rolling", "כשהמחיר שבשאלה נמוך מהבלון, המכירה לא פורעת אותו: כתוב כמה חסר"),
+        # One loan for the whole purchase is for neither part until the person says which.
+        ("rolling", 'כתוב ב-lead_in "התכנית בנויה משתי הלוואות."'),
+        # A prime track stated as its rate today is saved as said; the margin is code's to derive.
+        ("rolling", "נשמר עם prime_rate_today: לעולם אל תשאל על המרווח ואל תחשב אותו"),
+        ("loan", "נשמר עם prime_rate_today: לעולם אל תשאל על המרווח ואל תחשב אותו"),
+        # The type of a balloon's or a grace offer's rate is one question, not three.
+        ("loan", "'ריבית קבועה', 'פריים: זאת הריבית היום' ו-'פריים ועוד המספר הזה'"),
+        ("loan", '"זאת בדיקה של הלוואה רגילה; הלוואה מתגלגלת פותחים בבדיקה חדשה."'),
+    ],
+)
+def test_a_part_states_what_to_do_with_a_message_it_did_not_foresee(kind: str, rule: str) -> None:
+    assert rule in " ".join(SYSTEM_PROMPTS[kind].split())
+
+
+def test_the_collecting_part_sends_no_one_to_the_card_for_a_regular_loan() -> None:
+    assert 'לבחור "רגילה"' not in " ".join(SYSTEM_PROMPTS["collecting"].split())
+
+
+ROLLING_PLAN = RollingPlan(
+    price=Decimal(150000), own_capital=Decimal(50000), sale_price=Decimal(90000), months=48
+)
+REGULAR_OFFER: Mapping[str, object] = {
+    "principal": "60000",
+    "term_months": 48,
+    "rate_kind": "fixed",
+    "annual_rate": "5.0",
+    "cpi_linked": False,
+    "method": "spitzer",
+}
+BALLOON_OFFER: Mapping[str, object] = {
+    **REGULAR_OFFER,
+    "principal": "40000",
+    "annual_rate": "6.0",
+    "method": "balloon",
+    "balloon_amount": "40000",
+}
+
+
+def priced_by_part(loan: Mapping[str, object]) -> Simulation:
+    """The spec's two payments, 1,382 and 200, by the repayment method."""
+    (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+    balloon = track["method"] == "balloon"
+    figures = replace(
+        PRIME_SIMULATION.figures,
+        peak_payment=Decimal(200 if balloon else 1382),
+        balloon_due=Decimal(str(track["balloon_amount"])) if balloon else None,
+    )
+    return replace(PRIME_SIMULATION, figures=figures)
+
+
+async def rolling_turn(world: World, *replies: AIMessage) -> tuple[ScriptedChatModel, list[Any]]:
+    """Runs one turn of the rolling check; returns the model and the turn's own messages."""
+    model = ScriptedChatModel(replies=list(replies))
+    graph = run(world, model)
+    config = check_config(PERSON, CHECK)
+    earlier = (await graph.aget_state(config)).values.get("messages", [])
+    state = await graph.ainvoke(said("הודעה"), config)
+    return model, state["messages"][len(earlier) :]
+
+
+@pytest.fixture
+async def rolling(world: World) -> World:
+    await world.checks.set_rolling(CHECK, ROLLING_PLAN, "רכב")
+    world.engine.pricing = priced_by_part
+    return world
+
+
+PLAN_ARGS = {"price": "150000", "own_capital": "50000", "years": 4, "sale_price": "90000"}
+
+
+@pytest.fixture
+async def collecting(world: World) -> World:
+    await world.sink.emit(CHECK, ROLLING_COLLECTING, {})
+    world.engine.pricing = priced_by_part
+    return world
+
+
+async def test_a_collecting_turn_is_offered_its_two_tools_and_reads_its_part_and_no_state(
+    collecting: World,
+) -> None:
+    check = await collecting.checks.get(PERSON, CHECK)
+    assert await turn_kind(check, collecting.deps.sink) == "collecting"
+
+    model, _ = await rolling_turn(collecting, AIMessage("כמה עולה הרכב המתוכנן לרכישה?"))
+
+    assert [set(offered) for offered in model.offered] == [COLLECTING_TOOLS]
+    first, *rest = model.received[0]
+    assert first.content == SYSTEM_PROMPTS["collecting"]
+    assert [type(message) for message in rest] == [HumanMessage]
+
+
+async def test_a_regular_loan_opened_while_collecting_goes_on_as_a_loans_turn(
+    collecting: World,
+) -> None:
+    """The call after set_loan reads a loan's instructions, tools and state, so the same turn
+    shows the term card."""
+    model, messages = await rolling_turn(
+        collecting, calls(("set_loan", {"amount": "100000"})), calls(("ask_term", {}))
+    )
+
+    assert [received[0].content for received in model.received] == [
+        SYSTEM_PROMPTS["collecting"],
+        SYSTEM_PROMPTS["loan"],
+    ]
+    assert LOAN_TOOLS <= set(model.offered[1])
+    assert "open_rolling_plan" not in model.offered[1]
+    assert "100000" in str(model.received[1][1].content)
+    assert [message.status for message in tool_messages(messages)] == ["success", "success"]
+    check = await collecting.checks.get(PERSON, CHECK)
+    assert isinstance(check, LoanCheck) and check.loan == LoanRequest(None, Decimal(100000))
+    assert await turn_kind(check, collecting.deps.sink) == "loan"
+
+
+async def test_a_regular_loan_the_engine_refuses_leaves_the_check_collecting(
+    collecting: World,
+) -> None:
+    collecting.engine.suggest_error = EngineError("principal must be at least 10000")
+    model, messages = await rolling_turn(
+        collecting, calls(("set_loan", {"amount": "5000"})), AIMessage("על איזה סכום?")
+    )
+
+    (refused,) = tool_messages(messages)
+    assert refused.status == "error"
+    assert "principal must be at least 10000" in refused.content
+    assert model.received[1][0].content == SYSTEM_PROMPTS["collecting"]
+    check = await collecting.checks.get(PERSON, CHECK)
+    assert await turn_kind(check, collecting.deps.sink) == "collecting"
+
+
+async def test_whatever_a_collecting_check_becomes_ends_the_collecting(collecting: World) -> None:
+    await collecting.checks.set_loan(CHECK, LoanRequest(None, Decimal(45000)))
+    check = await collecting.checks.get(PERSON, CHECK)
+    assert await turn_kind(check, collecting.deps.sink) == "loan"
+
+
+async def test_an_opened_plan_ends_the_turn_and_a_second_call_beside_it_opens_nothing(
+    interleaving_collecting: World,
+) -> None:
+    collecting = interleaving_collecting
+    model, messages = await rolling_turn(
+        collecting, calls(("open_rolling_plan", PLAN_ARGS), ("open_rolling_plan", PLAN_ARGS))
+    )
+
+    assert len(model.received) == 1
+    opened, refused = tool_messages(messages)
+    assert opened.content == PLAN_OPENED
+    assert "no longer new" in refused.content
+    check = await collecting.checks.get(PERSON, CHECK)
+    assert isinstance(check, RollingCheck) and check.plan == ROLLING_PLAN
+    assert len(await collecting.options.list(CHECK)) == 2
+
+
+@pytest.mark.parametrize(
+    ("change", "refusal"),
+    [
+        ({"own_capital": "0"}, "own_capital must be greater than zero"),
+        ({"years": 8}, "years must be a whole number"),
+        ({"sale_price": "59999"}, "sale_price leaves the balloon loan under"),
+        ({"sale_price": "145000"}, "sale_price leaves the regular loan under"),
+    ],
+)
+async def test_figures_that_make_no_plan_are_refused_to_the_collecting_model_by_name(
+    collecting: World, change: dict[str, object], refusal: str
+) -> None:
+    _, messages = await rolling_turn(
+        collecting, calls(("open_rolling_plan", {**PLAN_ARGS, **change})), AIMessage("אי אפשר")
+    )
+
+    (refused,) = tool_messages(messages)
+    assert refusal in refused.content
+    assert f"The figure at fault is {next(iter(change))}" in refused.content
+    check = await collecting.checks.get(PERSON, CHECK)
+    assert await turn_kind(check, collecting.deps.sink) == "collecting"
+    assert await collecting.options.list(CHECK) == []
+
+
+async def test_a_rolling_check_s_turn_is_offered_its_tools_and_its_instructions(
+    rolling: World,
+) -> None:
+    check = await rolling.checks.get(PERSON, CHECK)
+    assert await turn_kind(check, rolling.deps.sink) == "rolling"
+
+    model, _ = await rolling_turn(rolling, AIMessage("שלום"))
+
+    (offered,) = model.offered
+    # The run binds simulate_loan as the engine's tool, which prices loans outside the plan.
+    assert set(offered) == ROLLING_TOOLS | {"ask", "show_chart"}
+    assert model.received[0][0].content == SYSTEM_PROMPTS["rolling"]
+    assert "rolling check: " in str(model.received[0][1].content)
+
+
+async def test_a_rolling_turn_saves_both_offers_changes_the_plan_and_sets_the_ceiling(
+    rolling: World,
+) -> None:
+    model, _ = await rolling_turn(
+        rolling,
+        calls(("save_offer", {"tracks": [REGULAR_OFFER], "lender": "קרן"})),
+        calls(("save_offer", {"tracks": [BALLOON_OFFER], "lender": "מימון"})),
+        calls(("set_ceiling", {"payment_ceiling": "1500"})),
+        calls(("set_rolling_plan", {"sale_price": "80000"})),
+        AIMessage("עדכנתי"),
+    )
+
+    check = await rolling.checks.get(PERSON, CHECK)
+    assert isinstance(check, RollingCheck)
+    assert check.plan == replace(ROLLING_PLAN, sale_price=Decimal(80000))
+    assert (check.payment_ceiling, check.ceiling_source) == (1500, "stated")
+    offers = await rolling.options.list(CHECK)
+    assert [(offer.lender, offer.principal) for offer in offers] == [
+        ("קרן", 70000),
+        ("מימון", 30000),
+    ]
+    recommended = str(model.received[-1][-1].content)
+    assert "payment_together: 1582" in recommended
+    assert "pass the payment_ceiling by 82" in recommended
+
+
+@pytest.mark.parametrize(
+    ("change", "refusal"),
+    [({"years": 8}, "years must be a whole number, 1 to 7"), ({"own_capital": "0"}, "own_capital")],
+)
+async def test_a_rolling_plan_that_does_not_fit_is_refused_to_the_model(
+    rolling: World, change: dict[str, object], refusal: str
+) -> None:
+    _, messages = await rolling_turn(
+        rolling, calls(("set_rolling_plan", change)), AIMessage("אי אפשר")
+    )
+
+    (refused,) = tool_messages(messages)
+    assert refused.status == "error"
+    assert refusal in refused.content
+    check = await rolling.checks.get(PERSON, CHECK)
+    assert isinstance(check, RollingCheck)
+    assert check.plan == ROLLING_PLAN
+
+
+async def test_a_lenders_no_leaves_a_rolling_check_with_both_examples_in_the_same_turn(
+    rolling: World,
+) -> None:
+    """No recommendation is due with no real offer left, and the emptied part has its example
+    before the model writes its reply."""
+    smaller = {**BALLOON_OFFER, "principal": "30000", "balloon_amount": "30000"}
+    await rolling_turn(rolling, calls(("save_offer", {"tracks": [smaller], "lender": "מימון"})))
+    (waiting,) = await rolling.deps.awaiting.list(CHECK)
+
+    model, _ = await rolling_turn(
+        rolling,
+        calls(("answer_offer_amount", {"awaiting_id": waiting.id, "covers": False})),
+        AIMessage("אפשר לבקש הצעה מגורם אחר"),
+    )
+
+    assert await rolling.deps.awaiting.list(CHECK) == []
+    held = await rolling.options.list(CHECK)
+    assert [(part_of(option), option.source) for option in held] == [
+        ("regular", "example"),
+        ("balloon", "example"),
+    ]
+    assert await rolling.deps.rolling_recommendations.latest(CHECK) is None
+    state = state_lines(model.received[-1][1].content)
+    assert state["balloon_example"].startswith(held[1].id)
+
+
+class YieldingEngine(FakeLoanEngine):
+    """Lets every other running task go on before each answer, as an engine across a network does,
+    so tool calls that run at once interleave at each price they take."""
+
+    async def simulate(self, loan: Mapping[str, object]) -> Simulation:
+        await asyncio.sleep(0)
+        return await super().simulate(loan)
+
+    async def suggest(
+        self, principal: Decimal, term_months: int, *, mortgage: bool
+    ) -> list[Mapping[str, object]]:
+        await asyncio.sleep(0)
+        return await super().suggest(principal, term_months, mortgage=mortgage)
+
+
+class SeparateTransactions:
+    """transaction, failing when a task opens one while another task's is open: in the database
+    two such saves of one check may each wait for a row the other has locked."""
+
+    def __init__(self, transaction: Transaction) -> None:
+        self._transaction = transaction
+        self._holder: asyncio.Task[Any] | None = None
+
+    @asynccontextmanager
+    async def __call__(self) -> AsyncIterator[None]:
+        outer, task = self._holder, asyncio.current_task()
+        assert outer in (None, task), "two saves of one check are open at once"
+        self._holder = task
+        try:
+            async with self._transaction():
+                yield
+        finally:
+            self._holder = outer
+
+
+def interleaved(world: World, monkeypatch: pytest.MonkeyPatch) -> World:
+    """world, whose tool calls that run at once interleave as they would over a real database."""
+    get = world.checks.get
+
+    async def yielding_get(user_id: str, check_id: str) -> Check:
+        """Lets the other tasks go on before each read of the check, as a database does."""
+        await asyncio.sleep(0)
+        return await get(user_id, check_id)
+
+    monkeypatch.setattr(world.checks, "get", yielding_get)
+    engine = YieldingEngine(pricing=priced_by_part)
+    transaction = SeparateTransactions(world.deps.transaction)
+    deps = replace(world.deps, engine=engine, transaction=transaction)
+    return replace(world, engine=engine, deps=deps)
+
+
+@pytest.fixture
+def interleaving(rolling: World, monkeypatch: pytest.MonkeyPatch) -> World:
+    return interleaved(rolling, monkeypatch)
+
+
+@pytest.fixture
+def interleaving_collecting(collecting: World, monkeypatch: pytest.MonkeyPatch) -> World:
+    return interleaved(collecting, monkeypatch)
+
+
+@pytest.mark.parametrize("plan_first", [True, False])
+async def test_a_plan_change_and_an_offer_of_one_reply_leave_what_one_after_the_other_would(
+    interleaving: World, plan_first: bool
+) -> None:
+    world = interleaving
+    await rolling_turn(
+        world,
+        calls(("save_offer", {"tracks": [BALLOON_OFFER], "lender": "מימון"})),
+        AIMessage("שמרתי"),
+    )
+    both = [
+        ("set_rolling_plan", {"price": "160000"}),
+        ("save_offer", {"tracks": [REGULAR_OFFER], "lender": "קרן"}),
+    ]
+
+    await rolling_turn(world, calls(*(both if plan_first else reversed(both))), AIMessage("עדכנתי"))
+
+    regular = [o for o in await world.options.list(CHECK) if part_of(o) == "regular"]
+    waiting = [offer.amount for offer in await world.deps.awaiting.list(CHECK)]
+    # An offer of 60,000 saved after the plan's 70,000 waits on its lender beside the example; one
+    # saved before it is priced again.
+    assert ([(o.source, o.principal) for o in regular], waiting) == (
+        ([("example", 70000)], [60000]) if plan_first else ([("offer", 70000)], [])
+    )
+    assert await RollingTools(PERSON, CHECK, world.deps).recommend_when_due() is None
+
+
+async def test_a_rolling_reply_that_asks_beside_a_save_runs_both_and_ends_the_turn(
+    interleaving: World,
+) -> None:
+    """The question tool reads the whole reply from the graph's state."""
+    _, messages = await rolling_turn(
+        interleaving,
+        calls(
+            ("save_offer", {"tracks": [REGULAR_OFFER], "lender": "קרן"}),
+            ("ask", {"question": {"text": "מה הריבית?"}}),
+        ),
+    )
+
+    assert [(m.name, m.status) for m in tool_messages(messages)] == [
+        ("save_offer", "success"),
+        ("ask", "success"),
+    ]
+
+
+async def test_a_loans_calls_of_one_reply_run_together(world: World) -> None:
+    await world.checks.set_loan(CHECK, LoanRequest("רכב", Decimal(60000)))
+    await world.checks.set_term(CHECK, 48)
+    both_pricing = asyncio.Barrier(2)
+
+    class MeetingEngine(FakeLoanEngine):
+        async def simulate(self, loan: Mapping[str, object]) -> Simulation:
+            async with asyncio.timeout(5):
+                await both_pricing.wait()
+            return await super().simulate(loan)
+
+    world = replace(world, deps=replace(world.deps, engine=MeetingEngine(pricing=priced_by_part)))
+    offers = [
+        ("save_offer", {"tracks": [{**REGULAR_OFFER, "annual_rate": rate}], "lender": "קרן"})
+        for rate in ("5.0", "4.0")
+    ]
+
+    await rolling_turn(world, calls(*offers), AIMessage("שמרתי"))
+
+    assert len(await world.options.list(CHECK)) == 2
+
+
+@pytest.mark.parametrize("same_offer", [True, False])
+async def test_two_corrections_of_one_reply_are_saved_one_after_the_other(
+    interleaving: World, same_offer: bool
+) -> None:
+    world = interleaving
+    await rolling_turn(
+        world,
+        calls(("save_offer", {"tracks": [REGULAR_OFFER], "lender": "קרן"})),
+        calls(("save_offer", {"tracks": [BALLOON_OFFER], "lender": "קרן"})),
+        AIMessage("שמרתי"),
+    )
+    regular, balloon = [offer.id for offer in await world.options.list(CHECK)]
+
+    def correction(offer: Mapping[str, object], rate: str, replaced: str) -> tuple[str, Any]:
+        track = {**offer, "annual_rate": rate}
+        return "save_offer", {"tracks": [track], "lender": "קרן", "replaces": [replaced]}
+
+    _, messages = await rolling_turn(
+        world,
+        calls(
+            correction(REGULAR_OFFER, "4.5", regular),
+            correction(REGULAR_OFFER, "4.0", regular)
+            if same_offer
+            else correction(BALLOON_OFFER, "5.5", balloon),
+        ),
+        AIMessage("תיקנתי"),
+    )
+
+    held = [
+        (part_of(offer), cast(Any, offer.loan["tracks"])[0]["annual_rate"])
+        for offer in await world.options.list(CHECK)
+    ]
+    if same_offer:
+        assert sorted(held) == [("balloon", "6.0"), ("regular", "4.5")]
+        (refused,) = [each for each in tool_messages(messages) if each.status == "error"]
+        assert f"replaces names {regular!r}, no option of this check" in refused.content
+    else:
+        assert sorted(held) == [("balloon", "5.5"), ("regular", "4.5")]
+    assert await RollingTools(PERSON, CHECK, world.deps).recommend_when_due() is None
+
+
+async def test_an_unknown_awaiting_id_of_a_rolling_check_is_refused_to_the_model(
+    rolling: World,
+) -> None:
+    _, messages = await rolling_turn(
+        rolling,
+        calls(("answer_offer_amount", {"awaiting_id": "option-99", "covers": True})),
+        AIMessage("איזו הצעה?"),
+    )
+
+    (refused,) = tool_messages(messages)
+    assert "holds no awaiting offer 'option-99'" in refused.content
+
+
+async def test_a_recommendation_made_after_a_card_ended_the_turn_reaches_the_next_one(
+    rolling: World,
+) -> None:
+    await rolling_turn(
+        rolling,
+        calls(("save_offer", {"tracks": [REGULAR_OFFER], "lender": "קרן"})),
+        AIMessage("שמרתי"),
+    )
+    smaller = {**BALLOON_OFFER, "principal": "30000", "balloon_amount": "30000"}
+    await rolling_turn(rolling, calls(("save_offer", {"tracks": [smaller], "lender": "מימון"})))
+    # What the runner does once a card ended the turn.
+    await RollingTools(PERSON, CHECK, rolling.deps).recommend_when_due()
+
+    model, _ = await rolling_turn(rolling, AIMessage("הנה"))
+
+    recommendation = state_lines(model.received[0][1].content)["recommendation"]
+    assert "(lender קרן, highest monthly payment 1382)" in recommendation
+    assert "balloon part: no compared offer" in recommendation
+    assert "payment_together 1582" in recommendation
+
+
+async def test_a_partial_balloon_is_refused_to_the_model_with_the_reason(rolling: World) -> None:
+    partial = {**BALLOON_OFFER, "balloon_amount": "25000"}
+
+    _, messages = await rolling_turn(
+        rolling,
+        calls(("save_offer", {"tracks": [partial], "lender": "מימון"})),
+        AIMessage("הבלון נפרע כולו בסוף"),
+    )
+
+    (refused,) = tool_messages(messages)
+    assert refused.status == "error"
+    assert "repaid whole at the end" in refused.content
+    assert {option.source for option in await rolling.options.list(CHECK)} == {"example"}
+
+
+async def test_a_rolling_turn_reads_an_offer_in_words_for_the_regular_part(rolling: World) -> None:
+    rolling.engine.readings = readings_of(
+        reading("fixed_unlinked", "5.0", "1382", "5.0", "60000", 48),
+        reading("fixed_linked", "5.0", "1400", "5.0", "60000", 48),
+    )
+
+    model, messages = await rolling_turn(
+        rolling, calls(("read_offer", {"part": "regular", "lender": "בנק", "stated_rate": "5"}))
+    )
+
+    assert len(model.received) == 1, "the card on the screen ends the turn"
+    assert messages[-1].content == READING_ON_SCREEN
+    (offer,) = await rolling.deps.awaiting.list(CHECK)
+    assert (offer.lender, offer.amount, offer.term_months) == ("בנק", 60000, 48)
+
+
+async def test_a_rolling_turn_reads_a_balloon_in_words_and_the_card_ends_the_turn(
+    rolling: World,
+) -> None:
+    rolling.engine.readings = readings_of(
+        reading("fixed_unlinked", "6", "200.00", "6", "40000", 48, interest_only=True),
+        reading("prime_margin", "1.25", "200.00", "6", "40000", 48, interest_only=True),
+        payment_rate="6",
+    )
+    typed = {"part": "balloon", "lender": "מימון", "monthly_payment": "200"}
+
+    model, messages = await rolling_turn(rolling, calls(("read_offer", typed)))
+
+    assert len(model.received) == 1, "the card on the screen ends the turn"
+    assert messages[-1].content == READING_ON_SCREEN
+    (offer,) = await rolling.deps.awaiting.list(CHECK)
+    assert (offer.lender, offer.amount, offer.term_months) == ("מימון", 40000, 48)
+    assert not any(option.source == "offer" for option in await rolling.options.list(CHECK))
+
+
+async def test_a_loans_read_offer_takes_no_part(world: World) -> None:
+    await car_loan_of_60_months(world)
+    typed = {"part": "balloon", "lender": "מימון", "monthly_payment": "200"}
+    _, messages = await rolling_turn(world, calls(("read_offer", typed)), AIMessage("שגיאה"))
+
+    (result,) = tool_messages(messages)
+    assert result.status == "error"
+    assert "part" in str(result.content)
+
+
+async def test_a_rolling_turn_prefers_the_offer_the_person_chose(rolling: World) -> None:
+    dearer = {**REGULAR_OFFER, "annual_rate": "6.5"}
+    await rolling_turn(
+        rolling,
+        calls(("save_offer", {"tracks": [REGULAR_OFFER], "lender": "קרן"})),
+        calls(("save_offer", {"tracks": [dearer], "lender": "בנק"})),
+        AIMessage("שמרתי"),
+    )
+    chosen = next(o for o in await rolling.options.list(CHECK) if o.lender == "בנק")
+
+    _, messages = await rolling_turn(
+        rolling,
+        calls(("choose_option", {"option_id": chosen.id, "person_words": "את הבנק"})),
+        AIMessage("עדכנתי"),
+    )
+
+    (result,) = tool_messages(messages)
+    assert f"regular_preferred_option_id: {chosen.id}" in result.content
+    stored = await rolling.deps.rolling_recommendations.latest(CHECK)
+    assert stored is not None
+    assert (stored.regular.preferred, stored.regular.person_choice) == (chosen.id, chosen.id)
+
+
+async def test_a_rolling_turn_shows_one_scenario_table_and_reads_it_by_part(
+    rolling: World,
+) -> None:
+    on_scenario = ScenarioFigures(
+        cpi_per_year=Decimal(5),
+        prime_per_year=Decimal(0),
+        cpi_like_last_years=None,
+        prime_like_last_years=None,
+        first_payment=Decimal(1382),
+        max_payment=Decimal(1382),
+        total_paid=Decimal(66336),
+    )
+    # The two examples, each on the scenario and in today's calculation.
+    rolling.engine.scenarios = [on_scenario] * 4
+
+    _, messages = await rolling_turn(
+        rolling, calls(("show_scenario", {"cpi_per_year": "5"})), AIMessage("הדוגמא מועדפת")
+    )
+
+    (result,) = tool_messages(messages)
+    assert "Of the regular part: " in result.content
+    assert "Of the balloon part: " in result.content
+    (table,) = [event.data for event in rolling.sink.events if event.type == SCENARIO_SHOWN]
+    assert len(table["rows"]) == 2
+
+
+async def test_a_rolling_turn_saves_finances_and_derives_the_ceiling(rolling: World) -> None:
+    await rolling_turn(
+        rolling,
+        calls(("update_finances", {"net_fixed_income": "12000"})),
+        calls(("update_finances", {"fixed_expenses": "8000"})),
+        AIMessage("נשמר"),
+    )
+
+    check = await rolling.checks.get(PERSON, CHECK)
+    assert isinstance(check, RollingCheck)
+    assert (check.payment_ceiling, check.ceiling_source) == (
+        rolling.engine.bounds.payment_ceiling,
+        "finances",
+    )
+
+
+async def test_a_rolling_turn_that_shows_the_status_ends_with_no_reply(rolling: World) -> None:
+    model, messages = await rolling_turn(rolling, calls(("show_status", {})))
+
+    assert len(model.received) == 1
+    assert messages[-1].name == "show_status"
+    assert STATUS_SHOWN in [event.type for event in rolling.sink.events]
+
+
+@pytest.mark.parametrize(
+    ("question", "refusal"),
+    [
+        ({"field": "own_capital"}, "own_capital is already known: 50000"),
+        ({"field": "amount"}, "amount is already known: 100000"),
+        ({"offer_clone": True}, "a rolling check is not cloned"),
+    ],
+)
+async def test_a_rolling_check_is_not_asked_what_its_plan_holds_nor_for_a_clone(
+    rolling: World, question: dict[str, object], refusal: str
+) -> None:
+    _, messages = await rolling_turn(
+        rolling,
+        calls(("ask", {"question": question})),
+        calls(("ask", {"question": {"text": "מה הריבית?"}})),
+    )
+
+    refused, asked = tool_messages(messages)
+    assert refusal in refused.content
+    assert asked.content == ASKED_RESULT
+
+
+def state_lines(block: Any) -> dict[str, str]:
+    return dict(line.split(": ", 1) for line in str(block).splitlines())
 
 
 def test_the_instructions_say_where_a_statement_comes_from_and_hold_no_address() -> None:
     for kind in TURN_KINDS:
-        assert "במוקד המשכנתאות של הבנק" in SYSTEM_PROMPTS[kind]
+        # A turn that collects a rolling plan's figures leads to the card for a mortgage.
+        assert ("במוקד המשכנתאות של הבנק" in SYSTEM_PROMPTS[kind]) == (kind != "collecting")
         assert not re.findall(r"https?://|www\.", SYSTEM_PROMPTS[kind])
         assert not re.findall(r"\*\d{4}", SYSTEM_PROMPTS[kind])
 
@@ -678,14 +1518,8 @@ async def test_each_model_call_publishes_its_step_and_the_tools_it_chose(world: 
 
 
 async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None:
-    def stand_in(name: str) -> BaseTool:
-        async def engine_call() -> str:
-            return ""
-
-        return StructuredTool.from_function(coroutine=engine_call, name=name, description=name)
-
     model = ScriptedChatModel(replies=[])
-    run(world, model, [stand_in(name) for name in sorted(MODEL_ENGINE_TOOLS)])
+    run(world, model, [engine_tool(name) for name in sorted(MODEL_ENGINE_TOOLS)])
 
     identifiers = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", SYSTEM_PROMPT))
     tool_fields = {
@@ -702,6 +1536,7 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         *ChooseOptionArgs.model_fields,
         *ReadOfferArgs.model_fields,
         *ShowScenarioArgs.model_fields,
+        *SetRollingPlanArgs.model_fields,
     }
     state_keys = {
         line.split(":")[0] for line in (await turn_state(PERSON, CHECK, world.deps)).splitlines()
@@ -728,6 +1563,7 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "worst_past_payment",
         "peak_payment",
         "next_step",
+        "payment_together",
         "others_total",
         "chosen_total",
         "first_payment_total",

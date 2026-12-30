@@ -3,6 +3,8 @@ import {
   confirmReading,
   saveFinances,
   sendOpening,
+  sendRolling,
+  RollingPlanRefused,
   sendTermConfirmation,
   sendUnanswered,
 } from './checks.ts'
@@ -169,5 +171,46 @@ describe('the sends of the opening, the term, an unanswered line and a reading',
       'PUT',
       { reading: 'fixed_unlinked' },
     )
+  })
+})
+
+describe('sendRolling', () => {
+  const amounts = { price: '150000', own_capital: '50000', years: 4, sale_price: '59999' }
+
+  it('posts the amounts, the goal and the line', async () => {
+    respond(202, undefined)
+    await sendRolling('c1', 'שורה', amounts, null)
+    const [path, init] = vi.mocked(fetch).mock.calls[0]
+    expect(path).toBe('/api/checks/c1/rolling')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ text: 'שורה', ...amounts, purpose: null })
+  })
+
+  it('names the amount at fault of a refused plan', async () => {
+    respond(422, { detail: 'sale_price leaves the balloon loan under 10000', field: 'sale_price' })
+    const error = await sendRolling('c1', 'שורה', amounts, null).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(RollingPlanRefused)
+    expect(error).toMatchObject({
+      status: 422,
+      field: 'sale_price',
+      message: 'sale_price leaves the balloon loan under 10000',
+    })
+  })
+
+  it('leaves every other refusal as it came', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const bodies = [
+      [422, { detail: 'the engine is down' }],
+      [422, { detail: [{ loc: ['body', 'price'], msg: 'must be greater than 0' }] }],
+      [409, { detail: 'not new', check_id: 'c1' }],
+    ] as const
+    for (const [status, body] of bodies) {
+      respond(status, body)
+      const error = await sendRolling('c1', 'שורה', amounts, null).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(ApiException)
+      expect(error).not.toBeInstanceOf(RollingPlanRefused)
+      expect(error).toMatchObject({ status })
+    }
+    logged.mockRestore()
   })
 })

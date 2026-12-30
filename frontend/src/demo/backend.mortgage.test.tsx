@@ -214,7 +214,7 @@ test("driving, the gestures end with a press on the earlier folder's row, then o
   const run = driven()
   await driveToEnd(run)
   const targets = run.asked.map(({ target }) => target)
-  expect(targets[0]).toEqual({ tick: 1, within: '.opening-card' })
+  expect(targets[0]).toEqual({ tick: 2, within: '.opening-card' })
   expect(targets).toContainEqual({ box: MORTGAGE_PLAN_FORM.offer.lender, value: "בנק א'" })
   expect(targets.slice(-6)).toEqual([
     { sends: '.plan-form' },

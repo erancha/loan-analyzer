@@ -1,10 +1,19 @@
 /**
  * The agent API's routes for checks, one function per route: the account's data, the archived
  * checks, a check's lifecycle (create, clone, archive, restore, delete, make a mortgage folder),
- * the sends of the person's messages and of a request for an option's repayment schedule, and the
+ * the opening of a loan's check and of a rolling one, whose refusal RollingPlanRefused types, the
+ * sends of the person's messages and of a request for an option's repayment schedule, and the
  * saves of a term, finances and an awaiting offer's answer.
  */
-import { apiDelete, apiGet, apiPost, apiPostFile, apiPut } from './client.ts'
+import {
+  ApiException,
+  apiDelete,
+  apiGet,
+  apiPost,
+  apiPostFile,
+  apiPut,
+  isRecord,
+} from './client.ts'
 import type {
   AccountData,
   CheckSummary,
@@ -13,6 +22,7 @@ import type {
   FormOffer,
   MortgageOffer,
   ReadingKind,
+  RollingAmounts,
   StatementCorrection,
 } from './types.ts'
 
@@ -168,6 +178,54 @@ export function sendOpening(
   mortgage: boolean,
 ): Promise<void> {
   return apiPost(`/api/checks/${id}/opening`, { text, purpose, amount, mortgage })
+}
+
+const ROLLING_FIELDS: readonly string[] = [
+  'price',
+  'own_capital',
+  'sale_price',
+  'years',
+] satisfies (keyof RollingAmounts)[]
+
+function isRollingField(field: unknown): field is keyof RollingAmounts {
+  return typeof field === 'string' && ROLLING_FIELDS.includes(field)
+}
+
+/** Amounts that make no rolling plan, with the one at fault. The message is the server's English
+ * reason. */
+export class RollingPlanRefused extends ApiException {
+  readonly field: keyof RollingAmounts
+
+  constructor(refusal: ApiException, field: keyof RollingAmounts) {
+    super(refusal.status, refusal.detail)
+    this.field = field
+  }
+}
+
+/** The opening card's rolling plan: its amounts and its goal, null for none, are saved and the
+ * line is the person's message. Rejects with RollingPlanRefused when the amounts make no plan;
+ * any other refusal, such as an engine that cannot price them, stays an ApiException. */
+export async function sendRolling(
+  id: string,
+  text: string,
+  plan: RollingAmounts,
+  purpose: string | null,
+): Promise<void> {
+  try {
+    await apiPost(`/api/checks/${id}/rolling`, { text, ...plan, purpose })
+  } catch (error) {
+    if (error instanceof ApiException && error.status === 422 && isRecord(error.detail)) {
+      const { field } = error.detail
+      if (isRollingField(field)) throw new RollingPlanRefused(error, field)
+    }
+    throw error
+  }
+}
+
+/** Asks to build a rolling plan in the chat of a new check, which the server answers with the
+ * plan's first question and no model. */
+export function sendRollingChat(id: string, text: string): Promise<void> {
+  return apiPost(`/api/checks/${id}/rolling-chat`, { text })
 }
 
 /** The average margin on mortgage prime tracks an admin entered on its form, in percentage

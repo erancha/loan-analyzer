@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
+import { RollingPlanRefused } from '../api/checks.ts'
 import { ApiException } from '../api/client.ts'
 import {
   CONTINUE,
@@ -13,6 +14,10 @@ import {
   OPENING_TITLE,
   OPENING_EXPLANATION,
   OPENING_TYPE_CHOICES,
+  ROLLING_LABELS,
+  ROLLING_LIMITS,
+  ROLLING_NOT_BUILT,
+  ROLLING_VALUE_REFUSED,
 } from './copy.ts'
 import { OpeningCard } from './OpeningCard.tsx'
 
@@ -20,8 +25,21 @@ function card(
   onSubmit = vi.fn().mockResolvedValue(true),
   explained = false,
   onFolder = vi.fn().mockResolvedValue(true),
+  onRolling = vi.fn().mockResolvedValue(true),
+  onRollingChat = vi.fn().mockResolvedValue(true),
+  rollingChat = false,
 ) {
-  render(<OpeningCard onSubmit={onSubmit} onFolder={onFolder} explained={explained} />)
+  render(
+    <OpeningCard
+      onSubmit={onSubmit}
+      onRolling={onRolling}
+      onRollingChat={onRollingChat}
+      rollingChat={rollingChat}
+      turnRunning={false}
+      onFolder={onFolder}
+      explained={explained}
+    />,
+  )
   return onSubmit
 }
 
@@ -48,7 +66,7 @@ test('the card opens on its loan types; a type shows the amount panel for good',
   expect(screen.getByText(OPENING_TITLE)).toBeTruthy()
   expect(screen.getByRole('group', { name: OPENING_TYPE_LABEL })).toBeTruthy()
   expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(
-    ['רגילה', 'משכנתא'],
+    ['רגילה', 'מתגלגלת', 'משכנתא'],
   )
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.queryByRole('button', { name: CONTINUE })).toBeNull()
@@ -101,7 +119,11 @@ test('each loan type explains itself in a hover tooltip', () => {
   card()
   expect(type('רגילה').closest('label')).toHaveAttribute(
     'title',
-    'הלוואה אחת לכל מטרה: רכב, שיפוץ, חתונה וכיו"ב.',
+    'הלוואה אחת, למטרה כלשהי: רכב, שיפוץ, חתונה ועוד.',
+  )
+  expect(type('מתגלגלת').closest('label')).toHaveAttribute(
+    'title',
+    'החלפת רכב כל כמה שנים: שתי הלוואות - אחת רגילה, ושניה בלון, שנפרעת ממכירת הרכב.',
   )
   expect(type('משכנתא').closest('label')).toHaveAttribute(
     'title',
@@ -236,4 +258,324 @@ test('a refused folder logs the reason and is enabled again, with no line on the
   expect(warn).toHaveBeenCalledWith(expect.stringContaining(reason))
   warn.mockRestore()
   expect(document.body.textContent).toBe(before)
+})
+
+test('the line of a refused loan leaves with the next attempt, a folder that is refused', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const refused = (status: number) => vi.fn().mockRejectedValue(new ApiException(status, 'no'))
+  card(refused(422), false, refused(409))
+  await userEvent.click(type('רגילה'))
+  await userEvent.type(loanBox(), '45000')
+  await userEvent.click(proceed())
+  expect(await screen.findByText(OPENING_AMOUNT_INVALID)).toBeInTheDocument()
+
+  await userEvent.click(type('משכנתא'))
+  await userEvent.click(proceed())
+  await vi.waitFor(() => expect(proceed()).toBeEnabled())
+  await userEvent.click(type('רגילה'))
+
+  expect(screen.queryByText(OPENING_AMOUNT_INVALID)).not.toBeInTheDocument()
+  warn.mockRestore()
+})
+
+type RollingBox = keyof typeof ROLLING_LABELS
+const PLAN: Record<RollingBox, string> = {
+  price: '150000',
+  own_capital: '50000',
+  years: '4',
+  sale_price: '90000',
+}
+const rollingBox = (box: RollingBox) =>
+  screen.getByRole('textbox', { name: ROLLING_LABELS[box] })
+const preview = () => document.querySelector('.opening-preview')
+
+/** The card with its rolling type chosen and these boxes filled in order, the last one not left. */
+async function rollingCard(
+  typed: Partial<Record<RollingBox, string>>,
+  onRolling = vi.fn().mockResolvedValue(true),
+) {
+  card(undefined, undefined, undefined, onRolling)
+  await userEvent.click(type('מתגלגלת'))
+  for (const box of Object.keys(typed) as RollingBox[]) {
+    await userEvent.type(rollingBox(box), typed[box]!)
+  }
+  return onRolling
+}
+
+test('Enter in a box of a card not yet ready moves to the next box', async () => {
+  await rollingCard({ price: '100000' })
+  await userEvent.type(rollingBox('price'), '{Enter}')
+  expect(rollingBox('own_capital')).toHaveFocus()
+  await userEvent.type(rollingBox('own_capital'), '20000{Enter}')
+  expect(rollingBox('years')).toHaveFocus()
+})
+
+test('Enter in the last box of a card not yet ready stays there', async () => {
+  await rollingCard({})
+  await userEvent.type(goalBox(), '{Enter}')
+  expect(goalBox()).toHaveFocus()
+})
+
+test('Enter in a box of a ready rolling card sends the plan', async () => {
+  const onRolling = await rollingCard({
+    price: '150000',
+    own_capital: '50000',
+    years: '4',
+    sale_price: '90000',
+  })
+  await userEvent.type(rollingBox('price'), '{Enter}')
+  expect(onRolling).toHaveBeenCalledTimes(1)
+})
+
+test('the rolling type asks for four figures and a goal it may leave empty', async () => {
+  await rollingCard({})
+  expect(screen.getAllByRole('textbox')).toEqual([
+    rollingBox('price'),
+    rollingBox('own_capital'),
+    rollingBox('years'),
+    rollingBox('sale_price'),
+    goalBox(),
+  ])
+  expect(screen.getByText(`0 / ${GOAL_MAX_LENGTH}`)).toBeInTheDocument()
+  expect(proceed()).toBeDisabled()
+  expect(preview()).toBeNull()
+})
+
+const chatLink = () => screen.queryByRole('button', { name: "לבנות את התכנית יחד בצ'אט למטה" })
+
+test('the rolling boxes open with a link that builds the plan in the chat', async () => {
+  const onRollingChat = vi.fn().mockResolvedValue(true)
+  card(undefined, undefined, undefined, undefined, onRollingChat)
+  expect(chatLink()).toBeNull()
+  await userEvent.click(type('מתגלגלת'))
+  expect(chatLink()!.closest('p')).toHaveTextContent(
+    "אפשר למלא כאן, או לבנות את התכנית יחד בצ'אט למטה.",
+  )
+  await userEvent.click(chatLink()!)
+  expect(onRollingChat).toHaveBeenCalledOnce()
+  // The card stays usable beside the chat.
+  expect(rollingBox('price')).toBeEnabled()
+})
+
+test('a card beside the chat that builds the plan opens on the rolling type with no link', () => {
+  card(undefined, undefined, undefined, undefined, undefined, true)
+  expect(type('מתגלגלת')).toBeChecked()
+  expect(rollingBox('price')).toBeEnabled()
+  expect(chatLink()).toBeNull()
+})
+
+test("the rolling type asks its four figures as plain questions", async () => {
+  await rollingCard({})
+  const labels = screen.getAllByRole('textbox').map((box) => box.closest('.opening-row'))
+  expect(labels.slice(0, 4).map((row) => row!.querySelector('label')!.textContent)).toEqual([
+    'כמה עולה הרכב המתוכנן לרכישה?',
+    'כמה כסף יש לך לשים? (כולל תמורה מרכב נוכחי)',
+    'בעוד כמה שנים הרכב מתוכנן להימכר?',
+    'בכמה הוא יימכר אז, להערכתך?',
+  ])
+})
+
+test('the years box says in its empty state that the years may change later', async () => {
+  await rollingCard({})
+  expect(screen.getByRole('textbox', { name: 'בעוד כמה שנים הרכב מתוכנן להימכר?' })).toHaveAttribute(
+    'placeholder',
+    'אפשר לשנות בהמשך',
+  )
+})
+
+test("the goal's hint leaves its limit to the count beside it", () => {
+  expect(OPENING_GOAL_HINT).toBe('רק כדי לזהות את הבדיקה ברשימה.')
+})
+
+test('a valid rolling plan previews its two loans and what stays in hand, and is sent once', async () => {
+  const onRolling = await rollingCard(PLAN)
+  expect(rollingBox('price')).toHaveValue('150,000')
+  expect([...preview()!.children].map((line) => line.textContent)).toEqual([
+    'ייבדקו שתי הלוואות ל-48 חודשים:',
+    'רגילה של 60,000 ₪, שמחזירה את ירידת הערך.',
+    'בלון של 40,000 ₪, שנפרע ממכירת הרכב.',
+    'אחרי המכירה נשארים בידך 50,000 ₪, ההון העצמי איתו התחלת.',
+  ])
+  await userEvent.click(proceed())
+  const plan = { price: '150000', own_capital: '50000', years: 4, sale_price: '90000' }
+  expect(onRolling).toHaveBeenCalledExactlyOnceWith(plan, null)
+  expect(proceed()).toBeDisabled()
+  await userEvent.click(proceed())
+  expect(onRolling).toHaveBeenCalledOnce()
+})
+
+test("the preview's figures are marked as the app marks figures", async () => {
+  await rollingCard(PLAN)
+  const values = [...preview()!.querySelectorAll('.reply-value')]
+  expect(values.map((value) => value.textContent)).toEqual([
+    '48',
+    '60,000 ₪',
+    '40,000 ₪',
+    '50,000 ₪',
+  ])
+})
+
+test('a rolling plan is sent with its goal, trimmed', async () => {
+  const onRolling = await rollingCard(PLAN)
+  await userEvent.type(goalBox(), ' קונה ')
+  await userEvent.click(proceed())
+  expect(onRolling).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'קונה')
+})
+
+test("a limit's line speaks in the words of the four questions", () => {
+  expect(ROLLING_LIMITS).toMatchObject({
+    borrowsTooLittle: 'הסכום שיש לך לשים צריך להיות נמוך ממחיר הרכב ב-20,000 ₪ לפחות',
+    regularTooSmall: 'מחיר המכירה צריך להיות נמוך ממחיר הרכב היום ב-10,000 ₪ לפחות',
+    noBalloon:
+      'מחיר המכירה צריך להיות גבוה מהסכום שיש לך לשים. בלי זה אין בלון, ואפשר לבדוק הלוואה רגילה.',
+    balloonTooSmall: 'מחיר המכירה צריך להיות גבוה מהסכום שיש לך לשים ב-10,000 ₪ לפחות',
+    regularTooLarge: 'מחיר הרכב יכול להיות גבוה ממחיר המכירה ב-10,000,000 ₪ לכל היותר',
+    balloonTooLarge: 'מחיר המכירה יכול להיות גבוה מהסכום שיש לך לשים ב-10,000,000 ₪ לכל היותר',
+  })
+})
+
+test("the sale price's box has no line under it", async () => {
+  await rollingCard({})
+  await userEvent.type(rollingBox('years'), '4')
+  expect(rollingBox('sale_price')).not.toHaveAccessibleDescription()
+})
+
+test('a sale price not above the own capital is marked once its box is left', async () => {
+  await rollingCard({ ...PLAN, sale_price: '50000' })
+  const line =
+    'מחיר המכירה צריך להיות גבוה מהסכום שיש לך לשים. בלי זה אין בלון, ואפשר לבדוק הלוואה רגילה.'
+  expect(proceed()).toBeDisabled()
+  expect(preview()).toBeNull()
+  expect(screen.queryByText(line)).toBeNull()
+  await userEvent.tab()
+  expect(screen.getByText(line)).toBeInTheDocument()
+  expect(rollingBox('sale_price')).toBeInvalid()
+
+  await userEvent.type(rollingBox('sale_price'), '{Backspace>5/}90000')
+  expect(screen.queryByText(line)).toBeNull()
+  expect(proceed()).toBeEnabled()
+})
+
+test.each<[string, Partial<typeof PLAN>, RollingBox, string]>([
+  ['no years', { years: '0' }, 'years', ROLLING_LIMITS.years],
+  ['8 years', { years: '8' }, 'years', ROLLING_LIMITS.years],
+  ['part of a year', { years: '2.5' }, 'years', ROLLING_LIMITS.years],
+  ['a price in words', { price: 'abc' }, 'price', ROLLING_LIMITS.notAnAmount],
+  ['no own capital', { own_capital: '0' }, 'own_capital', ROLLING_LIMITS.notAnAmount],
+  [
+    'under 20,000 borrowed, though the sale price is too low as well',
+    { own_capital: '130001', sale_price: '130001' },
+    'own_capital',
+    ROLLING_LIMITS.borrowsTooLittle,
+  ],
+  [
+    'a regular loan under 10,000',
+    { sale_price: '140001' },
+    'sale_price',
+    ROLLING_LIMITS.regularTooSmall,
+  ],
+  [
+    'a sale price above the price',
+    { sale_price: '200000' },
+    'sale_price',
+    ROLLING_LIMITS.regularTooSmall,
+  ],
+  ['a balloon under 10,000', { sale_price: '59999' }, 'sale_price', ROLLING_LIMITS.balloonTooSmall],
+  [
+    'a regular loan over 10,000,000',
+    { price: '10090001' },
+    'price',
+    ROLLING_LIMITS.regularTooLarge,
+  ],
+  [
+    'a balloon over 10,000,000',
+    { price: '10100000', sale_price: '10050001' },
+    'sale_price',
+    ROLLING_LIMITS.balloonTooLarge,
+  ],
+])('%s is marked under its box and keeps the button disabled', async (_, typed, box, line) => {
+  await rollingCard({ ...PLAN, ...typed })
+  await userEvent.tab()
+  expect(rollingBox(box)).toBeInvalid()
+  expect(rollingBox(box)).toHaveAccessibleDescription(expect.stringContaining(line))
+  expect(document.querySelectorAll('.field-error')).toHaveLength(1)
+  expect(proceed()).toBeDisabled()
+  expect(preview()).toBeNull()
+})
+
+test.each<[string, Partial<typeof PLAN>]>([
+  ['two loans of 10,000', { own_capital: '130000', sale_price: '140000' }],
+  ['a regular loan of 10,000,000', { price: '10090000' }],
+  ['a balloon of 10,000,000', { price: '10100000', sale_price: '10050000' }],
+  ['one year', { years: '1' }],
+  ['seven years', { years: '7' }],
+])('%s is within the limits', async (_, typed) => {
+  await rollingCard({ ...PLAN, ...typed })
+  expect(proceed()).toBeEnabled()
+  expect(preview()).not.toBeNull()
+})
+
+test('a limit between two boxes is not marked while the second is first typed', async () => {
+  await rollingCard({ sale_price: '90000', price: '1' })
+  expect(document.querySelector('.field-error')).toBeNull()
+  await userEvent.type(rollingBox('price'), '50000')
+  await userEvent.tab()
+  expect(document.querySelector('.field-error')).toBeNull()
+})
+
+test('the figures typed stay through a change of type', async () => {
+  await rollingCard(PLAN)
+  await userEvent.click(type('רגילה'))
+  expect(loanBox()).toHaveValue('')
+  await userEvent.click(type('מתגלגלת'))
+  expect(rollingBox('sale_price')).toHaveValue('90,000')
+  expect(proceed()).toBeEnabled()
+})
+
+test('a plan the agent refuses is marked at the value it names until a value changes', async () => {
+  const reason = 'sale_price leaves the balloon loan under 10000'
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const refusal = new RollingPlanRefused(new ApiException(422, reason), 'sale_price')
+  await rollingCard(PLAN, vi.fn().mockRejectedValue(refusal))
+  await userEvent.click(proceed())
+  expect(await screen.findByText(ROLLING_VALUE_REFUSED)).toBeInTheDocument()
+  expect(rollingBox('sale_price')).toBeInvalid()
+  expect(rollingBox('price')).toBeValid()
+  expect(rollingBox('sale_price')).toHaveValue('90,000')
+  expect(document.body).not.toHaveTextContent(reason)
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining(reason))
+  warn.mockRestore()
+  expect(proceed()).toBeEnabled()
+  await userEvent.type(rollingBox('sale_price'), '{Backspace}1')
+  expect(screen.queryByText(ROLLING_VALUE_REFUSED)).toBeNull()
+})
+
+test('a plan refused with no value at fault shows the card\'s own line and keeps it', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const refused = vi.fn().mockRejectedValue(new ApiException(422, 'the engine is unreachable'))
+  await rollingCard(PLAN, refused)
+  await userEvent.click(proceed())
+  expect(await screen.findByText(ROLLING_NOT_BUILT)).toBeInTheDocument()
+  expect(document.body).not.toHaveTextContent('engine')
+  expect(rollingBox('price')).toHaveValue('150,000')
+  expect(proceed()).toBeEnabled()
+  warn.mockRestore()
+})
+
+test('the rolling boxes and the goal cannot be edited while the plan is sent', async () => {
+  let finish: (sent: boolean) => void = () => undefined
+  const onRolling = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)))
+  await rollingCard(PLAN, onRolling)
+  const boxes = () => [
+    ...(Object.keys(PLAN) as RollingBox[]).map((box) => rollingBox(box)),
+    goalBox(),
+  ]
+  for (const box of boxes()) expect(box).toBeEnabled()
+
+  await userEvent.click(proceed())
+  for (const box of boxes()) expect(box).toBeDisabled()
+
+  finish(false)
+  await vi.waitFor(() => expect(proceed()).toBeEnabled())
+  for (const box of boxes()) expect(box).toBeEnabled()
 })

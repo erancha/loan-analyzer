@@ -3,6 +3,7 @@ import type {
   AwaitingOffer,
   MarketRates,
   OfferDropped,
+  Part,
   Reading,
   ReadingKind,
 } from '../api/types.ts'
@@ -25,6 +26,7 @@ import {
   NOT_COVERED,
   READING_BEHAVIOUR,
   READING_MISSING,
+  readingPaymentText,
   readingsTitle,
   READINGS_CLOSING,
   readingChoiceText,
@@ -37,15 +39,19 @@ import { exceeds } from '../money.ts'
 import { withValues } from './emphasis.tsx'
 import { lenderGap, type ReadingsEntry } from './events.ts'
 import { highest, RATE_CLASS, rateLevel, type RateLevel } from './rateLevel.ts'
+import { PartLine } from './PartLine.tsx'
 import { rejectionText } from './rejection.ts'
 import { Icon } from '../shell/Icon.tsx'
 
 interface Props {
   entry: ReadingsEntry
+  /** The part of a rolling check the offer is for; null in any other check. */
+  part: Part | null
   market: MarketRates
-  /** The check's loan amount; null only before the check has a loan, when no card waits. */
+  /** The loan amount the quote is measured against: the check's loan, or a rolling check's part.
+   * null only before the check has a loan, when no card waits. */
   loanAmount: string | null
-  /** The check's confirmed term; null before one is set. */
+  /** The check's confirmed term, or its rolling plan's months; null before one is set. */
   termMonths: number | null
   /** False while a turn runs or the check is archived. */
   live: boolean
@@ -76,12 +82,23 @@ function identifiedReading(offer: AwaitingOffer): Reading {
 }
 
 /** How an identified offer reads: by the payment it quoted, or, quoting none, by the reading it
- * was saved with before the check's loan or term moved past its quote. */
-function awaitingIdentifiedText(offer: AwaitingOffer): string {
+ * was saved with before the check's loan or term moved past its quote, with a balloon's payment. */
+function awaitingIdentifiedText(offer: AwaitingOffer, part: Part | null): string {
   const reading = identifiedReading(offer)
-  return offer.monthly_payment === null
-    ? heldOfferText(reading, offer.prime, offer.rate_as_of)
-    : identificationText(reading, offer.prime, offer.rate_as_of, offer.monthly_payment)
+  if (offer.monthly_payment !== null) {
+    return identificationText(reading, offer.prime, offer.rate_as_of, offer.monthly_payment)
+  }
+  const held = heldOfferText(reading, offer.prime, offer.rate_as_of)
+  return part === 'balloon' ? `${held} ${readingPaymentText(reading)}.` : held
+}
+
+/** A reading as the card offers it to choose; a balloon's also states its payment, unless the
+ * offer states one. */
+function choiceText(offer: AwaitingOffer, reading: Reading, part: Part | null): string {
+  const text = readingChoiceText(reading, offer.payment_rate)
+  return part === 'balloon' && offer.monthly_payment === null
+    ? `${text} · ${readingPaymentText(reading)}`
+    : text
 }
 
 function levelOf(market: MarketRates, rate: string): RateLevel {
@@ -124,11 +141,13 @@ export function DroppedCard({ dropped }: { dropped: OfferDropped }) {
  * to the page; a settled card shows the reading the offer was saved by, which may be one it
  * never offered, and a dropped card says why the offer left the check, each in place of the
  * questions. The other tracks of the same offer, awaiting the same answer, show on the same
- * card, and its answer settles them all. On a phone the question shows folded to two lines, with
+ * card, and its answer settles them all. In a rolling check the card opens with the part the offer
+ * is for. On a phone the question shows folded to two lines, with
  * a button that opens it and folds it back.
  */
 export function ReadingsCard({
   entry,
+  part,
   market,
   loanAmount,
   termMonths,
@@ -163,9 +182,11 @@ export function ReadingsCard({
       </div>
     )
   }
+  const partLine = part !== null && <PartLine part={part} amount={offer.amount} />
   if (settled !== null) {
     return (
       <div id={anchor} className="bubble bubble-assistant readings-card">
+        {partLine}
         {offer.payment_rate !== null && !offer.identified && (
           <p>{withValues(equivalentRateText(offer.payment_rate))}</p>
         )}
@@ -189,7 +210,7 @@ export function ReadingsCard({
     short ? lenderGapQuestion(askedText(gap, loanAmount, termMonths)) : null,
     typeQuestion,
   ]
-    .filter((part) => part !== null)
+    .filter((asked) => asked !== null)
     .join(' ')
   const suggests = wordsSuggestText(offer.likely, offer.type_words, offer.lender)
   const flag = rateFlag(offer, market)
@@ -225,14 +246,15 @@ export function ReadingsCard({
 
   return (
     <div id={anchor} className="bubble bubble-assistant readings-card">
+      {partLine}
       {offer.identified ? (
         <>
           <p>
-            {withValues(awaitingIdentifiedText(offer))}
+            {withValues(awaitingIdentifiedText(offer, part))}
             {flag}
           </p>
           {entry.tracks.map((track) => (
-            <p key={track.awaiting_id}>{withValues(awaitingIdentifiedText(track))}</p>
+            <p key={track.awaiting_id}>{withValues(awaitingIdentifiedText(track, part))}</p>
           ))}
         </>
       ) : (
@@ -314,7 +336,7 @@ export function ReadingsCard({
                 />
                 <span>
                   {withValues(
-                    readingChoiceText(reading, offer.payment_rate),
+                    choiceText(offer, reading, part),
                     RATE_CLASS[levelOf(market, reading.total_rate)],
                   )}
                 </span>{' '}

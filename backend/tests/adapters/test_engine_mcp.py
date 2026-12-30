@@ -193,6 +193,7 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         monthly_payment: str | None = None,
         prime_total: bool = False,
         mortgage: bool = False,
+        interest_only: bool = False,
     ) -> CallToolResult:
         arguments = {
             "principal": principal,
@@ -201,6 +202,7 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
             "monthly_payment": monthly_payment,
             "prime_total": prime_total,
             "mortgage": mortgage,
+            "interest_only": interest_only,
         }
         calls.append(("offer_readings", arguments))
         if stated_rate is None and monthly_payment is None:
@@ -462,7 +464,13 @@ async def test_offer_readings_sends_the_offer_and_parses_its_readings(
     engine: McpLoanEngine, stub: StubEngine
 ) -> None:
     offer = await engine.offer_readings(
-        Decimal(45000), 60, None, Decimal(969), prime_total=False, mortgage=False
+        Decimal(45000),
+        60,
+        None,
+        Decimal(969),
+        prime_total=False,
+        mortgage=False,
+        interest_only=True,
     )
 
     assert stub.calls == [
@@ -475,6 +483,7 @@ async def test_offer_readings_sends_the_offer_and_parses_its_readings(
                 "monthly_payment": "969",
                 "prime_total": False,
                 "mortgage": False,
+                "interest_only": True,
             },
         )
     ]
@@ -497,7 +506,7 @@ async def test_offer_readings_sends_the_offer_and_parses_its_readings(
 async def test_offer_readings_raises_engine_error(engine: McpLoanEngine) -> None:
     with pytest.raises(EngineError, match="a stated rate or a monthly payment"):
         await engine.offer_readings(
-            Decimal(45000), 60, None, None, prime_total=False, mortgage=False
+            Decimal(45000), 60, None, None, prime_total=False, mortgage=False, interest_only=False
         )
 
 

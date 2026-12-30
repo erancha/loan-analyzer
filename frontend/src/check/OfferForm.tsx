@@ -4,15 +4,20 @@ import type {
   FormOffer,
   MarketRates,
   OfferTrackDraft,
+  Part,
   Question,
+  RollingPlan,
 } from '../api/types.ts'
 import {
   CONTINUE,
+  FOR_PART,
   FORM_METHODS,
   OFFER_ADD_TRACK,
+  OFFER_AMOUNT_LABEL,
+  offerAmountText,
   OFFER_EXAMPLE,
   OFFER_FIX_ABOVE,
-  OFFER_FORM_INTRO_LEAD,
+  FORM_INTRO_LEAD,
   OFFER_IN_WORDS_LINK,
   OFFER_KIND_LABEL,
   OFFER_LENDER_LABEL,
@@ -43,8 +48,10 @@ import {
   OFFER_CANCEL,
 } from './copy.ts'
 import { ChoiceBox } from './ChoiceBox.tsx'
+import { withValues } from './emphasis.tsx'
 import type { QuestionEntry } from './events.ts'
 import type { Answer } from './QuestionBubble.tsx'
+import { PARTS } from './part.ts'
 import { rejectionText } from './rejection.ts'
 
 /** A track row as typed: the percentage is free text until the form is sent. */
@@ -157,6 +164,9 @@ interface Props {
   /** The check's confirmed term, which the offer is priced at when its months allow it; null
    * before one is confirmed. */
   checkTerm: number | null
+  /** A rolling check's plan, whose two parts the person picks the offer's from; absent for any
+   * other check. */
+  plan?: RollingPlan
   /** Resolves false when nothing was sent; rejects with an ApiException on a refused send. */
   onAnswer: (answer: Answer) => Promise<boolean>
   /** Answers the form with a line nothing replies to, which closes it. */
@@ -175,6 +185,9 @@ interface Props {
 /** The repayment method the form opens with, which a person who never picks one keeps. */
 const OPENING_METHOD: FormMethod = 'spitzer'
 
+/** The methods of a rolling check's regular part: its balloon is the other part. */
+const REGULAR_METHODS = FORM_METHODS.filter((method) => method !== 'balloon')
+
 /**
  * A lender's offer as a form: who the lender is, one row per track offered (its kind, its
  * percentage and, for fixed interest, whether it is linked to the index), how the loan is repaid
@@ -188,7 +201,10 @@ const OPENING_METHOD: FormMethod = 'spitzer'
  * choice and points them to the chat's examples and offer chips, and where the chat shows no
  * examples chip a cancel button closes the form in its place. The form reports what it holds as
  * an offer in words (the repayment method only once the person picked another), which the page
- * shows the person if another message closes the form.
+ * shows the person if another message closes the form. In a rolling check a row above the boxes
+ * states the amount the offer is priced at, with a box that picks the part it is for, the regular
+ * one at first. The regular part's methods leave out the balloon. The balloon part is repaid as a
+ * balloon, so its form asks for no method and no grace period.
  */
 export function OfferForm({
   entry,
@@ -196,6 +212,7 @@ export function OfferForm({
   market,
   termRange,
   checkTerm,
+  plan,
   onAnswer,
   onSkip,
   onNoOffer,
@@ -213,7 +230,9 @@ export function OfferForm({
   const [months, setMonths] = useState(
     question.max_term_months === null ? '' : String(question.max_term_months),
   )
-  const [method, setMethod] = useState<FormMethod>(OPENING_METHOD)
+  const [part, setPart] = useState<Part>('regular')
+  // The method picked in the method box, kept while the balloon part hides the box.
+  const [pickedMethod, setPickedMethod] = useState<FormMethod>(OPENING_METHOD)
   const [grace, setGrace] = useState('')
   // The boxes are judged once the person tries to send, not while they are still typing.
   const [tried, setTried] = useState(false)
@@ -224,6 +243,8 @@ export function OfferForm({
   const rates = rows.map((row) => typedRate(row.kind, row.rate))
   const repeated = rows.map((_row, index) => repeatsAnEarlierRow(rows, rates, index))
   const period = typedMonths(months, termRange)
+  // Only a rolling check's form has the part box, so any other keeps the regular part.
+  const method: FormMethod = part === 'balloon' ? 'balloon' : pickedMethod
   // A balloon hides the grace box, so whatever the box held counts for nothing.
   const heldGrace = method === 'balloon' ? '' : grace.trim()
   // The offer is priced at the shorter of its months and the check's term, which the grace
@@ -300,17 +321,31 @@ export function OfferForm({
   const monthsId = `${entry.id}-months`
   const methodId = `${entry.id}-method`
   const graceId = `${entry.id}-grace`
+  const partId = `${entry.id}-part`
   return (
     <div className="bubble bubble-assistant bubble-question">
       <p className="question-label">{questionText(question)}</p>
       <p className="card-note">
-        {OFFER_FORM_INTRO_LEAD}
+        {FORM_INTRO_LEAD}
         <button type="button" className="link-button offer-words-link" onClick={onDescribeOffer}>
           {OFFER_IN_WORDS_LINK}
         </button>
         .
       </p>
       <form className="offer-form" noValidate onSubmit={(event) => void submit(event)}>
+        {plan !== undefined && (
+          <span className="field-input">
+            <label htmlFor={partId}>{OFFER_AMOUNT_LABEL}</label>
+            <span>{withValues(offerAmountText(plan, part))}</span>
+            <ChoiceBox
+              id={partId}
+              value={part}
+              choices={PARTS}
+              textOf={(choice) => FOR_PART[choice]}
+              onChange={setPart}
+            />
+          </span>
+        )}
         <span className="field-input offer-lender">
           <label htmlFor={lenderId}>{OFFER_LENDER_LABEL}</label>
           <input
@@ -389,16 +424,18 @@ export function OfferForm({
           </button>
         )}
 
-        <span className="field-input offer-method offer-group">
-          <label htmlFor={methodId}>{OFFER_METHOD_LABEL}</label>
-          <ChoiceBox
-            id={methodId}
-            value={method}
-            choices={FORM_METHODS}
-            textOf={(choice) => OFFER_METHOD_CHOICE[choice]}
-            onChange={setMethod}
-          />
-        </span>
+        {part === 'regular' && (
+          <span className="field-input offer-method offer-group">
+            <label htmlFor={methodId}>{OFFER_METHOD_LABEL}</label>
+            <ChoiceBox
+              id={methodId}
+              value={method}
+              choices={plan === undefined ? FORM_METHODS : REGULAR_METHODS}
+              textOf={(choice) => OFFER_METHOD_CHOICE[choice]}
+              onChange={setPickedMethod}
+            />
+          </span>
+        )}
 
         {method !== 'balloon' && (
           <span className="field-input offer-months offer-group">

@@ -1,13 +1,13 @@
 """The runner runs one turn per check at a time within the person's message cap, streams the
 reply's text live, stores the complete reply, and reports a failed turn without losing the check.
-It answers the opening card, a ceiling typed on the term card, a confirmed term with no option,
-the offer and market samples, the repayment methods question and a request for an option's
-schedule without calling the model, stores a skipped question with no reply, saves a confirmed
-reading or an amount answer before any message, and saves an offer from the form before its turn.
-It ends a model turn with the shorter-term card, the next scenario form or the ceiling question
-when one is due, reruns the previous message on the stronger model when a listed person sends the
-retry phrase, makes a new check a mortgage folder that takes no loan, and clones, archives,
-restores and deletes a check."""
+It answers the opening card, a rolling check's plan, a ceiling typed on the term card, a confirmed
+term with no option, the offer and market samples, the repayment methods question and a request
+for an option's schedule without calling the model, stores a skipped question with no reply, saves
+a confirmed reading or an amount answer before any message, and saves an offer from the form
+before its turn. It ends a model turn with the shorter-term card, the next scenario form or the
+ceiling question when one is due, reruns the previous message on the stronger model when a listed
+person sends the retry phrase, makes a new check a mortgage folder that takes no loan, and clones,
+archives, restores and deletes a check."""
 
 import asyncio
 from collections.abc import AsyncIterator, Mapping
@@ -43,6 +43,7 @@ from fakes import (
     InMemoryMortgagePlanRepository,
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
+    InMemoryRollingRecommendationRepository,
     ScriptedChatModel,
     SnapshotTransaction,
     awaiting_offer,
@@ -51,6 +52,7 @@ from fakes import (
     lender_of,
     loan_of,
     new_check,
+    reading,
     readings_of,
     track_seed,
 )
@@ -61,11 +63,13 @@ from loan_agent.application.agent_graph import (
     SYSTEM_PROMPTS,
     TURN_STEP_LIMIT,
     build_agent_graph,
+    check_config,
 )
 from loan_agent.application.check_tools import CheckTools, ToolDeps, ToolError
 from loan_agent.application.event_sink import CheckEventSink, check_channel
 from loan_agent.application.methods_answer import METHODS_ANSWER
 from loan_agent.application.mortgage_plan import PlanOffer
+from loan_agent.application.rolling_tools import RollingTools
 from loan_agent.application.statement import CorrectedTrack
 from loan_agent.domain.errors import (
     CheckArchivedError,
@@ -93,8 +97,11 @@ from loan_agent.domain.models import (
     Option,
     PlanTerms,
     Recommendation,
+    RollingCheck,
+    RollingPlan,
     TrackCheck,
     User,
+    part_of,
 )
 from loan_agent.platform.check_runner import (
     FAILURE_MESSAGE,
@@ -103,6 +110,8 @@ from loan_agent.platform.check_runner import (
     NOT_A_STATEMENT,
     OFFER_FORM_SHOWN,
     OPENING_CARD_ANSWERED,
+    ROLLING_CARD_ANSWERED,
+    ROLLING_CHAT_STARTED,
     SCHEDULE_SHOWN_NOTE,
     SHORTER_TERM_OFFERED,
     STATEMENT_SENT,
@@ -123,6 +132,7 @@ from loan_agent.ports.engine import (
     PlanRates,
     PrimeMargin,
     ScenarioFigures,
+    Simulation,
 )
 
 PERSON = User("1001", "dana@example.com", "Dana")
@@ -159,13 +169,16 @@ def world() -> World:
     options = InMemoryOptionRepository()
     awaiting = InMemoryAwaitingOfferRepository()
     recommendations = InMemoryRecommendationRepository()
+    rolling_recommendations = InMemoryRollingRecommendationRepository()
     checks.option_store, checks.awaiting_store = options, awaiting
     checks.recommendation_store = recommendations
     plans = InMemoryMortgagePlanRepository(checks)
     sink = CheckEventSink(
         store,
         bus,
-        SnapshotTransaction(checks, store, options, awaiting, recommendations, plans),
+        SnapshotTransaction(
+            checks, store, options, awaiting, recommendations, rolling_recommendations, plans
+        ),
     )
     deps = ToolDeps(
         checks=checks,
@@ -173,6 +186,7 @@ def world() -> World:
         options=options,
         awaiting=awaiting,
         recommendations=recommendations,
+        rolling_recommendations=rolling_recommendations,
         plans=plans,
         engine=engine,
         sink=sink,
@@ -2128,6 +2142,434 @@ async def test_an_opening_on_a_check_that_has_a_loan_is_refused(world: World) ->
     assert await stored(world, check.id) == []
 
 
+ROLLING_LINE = (
+    "אני רוצה הלוואה מתגלגלת: רכב ב-150,000 ₪, הון עצמי 50,000 ₪, ל-4 שנים, שווי במכירה 90,000 ₪."
+)
+ROLLING_REPLY = (
+    "בניתי תכנית של שתי הלוואות ל-48 חודשים, רגילה ובלון, שבסופה נשארים בידך 50,000 ₪, "
+    "בדיוק ההון העצמי איתו התחלת. בכרטיס מופיע מה לבקש מהגורמים המממנים."
+)
+ROLLING_AMOUNTS = (Decimal(150000), Decimal("50000.00"), 4, Decimal(90000))
+
+
+async def test_a_rolling_plan_is_answered_with_two_examples_and_a_fixed_reply(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+    check = await checks.create(PERSON)
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+
+    await checks.send_rolling(PERSON, check.id, ROLLING_LINE, *ROLLING_AMOUNTS, "רכב")
+    await checks.drain()
+
+    saved = await world.checks.get(PERSON.id, check.id)
+    assert isinstance(saved, RollingCheck)
+    assert saved.plan == RollingPlan(Decimal(150000), Decimal(50000), Decimal(90000), 48)
+    assert saved.purpose == "רכב"
+    events = await stored(world, check.id)
+    assert [type for type, _ in events] == [
+        "rolling.set",
+        "option.saved",
+        "option.saved",
+        "message.user",
+        "turn.status",
+        "message.assistant",
+        "turn.status",
+    ]
+    assert events[3][1] == {"text": ROLLING_LINE}
+    assert [data["source"] for _, data in events[1:3]] == ["example", "example"]
+    assert events[5][1]["text"] == ROLLING_REPLY
+    assert events[6][1] == {"status": "idle"}
+    assert model.received == []
+    state = await checks._graph.aget_state(check_config(PERSON.id, check.id))
+    said = state.values["messages"]
+    assert [type(message) for message in said] == [HumanMessage, AIMessage]
+    assert said[1].content == f"{ROLLING_CARD_ANSWERED}\n\n{ROLLING_REPLY}"
+    assert said[1].id == events[5][1]["message_id"]
+
+
+def priced_for_a_part(loan: Mapping[str, object]) -> Simulation:
+    """The captured price, with the sum due at the end of a balloon."""
+    (track,) = cast(list[Mapping[str, object]], loan["tracks"])
+    due = Decimal(str(track["balloon_amount"])) if track["method"] == "balloon" else None
+    return replace(PRIME_SIMULATION, figures=replace(PRIME_SIMULATION.figures, balloon_due=due))
+
+
+ROLLING_TRACK = {"rate_kind": "fixed", "rate": "5.0", "cpi_linked": False}
+
+
+async def rolling_check(world: World, checks: CheckRunner, purpose: str | None = None) -> Check:
+    check = await checks.create(PERSON)
+    world.engine.pricing = priced_for_a_part
+    await checks.send_rolling(PERSON, check.id, ROLLING_LINE, *ROLLING_AMOUNTS, purpose)
+    await checks.drain()
+    return check
+
+
+async def types_after(world: World, check: Check, start: int) -> list[str]:
+    return [type for type, _ in (await stored(world, check.id))[start:]]
+
+
+async def test_a_rolling_form_offer_is_recommended_then_the_ceiling_is_asked_once(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(
+        replies=[AIMessage("ההמלצה שלי: בנק עבור החלק הרגיל"), AIMessage(REPLY)]
+    )
+    checks = runner(world, model)
+    check = await rolling_check(world, checks)
+    start = len(await stored(world, check.id))
+
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [ROLLING_TRACK], 48, "spitzer", 0)
+    await checks.drain()
+
+    assert await types_after(world, check, start) == [
+        "message.user",
+        "option.saved",
+        "examples.removed",
+        "message.counted",
+        "turn.status",
+        "rolling.recommended",
+        "message.assistant",
+        "question.asked",
+        "turn.status",
+    ]
+    assert (await stored(world, check.id))[-2][1] == CEILING_QUESTION_DATA
+    assert [call["name"] for call in model.received[0][-2].tool_calls] == [RECOMMEND]
+
+    start = len(await stored(world, check.id))
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "גוף", [ROLLING_TRACK], 48, "balloon", 0)
+    await checks.drain()
+
+    types = await types_after(world, check, start)
+    assert "rolling.recommended" in types
+    assert "question.asked" not in types
+
+
+async def test_a_typed_balloon_is_saved_only_once_the_person_confirms_its_card(
+    world: World,
+) -> None:
+    world.engine.readings = readings_of(
+        reading("fixed_unlinked", "6", "200.00", "6", "40000", 48, interest_only=True),
+        reading("prime_margin", "1.25", "200.00", "6", "40000", 48, interest_only=True),
+        payment_rate="6",
+    )
+    typed = {"part": "balloon", "lender": "גוף", "monthly_payment": "200"}
+    call = {"name": "read_offer", "args": typed, "id": "call-read", "type": "tool_call"}
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage("", tool_calls=[call])]))
+    check = await rolling_check(world, checks)
+
+    await checks.send(PERSON, check.id, "גוף מציע בלון בהחזר של 200 בחודש")
+    await checks.drain()
+
+    (offer,) = await world.deps.awaiting.list(check.id)
+    assert not any(o.source == "offer" for o in await world.deps.options.list(check.id))
+
+    await checks.confirm_reading(PERSON, check.id, offer.id, "fixed_unlinked")
+
+    (saved,) = [o for o in await world.deps.options.list(check.id) if o.source == "offer"]
+    assert (saved.id, part_of(saved), saved.lender) == (offer.id, "balloon", "גוף")
+    assert await world.deps.awaiting.list(check.id) == []
+
+
+async def test_a_rolling_offer_that_waits_is_recommended_beside_and_so_is_its_lenders_answer(
+    world: World,
+) -> None:
+    checks = runner(
+        world,
+        ScriptedChatModel(replies=[AIMessage(REPLY)] * 3),
+        turn_limit_overrides={PERSON.email: 3},
+    )
+    check = await rolling_check(world, checks)
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [ROLLING_TRACK], 48, "spitzer", 0)
+    await checks.drain()
+    recommendations = world.deps.rolling_recommendations
+
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "גוף", [ROLLING_TRACK], 36, "balloon", 0)
+    await checks.drain()
+
+    beside = await recommendations.latest(check.id)
+    assert beside is not None and beside.example_parts == ("balloon",)
+    (offer,) = await world.deps.awaiting.list(check.id)
+
+    await checks.answer_amount(PERSON, check.id, offer.id, True, None)
+    await checks.send(PERSON, check.id, "כן, באותם תנאים")
+    await checks.drain()
+
+    answered = await recommendations.latest(check.id)
+    assert answered is not None
+    assert (answered.balloon.preferred, answered.example_parts) == (offer.id, ())
+
+
+async def test_a_rolling_turn_that_ends_on_an_offers_card_recommends_and_asks_no_ceiling(
+    world: World,
+) -> None:
+    """An offer saved by the model that waits for its lender ends the turn with no further model
+    call; the stand-in tool saves it as the model's own tool does."""
+
+    async def hold_offer() -> str:
+        """Holds a balloon offer of a smaller amount."""
+        track = {
+            "principal": "30000",
+            "term_months": 48,
+            "rate_kind": "fixed",
+            "annual_rate": "6.0",
+            "cpi_linked": False,
+            "method": "balloon",
+            "balloon_amount": "30000",
+        }
+        return await RollingTools(PERSON.id, check.id, world.deps).save_offer([track], "גוף")
+
+    call = {"name": "hold_offer", "args": {}, "id": "call-hold", "type": "tool_call"}
+    model = ScriptedChatModel(replies=[AIMessage("", tool_calls=[call])])
+    checks = runner(world, model, engine_tools=[StructuredTool.from_function(coroutine=hold_offer)])
+    check = await rolling_check(world, checks)
+    await RollingTools(PERSON.id, check.id, world.deps).save_form_offer(
+        "בנק", [ROLLING_TRACK], 48, "spitzer", 0
+    )
+
+    await checks.send(PERSON, check.id, "קיבלתי הצעה לבלון של 30,000")
+    await checks.drain()
+
+    types = [type for type, _ in await stored(world, check.id)]
+    assert types.index("offer.awaiting") < max(
+        i for i, type in enumerate(types) if type == "rolling.recommended"
+    )
+    assert types[-1] == "turn.status"
+    assert "turn.failed" not in types
+    assert "question.asked" not in types
+    assert await world.deps.rolling_recommendations.latest(check.id) is not None
+
+
+async def test_a_rolling_check_with_a_ceiling_gets_none_of_a_loans_follow_ups(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage(REPLY)]))
+    check = await rolling_check(world, checks)
+    await RollingTools(PERSON.id, check.id, world.deps).set_ceiling("500")
+
+    await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [ROLLING_TRACK], 84, "spitzer", 0)
+    await checks.drain()
+
+    types = [type for type, _ in await stored(world, check.id)]
+    assert "rolling.recommended" in types
+    assert "question.asked" not in types
+
+
+async def test_a_rolling_turn_that_showed_a_scenario_ends_with_the_next_scenario_form(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[shows_scenario(cpi_per_year="5"), AIMessage("סיכום")])
+    checks = runner(world, model)
+    check = await rolling_check(world, checks)
+    world.engine.scenarios = on_scenario("5", "0") * 2
+
+    await checks.send(PERSON, check.id, "ואם המדד יעלה 5% בשנה?")
+    await checks.drain()
+
+    asked = [data for type, data in await stored(world, check.id) if type == "question.asked"]
+    assert [data["question"] for data in asked] == [{"kind": "scenario", "movement": "prime"}]
+
+
+async def test_a_rolling_plan_on_a_check_of_any_kind_is_refused(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    with_loan, folder, rolling = [await checks.create(PERSON) for _ in range(3)]
+    await world.checks.set_loan(with_loan.id, LOAN)
+    await world.checks.set_folder(folder.id)
+    plan = RollingPlan(Decimal(150000), Decimal(50000), Decimal(90000), 48)
+    await world.checks.set_rolling(rolling.id, plan, None)
+
+    for check in (with_loan, folder, rolling):
+        before = await world.checks.get(PERSON.id, check.id)
+        with pytest.raises(CheckNotFreshError):
+            await checks.send_rolling(PERSON, check.id, ROLLING_LINE, *ROLLING_AMOUNTS, None)
+        assert await world.checks.get(PERSON.id, check.id) == before
+        assert await stored(world, check.id) == []
+
+
+CHAT_LINE = "אני רוצה לבנות הלוואה מתגלגלת יחד בצ'אט."
+
+
+async def collecting_check(checks: CheckRunner) -> Check:
+    check = await checks.create(PERSON)
+    await checks.send_rolling_chat(PERSON, check.id, CHAT_LINE)
+    await checks.drain()
+    return check
+
+
+def opens_the_plan(purpose: str | None = None) -> AIMessage:
+    price, own_capital, years, sale_price = ROLLING_AMOUNTS
+    figures = {
+        "price": str(price),
+        "own_capital": str(own_capital),
+        "years": years,
+        "sale_price": str(sale_price),
+        "purpose": purpose,
+    }
+    call = {"name": "open_rolling_plan", "args": figures, "id": "call-open", "type": "tool_call"}
+    return AIMessage("", tool_calls=[call])
+
+
+async def test_a_rolling_plan_built_in_the_chat_starts_with_a_fixed_question_and_no_model_call(
+    world: World,
+) -> None:
+    model = ScriptedChatModel(replies=[])
+    checks = runner(world, model)
+
+    check = await collecting_check(checks)
+
+    events = await stored(world, check.id)
+    assert [type for type, _ in events] == [
+        "rolling.collecting",
+        "message.user",
+        "turn.status",
+        "message.assistant",
+        "turn.status",
+    ]
+    assert events[3][1]["text"] == ROLLING_CHAT_STARTED
+    assert model.received == []
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT
+
+
+@pytest.mark.parametrize("goal", [None, "רכב משפחתי"])
+async def test_the_chat_and_the_card_open_equal_rolling_checks(
+    world: World, goal: str | None
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[opens_the_plan(goal)]))
+    by_card = await rolling_check(world, checks, goal)
+    by_chat = await collecting_check(checks)
+    asked = len(await stored(world, by_chat.id))
+
+    await checks.send(PERSON, by_chat.id, "150 אלף, יש לי 50, 4 שנים, 90 אלף")
+    await checks.drain()
+
+    def of_the_plan(events: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
+        """The events but those of the line that told the figures, whose place and count are the
+        route's, without the ids each check's records have of their own."""
+        route = {"message.user", "message.counted", "turn.status"}
+        ids = {"option_id", "message_id"}
+        return [
+            (type, {key: value for key, value in data.items() if key not in ids})
+            for type, data in events
+            if type not in route
+        ]
+
+    card_events = of_the_plan(await stored(world, by_card.id))
+    assert [type for type, _ in card_events] == [
+        "rolling.set",
+        "option.saved",
+        "option.saved",
+        "message.assistant",
+    ]
+    assert of_the_plan((await stored(world, by_chat.id))[asked:]) == card_events
+    opened = [await world.checks.get(PERSON.id, check.id) for check in (by_card, by_chat)]
+    assert all(isinstance(check, RollingCheck) and check.purpose == goal for check in opened)
+    assert replace(opened[0], id=by_chat.id, created_at=opened[1].created_at) == opened[1]
+
+    said = (await checks._graph.aget_state(check_config(PERSON.id, by_chat.id))).values["messages"]
+    assert said[-1].content == ROLLING_REPLY
+    assert (await checks.message_status(PERSON)).left == TURN_LIMIT - 1
+
+
+async def test_a_yes_to_a_regular_loan_opens_it_as_a_new_checks_chat_does(world: World) -> None:
+    def called(name: str, **args: object) -> AIMessage:
+        call = {"name": name, "args": args, "id": f"call-{name}", "type": "tool_call"}
+        return AIMessage("", tool_calls=[call])
+
+    opens_the_loan = [called("set_loan", amount="100000", purpose="רכב"), called("ask_term")]
+    checks = runner(world, ScriptedChatModel(replies=opens_the_loan * 2))
+    world.engine.pricing = priced_for_a_part
+    new = await checks.create(PERSON)
+    by_plan = await collecting_check(checks)
+    asked = len(await stored(world, by_plan.id))
+
+    for check, text in ((new, "הלוואה של 100,000 לרכב"), (by_plan, "כן")):
+        await checks.send(PERSON, check.id, text)
+        await checks.drain()
+
+    def without_ids(events: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
+        own = {"message_id", "question_id", "text"}
+        return [(type, {k: v for k, v in data.items() if k not in own}) for type, data in events]
+
+    opened = without_ids(await stored(world, new.id))
+    assert [type for type, _ in opened if type in ("loan.set", "question.asked")] == [
+        "loan.set",
+        "question.asked",
+    ]
+    assert without_ids((await stored(world, by_plan.id))[asked:]) == opened
+
+
+async def test_a_later_turn_of_a_plan_opened_in_the_chat_repeats_no_opening_reply(
+    world: World,
+) -> None:
+    change = {
+        "name": "set_rolling_plan",
+        "args": {"sale_price": "80000"},
+        "id": "call-change",
+        "type": "tool_call",
+    }
+    replies = [opens_the_plan(), AIMessage("", tool_calls=[change]), AIMessage("עדכנתי")]
+    checks = runner(world, ScriptedChatModel(replies=replies))
+    world.engine.pricing = priced_for_a_part
+    check = await collecting_check(checks)
+    for text in ("150 אלף, 50 אלף, 4 שנים, 90 אלף", "הרכב יימכר ב-80 אלף"):
+        await checks.send(PERSON, check.id, text)
+        await checks.drain()
+
+    events = await stored(world, check.id)
+    assert [type for type, _ in events].count("rolling.set") == 2
+    said = [data["text"] for type, data in events if type == "message.assistant"]
+    assert said == [ROLLING_CHAT_STARTED, ROLLING_REPLY, "עדכנתי"]
+
+
+async def test_the_opening_card_still_makes_a_collecting_check_any_type(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[]))
+    world.engine.pricing = priced_for_a_part
+    loan, rolling, folder = [await collecting_check(checks) for _ in range(3)]
+
+    await checks.send_opening(PERSON, loan.id, OPENING, None, Decimal(45000), mortgage=False)
+    await checks.send_rolling(PERSON, rolling.id, ROLLING_LINE, *ROLLING_AMOUNTS, None)
+    await checks.drain()
+    await checks.make_folder(PERSON, folder.id)
+
+    assert loan_of(await world.checks.get(PERSON.id, loan.id)) is not None
+    assert isinstance(await world.checks.get(PERSON.id, rolling.id), RollingCheck)
+    assert is_folder(await world.checks.get(PERSON.id, folder.id))
+
+
+async def test_a_statement_is_taken_while_a_plan_is_built_in_the_chat(world: World) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage("כמה עולה הרכב המתוכנן לרכישה?")]))
+    check = await collecting_check(checks)
+    await checks.send(PERSON, check.id, "שלום")
+    await checks.drain()
+    expect_sample_statement(world)
+
+    await checks.send_statement(PERSON, check.id, b"text")
+    await checks.drain()
+
+    assert is_folder(await world.checks.get(PERSON.id, check.id))
+    assert "statement.read" in [type for type, _ in await stored(world, check.id)]
+
+
+async def test_a_plan_is_not_built_in_the_chat_of_a_check_that_is_no_longer_new(
+    world: World,
+) -> None:
+    checks = runner(world, ScriptedChatModel(replies=[AIMessage("שלום")]))
+    with_loan, folder, spoken = [await checks.create(PERSON) for _ in range(3)]
+    await world.checks.set_loan(with_loan.id, LOAN)
+    await world.checks.set_folder(folder.id)
+    await checks.send(PERSON, spoken.id, "שלום")
+    await checks.drain()
+    collecting = await collecting_check(checks)
+
+    for check in (with_loan, folder, spoken, collecting):
+        before = await stored(world, check.id)
+        with pytest.raises(CheckNotFreshError):
+            await checks.send_rolling_chat(PERSON, check.id, CHAT_LINE)
+        assert await stored(world, check.id) == before
+
+
 async def test_a_new_check_becomes_a_mortgage_folder(world: World) -> None:
     checks = runner(world, ScriptedChatModel(replies=[]))
     check = await checks.create(PERSON)
@@ -2248,7 +2690,7 @@ async def test_an_offer_from_the_form_is_saved_before_the_turn_and_never_read_by
     (call,) = saving.tool_calls
     assert (call["name"], call["args"]["tracks"], call["args"]["lender"]) == (
         "save_offer",
-        [PRIME_TRACK],
+        [{**PRIME_TRACK, "term_months": 84}],
         "בנק",
     )
     assert saved.tool_call_id == call["id"]
@@ -2293,15 +2735,14 @@ async def test_an_offer_from_the_form_is_saved_with_the_repayment_method_the_for
     assert option.loan == {"tracks": [{**PRIME_TRACK, "method": "equal_principal"}]}
 
 
-async def test_an_offer_from_the_form_before_a_term_is_refused_and_records_nothing(
+async def test_an_offer_from_the_form_before_a_loan_is_refused_and_records_nothing(
     world: World,
 ) -> None:
     checks = runner(world, ScriptedChatModel(replies=[]))
     check = await checks.create(PERSON)
-    await CheckTools(PERSON.id, check.id, world.deps).set_loan(None, "80000")
     before = await stored(world, check.id)
 
-    with pytest.raises(ToolError, match="term"):
+    with pytest.raises(ToolError, match="loan"):
         await checks.send_offer(PERSON, check.id, OFFER_LINE, "בנק", [FORM_TRACK], 84, "spitzer", 0)
 
     assert await world.options.list(check.id) == []

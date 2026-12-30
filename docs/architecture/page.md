@@ -359,27 +359,53 @@ A check the person has not started, with nothing in its conversation, shows only
 check, a grey line under the title says that the card settles the type of loan and its amount, and
 that the next steps compare real offers or learn from sample ones; a person who has another check
 has read it. The card has one panel per thing the person gives. The first, "סוג ההלוואה", asks for
-the type of loan, one tap between רגילה (whose hover tooltip says it is one loan for any goal) and
-משכנתא (whose hover tooltip offers planning a new mortgage or checking the tracks of one already
-held). For a regular loan two more panels, with המשך under them, show once the type is chosen and
-stay. One asks for the amount in one box, "סכום ההלוואה". The other, "מטרה (לא חובה)", takes the
-loan's goal: up to 12 characters that only name the check in the checks list, with a count of the
-characters typed, and it may stay empty. Each type is a button as wide as its share of the row,
-filled when chosen; its radio input stays in the page, out of sight, for the keyboard and screen
-readers. An amount box groups its digits by thousands as the person types
-(`check/GroupedAmountInput.tsx`), keeping the caret after the digit it followed. The card is as wide
-as the chat allows, up to 26rem. המשך is enabled only while the amount is valid: an amount outside
-10,000 to 10,000,000 ₪ is marked once the person leaves its box. A valid card goes once to `POST
-/api/checks/<id>/opening` with the goal or null, the amount as a decimal string and the line "רכב:
-הלוואה בסך 45,000 ₪", or "הלוואה בסך 45,000 ₪" with no goal; the agent saves the loan and answers
-with the term card. A refused loan shows the card's own Hebrew line and keeps the card; any other
-failure shows the page's notice. With the משכנתא type chosen the card asks for no amount, since a
-mortgage the person holds has none to ask for, and המשך makes the check a mortgage folder (`POST
-/api/checks/<id>/folder`), a check with no loan where the person loads the mortgage they hold from
-its payoff statement or plans a new one. The checks list is refreshed after it. A check that is no
-longer new, as another tab may have made it, is refused with a 409, which is logged and leaves the
-button enabled. Once the check has events, the conversation and its chat box take the card's place;
-a check the list marks as a folder never shows the card.
+the type of loan, one tap between רגילה (whose hover tooltip says it is one loan for any goal),
+מתגלגלת (a car replaced every few years, financed by a regular loan and a balloon the car's sale
+repays) and משכנתא (whose hover tooltip offers planning a new mortgage or checking the tracks of one
+already held). For a regular loan two more panels, with המשך under them, show once the type is
+chosen and stay. One asks for the amount in one box, "סכום ההלוואה". The other, "מטרה (לא חובה)",
+takes the loan's goal: up to 12 characters that only name the check in the checks list, with a count
+of the characters typed, and it may stay empty. Each type is a button as wide as its share of the
+row, filled when chosen; its radio input stays in the page, out of sight, for the keyboard and
+screen readers. Enter in a box sends a card whose figures are valid, and on a card not yet
+valid moves to the next box, since a form with a disabled button takes no Enter. An amount box
+groups its digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the
+caret after the digit it followed. The card is as wide as the chat allows, up to 30rem. המשך is
+enabled only while the amount is valid: an amount outside 10,000 to 10,000,000 ₪ is marked once the
+person leaves its box. A valid card goes once to `POST /api/checks/<id>/opening` with the goal or
+null, the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪", or "הלוואה בסך 45,000
+₪" with no goal; the agent saves the loan and answers with the term card. A refused loan shows the
+card's own Hebrew line and keeps the card; any other failure shows the page's notice. With the
+משכנתא type chosen the card asks for no amount, since a mortgage the person holds has none to ask
+for, and המשך makes the check a mortgage folder (`POST /api/checks/<id>/folder`), a check with no
+loan where the person loads the mortgage they hold from its payoff statement or plans a new one. The
+checks list is refreshed after it. A check that is no longer new, as another tab may have made it,
+is refused with a 409, which is logged and leaves the button enabled. Once the check has messages,
+the conversation and its chat box take the card's place, except while the person builds a rolling
+plan in the chat (below); a check the list marks as a folder never shows the card.
+
+With the מתגלגלת type chosen, one panel of four boxes (`check/RollingPanel.tsx`) takes the amount's
+place: "כמה עולה הרכב המתוכנן לרכישה?", "כמה כסף יש לך לשים? (כולל תמורה מרכב נוכחי)", "בעוד כמה
+שנים הרכב מתוכנן להימכר?" (its empty box says "אפשר לשנות בהמשך") and "בכמה הוא יימכר אז,
+להערכתך?". The panel opens with
+"אפשר למלא כאן, או לבנות את התכנית יחד בצ'אט למטה.", for a person who does not know what to type:
+the link sends "אני רוצה לבנות הלוואה מתגלגלת יחד בצ'אט." to `POST /api/checks/<id>/rolling-chat`,
+and the chat asks for the four figures one by one ([the agent](agent.md#the-loop)). The chat box
+then shows without its chips and takes the cursor once the first question has come, and the card
+stays above the conversation until the check has a plan from either, a regular loan or a mortgage
+folder (`rollingChat` of `CheckPage`). It stays usable, though its המשך is disabled while the
+assistant answers, as the chat's send is. The goal's panel stays. A figure that breaks a limit of
+the plan ([domain rules](../domain-rules.md#a-rolling-check)) is marked under its box with that
+limit, once the person has left the boxes the limit compares. While the four make a plan, a green
+panel states the two loans ("רגילה של 60,000 ₪, שמחזירה את ירידת הערך.", "בלון של 40,000 ₪, שנפרע
+ממכירת הרכב.") and then what stays in hand ("אחרי המכירה נשארים בידך 50,000 ₪, ההון העצמי שהתחלת
+איתו."), and המשך is enabled. The preview's text is a pixel smaller than the card's, and its figures
+take the colour figures take elsewhere. The card goes once to `POST /api/checks/<id>/rolling` with
+the four figures, the goal or null, and a line the conversation shows as "אני רוצה הלוואה מתגלגלת:
+רכב ב-150,000 ₪, הון עצמי 50,000 ₪, ל-4 שנים, שווי במכירה 90,000 ₪.". The agent answers with a fixed
+reply. A figure the server refuses is marked at its box, and any other refusal of the plan shows one
+line under the boxes. While the plan is being sent, and once it is sent, the four boxes and the goal
+box are disabled, so a refusal marks the figure that was sent.
 
 The chat box is one rounded box: the text on top and, under it, a row that ends in the round
 send button. The text is two rows tall when empty and grows up to five, so a chip's sentence
@@ -411,9 +437,10 @@ while the form shows its "אין לי עדיין הצעה" button, where the chi
   example or an offer that leaves its term open (`termComparisons` in `check/events.ts`): the
   first while a term above 6 months remains, the second below the longest term the option's
   lender allows. The sentence goes to the model, which answers with the terms card.
-- "קיבלתי הצעה", once the check has a loan and a term: a tap sends "קיבלתי הצעה להלוואה מגורם מממן"
-  to `POST /api/checks/<id>/offer-sample`, answered with the empty offer form and no model call. The
-  same sentence typed by hand goes the same way; any other wording goes to the model.
+- "קיבלתי הצעה", once the check has a loan, with or without a term, though not while the term card
+  waits for the first one: a tap sends "קיבלתי הצעה להלוואה מגורם מממן" to `POST
+  /api/checks/<id>/offer-sample`, answered with the empty offer form and no model call. The same
+  sentence typed by hand goes the same way; any other wording goes to the model.
 - "סימולציה", once the check holds an option, example or offer: its sentence asks the model for
   a scenario table of every option of the check's term, with the CPI and prime moving as over the
   last two years. The sentence names what the check holds (`optionsKind` of `check/events.ts`):
@@ -425,6 +452,9 @@ while the form shows its "אין לי עדיין הצעה" button, where the chi
   its terms and its payment.
 - "דוגמאות", while the check has a loan, a term, no option, example or offer, and no awaiting
   offer: its sentence goes to the model, which prices the example tracks.
+- A rolling check offers "קיבלתי הצעה" from its start, "החזר חודשי" while it has no ceiling, and
+  "פריים ומדדים". Its examples come with its plan and its years give its term, so it has neither
+  "דוגמאות" nor the terms chips, and a simulation is asked for in words.
 
 On the recommendation card the recommended option is labelled "מועדפת" and its alternative "חלופה",
 and only when the card shows more than one option: a label ranks options against each other, and one
@@ -456,6 +486,7 @@ the payment a term was worked out from, the figure most people come with, then t
 months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). On the card of a
 term the person typed, and of a suggested shorter term, the payment is marked a working assumption,
 since the person chose no payment there ("60 חודשים · החזר (הנחת עבודה) 2,023 ₪"). It is titled
+"הנחת עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and
 "אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
 term was worked out from, and a line under the title adds what the title does not say: none for the
 first calculation, that the term is the shortest that fits the person's ceiling, that even 84 months
@@ -547,24 +578,28 @@ longest term the lender allows, how the loan is repaid (equal monthly payments, 
 interest alone each month with the principal at the end) and, optionally, the months at the start
 that pay interest alone. The grace box is hidden while the last way is chosen, and takes a whole
 number of months below both the offer's longest term and the check's term, its error naming the
-check's term when that is the shorter. It refuses what the engine does not price: a period
-outside the check's terms, a margin over prime above 20, one under prime above 1.5, or a fixed rate
-above 30%.
-An empty box shows an example of what goes in it. A rate box's example follows the market, from the
-`market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a percent for
-fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down the same way, for
-a margin over prime; a margin under prime shows 0.5. A mortgage check takes them from
+check's term when that is the shorter. It refuses what the engine does not price: a period outside
+the check's terms, a margin over prime above 20, one under prime above 1.5, or a fixed rate above
+30%. An empty box shows an example of what goes in it. A rate box's example follows the market, from
+the `market_rates` of `GET /api/account-data`: the average bank rate rounded down to half a percent
+for fixed interest (7.9% gives 7.5), and that average less today's prime, rounded down the same way,
+for a margin over prime; a margin under prime shows 0.5. A mortgage check takes them from
 `mortgage_market_rates`, the average on fixed unlinked mortgage tracks. המשך sends the offer's
 fields beside the worded line the chat shows (`offerLine` of `check/copy.ts`), and the server saves
 the fields with no model call, so the model reads the line only as part of the conversation. In the
 line, the lender's name follows its own label ("הגורם המממן: מקס"), and the agent refuses "גורם
-מממן" and its like as a name. The form has no skip. Its "אין לי עדיין הצעה" button answers the form
-with that line, which `POST /api/checks/<id>/unanswered` stores with no reply. The line closes the
-form, the chips return, and an arc sweeps the edges of the "דוגמאות" and "קיבלתי הצעה" chips for 2
-seconds, so the person decides which way to go. The button shows only while "דוגמאות" is offered,
-and while it shows, a tap on the "קיבלתי הצעה" chip does the same. Where "דוגמאות" is not offered, a
-"ביטול" button stands in its place: it answers the form with that line, stored the same way, so a
-person who opened the form by mistake can close it.
+מממן" and its like as a name. In a rolling check a row above the boxes, "סכום ההלוואה", states the
+amount the offer is priced at, followed by a drop-down of the part the offer is for, "עבור החלק
+הרגיל" (which it opens on) or "עבור הבלון"; the amount is that part's. For the regular part "איך
+מחזירים?" leaves out the balloon. For the balloon part the form shows neither that question nor the
+grace period, and sends the offer as a balloon with no grace months. Back on the regular part, the
+method and the grace period the person gave there return. The form has no skip. Its "אין לי עדיין
+הצעה" button answers the form with that line, which `POST /api/checks/<id>/unanswered` stores with
+no reply. The line closes the form, the chips return, and an arc sweeps the edges of the "דוגמאות"
+and "קיבלתי הצעה" chips for 2 seconds, so the person decides which way to go. The button shows only
+while "דוגמאות" is offered, and while it shows, a tap on the "קיבלתי הצעה" chip does the same. Where
+"דוגמאות" is not offered, a "ביטול" button stands in its place: it answers the form with that line,
+stored the same way, so a person who opened the form by mistake can close it.
 
 A form the person opened with the chip and declined leaves three stored entries that changed
 nothing in the check: the chip's sentence, the form and the "אין לי עדיין הצעה" or "ביטול"
@@ -613,6 +648,12 @@ its `offer.*` event:
   "פי 3.7 מהממוצע בבנקים, כ-7.9%". A linked rate is set against the same average here, since the
   linkage only adds to it. The average is the `market_rates` of `GET /api/account-data`, the
   engine's latest each time the checks list loads.
+- **The part of a rolling check** the offer is for opens the card, also once it is settled, and the
+  identified reply (`check/PartLine.tsx`): "עבור החלק הרגיל", or "עבור הבלון", whose words carry a
+  dotted line and a tooltip that opens on hover, focus or a tap: "כל חודש ריבית בלבד, והקרן, 40,000
+  ₪, בסוף", with the amount its lender quoted. When a balloon was described with no payment, each
+  reading also states what it pays, "ריבית קבועה 6%, לא צמודה למדד · 200 ₪ בחודש". The part is told
+  by the readings' repayment method (`check/part.ts`), since the event does not name it.
 - **The question on the amount and the term**, on the readings card of an offer whose quote does not
   cover the check: less than its loan, a fixed term other than its term, or a longest term below it
   (`lenderGap` in `check/events.ts`). A line names what differs, "ההצעה על 20,000 ₪, הבדיקה על
@@ -624,7 +665,9 @@ its `offer.*` event:
   question asks only for what the quote lacks. The other tracks of the same lender's offer, awaiting
   the same answer, join its card as lines of their own, and its answer settles them all; the line it
   sends names each track's reading. The loan amount and term the card measures against are the
-  check's current ones.
+  check's current ones, in a rolling check the amount of the offer's part and the plan's months
+  (`loanAskedOf` in `check/events.ts`). One lender's offers for the two parts wait on separate
+  cards, since an answer is about one part.
 
 אישור without a chosen reading asks for one. With one, the page saves it (`PUT
 /api/checks/<id>/awaiting-offers/<awaiting_id>`) and then sends "אישור: <reading>" as the person's
@@ -666,7 +709,7 @@ from the model's text. `check/card.ts` maps the state to a model the card render
 | Decision sentence: loan amount, term and today's payment | The recommendation's loan amount; the term and today's payment from the preferred option |
 | The check line under it: unchecked, or above the ceiling with both payments | The recommendation's ceiling, or none, and the preferred option's highest payment today against the ceiling the check holds now |
 | Ceiling line: the amount and its source | The check's ceiling, from `ceiling.set` or `finances.updated`; absent while the check has none |
-| Track line and source (published average, a pension fund's published terms, or a lender and date); a balloon reads "בלון (חלק מהקרן נדחה לסוף)", or "בלון (הקרן כולה נדחית לסוף)" on the whole loan | The option's loan and source; an example linked to the CPI is the pension fund's |
+| Track line and source (published average, a pension fund's published terms, or a lender and date); a balloon reads "בלון (חלק מהקרן נדחה לסוף)", or on the whole loan "בלון" alone, with a dotted line and the tooltip "תשלום הקרן כולה נדחה לסוף ההלוואה", on the card and in the fold; plain text and the conversation's tables keep those words in brackets | The option's loan and source; an example linked to the CPI is the pension fund's |
 | Filled chip "דוגמא", a dashed outline and one line above the options | The option is an example, so nobody can take it |
 | The payment in red, its tooltip "מעל התקרה שלך: 1,055 ₪ מול 1,000 ₪" | The option's first payment, or for a grace option its payment after the grace period, passes the check's ceiling; its worst-case payment alone never marks it |
 | Beside a grace option's payment, which is the one after the grace period, in the same line: "(288 ₪ ב-12 החודשים הראשונים)", never red | The option's first payment and the track's grace months; an option stored without a payment after the grace period shows its first payment alone |
@@ -706,12 +749,30 @@ or in its clone, the old samples measure nothing the person is deciding. So does
 for another term, since payments over different terms do not compare. The decision sentence names
 the check's term.
 
-**The fold.** "למה המספרים האלה" is open when the card first renders and the person may close it.
-It holds a table of total cost today and the range across history for each listed option, and
-the assumptions. A range reads "108,763 עד 119,225 ₪", with the word rather than a dash, which
-beside a number reads as a minus sign. The heading of the range column carries a hint on hover:
-a range may start under the total today, because today's figure assumes the index rises 2% a year
-and prime stays where it is, while some past periods had a smaller rise or a falling prime.
+**A rolling check's card** (`buildRollingCard` of `check/card.ts`, `RollingRecommendationCard`) is
+built from the same pieces around the plan's two loans. The decision states what is borrowed in all
+and until when, then the whole plan in one sentence ("רגילה 60,000 ₪ ועוד בלון 40,000 ₪. אחרי מכירת
+הרכב ב-90,000 ₪ נשארים בידך 50,000 ₪, ההון העצמי איתו התחלת."), then the two payments together
+("ביחד: 1,582 ₪ בחודש."), saying which part's payment is an example's. The ceiling is tested against
+that sum, as the card states it in whole shekels, so no option is marked red alone. The options
+stand under a heading per part ("הלוואה רגילה · 60,000 ₪", "הלוואת בלון · 40,000 ₪"), labelled and
+colored among their own part's options, with that part's offers awaiting their lender. While the
+card holds examples alone, "הצעד הבא" says which two offers to ask lenders for. The fold ends in a
+bold row, "שתי המועדפות יחד", with the total of the two preferred offers, once each part has one.
+The page drops the recommendation as soon as an offer it names is removed and when the plan changes,
+and shows the next one when it arrives. In the conversation, the words "תכנית", "בכרטיס", "ההמלצה
+שלי" and "בסך הכול" lead to the decision, and a recommended lender's name to its offer. The opening
+reply's sentence "בכרטיס מופיע מה לבקש מהגורמים המממנים" leads to "הצעד הבא" while the card shows
+it, and to the decision afterwards. A status names the part that has no offer yet.
+
+**The fold.** "למה המספרים האלה" is open when the card first renders and the person may close it. It
+holds a table of total cost today and the range across history for each listed option, and the
+assumptions. A row names a real offer's lender and date, and a pension fund's example by the terms
+it follows; an example at the banks' average has its "דוגמא" chip and track line alone. A range
+reads "108,763 עד 119,225 ₪", with the word rather than a dash, which beside a number reads as a
+minus sign. The heading of the range column carries a hint on hover: a range may start under the
+total today, because today's figure assumes the index rises 2% a year and prime stays where it is,
+while some past periods had a smaller rise or a falling prime.
 A total today far above the cheapest one is colored, with the gap in words in its hint
 (`totalGapsOf` of `check/card.ts`): purple past 2.5% and red past 5%.
 Each total today is an underlined link to that option's repayment schedule: a
@@ -757,11 +818,11 @@ recommendation: it removes the "דוגמאות" chip, and the card lists it by l
 loan, "<lender>: ממתינה לתשובה על סכום ההלוואה, לא נכללת בהשוואה". A check whose only offers await
 shows, in place of a recommendation, "ההמלצה תופיע אחרי קבלת התשובה מהגורם המממן."
 
-The checks list's answer gives each check in the shape of its kind (`api/types.ts`: a new check,
-a loan's check, a track's check and a mortgage folder, told apart by `kind`), so a part only one
-kind has, a folder's totals or a track's line, exists only on that kind's type. One function of
-the list (`partsOf` in `shell/ChecksList.tsx`) picks what a check's item holds from its kind, and
-the rest of the item is the same for every kind.
+The checks list's answer gives each check in the shape of its kind (`api/types.ts`: a new check, a
+loan's check, a track's check, a rolling check and a mortgage folder, told apart by `kind`), so a
+part only one kind has, a folder's totals or a track's line, exists only on that kind's type. One
+function of the list (`partsOf` in `shell/ChecksList.tsx`) picks what a check's item holds from its
+kind, and the rest of the item is the same for every kind.
 
 In the checks list (`shell/ChecksList.tsx`), a check the person has written to has its dates under
 its card, in the small grey type of the chat's times (`datesText` of `shell/copy.ts`): the day of
@@ -780,9 +841,10 @@ goes with the last one.
 
 The list titles each check by its loan, "<goal> · הלוואה רגילה · <amount> ₪", or "הלוואה רגילה ·
 <amount> ₪" for a loan with no goal (or with "אחר" or "כללי", which a check opened while the card
-asked for a goal may hold), "משכנתא · מסלול · <amount> ₪" for a mortgage check, "משכנתא · <bank>"
-for a mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`),
-and "בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
+asked for a goal may hold), the same with "הלוואה מתגלגלת" and what its two loans borrow together
+for a rolling check, "משכנתא · מסלול · <amount> ₪" for a mortgage check, "משכנתא · <bank>" for a
+mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`), and
+"בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
 "דוגמא" chip when that recommendation names only examples, whether it holds a ceiling or the person
 told a figure, and whether it is archived, so a turn can change it. The page loads it on start and
 after it creates a check. It refetches it when a turn this page started has ended, and after a
@@ -810,19 +872,20 @@ duplicate icon, which clones the check beside it, and when live an archive icon.
 stand under its card, at the far end of the line that holds its dates, so the card has the list's
 whole width. A mortgage folder has the archive icon from the moment it is made, and neither it nor a
 track loaded in one has the duplicate icon: a copy of a folder would hold none of its tracks, and a
-track's terms come from the bank. A live check not yet started, which shows only its opening card
-and holds no finances, has neither, since it has nothing to copy or keep; it has a cancel icon
-("ביטול הבדיקה החדשה") that deletes it at once through `DELETE /api/checks/<id>`, unless it is the
-person's only check, and while one exists the plus icon at the far end of the heading's row, which
-opens a new check, is disabled, since that check is already a new one, so unused checks do not pile
-up. The list does not wait for its next load to show either change: a new check is listed and opened
-when its creation answers, and a cancelled one leaves the list at the click. One creation runs at a
-time, and the plus icon is disabled until the one it started is listed. An entry shows its loan as
-its title and, once confirmed, its term on a second line. A clone, from the icon or the clone offer,
-adds a handoff note to the source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to
-the copy; the source stays open. The clone offer's choice sends the copy its first line with the
-request that brought the offer ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that
-request rather than reading it back from the copied conversation.
+track's terms come from the bank. A rolling check has none either, since the server clones none. A
+live check not yet started, which shows only its opening card and holds no finances, has neither,
+since it has nothing to copy or keep; it has a cancel icon ("ביטול הבדיקה החדשה") that deletes it at
+once through `DELETE /api/checks/<id>`, unless it is the person's only check, and while one exists
+the plus icon at the far end of the heading's row, which opens a new check, is disabled, since that
+check is already a new one, so unused checks do not pile up. The list does not wait for its next
+load to show either change: a new check is listed and opened when its creation answers, and a
+cancelled one leaves the list at the click. One creation runs at a time, and the plus icon is
+disabled until the one it started is listed. An entry shows its loan as its title and, once
+confirmed, its term on a second line. A clone, from the icon or the clone offer, adds a handoff note
+to the source's conversation ("הבדיקה שוכפלה לבדיקה נפרדת.") with a button to the copy; the source
+stays open. The clone offer's choice sends the copy its first line with the request that brought the
+offer ("לשכפל ולבדוק בנפרד: ננסה עם 24"), so the copy carries out that request rather than reading
+it back from the copied conversation.
 
 A mortgage folder lists the checks of the tracks loaded in it under it (the `folder_id` the checks
 list gives each), set in from it and joined by a line, in the order of their `position`, which the
@@ -949,10 +1012,13 @@ first pinned check in its place. Archived checks follow the live ones in a group
 folded until the person opens it. The group's heading counts them from the load's `archived_count`,
 and its items are fetched when it first unfolds, when the check the address names is not a live one,
 or when the person has no live check. An archived check is read-only, with a note closing its
-conversation. Archiving the open check opens the newest live check in its place, or a new check when
-none is left, so the open check is never one hidden in the folded group. An archived check has a
-restore icon. A check the person has used is never deleted from the page, since its events feed the
-dashboard's past days; a check not yet started has no events.
+conversation. An archived check, with a folder's tracks, moves to the group at the click, ahead of
+the server's answer, and the list's loads answered before it are dropped. Archiving the open check
+opens the newest live check in its place at once, or a new check when none is left, so the open
+check is never one hidden in the folded group. A refused archive brings the check back, reopens it
+and says why; a new check opened meanwhile stays, unused, with its cancel icon. An archived check
+has a restore icon. A check the person has used is never deleted from the page, since its events
+feed the dashboard's past days; a check not yet started has no events.
 
 ## Serving
 
