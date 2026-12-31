@@ -1,6 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import type { CheckSummary, ListedTrack, RollingCheckSummary } from '../api/types.ts'
+import type {
+  CheckSummary,
+  ListedTrack,
+  LoanCheckSummary,
+  RollingCheckSummary,
+} from '../api/types.ts'
 import { listedCheck, listedFolder, listedRolling, listedTrack, loan } from '../test/fixtures.ts'
 import { ChecksList, tracksOf } from './ChecksList.tsx'
 import { FINANCES_LINK } from './copy.ts'
@@ -128,4 +133,30 @@ test("a rolling check's row counts its waiting offers and says what its card hol
   const evaluated = within(row(/^אחת .* הצעה נבדקה$/))
   expect(evaluated.getByText('1')).toHaveClass('check-awaiting')
   expect(row(/^שתיים .* המלצה מוכנה$/)).toBeInTheDocument()
+})
+
+test('a taken loan counts its months left, and one fully paid says only that it ended', () => {
+  const now = new Date()
+  const started = (monthsAgo: number) =>
+    new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1).toISOString().slice(0, 10)
+  const taken = (monthsAgo: number) => ({
+    recommendation: {} as LoanCheckSummary['recommendation'],
+    has_finances: true,
+    taken: { lender: 'בנק', started_on: started(monthsAgo), term_months: 12 },
+  })
+  renderList([
+    listedCheck('running', AT, { ...taken(2), loan: { ...loan, purpose: 'רצה' } }),
+    listedCheck('ended', AT, { ...taken(30), loan: { ...loan, purpose: 'תמה' } }),
+  ])
+
+  const running = within(row(/^רצה /).closest('li')!)
+  expect(running.getByText('הלוואה נלקחה')).toHaveClass('chip-taken')
+  expect(running.getByText(/^נותרו/)).toBeInTheDocument()
+  expect(running.getByRole('button', { name: FINANCES_LINK })).toBeInTheDocument()
+
+  const ended = within(row(/^תמה /).closest('li')!)
+  expect(ended.getByText('הלוואה הסתיימה')).toHaveClass('chip-taken')
+  expect(ended.getByText('הלוואה הסתיימה').querySelectorAll('.icon')).toHaveLength(2)
+  expect(ended.queryByText(/נותרו/)).not.toBeInTheDocument()
+  expect(ended.queryByRole('button', { name: FINANCES_LINK })).not.toBeInTheDocument()
 })

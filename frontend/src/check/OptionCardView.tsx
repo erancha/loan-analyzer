@@ -109,11 +109,12 @@ interface Props {
 }
 
 /** The solid green chip that marks the loan the person took, on its card and in the checks
- * list. */
-export function TakenChip({ text }: { text: string }) {
+ * list, where a loan whose every payment fell due has a second check mark. */
+export function TakenChip({ text, ended = false }: { text: string; ended?: boolean }) {
   return (
     <span className="chip chip-taken">
       <Icon name="check" />
+      {ended && <Icon name="check" />}
       {text}
     </span>
   )

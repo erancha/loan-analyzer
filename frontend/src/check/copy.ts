@@ -461,6 +461,8 @@ export const TAKEN_BACK = 'ההלוואה סומנה כלא נלקחה. הבדי
 export const TAKEN_TITLE = 'ההלוואה שלי'
 export const CHIP_TAKEN = 'נלקחה'
 export const CHIP_TAKEN_LISTED = 'הלוואה נלקחה'
+/** In the checks list, once every payment of the taken loan fell due. */
+export const CHIP_ENDED_LISTED = 'הלוואה הסתיימה'
 export const LABEL_NOT_CHOSEN = 'לא נבחרה'
 export const TAKEN_WITHDRAW = 'ביטול הסימון "נלקחה": חזרה להשוואה'
 export const TAKEN_OTHERS_NOTE = 'ההצעות האחרות נשארות כפי שהיו, ואי אפשר עוד לבחור בהן:'

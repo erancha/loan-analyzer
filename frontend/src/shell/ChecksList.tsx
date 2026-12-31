@@ -7,7 +7,12 @@ import type {
   NewCheckSummary,
   TrackCheckSummary,
 } from '../api/types.ts'
-import { CHIP_EXAMPLE, CHIP_TAKEN_LISTED, listedTitle } from '../check/copy.ts'
+import {
+  CHIP_ENDED_LISTED,
+  CHIP_EXAMPLE,
+  CHIP_TAKEN_LISTED,
+  listedTitle,
+} from '../check/copy.ts'
 import { TakenChip } from '../check/OptionCardView.tsx'
 import { withValues } from '../check/emphasis.tsx'
 import {
@@ -32,6 +37,7 @@ import {
   showMoreChecks,
   showTracks,
   borrowingLines,
+  takenMonthsLeft,
   TRACK_ENDS,
   FOLDER_OWED_HINT,
   FOLDER_REPAID_HINT,
@@ -85,6 +91,11 @@ export function AwaitingCount({
  * new check, which a loan's check, a track and a mortgage folder are before any message. */
 function holdsWork(check: CheckSummary): boolean {
   return check.kind !== 'new' || check.messages !== null
+}
+
+/** Whether the check holds a loan its person took whose every payment fell due. */
+function takenEnded(check: NewCheckSummary | BorrowingSummary): boolean {
+  return check.kind === 'loan' && check.taken !== null && takenMonthsLeft(check.taken) === 0
 }
 
 /** A live check with no work and no finances: it shows the opening card and holds nothing. */
@@ -333,12 +344,14 @@ export function ChecksList({
   )
 
   /** The row of a check's months and of the link that shows its finances line; term is what the
-   * row says of the months, null before the person confirmed any. */
+   * row says of the months, null before the person confirmed any. A taken loan whose every
+   * payment fell due has no row: its chip says it ended, and its ceiling bounds nothing more. */
   const termRow = (
     check: NewCheckSummary | BorrowingSummary,
     id: (part: string) => string,
     term: string | null,
   ) => {
+    if (takenEnded(check)) return null
     const financesLink = check.has_finances && !(financesLocked && check.id === selectedId)
     if (term === null && !financesLink) return null
     return (
@@ -364,14 +377,18 @@ export function ChecksList({
   }
 
   /** The chip of a live check that holds a recommendation, and nothing for any other: the taken
-   * chip once the person confirmed the loan they took. A rolling check's always names a real
-   * offer. */
+   * chip once the person confirmed the loan they took, which says the loan ended once every
+   * payment fell due. A rolling check's always names a real offer. */
   const chips = (check: BorrowingSummary, id: (part: string) => string) =>
     check.recommendation !== null &&
     !check.archived && (
       <span id={id('chips')} className="check-chips">
         {check.kind === 'loan' && check.taken !== null ? (
-          <TakenChip text={CHIP_TAKEN_LISTED} />
+          takenEnded(check) ? (
+            <TakenChip text={CHIP_ENDED_LISTED} ended />
+          ) : (
+            <TakenChip text={CHIP_TAKEN_LISTED} />
+          )
         ) : check.kind !== 'rolling' && check.recommends_examples_only ? (
           <span className="chip chip-example">{CHIP_EXAMPLE}</span>
         ) : (

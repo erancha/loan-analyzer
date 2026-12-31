@@ -909,8 +909,10 @@ for a rolling check, "משכנתא · מסלול · <amount> ₪" for a mortgage
 mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`), and
 "בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
 "דוגמא" chip when that recommendation names only examples, or, once the person confirmed the loan
-they took, the solid chip "הלוואה נלקחה" with "נותרו N חודשים" in place of the term, whether it
-holds a ceiling or the person told a figure, and whether it is archived, so a turn can change it.
+they took, the solid chip "הלוואה נלקחה" with "נותרו N חודשים" in place of the term, or, once
+every payment fell due, the chip "הלוואה הסתיימה" under two check marks with no months row,
+whether it holds a ceiling or the person told a figure, and whether it is archived, so a turn can
+change it.
 The page loads it on start and after it creates a check. It refetches it when a turn this page
 started has ended, and after a finances save. The reducer counts a turn end when a running turn goes
 idle. The page records that count when a send is accepted and refetches once when the count passes
