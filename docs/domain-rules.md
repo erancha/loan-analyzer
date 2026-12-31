@@ -225,7 +225,11 @@ call, and the first recommendation's message shows the person the calculation.
 ### Fits the ceiling
 
 An option fits a ceiling when its highest recurring payment in today's calculation is at or below
-the ceiling itself: there is no safety margin. Today's calculation is at today's rates, with the
+the ceiling itself: there is no safety margin. The payment and the ceiling are compared in whole
+shekels, each rounded half up as every text states them (`within_ceiling`): 1,581.76 ₪ fits a
+ceiling of 1,581.50 ₪, both stated as 1,582 ₪, and passes one of 1,581.49 ₪ by 1 ₪. The agent, the
+page and the engine's searches for a term and for a loan's size all compare this way. Today's
+calculation is at today's rates, with the
 inflation it assumes for a linked track, whose payment therefore rises in it. A balloon is paid
 once at the end, so it is not counted: a balloon on the whole principal fits by its interest
 payment. A grace option fits by its highest recurring payment too, which falls after the grace
@@ -614,9 +618,8 @@ example of a part with none lends its payment and total to the pair and is never
 - Without a ceiling, the pair cheapest in total.
 - With one, the cheapest in total of the pairs whose two highest recurring payments in today's
   calculation, summed, are at or below it. The ceiling is on the sum and decides no term. The sum
-  and the ceiling are compared in whole shekels, each rounded half up as every text states them
-  (`within_ceiling_together`): 1,581.76 ₪ fits a ceiling of 1,581.50 ₪, both stated as 1,582 ₪, and
-  passes one of 1,581.49 ₪ by 1 ₪. A loan's payment is compared with its ceiling to the agora.
+  and the ceiling are compared in whole shekels, as an option's payment is
+  ([Fits the ceiling](#fits-the-ceiling), `within_ceiling_together`).
 - When no pair fits, the pair with the lowest payments together. The gap is stated, with what the
   person may change and no figure suggested: 60,000 ₪ at a fixed 5% and a balloon of 40,000 ₪ at a
   fixed 6% pay 1,382 and 200 ₪ over 48 months, 82 ₪ above a ceiling of 1,500 ₪.

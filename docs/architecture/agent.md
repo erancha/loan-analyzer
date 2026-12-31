@@ -377,8 +377,8 @@ nothing sizes it. Its rule:
   the term prices an open offer at it, and saving a real offer removes the examples;
 - the preferred option is the cheapest in total paid among those whose highest recurring
   payment in today's calculation fits the ceiling, or among all of them without a ceiling.
-  Fits means at or below the full ceiling, with no safety margin, and each option is judged on
-  its own. A balloon is paid once at the end, so it is not a recurring payment;
+  Fits means at or below the full ceiling in whole shekels, with no safety margin, and each
+  option is judged on its own. A balloon is paid once at the end, so it is not a recurring payment;
 - the alternative is the next cheapest by the same rule, when there is one;
 - when the person chose an option, `choose_option` recommends it with their words, and the rule
   keeps it while it stays among those options and fits the ceiling.

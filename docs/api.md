@@ -275,8 +275,9 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   ([domain rules](domain-rules.md#a-planned-mortgage)).
 - `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which the highest
   payment of both unlinked suggested tracks in today's calculation is at or below a ceiling, or
-  with `any_track` that of at least one; null when none is. With `mortgage` the search runs up
-  to 360 months.
+  with `any_track` that of at least one; null when none is. The payment and the ceiling are
+  compared in whole shekels ([domain rules](domain-rules.md#fits-the-ceiling)). With `mortgage`
+  the search runs up to 360 months.
 - `shortest_comfortable_offer_term` — the same search for one real offer, up to the longest term it
   allows, which it answers, marked as not fitting, when no term fits.
 - `largest_comfortable_loan` — the largest loan, in whole thousands of shekels, on which at least

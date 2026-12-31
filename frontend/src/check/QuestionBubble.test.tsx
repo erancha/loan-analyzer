@@ -1047,6 +1047,30 @@ it('choosing a near miss today confirms it with its payment as the ceiling', asy
   })
 })
 
+it('a term above the ceiling by less than shows in whole shekels is no near miss', () => {
+  // The shortest term's payment is 1,921.68, and its worst past payment 2,100.93.
+  const within = { ...termsQuestion, payment_ceiling: '2100.50' } as const
+  const { container } = render(
+    <QuestionBubble
+      marketRates={MARKET_RATES}
+      termRange={LOAN_TERMS}
+      checkTerm={null}
+      entry={entryFor(within)}
+      live
+      finances={null}
+      ceiling="2100.50"
+      ceilingFormula={null}
+      onAnswer={vi.fn()}
+      onSkip={vi.fn()}
+      onNoOffer={null}
+      onDescribeOffer={vi.fn()}
+      onOfferDraft={vi.fn()}
+      onClone={vi.fn()}
+    />,
+  )
+  expect(container.querySelector('.chip-amber')).toBeNull()
+})
+
 it('an answered terms card keeps its table without the buttons', () => {
   renderTerms(false)
   expect(screen.getAllByRole('row')).toHaveLength(4)

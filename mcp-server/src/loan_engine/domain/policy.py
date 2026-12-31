@@ -20,7 +20,7 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from loan_engine.domain.assumptions import (
@@ -284,10 +284,11 @@ def largest_comfortable_loan(
         return min(_peak_payments(tracks, history))
 
     # A lender track carries no fee, so its payment grows in proportion to the principal and
-    # the peak at MIN_PRINCIPAL places the answer; the loop absorbs the rounding of payments.
+    # the peak at MIN_PRINCIPAL places the answer; the loop absorbs the rounding of payments. It
+    # starts a step above, since a payment that passes the ceiling by less than half a shekel fits.
     proportional = MIN_PRINCIPAL * payment_ceiling / best_peak(Decimal(MIN_PRINCIPAL))
-    loan = min(proportional // LOAN_STEP * LOAN_STEP, Decimal(MAX_PRINCIPAL))
-    while loan >= MIN_PRINCIPAL and best_peak(loan) > payment_ceiling:
+    loan = min((proportional // LOAN_STEP + 1) * LOAN_STEP, Decimal(MAX_PRINCIPAL))
+    while loan >= MIN_PRINCIPAL and not _fits(best_peak(loan), payment_ceiling):
         loan -= LOAN_STEP
     return loan if loan >= MIN_PRINCIPAL else None
 
@@ -312,8 +313,15 @@ def _offer_at(offer: Track) -> Callable[[int], list[Track]]:
 def _within_ceiling(
     payment_ceiling: Decimal, history: MarketHistory, *, any_track: bool
 ) -> Callable[[list[Track]], bool]:
-    fits = min if any_track else max
-    return lambda tracks: fits(_peak_payments(tracks, history)) <= payment_ceiling
+    decisive = min if any_track else max
+    return lambda tracks: _fits(decisive(_peak_payments(tracks, history)), payment_ceiling)
+
+
+def _fits(payment: Decimal, payment_ceiling: Decimal) -> bool:
+    """Whether a payment fits a ceiling. Both are compared in whole shekels, as a person reads
+    them, so a payment is never above a ceiling stated as the same figure."""
+    whole = Decimal(1)
+    return payment.quantize(whole, ROUND_HALF_UP) <= payment_ceiling.quantize(whole, ROUND_HALF_UP)
 
 
 def _first_payments_below(

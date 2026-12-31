@@ -1203,24 +1203,18 @@ export interface CeilingAlert {
   afterId: string | null
 }
 
-/** The payment a recommendation was checked by, with the ceiling and when the payment is above it:
- * the preferred option's highest payment today, or a rolling check's two payments together, which
- * are compared in whole shekels. */
-function paymentChecked(state: CheckState): {
-  payment: string
-  ceiling: string | null
-  passes: (payment: string, ceiling: string) => boolean
-} | null {
+/** The payment a recommendation was checked by, with its ceiling: the preferred option's highest
+ * payment today, or a rolling check's two payments together. */
+function paymentChecked(state: CheckState): { payment: string; ceiling: string | null } | null {
   const { recommendation, rollingRecommendation: rolling } = state
   if (rolling !== null) {
     const { payment_together: payment, payment_ceiling: ceiling } = rolling
-    return { payment, ceiling, passes: exceedsInShekels }
+    return { payment, ceiling }
   }
   if (recommendation === null) return null
   return {
     payment: recommendation.preferred.figures.peak_payment,
     ceiling: recommendation.payment_ceiling,
-    passes: exceeds,
   }
 }
 
@@ -1233,8 +1227,8 @@ export function ceilingAlert(state: CheckState): CeilingAlert | null {
   const { recommendationAt } = state
   const checked = paymentChecked(state)
   if (checked === null || recommendationAt === null) return null
-  const { payment, ceiling, passes } = checked
-  if (ceiling === null || !passes(payment, ceiling)) return null
+  const { payment, ceiling } = checked
+  if (ceiling === null || !exceedsInShekels(payment, ceiling)) return null
   return {
     text: aboveCeilingText(payment, ceiling),
     afterId: settledIdBefore(state, recommendationAt),

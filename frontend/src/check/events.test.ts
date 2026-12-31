@@ -142,6 +142,19 @@ test('a new recommendation clears optionsSinceRecommendation', () => {
   expect(state.optionsSinceRecommendation).toEqual([])
 })
 
+test('a recommendation above its ceiling by less than shows in whole shekels is not alerted', () => {
+  // The preferred option's payment is 904.08.
+  const checkedAt = (payment_ceiling: string): CheckEvent => ({
+    ...recommendationPrime,
+    seq: 2,
+    data: { ...recommendationPrime.data, payment_ceiling },
+  })
+  expect(ceilingAlert(play([userMessage(1, '904'), checkedAt('904')]))).toBeNull()
+  expect(ceilingAlert(play([userMessage(1, '903'), checkedAt('903')]))).toMatchObject({
+    text: 'מעל התקרה שלך: 904 ₪ מול 903 ₪',
+  })
+})
+
 test('a recommendation above its ceiling is alerted under the entry before it', () => {
   const above: CheckEvent = {
     ...recommendationPrime,

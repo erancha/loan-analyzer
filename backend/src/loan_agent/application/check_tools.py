@@ -124,6 +124,7 @@ from loan_agent.domain.models import (
     quote_covers,
     shekels,
     whole_balloon,
+    within_ceiling,
 )
 from loan_agent.ports.engine import (
     EngineError,
@@ -3320,7 +3321,7 @@ class CheckTools(OfferTools):
             from_term_months=from_term,
             first_payment=figures.lasting_payment,
             peak_payment=peak,
-            above=peak - ceiling if peak > ceiling else None,
+            above=None if within_ceiling(figures.peak_payment, ceiling) else peak - ceiling,
             saving=(preferred.summary.total_paid - figures.total_paid).quantize(Decimal(1)),
         )
 
@@ -3392,7 +3393,7 @@ class CheckTools(OfferTools):
                 f"the {track['rate_kind']} track, with a highest monthly payment of "
                 f"{figures.peak_payment},"
                 for track, figures in await self._lender_examples(loan, term)
-                if figures.peak_payment <= ceiling
+                if within_ceiling(figures.peak_payment, ceiling)
             ]
             assert tracks, "the engine's term search found a term at which a lender example fits"
             return (
@@ -3890,7 +3891,7 @@ def _fits(option: Option, ceiling: Decimal) -> bool:
     """Whether the option's highest payment in today's calculation stays within the ceiling.
     The worst period of history informs the person and decides nothing. A balloon is paid once at
     the end, so the test reads the recurring payment only."""
-    return option.summary.peak_payment <= ceiling
+    return within_ceiling(option.summary.peak_payment, ceiling)
 
 
 # The person reads Hebrew only, while the instructions and the tools' results the model reads name

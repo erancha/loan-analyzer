@@ -12,6 +12,7 @@ import type {
 } from '../api/types.ts'
 import {
   exceeds,
+  exceedsInShekels,
   formatAmount,
   formatShekels,
   normaliseMoneyInput,
@@ -468,11 +469,13 @@ function TermsBubble({ entry, live, onAnswer, question }: Props & { question: Te
 
   // A shorter term passes the ceiling today only by the near miss the comparison lets in.
   function aboveToday(row: TermRow): boolean {
-    return ceiling !== null && exceeds(row.peak_payment, ceiling)
+    return ceiling !== null && exceedsInShekels(row.peak_payment, ceiling)
   }
 
   function aboveInTheWorstPeriod(row: TermRow): boolean {
-    return ceiling !== null && row.worst_payment !== null && exceeds(row.worst_payment, ceiling)
+    return (
+      ceiling !== null && row.worst_payment !== null && exceedsInShekels(row.worst_payment, ceiling)
+    )
   }
 
   async function choose(row: TermRow) {

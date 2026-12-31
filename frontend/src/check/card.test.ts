@@ -729,6 +729,20 @@ test('a recommendation above the ceiling shows both payments', () => {
   expect(card.checkNote).toBe('מעל התקרה שלך: 904 ₪ מול 900 ₪')
 })
 
+test('a payment above the ceiling by less than shows in whole shekels is within it', () => {
+  const ceilingOf = (payment_ceiling: string): CheckEvent => ({
+    ...ceilingSet,
+    seq: 7,
+    data: { ...ceilingSet.data, payment_ceiling },
+  })
+  const cardAt = (ceiling: string) =>
+    buildCard(stateOf(optionPrime36, optionFixed36, recommendationPrime, ceilingOf(ceiling)))
+  // The preferred option's payment is 904.08 and the other's 907.42.
+  expect(cardAt('904')).toMatchObject({ check: 'fits', checkNote: null })
+  expect(cardAt('907').recommended.map((o) => o.aboveCeiling)).toEqual([null, null])
+  expect(cardAt('903').checkNote).toBe('מעל התקרה שלך: 904 ₪ מול 903 ₪')
+})
+
 test('an option whose payment today passes the ceiling is marked, whatever its worst period', () => {
   const between: CheckEvent = {
     ...ceilingSet,

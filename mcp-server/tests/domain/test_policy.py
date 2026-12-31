@@ -114,6 +114,30 @@ def test_the_shortest_term_keeps_todays_highest_payment_within_the_ceiling() -> 
     assert _peak(Decimal(31000), term - 6, rising) > ceiling
 
 
+def test_a_term_fits_a_ceiling_its_payment_passes_by_less_than_shows_in_whole_shekels() -> None:
+    principal = Decimal(31000)
+    term, peak = next(
+        (term, peak)
+        for term in range(12, MAX_TERM + 1, 6)
+        if 0 < (peak := _peak(principal, term, FLAT)) % 1 < Decimal("0.5")
+    )
+
+    assert shortest_comfortable_term(principal, peak // 1, FLAT) == term
+
+
+def test_a_loan_fits_a_ceiling_its_payment_passes_by_less_than_shows_in_whole_shekels() -> None:
+    def lowest_peak(loan: Decimal) -> Decimal:
+        return min(simulate(t, FLAT).base.max_payment for t in lender_tracks(loan, 60, FLAT))
+
+    loan, peak = next(
+        (loan, peak)
+        for thousands in range(20, 200)
+        if 0 < (peak := lowest_peak(loan := Decimal(thousands * LOAN_STEP))) % 1 < Decimal("0.5")
+    )
+
+    assert largest_comfortable_loan(peak // 1, 60, FLAT) == loan
+
+
 def test_any_track_takes_the_first_term_where_one_track_fits() -> None:
     # Prime has risen since the month of the published average, so the prime track costs more
     # today than the fixed one.

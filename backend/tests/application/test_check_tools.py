@@ -80,6 +80,7 @@ from loan_agent.application.check_tools import (
     _compared_terms,
     _comparison,
     _money_figures,
+    fitting_options,
     is_mortgage,
     scenario_offer_next,
     summary,
@@ -1643,6 +1644,18 @@ async def test_an_offer_with_a_fixed_term_is_not_offered_a_shorter_one(world: Wo
 
     assert "offer_term" not in [name for name, _ in world.engine.calls]
     assert "next_step" not in result
+
+
+def test_an_option_fits_a_ceiling_it_passes_by_less_than_shows_in_whole_shekels() -> None:
+    def option(peak_payment: str) -> Option:
+        figures = replace(PRIME_SIMULATION.figures, peak_payment=Decimal(peak_payment))
+        return Option(
+            "o1", CHECK, {"tracks": [PRIME_TRACK]}, "offer", None, None, None, figures, NOW
+        )
+
+    within, above = option("1582.30"), option("1582.50")
+
+    assert fitting_options([within, above], Decimal(1582)) == [within]
 
 
 def test_the_model_reads_figures_up_to_a_rate_change_only_for_a_rate_that_changes() -> None:

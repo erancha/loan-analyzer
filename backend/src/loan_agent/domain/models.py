@@ -756,11 +756,16 @@ def shekels(amount: Decimal) -> Decimal:
     return amount.quantize(Decimal(1), ROUND_HALF_UP)
 
 
+def within_ceiling(payment: Decimal, ceiling: Decimal) -> bool:
+    """Whether a payment fits a ceiling. Both are compared in whole shekels, as the person reads
+    them, so a payment is never above a ceiling stated as the same figure."""
+    return shekels(payment) <= shekels(ceiling)
+
+
 def within_ceiling_together(payment_together: Decimal, ceiling: Decimal | None) -> bool:
     """Whether the two payments of a rolling check, summed, fit its ceiling; every sum does when
-    there is no ceiling. Both are compared in whole shekels, as the person reads them, so the sum is
-    never above a ceiling stated as the same figure."""
-    return ceiling is None or shekels(payment_together) <= shekels(ceiling)
+    there is no ceiling."""
+    return ceiling is None or within_ceiling(payment_together, ceiling)
 
 
 @dataclass(frozen=True)

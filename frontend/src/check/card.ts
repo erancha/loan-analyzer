@@ -413,7 +413,9 @@ function pricedCard(
     isExample: option.source === 'example',
     ...paymentOf(option.option_id, option.figures, track),
     aboveCeiling:
-      ceiling !== null && exceeds(lasting, ceiling) ? aboveCeilingText(lasting, ceiling) : null,
+      ceiling !== null && exceedsInShekels(lasting, ceiling)
+        ? aboveCeilingText(lasting, ceiling)
+        : null,
     worst: worstOf(option, track),
     noWorstCase:
       track.mortgage === true && (track.rate_kind === 'prime' || track.cpi_linked)
@@ -485,15 +487,14 @@ function othersTitle(state: CheckState, ids: string[]): string {
     : OTHERS_TITLE.further
 }
 
-/** Tests a payment against the ceiling the check holds now. testedAgainst is the ceiling the
- * recommendation was made with, null for none; passes says when the payment is above. */
+/** Tests a payment against the ceiling the check holds now, in whole shekels. testedAgainst is the
+ * ceiling the recommendation was made with, null for none. */
 function checkOf(
   state: CheckState,
   payment: string,
   testedAgainst: string | null,
-  passes: (payment: string, ceiling: string) => boolean = exceeds,
 ): Pick<CardModel, 'check' | 'checkNote'> {
-  if (state.ceiling !== null && passes(payment, state.ceiling.amount)) {
+  if (state.ceiling !== null && exceedsInShekels(payment, state.ceiling.amount)) {
     return { check: 'above', checkNote: aboveCeilingText(payment, state.ceiling.amount) }
   }
   if (testedAgainst !== null) return { check: 'fits', checkNote: null }
@@ -740,9 +741,9 @@ function rollingCheckOf(
   if (payment === null) return { check: 'unchecked', checkNote: null }
   const recommendation = state.rollingRecommendation
   if (recommendation !== null) {
-    return checkOf(state, payment, recommendation.payment_ceiling, exceedsInShekels)
+    return checkOf(state, payment, recommendation.payment_ceiling)
   }
-  const checked = checkOf(state, payment, null, exceedsInShekels)
+  const checked = checkOf(state, payment, null)
   return checked.check === 'above' ? checked : { check: 'unchecked', checkNote: null }
 }
 
