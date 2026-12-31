@@ -1814,6 +1814,11 @@ button.primary.looks-disabled,
   color: var(--gap-large);
 }
 
+/* An option's total on today's terms, the figure the table is read for. */
+.fold .totals tbody td:first-of-type {
+  font-weight: 700;
+}
+
 /* The two preferred offers of a rolling check together, the last row of its card's table. */
 .totals-together :is(th, td) {
   font-weight: 700;
@@ -3263,18 +3268,18 @@ button.checks-new:disabled {
   margin-inline-start: 12px;
 }
 
-/* The end of the replay: a card at the bottom of the window, in the start panel's look, so the
-   recommendation and the gain's popup above it stay in view. Its close button sits in the
-   corner. On a phone it sits in the page instead (.demo-ended-place). */
+/* The end of the replay: a card in the window's bottom corner on the side of the checks list, in
+   the start panel's look, so the last reply, the recommendation and the gain's popup stay in
+   view. Its close button sits in the corner. On a phone it sits in the page instead
+   (.demo-ended-place). */
 .demo-ended {
   position: fixed;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  left: 50%;
+  inset-inline-start: 12px;
   z-index: 30;
   box-sizing: border-box;
   width: min(var(--form-card-width), calc(100vw - 24px));
   padding: 12px 14px;
-  transform: translateX(-50%);
   background: var(--demo-panel);
   border: 1px solid var(--demo-panel-line);
   border-radius: 12px;
@@ -3289,7 +3294,6 @@ button.checks-new:disabled {
   position: static;
   width: min(var(--form-card-width), 100%);
   margin: 12px auto;
-  transform: none;
 }
 
 .demo-ended p {

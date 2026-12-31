@@ -166,9 +166,10 @@ and the total paid, and how the offer's gap from the averages grows with the ter
 the steps that show it, such as "(צעדים 2–3)", which after five seconds, once the summary has been
 read, restarts the replay at its first step. Under it is the same link, drawn as a full-width
 primary button, "חזרה לעוזר האישי"; its ✕ closes the panel, leaving the replay's last screen in
-view. On a computer it floats at the bottom of the window; on a phone it is a card in the page,
-right under the recommendation, so it covers neither the recommendation nor the gain's popup, and in
-the mortgage demo right under the checks list, whose two rows it compares.
+view. On a computer it floats in the window's bottom corner on the side of the checks list, clear
+of the last reply; on a phone it is a card in the page, right under the recommendation, so it
+covers neither the recommendation nor the gain's popup, and in the mortgage demo right under the
+checks list, whose two rows it compares.
 
 From 900px wide the open check is three columns: the side column (the checks list), the
 conversation, and the recommendation card; a mortgage folder has the first two only. A check that
