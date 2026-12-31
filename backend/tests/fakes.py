@@ -82,6 +82,7 @@ from loan_agent.ports.engine import (
     ProposedTerm,
     ScenarioFigures,
     Simulation,
+    SteppedSchedule,
 )
 from loan_agent.ports.events import MESSAGE_ASSISTANT, MESSAGE_USER
 from loan_agent.ports.repositories import CheckIds, EventTimes, MessageSpan, StoredEvent
@@ -725,7 +726,8 @@ class FakeLoanEngine:
     simulations are answered in order, an EngineError among them raised in its turn; pricing, when
     set, answers every simulation from its loan instead;
     simulate_error, suggest_error, assess_error and market_error, when set, are raised instead;
-    scenarios are answered in order, or scenario_error raised when set; suggest answers the
+    scenarios are answered in order, or scenario_error raised when set; prime_steps are answered
+    in order; suggest answers the
     captured tracks at the principal and term asked for; market_series answers from the captured
     engine result.
     comfortable_terms and largest_loans answer the ceiling searches, None meaning nothing fits;
@@ -744,6 +746,7 @@ class FakeLoanEngine:
     prime_margin: PrimeMargin | None = None
     prime_margin_error: EngineError | None = None
     scenarios: list[ScenarioFigures] = field(default_factory=list)
+    prime_steps: list[SteppedSchedule] = field(default_factory=list)
     scenario_error: EngineError | None = None
     offer_terms: OfferTerm = COMFORTABLE_OFFER_TERM
     offer_term_error: EngineError | None = None
@@ -892,6 +895,12 @@ class FakeLoanEngine:
         if self.scenario_error is not None:
             raise self.scenario_error
         return self.scenarios.pop(0)
+
+    async def simulate_prime_steps(
+        self, loan: Mapping[str, object], steps: Sequence[tuple[int, Decimal]]
+    ) -> SteppedSchedule:
+        self.calls.append(("simulate_prime_steps", {"loan": loan, "steps": list(steps)}))
+        return self.prime_steps.pop(0)
 
     async def market_series(self, months: int) -> MarketSeries:
         self.calls.append(("market_series", {"months": months}))

@@ -13,11 +13,12 @@ from loan_engine.domain.history import (
     MarketHistory,
     NoHistoryWindowError,
     price,
+    price_on_steps,
     rate_today,
     resolved,
     simulate,
 )
-from loan_engine.domain.models import DEFAULT_SCENARIO, Scenario, Track
+from loan_engine.domain.models import DEFAULT_SCENARIO, PrimeStep, Scenario, Track
 from loan_engine.domain.schedule import Schedule, schedule
 
 SPREAD = Decimal("1.0")
@@ -269,6 +270,48 @@ def test_a_falling_prime_scenario_stops_at_the_rate_floor() -> None:
     track = make_track()
     priced = price(track, make_history(["1"] * 6, current="0.5"), Scenario(prime_per_year=-5))
     assert priced.rows[-1].annual_rate == PRIME_MARGIN + SPREAD
+
+
+def step(from_month: int, points: str) -> PrimeStep:
+    return PrimeStep(from_month=from_month, points=Decimal(points))
+
+
+def test_prime_steps_hold_each_change_from_its_month_to_the_loans_end() -> None:
+    track = make_track()
+    priced = price_on_steps(track, make_history(["1"] * 6), [step(5, "-0.25"), step(3, "-0.25")])
+    path = [Decimal("3.25")] * 2 + [Decimal(3)] * 2 + [Decimal("2.75")] * 2
+    assert priced == schedule(track, prime_rates(path), [BASE_MONTHLY_INFLATION] * 6)
+
+
+def test_the_payment_from_a_step_repays_the_balance_left_at_the_new_rate() -> None:
+    track = make_track(principal=Decimal(12000), term_months=12)
+    history = make_history(["1"] * 12)
+
+    priced = price_on_steps(track, history, [step(7, "-0.5")])
+
+    assert priced.rows[:6] == price(track, history, DEFAULT_SCENARIO).rows[:6]
+    # Six payments are left from month 7, at 2.75 + PRIME_MARGIN + SPREAD percent a year.
+    monthly_rate = (Decimal("2.75") + PRIME_MARGIN + SPREAD) / 1200
+    growth = (1 + monthly_rate) ** 6
+    payment = priced.rows[5].balance * monthly_rate / (1 - 1 / growth)
+    assert [row.payment for row in priced.rows[6:11]] == pytest.approx([payment] * 5)
+    assert priced.rows[6].payment == payment
+    assert priced.rows[-1].balance == 0
+
+
+def test_prime_steps_stop_at_the_rate_floor_and_leave_a_fixed_track_as_it_is() -> None:
+    history = make_history(["1"] * 6, current="0.5")
+    falling = price_on_steps(make_track(), history, [step(2, "-5")])
+    assert falling.rows[1].annual_rate == PRIME_MARGIN + SPREAD
+    fixed = make_track(rate_kind="fixed", annual_rate=Decimal(6), prime_spread=None)
+    assert price_on_steps(fixed, history, [step(2, "-5")]) == price(
+        fixed, history, DEFAULT_SCENARIO
+    )
+
+
+def test_a_prime_step_past_the_tracks_last_month_is_refused() -> None:
+    with pytest.raises(ValueError, match="from_month 7"):
+        price_on_steps(make_track(), make_history(["1"] * 6), [step(7, "1")])
 
 
 def test_a_cpi_like_the_last_years_is_its_compounded_yearly_rise_over_them() -> None:

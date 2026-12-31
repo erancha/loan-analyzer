@@ -16,6 +16,8 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   answer_offer_amount: 'שומר את תשובת הגורם המממן',
   choose_option: 'מעדכן את ההמלצה לבחירה שלך',
   report_taken: 'מכין את ההלוואה לאישור',
+  taken_paid: 'מחשב כמה שולם עד היום',
+  taken_if_prime_moves: 'מחשב את ההלוואה בשינוי הפריים',
   compare_terms: 'משווה בין תקופות',
   ask: 'מנסח שאלה',
   ask_term: 'מחשב את מספר החודשים',

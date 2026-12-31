@@ -65,7 +65,8 @@ export function datedNow(events: StoredEvent[], at = STARTED_AT): StoredEvent[] 
 /**
  * The events with a recorded taken loan starting on the 10th that follows the day of at, the
  * next month's on a 10th itself, in the report, its confirmation and every line that states the
- * day. The page counts a taken loan's payments from the day it starts to today, so a loan that
+ * day; a month a line names as MM/YYYY, as the reply about prime moving names each move's, moves
+ * by as many months as the start did. The page counts a taken loan's payments from the day it starts to today, so a loan that
  * started by the day of the recording would stand further along at every later replay than the
  * recorded reply says; one that starts after the replay's day has the whole term left at each.
  */
@@ -83,7 +84,14 @@ function startedOn(events: StoredEvent[], at: string): StoredEvent[] {
       TAKEN_START_DAY,
     ),
   )
-  const restated = (text: string) => text.replaceAll(formatDate(recorded), formatDate(day))
+  const later = monthIndex(day) - monthIndex(recorded)
+  const restated = (text: string) =>
+    text
+      .replaceAll(formatDate(recorded), formatDate(day))
+      .replace(/\b(\d{2})\/(\d{4})\b/g, (_, month: string, year: string) => {
+        const index = Number(year) * 12 + Number(month) - 1 + later
+        return `${String((index % 12) + 1).padStart(2, '0')}/${Math.floor(index / 12)}`
+      })
   return events.map((event): StoredEvent => {
     if (event.type === 'taken.confirmed') {
       return { ...event, data: { ...event.data, started_on: day } }
@@ -99,6 +107,11 @@ function startedOn(events: StoredEvent[], at: string): StoredEvent[] {
     }
     return event
   })
+}
+
+/** A day's month, counted from year 0, to tell how many months one day's is after another's. */
+function monthIndex(isoDay: string): number {
+  return Number(isoDay.slice(0, 4)) * 12 + Number(isoDay.slice(5, 7))
 }
 
 /** What a chat message's send presses: the form around the chat box. */

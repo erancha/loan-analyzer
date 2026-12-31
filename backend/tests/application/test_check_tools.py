@@ -114,6 +114,7 @@ from loan_agent.ports.engine import (
     ProposedTerm,
     ScenarioFigures,
     Simulation,
+    SteppedSchedule,
 )
 from loan_agent.ports.events import (
     CEILING_SET,
@@ -5955,6 +5956,217 @@ async def test_a_confirmation_needs_a_report_and_takes_a_day_ahead(world: World)
     assert (standing.months_left, standing.balance) == (taken.term_months, Decimal(24000))
     with pytest.raises(NoTakenLoanError):
         await world.tools.confirm_taken(date(2026, 10, 1))
+
+
+async def taken_at_prime(world: World, approved: Mapping[str, object]) -> None:
+    """An 80,000 ₪ prime offer taken on 27.8.2026, three payments before the clock's day."""
+    await world.tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
+    await world.tools.save_offer([PRIME_TRACK], lender="Bank")
+    await world.tools.report_taken("option-1", approved, None)
+    await world.tools.confirm_taken(date(2026, 8, 27))
+    world.engine.calls.clear()
+
+
+async def test_what_was_paid_on_a_taken_loan_is_split_from_its_saved_schedule(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {})
+
+    paid = await world.tools.taken_paid(None)
+
+    # The fixture's first three rows: interest 416.67, 409.00 and 401.30, balance 75,563.01
+    # after them, and 10,623.31 of interest over the whole term.
+    assert paid.splitlines() == [
+        "as_of: 2026-10-27",
+        "payments_made: 3 of 48",
+        "principal_paid: 4437",
+        "interest_paid: 1227",
+        "interest_ahead: 9396",
+        "balance: 75563",
+    ]
+    assert world.engine.calls == []
+
+
+async def test_what_will_be_paid_by_a_day_ahead_counts_the_payments_due_by_it(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {})
+
+    paid = await world.tools.taken_paid("2027-08-26")
+
+    # The twelfth payment falls due on 27.7.2027; the thirteenth, a day after the day asked.
+    (track,) = PRIME_SIMULATION.structured["tracks"]
+    rows = track["schedule"][:12]
+    interest = sum(Decimal(row["interest"]) for row in rows)
+    balance = Decimal(rows[-1]["balance"])
+    assert paid.splitlines() == [
+        "as_of: 2027-08-26",
+        "payments_made: 12 of 48",
+        f"principal_paid: {shekels(Decimal(80000) - balance)}",
+        f"interest_paid: {shekels(interest)}",
+        f"interest_ahead: {shekels(Decimal('10623.31') - interest)}",
+        f"balance: {shekels(balance)}",
+    ]
+
+
+async def test_a_split_as_of_a_past_day_or_no_day_at_all_is_refused(world: World) -> None:
+    await taken_at_prime(world, {})
+
+    with pytest.raises(ToolError, match="as_of"):
+        await world.tools.taken_paid("2026-09-30")
+    with pytest.raises(ToolError, match="as_of"):
+        await world.tools.taken_paid("the end of 2027")
+
+
+async def test_a_loan_approved_on_other_terms_is_split_from_the_engines_schedule_of_them(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {"prime_spread": "2.5"})
+    world.engine.simulations = [PRIME_SIMULATION]
+
+    paid = await world.tools.taken_paid(None)
+
+    assert "interest_paid: 1227" in paid.splitlines()
+    (priced,) = [loan for name, loan in world.engine.calls if name == "simulate"]
+    assert cast(Mapping[str, Any], priced)["tracks"][0]["prime_spread"] == "2.5"
+
+
+async def test_a_split_is_refused_once_the_engine_prices_the_approved_loan_otherwise(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {"prime_spread": "2.5"})
+    (track,) = PRIME_SIMULATION.structured["tracks"]
+    moved = [{**row, "balance": str(Decimal(row["balance"]) + 1)} for row in track["schedule"]]
+    world.engine.simulations = [
+        replace(
+            PRIME_SIMULATION,
+            structured={**PRIME_SIMULATION.structured, "tracks": [{**track, "schedule": moved}]},
+        )
+    ]
+
+    with pytest.raises(ToolError, match="rates .* moved"):
+        await world.tools.taken_paid(None)
+
+
+async def test_a_check_with_no_confirmed_taken_loan_has_nothing_paid_to_split(
+    world: World,
+) -> None:
+    await two_offer_tracks(world)
+
+    with pytest.raises(ToolError, match="no taken loan"):
+        await world.tools.taken_paid(None)
+    await world.tools.report_taken("option-1", {}, None)
+    with pytest.raises(ToolError, match="no taken loan"):
+        await world.tools.taken_paid(None)
+
+
+def stepped_from_month(first: int, less: str) -> SteppedSchedule:
+    """The fixture's schedule with every payment from the month first lower by less."""
+    (track,) = PRIME_SIMULATION.structured["tracks"]
+    rows = track["schedule"]
+    lower = Decimal(less)
+    return SteppedSchedule(
+        rate_today=Decimal(rows[0]["annual_rate"]),
+        total_paid=Decimal(track["total_paid"]) - lower * (len(rows) - first + 1),
+        payments=tuple(
+            Decimal(row["payment"]) - (lower if row["month"] >= first else 0) for row in rows
+        ),
+        balances=tuple(Decimal(row["balance"]) + row["month"] for row in rows),
+        rates=tuple(
+            Decimal(row["annual_rate"]) - (Decimal("0.25") if row["month"] >= first else 0)
+            for row in rows
+        ),
+    )
+
+
+PRIME_DROP = [{"from_month": "2027-07", "points": "-0.25"}]
+
+
+async def test_a_taken_loan_is_priced_on_prime_moving_from_the_months_the_person_named(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {})
+    world.engine.prime_steps = [stepped_from_month(12, "10")]
+
+    answer = await world.tools.taken_if_prime_moves(PRIME_DROP, "2027-08-26")
+
+    # The loan's first payment was in 8.2026, so the payment of 7.2027 is its twelfth; the
+    # fixture pays 1,887.99 a month and 10,623.31 of interest, 37 payments are 10 ₪ lower.
+    (track,) = PRIME_SIMULATION.structured["tracks"]
+    balance = Decimal(track["schedule"][11]["balance"])
+    assert answer.splitlines() == [
+        "prime_moves: -0.25 points from 2027-07 (payment 12 of 48)",
+        "payments: from 2027-07 1878 at 6% (1888 on today's terms)",
+        "interest_total: 10253 (10623 on today's terms)",
+        "interest_difference: -370",
+        "total_paid: 90253 (90623 on today's terms)",
+        "as_of: 2027-08-26",
+        f"balance: {shekels(balance + 12)} ({shekels(balance)} on today's terms)",
+    ]
+    (call,) = [asked for name, asked in world.engine.calls if name == "simulate_prime_steps"]
+    asked = cast(Mapping[str, Any], call)
+    assert asked["steps"] == [(12, Decimal("-0.25"))]
+    assert asked["loan"]["tracks"][0]["principal"] == "80000"
+
+
+async def test_several_moves_are_priced_in_month_order_with_no_day_asked(world: World) -> None:
+    await taken_at_prime(world, {})
+    world.engine.prime_steps = [stepped_from_month(12, "10")]
+    moves = [{"from_month": "2028-01", "points": "0.5"}, *PRIME_DROP]
+
+    answer = await world.tools.taken_if_prime_moves(moves, None)
+
+    assert answer.splitlines()[:2] == [
+        (
+            "prime_moves: -0.25 points from 2027-07 (payment 12 of 48), 0.5 points from 2028-01 "
+            "(payment 18 of 48)"
+        ),
+        (
+            "payments: from 2027-07 1878 at 6% (1888 on today's terms), from 2028-01 1878 at 6% "
+            "(1888 on today's terms)"
+        ),
+    ]
+    assert len(answer.splitlines()) == 5
+
+
+async def test_a_prime_move_is_refused_for_a_month_that_is_not_ahead_in_the_loan(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {})
+
+    for month in ("2026-10", "2030-08", "next July"):
+        with pytest.raises(ToolError, match="from_month"):
+            await world.tools.taken_if_prime_moves([{"from_month": month, "points": "1"}], None)
+    with pytest.raises(ToolError, match="steps"):
+        await world.tools.taken_if_prime_moves([], None)
+    assert world.engine.calls == []
+
+
+async def test_prime_moves_are_refused_once_the_engines_rate_today_is_another(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {})
+    world.engine.prime_steps = [replace(stepped_from_month(12, "10"), rate_today=Decimal(6))]
+
+    with pytest.raises(ToolError, match="rates .* moved"):
+        await world.tools.taken_if_prime_moves(PRIME_DROP, None)
+
+
+async def test_prime_moves_are_refused_for_a_fixed_loan_and_with_no_taken_loan(
+    world: World,
+) -> None:
+    with pytest.raises(ToolError, match="no taken loan"):
+        await world.tools.taken_if_prime_moves(PRIME_DROP, None)
+    await world.tools.set_loan(None, "80000")
+    world.engine.simulations = [PRIME_SIMULATION]
+    fixed = {**PRIME_TRACK, "rate_kind": "fixed", "annual_rate": "6.25", "prime_spread": None}
+    await world.tools.save_offer([fixed], lender="Bank")
+    await world.tools.report_taken("option-1", {}, None)
+    await world.tools.confirm_taken(date(2026, 8, 27))
+
+    with pytest.raises(ToolError, match="fixed"):
+        await world.tools.taken_if_prime_moves(PRIME_DROP, None)
 
 
 async def test_a_check_with_a_taken_loan_refuses_changes_and_recommends_no_more(

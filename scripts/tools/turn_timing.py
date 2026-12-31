@@ -521,9 +521,10 @@ def _demo_car() -> Scenario:
     ceiling question that follows the recommendation, answered with 3,200 ₪, which the dealer's
     payment fits; then a pension fund's offer at prime + 1%, which costs less, on the form the
     offer chip opens; the shorter term of 54 months the recommendation's card suggests under
-    that ceiling, confirmed on the card; and the pension fund's loan reported as taken from the
+    that ceiling, confirmed on the card; the pension fund's loan reported as taken from the
     coming 10th, which the model shows to confirm and the card's button then confirms with no model
-    call."""
+    call; and a question about prime falling a quarter of a percent every quarter for two years,
+    which the model answers from the loan priced on those moves."""
     limit = Decimal(3200)
     return Scenario(
         [
@@ -593,6 +594,10 @@ def _demo_car() -> Scenario:
                 None,
                 True,
                 body_from=_taken_on_the_coming_tenth,
+            ),
+            _typed(
+                "prime falling",
+                "הראה סימולציה של ההחזרים במקרה של ירידת הפריים ברבע אחוז בכל רבעון בשנתיים הבאות",
             ),
         ],
         2,

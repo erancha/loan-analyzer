@@ -3,15 +3,39 @@ import { INPUT_LABEL, OFFER_LENDER_LABEL, OFFER_MONTHS_LABEL, OFFER_SAMPLE } fro
 import type { Recording } from './backend.ts'
 import { initialState } from '../check/events.ts'
 import { awaitingMaxShort, graceDropped } from '../test/fixtures.ts'
-import { fillOf, fillsOf } from './fills.ts'
+import { datedNow, fillOf, fillsOf } from './fills.ts'
 import recording from './recording.loan.json'
 
 const fills = fillsOf((recording as Recording).events)
 const boxes = (index: number) =>
   (fills[index]?.entries ?? []).flatMap((entry) => ('box' in entry ? [entry] : []))
 
-test('the car-loan recording holds nine sends', () => {
-  expect(fills).toHaveLength(9)
+test('the car-loan recording holds ten sends', () => {
+  expect(fills).toHaveLength(10)
+})
+
+test('the question about prime falling is typed into the chat box after the loan is taken', () => {
+  expect(fills[9]).toEqual({
+    entries: [
+      {
+        box: INPUT_LABEL,
+        value:
+          'הראה סימולציה של ההחזרים במקרה של ירידת הפריים ברבע אחוז בכל רבעון בשנתיים הבאות',
+      },
+    ],
+    emptied: true,
+    sent: { sends: '.chat-input' },
+  })
+})
+
+test('the months the reply about prime names move with the day the taken loan starts', () => {
+  // The recorded loan starts on 10.11.2026 and its reply names the payment of 01/2027 first; a
+  // replay on 31.12.2026 starts the loan on 10.01.2027, two months later.
+  const events = datedNow((recording as Recording).events, '2026-12-31T10:00:00.000Z')
+  const reply = events.findLast((event) => event.type === 'message.assistant')
+  expect(reply?.data.text).toContain('03/2027: **3,143 ₪** בריבית 5.5%; 06/2027: **3,127 ₪**')
+  expect(reply?.data.text).toContain('12/2028: **3,053 ₪** בריבית 3.75%')
+  expect(reply?.data.text).not.toContain('01/2027')
 })
 
 test('the loan taken is reported in the chat box and confirmed on its card as it opens', () => {

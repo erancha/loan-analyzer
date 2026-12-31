@@ -234,6 +234,22 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         }
         return _result(priced, json.dumps(priced))
 
+    @server.tool()
+    def simulate_prime_steps(loan: dict[str, Any], steps: list[dict[str, Any]]) -> CallToolResult:
+        calls.append(("simulate_prime_steps", {"loan": loan, "steps": steps}))
+        (track,) = _fixture("simulate_loan_unlinked_prime")["tracks"]
+        priced = {
+            "tracks": [
+                {
+                    "rate_today": track["rate_today"],
+                    "total_paid": track["total_paid"],
+                    "schedule": track["schedule"],
+                }
+            ],
+            "rate_as_of": "2026-10-26",
+        }
+        return _result(priced, json.dumps(priced))
+
     return server
 
 
@@ -567,6 +583,29 @@ async def test_simulate_scenario_sends_the_named_values_and_parses_the_totals(
         max_payment=Decimal("2014.20"),
         total_paid=Decimal("95210.44"),
     )
+
+
+async def test_simulate_prime_steps_sends_each_step_and_parses_the_months(
+    engine: McpLoanEngine, stub: StubEngine
+) -> None:
+    stepped = await engine.simulate_prime_steps(
+        {"tracks": [PRIME_TRACK]}, [(7, Decimal("-0.25")), (13, Decimal("0.5"))]
+    )
+
+    assert stub.calls[0] == (
+        "simulate_prime_steps",
+        {
+            "loan": {"tracks": [PRIME_TRACK]},
+            "steps": [
+                {"from_month": 7, "points": "-0.25"},
+                {"from_month": 13, "points": "0.5"},
+            ],
+        },
+    )
+    assert (stepped.rate_today, stepped.total_paid) == (Decimal("6.25"), Decimal("90623.31"))
+    assert (len(stepped.payments), stepped.payments[0]) == (48, Decimal("1887.99"))
+    assert (stepped.balances[0], stepped.balances[-1]) == (Decimal("78528.68"), Decimal(0))
+    assert stepped.rates == (Decimal("6.25"),) * 48
 
 
 async def test_plan_mortgage_parses_the_term_and_each_track_s_rate(

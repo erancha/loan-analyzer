@@ -5,8 +5,8 @@ chart or a table on the person's screen, with the recommendation code makes from
 - ToolDeps: the ports, the clock and the id generator the tools act through
 - OfferTools: the tools on a loan's offers and examples, which a check's loan and each part of a
   rolling check share: it saves, reads and prices offers, and settles those awaiting a lender
-- CheckTools: OfferTools on a check's loan, with the tools of the check as a whole (its amount,
-  term, ceiling, finances, recommendation, scenarios and mortgage tracks) and the saves code
+- CheckTools: OfferTools on a check's loan, with the tools of the whole check (its amount, term,
+  ceiling, finances, recommendation, scenarios, taken loan and mortgage tracks) and the saves code
   makes on it without a model call. A save returns a compact key: value summary for the model and
   emits an event for the page; a question emits it and returns ASKED_RESULT, after which the turn
   ends. A new loan amount or term withdraws the recommendation, and each real offer follows it:
@@ -119,6 +119,7 @@ from loan_agent.domain.models import (
     compares_options,
     grace_months_of,
     part_of,
+    payments_made,
     plan_totals,
     quote_covers,
     shekels,
@@ -3033,6 +3034,129 @@ class CheckTools(OfferTools):
             )
         return taken
 
+    async def taken_paid(self, as_of: str | None) -> str:
+        """What the person paid by the day as_of on the loan they confirmed taking, or by today
+        with none: the payments due by it, split into principal and interest, with the interest
+        ahead of it and the balance, to the shekel. A day before today is refused. The rows are
+        those the loan's balances were saved from (_taken_simulation)."""
+        taken, started_on = await self._confirmed_taken("taken_paid")
+        today = self._deps.clock().date()
+        day = today if as_of is None else _day_ahead(as_of, today)
+        offer = await self._deps.options.get(self._check_id, taken.offer_id)
+        simulation = await self._taken_simulation(
+            taken, "taken_paid", "what they paid cannot be split into principal and interest"
+        )
+        table = schedule_table(replace(offer, loan=taken.loan, summary=taken.summary), simulation)
+        paid = payments_made(started_on, day, taken.term_months)
+        interest_paid = sum((Decimal(row["interest"]) for row in table["rows"][:paid]), Decimal(0))
+        balance = taken.standing(day).balance
+        return summary(
+            {
+                "as_of": day,
+                "payments_made": f"{paid} of {taken.term_months}",
+                "principal_paid": shekels(offer.principal - balance),
+                "interest_paid": shekels(interest_paid),
+                "interest_ahead": shekels(Decimal(table["totals"]["interest"]) - interest_paid),
+                "balance": shekels(balance),
+            }
+        )
+
+    async def taken_if_prime_moves(
+        self, steps: Sequence[Mapping[str, str]], as_of: str | None
+    ) -> str:
+        """The loan the person confirmed taking, priced on prime moving as they describe: each
+        step a month (from_month, YYYY-MM) and the points prime moves then, held to the loan's
+        end, the steps adding up. A step takes effect with the loan's payment of its month, or
+        with the first payment for a month before the loan starts. Returns the payment from each
+        step's month with the loan's annual rate then, and the loan's whole interest and total
+        paid, each amount beside today's terms, and with as_of the balance on that day. Refused
+        for a loan at a fixed rate, for a month whose payment already fell due or that is past
+        the loan's end, and once the rate the engine starts from is no longer the one the loan
+        was priced with."""
+        tool = "taken_if_prime_moves"
+        taken, started_on = await self._confirmed_taken(tool)
+        (track,) = cast(list[Mapping[str, object]], taken.loan["tracks"])
+        if track["rate_kind"] != "prime":
+            raise ToolError(
+                f"{tool}: the taken loan's rate is fixed, so prime does not move its payments; "
+                "tell the person so in one sentence"
+            )
+        if not steps:
+            raise ToolError("steps: pass at least one month with the points prime moves in it")
+        today = self._deps.clock().date()
+        day = None if as_of is None else _day_ahead(as_of, today)
+        term = taken.term_months
+        due = payments_made(started_on, today, term)
+        moves = sorted(
+            (_payment_in(step["from_month"], started_on, today, due, term), step) for step in steps
+        )
+        cannot = "the loan cannot be priced on prime moving"
+        (base,) = cast(
+            list[Mapping[str, Any]], (await self._taken_simulation(taken, tool, cannot))["tracks"]
+        )
+        rows = base["schedule"]
+        try:
+            stepped = await self._deps.engine.simulate_prime_steps(
+                taken.loan, [(payment, Decimal(step["points"])) for payment, step in moves]
+            )
+        except EngineError as error:
+            raise ToolError(f"steps: the engine refused them: {error}") from None
+        if stepped.rate_today != Decimal(rows[0]["annual_rate"]):
+            raise _rates_moved(tool, cannot)
+        interest = interest_total(track, stepped.total_paid, term)
+        interest_today = interest_total(track, taken.summary.total_paid, term)
+        answer: dict[str, object] = {
+            "prime_moves": ", ".join(
+                f"{step['points']} points from {step['from_month']} (payment {payment} of {term})"
+                for payment, step in moves
+            ),
+            "payments": ", ".join(
+                f"from {step['from_month']} {shekels(stepped.payments[payment - 1])} at "
+                f"{stepped.rates[payment - 1].normalize():f}% "
+                f"({shekels(Decimal(rows[payment - 1]['payment']))} on today's terms)"
+                for payment, step in moves
+            ),
+            "interest_total": f"{shekels(interest)} ({shekels(interest_today)} on today's terms)",
+            "interest_difference": shekels(interest - interest_today),
+            "total_paid": (
+                f"{shekels(stepped.total_paid)} ({shekels(taken.summary.total_paid)} on today's "
+                "terms)"
+            ),
+        }
+        if day is not None:
+            paid = payments_made(started_on, day, term)
+            balance = stepped.balances[paid - 1] if paid else taken.standing(day).balance
+            answer["as_of"] = day
+            answer["balance"] = (
+                f"{shekels(balance)} ({shekels(taken.standing(day).balance)} on today's terms)"
+            )
+        return summary(answer)
+
+    async def _confirmed_taken(self, tool: str) -> tuple[TakenLoan, date]:
+        """The check's taken loan and the day of its first payment; a refusal for tool while
+        the person confirmed none."""
+        taken = await self._deps.taken.of_check(self._check_id)
+        if taken is None or taken.started_on is None:
+            raise ToolError(
+                f"{tool}: the check holds no taken loan the person confirmed; when they say "
+                "they took one of the offers, call report_taken"
+            )
+        return taken, taken.started_on
+
+    async def _taken_simulation(
+        self, taken: TakenLoan, tool: str, cannot: str
+    ) -> Mapping[str, Any]:
+        """The month-by-month simulation the taken loan's balances were saved from: the offer's
+        saved simulation, or for a loan approved on other terms the engine's simulation of them,
+        refused for tool once the engine prices them otherwise than on the day of the report, as
+        it does after prime or the index assumption moves."""
+        if not taken.differs:
+            return await self._saved_simulation(taken.offer_id)
+        structured = (await self._deps.engine.simulate(taken.loan)).structured
+        if _balances(structured) != taken.balances:
+            raise _rates_moved(tool, cannot)
+        return structured
+
     async def withdraw_taken(self) -> None:
         """Takes back the check's report of a taken loan, confirmed or not, so the check compares
         its offers again. Raises NoTakenLoanError when it holds none."""
@@ -3043,13 +3167,7 @@ class CheckTools(OfferTools):
             await self._deps.sink.emit(self._check_id, TAKEN_WITHDRAWN, {})
 
     def _start_day(self, started_on: str) -> date:
-        try:
-            return date.fromisoformat(started_on)
-        except ValueError:
-            raise ToolError(
-                f"started_on: {started_on!r} is not a date; pass it as YYYY-MM-DD, or omit it "
-                "and the person gives it on the card"
-            ) from None
+        return _day("started_on", started_on, "omit it and the person gives it on the card")
 
     async def _present(
         self,
@@ -3401,6 +3519,58 @@ def _approved_terms(
             "with save_offer and report that one"
         )
     return {**track, **approved}
+
+
+def _day(name: str, value: str, otherwise: str) -> date:
+    """The day a tool argument states; a refusal names the argument and what to do otherwise."""
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ToolError(
+            f"{name}: {value!r} is not a date; pass it as YYYY-MM-DD, or {otherwise}"
+        ) from None
+
+
+def _day_ahead(as_of: str, today: date) -> date:
+    """The day as_of states, today or one after it."""
+    day = _day("as_of", as_of, "omit it for today")
+    if day < today:
+        raise ToolError(
+            f"as_of: {day} is before today, {today}; pass today or a day ahead, or omit it for "
+            "today"
+        )
+    return day
+
+
+def _payment_in(from_month: str, started_on: date, today: date, due: int, term: int) -> int:
+    """The number of the loan's payment that falls in from_month, YYYY-MM, the first for a month
+    before the loan starts; a refusal for a month before today's, one whose payment already fell
+    due, and one past the loan's last."""
+    try:
+        month = date.fromisoformat(f"{from_month}-01")
+    except ValueError:
+        raise ToolError(f"from_month: {from_month!r} is not a month; pass it as YYYY-MM") from None
+    start = started_on.year * 12 + started_on.month
+    payment = month.year * 12 + month.month - start + 1
+    passed = (month.year, month.month) < (today.year, today.month)
+    if passed or 1 <= payment <= due or payment > term:
+        first, last = (divmod(start + number - 2, 12) for number in (due + 1, term))
+        raise ToolError(
+            f"from_month: {from_month} is not ahead in the loan, whose payments still to come "
+            f"run from {first[0]}-{first[1] + 1:02d} to {last[0]}-{last[1] + 1:02d}; pass a "
+            "month between them"
+        )
+    return max(payment, 1)
+
+
+def _rates_moved(tool: str, cannot: str) -> ToolError:
+    """The refusal of a taken loan's tool once the engine no longer prices the loan as on the
+    day the person reported it."""
+    return ToolError(
+        f"{tool}: the rates the loan was priced with have moved since the person reported it, "
+        f"so {cannot}. Tell them so in one sentence, with the balance and the months left of "
+        "the taken_loan line"
+    )
 
 
 def _balances(structured: Mapping[str, object]) -> tuple[Decimal, ...]:

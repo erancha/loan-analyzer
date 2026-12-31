@@ -29,6 +29,9 @@ MIN_CPI_PER_YEAR = -5
 MAX_CPI_PER_YEAR = 20
 MIN_PRIME_PER_YEAR = -5
 MAX_PRIME_PER_YEAR = 5
+# One dated change of prime, in percentage points.
+MIN_PRIME_STEP = -5
+MAX_PRIME_STEP = 5
 # A movement "as in the last N years" looks back at most ten years, the span the historical replay
 # reads (HISTORY_MONTHS).
 MAX_LIKE_LAST_YEARS = 10

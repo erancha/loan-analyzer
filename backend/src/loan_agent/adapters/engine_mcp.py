@@ -8,7 +8,7 @@
 Each call opens its own MCP session, so the adapter holds no connection between calls.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -32,6 +32,7 @@ from loan_agent.ports.engine import (
     ProposedTerm,
     ScenarioFigures,
     Simulation,
+    SteppedSchedule,
 )
 
 _SERVER = "engine"
@@ -206,6 +207,21 @@ class McpLoanEngine:
             first_payment=_money(result, "first_payment"),
             max_payment=_money(result, "max_payment"),
             total_paid=_money(result, "total_paid"),
+        )
+
+    async def simulate_prime_steps(
+        self, loan: Mapping[str, object], steps: Sequence[tuple[int, Decimal]]
+    ) -> SteppedSchedule:
+        moves = [{"from_month": month, "points": str(points)} for month, points in steps]
+        result = await self._call("simulate_prime_steps", {"loan": dict(loan), "steps": moves})
+        (track,) = result["tracks"]
+        rows = track["schedule"]
+        return SteppedSchedule(
+            rate_today=Decimal(track["rate_today"]),
+            total_paid=_money(track, "total_paid"),
+            payments=tuple(_money(row, "payment") for row in rows),
+            balances=tuple(_money(row, "balance") for row in rows),
+            rates=tuple(_money(row, "annual_rate") for row in rows),
         )
 
     async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:

@@ -1,15 +1,15 @@
 """The loan engine as the application sees it: affordability, simulation, suggested tracks, the
-ceiling searches (terms and the largest loan), the readings of an offer of open type and the
-market data, with money as Decimal.
+ceiling searches (terms and the largest loan), prime moving in steps, the readings of an offer of
+open type and the market data, with money as Decimal.
 
 - LoanEngine: the engine calls
-- Bounds, Simulation, ScenarioFigures, OfferTerm, ProposedTerm, OfferReadings, MarketSeries,
-  PrimeMargin: their parsed results
+- Bounds, Simulation, ScenarioFigures, SteppedSchedule, OfferTerm, ProposedTerm, OfferReadings,
+  MarketSeries, PrimeMargin: their parsed results
 - EngineError: a call the engine refused, or a loan of more than one track, which the agent does
   not price; the message names the fault
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -41,6 +41,20 @@ class Simulation:
     figures: OptionFigures
     structured: Mapping[str, object]
     """The engine's full result, month-by-month schedules included, for the page."""
+
+
+@dataclass(frozen=True)
+class SteppedSchedule:
+    """A one-track loan priced on prime moving in dated steps, month by month."""
+
+    rate_today: Decimal
+    """The annual percent the track charges before any step."""
+    total_paid: Decimal
+    payments: tuple[Decimal, ...]
+    balances: tuple[Decimal, ...]
+    """The balance left after each monthly payment."""
+    rates: tuple[Decimal, ...]
+    """The annual percent the track charges in each month."""
 
 
 @dataclass(frozen=True)
@@ -246,6 +260,14 @@ class LoanEngine(Protocol):
     async def set_mortgage_prime_margin(self, entered: PrimeMargin) -> PrimeMargin | None:
         """Records the margin an admin entered and returns the one it replaces, None when there
         was none. Raises EngineError for a margin or a month the engine refuses."""
+        ...
+
+    async def simulate_prime_steps(
+        self, loan: Mapping[str, object], steps: Sequence[tuple[int, Decimal]]
+    ) -> SteppedSchedule:
+        """The one-track loan priced on prime moving in steps: each a month of the loan and the
+        percentage points prime moves from that month's payment to the loan's end, the steps
+        adding up. Raises EngineError for a step the engine refuses."""
         ...
 
     async def simulate_scenario(

@@ -183,6 +183,8 @@ LOAN_TOOLS: Final = frozenset(
         "answer_offer_amount",
         "choose_option",
         "report_taken",
+        "taken_paid",
+        "taken_if_prime_moves",
         "show_scenario",
         "show_status",
     }
@@ -805,6 +807,41 @@ class SetTrackTermsArgs(_Args):
     )
 
 
+class TakenPaidArgs(_Args):
+    as_of: str | None = Field(
+        default=None,
+        description="The day the person asks about, YYYY-MM-DD, today or ahead ('the end of "
+        "2027' is 2027-12-31); omit it when they ask about what was paid until today",
+    )
+
+
+class PrimeMoveArgs(_Args):
+    from_month: str = Field(
+        pattern=r"^\d{4}-\d{2}$",
+        description="The month prime moves in, YYYY-MM, as the person said it ('the middle of "
+        "2027' is 2027-07); the loan's payment of that month is the first at the moved rate",
+    )
+    points: str = Field(
+        pattern=_SIGNED_DECIMAL,
+        description="How far prime moves that month, in percentage points: '-0.25' for a drop "
+        "of a quarter of a percent, '0.5' for a rise of half a percent",
+    )
+
+
+class TakenIfPrimeMovesArgs(_Args):
+    steps: list[PrimeMoveArgs] = Field(
+        min_length=1,
+        description="Every move of prime the person describes, one item each: 'a quarter of a "
+        "percent down every half year for two years' is four items, half a year apart. Each "
+        "move holds to the loan's end and the moves add up",
+    )
+    as_of: str | None = Field(
+        default=None,
+        description="A day the person asks the balance on, YYYY-MM-DD, today or ahead; omit it "
+        "when they name none",
+    )
+
+
 class ShowStatusArgs(_Args):
     """show_status takes no argument: the status is of the check as it stands."""
 
@@ -1060,6 +1097,15 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             approved["term_months"] = term_months
         return await _tools_for(config, deps).report_taken(option_id, approved, started_on)
 
+    async def taken_paid(config: RunnableConfig, as_of: str | None = None) -> str:
+        return await _tools_for(config, deps).taken_paid(as_of)
+
+    async def taken_if_prime_moves(
+        steps: list[PrimeMoveArgs], config: RunnableConfig, as_of: str | None = None
+    ) -> str:
+        moves = [{"from_month": step.from_month, "points": step.points} for step in steps]
+        return await _tools_for(config, deps).taken_if_prime_moves(moves, as_of)
+
     async def set_rolling_plan(
         config: RunnableConfig,
         price: str | None = None,
@@ -1258,6 +1304,29 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "offer itself stays as it was quoted. Refused for an example, and once the check "
             "holds a confirmed taken loan.",
             args_schema=ReportTakenArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=taken_paid,
+            name="taken_paid",
+            description="Call this when the person asks what they paid so far on the loan they "
+            "took, how much of it was interest, how much interest is still ahead, or where the "
+            "loan will stand on a day ahead. Returns the payments that fall due by that day, "
+            "the principal and the interest paid in them, the interest of the payments after it "
+            "and the balance, to the shekel. Refused for a day before today, and while the "
+            "check holds no confirmed taken loan.",
+            args_schema=TakenPaidArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=taken_if_prime_moves,
+            name="taken_if_prime_moves",
+            description="Call this when the person asks what happens to the loan they took if "
+            "prime moves: once, or in several moves they describe. Returns the monthly payment "
+            "from each move's month with the loan's own annual rate then, and the loan's whole "
+            "interest and total paid, each amount beside the figure on today's terms, and the "
+            "balance on a day when they name one. Refused for a loan at "
+            "a fixed rate, for a month whose payment already fell due or that is past the "
+            "loan's end, and while the check holds no confirmed taken loan.",
+            args_schema=TakenIfPrimeMovesArgs,
         ),
         StructuredTool.from_function(
             coroutine=set_rolling_plan,

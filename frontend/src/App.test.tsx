@@ -313,7 +313,7 @@ test('signed out links to the demo, the WhatsApp invite, the source and the samp
   expect(demo.parentElement).toBe(signInQuestion.parentElement)
   // The demo's tab keeps its tie to this one, so its link into the analyzer can return here.
   expect(demo).toHaveAttribute('rel', 'opener')
-  expect(demo).toHaveAttribute('title', 'הדגמה אינטראקטיבית ב-9 צעדים, או צפייה של 110 שניות')
+  expect(demo).toHaveAttribute('title', 'הדגמה אינטראקטיבית ב-10 צעדים, או צפייה של 130 שניות')
   const invite = new URL(
     screen.getByRole('link', { name: 'הזמנת חברים ב-WhatsApp' }).getAttribute('href') as string,
   )

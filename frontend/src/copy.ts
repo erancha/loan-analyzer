@@ -67,10 +67,10 @@ export const versionLine = (version: string, commitDate: string) =>
 
 /** How long the recorded check on demo.html replays at 1×, to the nearest ten seconds; a test
  * holds it to the recording. */
-export const DEMO_SECONDS = 110
+export const DEMO_SECONDS = 130
 /** How many times the person sends in the recorded check, each a step the visitor drives; a test
  * holds it to the recording. */
-export const DEMO_STEPS = 9
+export const DEMO_STEPS = 10
 /** The speed the demo's start panel presets: the recording's own pace, so a first-time visitor
  * can read along; the panel and the playback bar switch to 2×. */
 export const DEMO_START_RATE = 1
@@ -197,8 +197,9 @@ export const DEMO_ENDED = {
         {
           said: 'כשלקחת את ההלוואה, הוא רשם אותה והציג את היתרה ואת החודשים שנותרו',
           steps: [8, 9],
-          then: '. ',
+          then: ', ',
         },
+        { said: 'וחישב מה יקרה להחזר אם הפריים יירד', steps: [10], then: '. ' },
       ],
       closing: 'ההחלטה שלך, בעיניים פקוחות.',
     },

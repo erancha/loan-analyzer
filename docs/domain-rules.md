@@ -118,6 +118,14 @@ prime's change over them divided by the years, each to a hundredth. A scenario i
 against the windows: `simulate_scenario` prices the scenario alone, and `simulate_loan` keeps the
 base path and the windows.
 
+Prime may also move in dated steps (`price_on_steps` of `domain/history.py`, the engine's
+`simulate_prime_steps`). A step is a month of the loan and a number of percentage points (−5 to 5):
+from that month's payment to the loan's last, the Bank of Israel rate, and prime with it, stands
+that much from today's, the steps adding up and the rate floored at zero as in a window. The CPI
+rises as on the base path. The payment of every month is computed from the balance left, the
+months left and that month's rate, so the payment changes in a step's month and holds until the
+next. A fixed track is priced as it is.
+
 ### Windows
 
 A window is a run of consecutive months of history as long as the term. Windows start only
@@ -644,9 +652,30 @@ device's day). The months left are the term less the payments due, and the balan
 priced schedule leaves after that many payments, the whole principal before the first. For a track
 at prime or linked to the index the schedule assumes today's rate and index for the whole term, so
 the page labels that balance "בתנאי היום". The day may be ahead, for a loan signed before it starts:
-until its first payment the whole term and the whole principal are left. While the report stands,
-the check's loan, term and offers do not change: every tool that would change them refuses, and code
-recommends no more.
+until its first payment the whole term and the whole principal are left.
+
+What is paid by a day, today or one ahead, is split from the same schedule, counting the payments
+due by that day (`taken_paid` of `application/check_tools.py`). The principal paid is the loan
+amount less the balance. The interest paid is the sum of the interest column over the payments due,
+as the schedule table computes that column, so a linked track's indexation is in it. The interest
+ahead is the loan's whole interest (its total less the principal and the fees) less the interest
+paid. For a loan approved on terms other than the offer's, the engine simulates those terms again,
+and the split is refused when the simulation's balances are not the stored ones, which happens
+once prime or the index assumption has moved.
+
+A person may ask what the loan would cost if prime moved (`taken_if_prime_moves`). Each move is a
+calendar month and a number of points, and it takes effect with the loan's payment that falls in
+that month, or with the first payment for a month before the loan starts. A month before today's,
+one whose payment already fell due and one past the loan's last payment are refused, as is a loan at
+a fixed rate. The engine prices the loan on the moves as steps (above), and the answer sets the
+payment from each move's month, the loan's whole interest and its total paid beside the figures on
+today's terms, and the balance on a day beside the balance of the stored schedule; each payment
+comes with the annual rate the loan charges from that month. It is refused when the rate the engine
+starts from is not the first month's rate of the loan's schedule, which happens once prime has moved
+since the report.
+
+While the report stands, the check's loan, term and offers do not change: every tool that would
+change them refuses, and code recommends no more.
 
 ### Reading an offer
 

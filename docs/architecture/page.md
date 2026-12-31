@@ -111,13 +111,16 @@ phone each first opens the recommendation's tab. A circle holds the replay for 3
 its figure on scroll and resize, and leaves when the replay moves on: watching, after its hold;
 driving, at the next step. A circle the replay ends on stays.
 
-The loan demo's last two steps report the loan taken: the person types that they took the pension
-fund's offer and that the loan will start on the coming 10th, and confirms it with the button of
-the card that shows it. A recording holds the day it was made, and the page counts a taken loan's
+The loan demo's last three steps follow the loan taken: the person types that they took the
+pension fund's offer and that the loan will start on the coming 10th, confirms it with the button
+of the card that shows it, and asks what happens if prime falls a quarter of a percent every
+quarter for two years. A recording holds the day it was made, and the page counts a taken loan's
 payments from the day it starts, so the demo starts the recorded loan on the 10th that follows the
 day of the replay, the next month's on a 10th itself (`datedNow` of `demo/fills.ts`), in the
 report, its confirmation and each line that states the day; no payment has then fallen due, so the
-whole term and amount are left, as the recorded reply states.
+whole term and amount are left, as the recorded reply states. The reply about prime names the
+month of each move as MM/YYYY, and those months move by as many months as the start did, so each
+move stays at the same payment of the loan and the recorded amounts hold.
 
 An event waits the full pause only when it adds to the conversation, as the page's own reducer
 decides; one that only updates the card or the page's state waits a short one. Watching, a tap on

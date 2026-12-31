@@ -10,9 +10,15 @@ from typing import Any
 import pytest
 from mcp import Client
 
-from loan_engine.domain.history import MarketHistory, price, resolved, simulate
+from loan_engine.domain.history import (
+    MarketHistory,
+    price,
+    price_on_steps,
+    resolved,
+    simulate,
+)
 from loan_engine.domain.limits import MAX_MORTGAGE_TERM
-from loan_engine.domain.models import Scenario, Track
+from loan_engine.domain.models import PrimeStep, Scenario, Track
 from loan_engine.service.config import Settings
 from loan_engine.service.server import build_server
 
@@ -20,6 +26,7 @@ TOOLS = {
     "assess_affordability",
     "simulate_loan",
     "simulate_scenario",
+    "simulate_prime_steps",
     "shortest_comfortable_term",
     "shortest_comfortable_offer_term",
     "propose_term",
@@ -636,6 +643,36 @@ LINKED_TRACK: dict[str, Any] = {
     "cpi_linked": True,
     "method": "spitzer",
 }
+
+
+async def test_simulate_prime_steps_returns_each_tracks_schedule_on_the_steps(
+    settings: Settings, history: MarketHistory
+) -> None:
+    steps = [{"from_month": 7, "points": "-0.25"}, {"from_month": 13, "points": "-0.25"}]
+    async with client(settings, history) as c:
+        result = await c.call_tool(
+            "simulate_prime_steps", {"loan": {"tracks": [PRIME_TRACK]}, "steps": steps}
+        )
+        base = await c.call_tool("simulate_loan", {"loan": {"tracks": [PRIME_TRACK]}})
+        late = await c.call_tool(
+            "simulate_prime_steps",
+            {"loan": {"tracks": [PRIME_TRACK]}, "steps": [{"from_month": 49, "points": "1"}]},
+        )
+    assert not result.is_error, result.content
+    stepped, plain = result.structured_content, base.structured_content
+    assert stepped is not None and plain is not None
+
+    track = Track.model_validate(PRIME_TRACK)
+    priced = price_on_steps(track, history, [PrimeStep.model_validate(one) for one in steps])
+    (on_steps,), (on_base,) = stepped["tracks"], plain["tracks"]
+    assert on_steps["rate_today"] == on_base["rate_today"]
+    assert on_steps["total_paid"] == cents(priced.total_paid)
+    assert on_steps["schedule"][:6] == on_base["schedule"][:6]
+    assert Decimal(on_steps["schedule"][12]["annual_rate"]) == (
+        Decimal(on_base["rate_today"]) - Decimal("0.5")
+    )
+    assert stepped["rate_as_of"] == plain["rate_as_of"]
+    assert late.is_error
 
 
 async def test_simulate_scenario_prices_each_track_on_the_scenario_alone(

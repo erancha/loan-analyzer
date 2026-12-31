@@ -50,12 +50,13 @@
 #                 demo-car: the demo's check, a 150,000 ₪ car loan with its term card left open;
 #                 a dealer's offer typed as 60 payments of 3,190 ₪ with no rate, whose fixed,
 #                 unlinked reading of 10.04% is confirmed on its card; a ceiling of 3,200 ₪ as
-#                 the answer to the ceiling question; a pension fund's offer at prime + 0.5%
+#                 the answer to the ceiling question; a pension fund's offer at prime + 1%
 #                 on the form the offer chip opens, at the term the dealer's offer gave the
 #                 check; then the shorter term of 54 months the recommendation suggests,
 #                 confirmed on its card, which leaves the dealer's offer waiting on its lender;
-#                 and the pension fund's loan reported in words as taken from the coming 10th,
-#                 confirmed on the card that shows it
+#                 the pension fund's loan reported in words as taken from the coming 10th,
+#                 confirmed on the card that shows it; and a question about prime falling a
+#                 quarter of a percent every quarter for two years
 #                 demo-mortgage: the mortgage demo's check, an empty folder planned on its form:
 #                 1,000,000 ₪ under a ceiling of 7,500 ₪ a month, a third at prime, with the offer
 #                 of "בנק א'" at each of the day's market averages plus 0.3. The agent answers in

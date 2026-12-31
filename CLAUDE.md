@@ -100,7 +100,7 @@ than the license contact (`PUBLISHED_SETTINGS` of `lib/settings-guard.sh`).
   its balloon, a ceiling under the payments of every pair, and a wish to end with less capital; or,
   as `demo-car`, the check the demo replays, a dealer's offer typed with no rate against a pension
   fund's from the form, the shorter term the recommendation suggests, then the fund's loan reported
-  as taken; or, as `demo-mortgage`,
+  as taken and a question about prime falling; or, as `demo-mortgage`,
   the folder the mortgage demo replays, planned from a bank's offer a little above each market
   average, with no model call; or, as `demo-mortgage-earlier`, the folder that demo lists from its
   start, the same plan under a lower ceiling), N times on the local stack with the real model, and

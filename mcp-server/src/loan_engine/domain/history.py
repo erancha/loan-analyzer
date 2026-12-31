@@ -6,6 +6,7 @@
 - simulate(): prices the track on the base path (DEFAULT_SCENARIO) and replays each window's
   rate changes and inflation
 - price(): prices the track on a scenario, with no historical window
+- price_on_steps(): prices the track on prime moving in dated steps
 - resolved(): a scenario with each movement given as the last years turned into its yearly figure
 - rate_today(): the annual rate the track charges in its first month on the base path
 """
@@ -17,7 +18,7 @@ from decimal import Decimal
 from itertools import pairwise
 
 from loan_engine.domain.assumptions import BOI_RATE_FLOOR, HISTORY_MONTHS, PRIME_MARGIN
-from loan_engine.domain.models import DEFAULT_SCENARIO, Scenario, Track
+from loan_engine.domain.models import DEFAULT_SCENARIO, PrimeStep, Scenario, Track
 from loan_engine.domain.schedule import Schedule, schedule
 
 _HUNDREDTH = Decimal("0.01")
@@ -128,6 +129,22 @@ def price(track: Track, history: MarketHistory, scenario: Scenario) -> Schedule:
     n = track.term_months
     inflation = (1 + scenario.cpi_per_year / 100) ** (Decimal(1) / 12) - 1
     deltas = [scenario.prime_per_year * k / 12 for k in range(n)]
+    return schedule(track, _rates(track, history, deltas), [inflation] * n)
+
+
+def price_on_steps(track: Track, history: MarketHistory, steps: Sequence[PrimeStep]) -> Schedule:
+    """The Bank of Israel rate, and prime with it, moves by each step's points from the step's
+    month to the track's last, the steps adding up, floored as in a window; the CPI rises as on
+    the base path. Raises ValueError for a step past the track's last month."""
+    n = track.term_months
+    for step in steps:
+        if step.from_month > n:
+            raise ValueError(f"from_month {step.from_month} is past the track's {n} months")
+    inflation = (1 + DEFAULT_SCENARIO.cpi_per_year / 100) ** (Decimal(1) / 12) - 1
+    deltas = [
+        sum((step.points for step in steps if step.from_month <= month), Decimal(0))
+        for month in range(1, n + 1)
+    ]
     return schedule(track, _rates(track, history, deltas), [inflation] * n)
 
 

@@ -25,6 +25,7 @@ from loan_engine.domain.limits import (
     MAX_MORTGAGE_TERM,
     MAX_PRIME_PER_YEAR,
     MAX_PRIME_SPREAD,
+    MAX_PRIME_STEP,
     MAX_PRINCIPAL,
     MAX_TERM,
     MIN_ANNUAL_RATE,
@@ -33,6 +34,7 @@ from loan_engine.domain.limits import (
     MIN_MORTGAGE_TERM,
     MIN_PRIME_PER_YEAR,
     MIN_PRIME_SPREAD,
+    MIN_PRIME_STEP,
     MIN_PRINCIPAL,
     MIN_TERM,
 )
@@ -248,6 +250,19 @@ class Scenario(_Model):
                     f"give {movement}_per_year or {movement}_like_last_years, not both"
                 )
         return self
+
+
+class PrimeStep(_Model):
+    """One change of prime, held from a month of the loan to its end."""
+
+    from_month: int = Field(
+        ge=1, description="The month of the loan whose payment is the first at the changed rate"
+    )
+    points: Decimal = Field(
+        ge=MIN_PRIME_STEP,
+        le=MAX_PRIME_STEP,
+        description="How far prime moves that month, percentage points; negative for a drop",
+    )
 
 
 DEFAULT_SCENARIO = Scenario()

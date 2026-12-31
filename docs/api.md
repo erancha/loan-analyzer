@@ -250,6 +250,11 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   yearly prime rise, each given as a figure or as the average of the last N years, either one
   defaulting to today's assumption): today's payment, the highest payment and the total repaid,
   with no historical window.
+- `simulate_prime_steps` — a loan priced on prime moving in dated steps (`steps`, each a
+  `from_month` of the loan and the `points` prime moves from that month's payment to the loan's
+  end, −5 to 5, the steps adding up): each track's month-by-month schedule on the steps, its
+  total repaid and the rate it charges before any step. A step past a track's last month is
+  refused. The agent calls it; the model does not.
 - The tools below that take a `mortgage` flag take a mortgage's amounts and terms with it, and
   refuse a consumer loan below 10,000 ₪ or 6 months.
 - `suggest_tracks` — a fixed and a prime track priced from the published average bank rate, and a

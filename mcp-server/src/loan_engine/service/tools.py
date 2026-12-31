@@ -3,20 +3,21 @@
 
 - Output models: Bounds, LoanSimulation (TrackSimulation, UntilChange, Window, MoneyRange,
   MonthRow),
-  ScenarioSimulation (PricedScenario, ScenarioTrack), ComfortableTerm, OfferTerm, ProposedTerm,
+  ScenarioSimulation (PricedScenario, ScenarioTrack), PrimeStepsSimulation (SteppedTrack),
+  ComfortableTerm, OfferTerm, ProposedTerm,
   LargestLoan, TrackSuggestions, MortgagePlan, MarketSeries (PrimeMonth, CpiMonth),
   PrimeMarginRecorded, OfferReadings (Reading)
 - register_tools(): adds the tools to a server; each reads market data from history_provider,
   and set_mortgage_prime_margin hands the margin a person entered to record_prime_margin
 
-simulate_loan and simulate_scenario return their simulation as structured content and only a short
-summary as text, so simulate_loan's month-by-month schedule reaches the agent without filling the
-model's context.
+simulate_loan, simulate_scenario and simulate_prime_steps return their simulation as structured
+content and only a short summary as text, so a month-by-month schedule reaches the agent without
+filling the model's context.
 
 Argument validation failures, a consumer loan's amount or term below its minimum, the domain's
-NoHistoryWindowError and an offer with neither a number nor a payment reach the caller as tool
-errors whose message names the field or the term at fault; the MCP SDK withholds the text of any
-other exception.
+NoHistoryWindowError, a prime step past a track's last month and an offer with neither a number
+nor a payment reach the caller as tool errors whose message names the field or the term at fault;
+the MCP SDK withholds the text of any other exception.
 """
 
 from collections.abc import Callable, Sequence
@@ -53,6 +54,7 @@ from loan_engine.domain.models import (
     DEFAULT_SCENARIO,
     Loan,
     PlanRates,
+    PrimeStep,
     Profile,
     Scenario,
     Track,
@@ -84,6 +86,13 @@ _SCENARIO = (
     "cpi_like_last_years or prime_like_last_years, the number of years, in its place. Omit a "
     "movement the person did not name: it keeps today's assumption, "
     f"{DEFAULT_SCENARIO.cpi_per_year}% and {DEFAULT_SCENARIO.prime_per_year}."
+)
+
+_PRIME_STEPS = (
+    "The changes of prime to price the loan on, one or more: from_month, the month of the loan "
+    "whose payment is the first at the changed rate (1 being the first payment), and points, how "
+    "far prime moves then in percentage points, negative for a drop. Each change holds to the "
+    "loan's end and the changes add up."
 )
 
 _PROFILE = (
@@ -372,6 +381,20 @@ class ScenarioSimulation(_Output):
     )
     total_paid: Money = Field(description="Total repaid for the whole loan on the scenario, ₪")
     rate_as_of: date = Field(description="Date of the Bank of Israel rate the scenario starts at")
+
+
+class SteppedTrack(_Output):
+    rate_today: Decimal = Field(
+        description="Annual percent the track charges before any step: the fixed rate, or "
+        "today's prime plus the spread"
+    )
+    total_paid: Money = Field(description="Total repaid on the steps, including fees, ₪")
+    schedule: list[MonthRow] = Field(description="Month by month on the steps")
+
+
+class PrimeStepsSimulation(_Output):
+    tracks: list[SteppedTrack] = Field(description="One result per track, in input order")
+    rate_as_of: date = Field(description="Date of the Bank of Israel rate the steps start from")
 
 
 class ComfortableTerm(_Output):
@@ -693,6 +716,43 @@ def register_tools(
             f"{scenario.prime_per_year} points a year from {market.rate_as_of}: first payment "
             f"{simulation.first_payment} ₪; peak recurring payment {simulation.max_payment} ₪; "
             f"total repaid {simulation.total_paid} ₪."
+        )
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)],
+            structured_content=simulation.model_dump(mode="json"),
+        )
+
+    @server.tool()
+    def simulate_prime_steps(
+        loan: Annotated[Loan, Field(description=_LOAN)],
+        steps: Annotated[list[PrimeStep], Field(description=_PRIME_STEPS)],
+    ) -> Annotated[CallToolResult, PrimeStepsSimulation]:
+        """Call this to price a loan on prime moving in dated steps, each held from its month
+        of the loan to the loan's end. Returns each track's month-by-month schedule on the
+        steps, its total repaid and the rate it charges before any step. A fixed track is priced
+        as it is. Refuses a step past a track's last month.
+        """
+        market = history_provider()
+        try:
+            priced = [history.price_on_steps(track, market, steps) for track in loan.tracks]
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        simulation = PrimeStepsSimulation(
+            tracks=[
+                SteppedTrack(
+                    rate_today=history.rate_today(track, market),
+                    total_paid=one.total_paid,
+                    schedule=[MonthRow.model_validate(row) for row in one.rows],
+                )
+                for track, one in zip(loan.tracks, priced, strict=True)
+            ],
+            rate_as_of=market.rate_as_of,
+        )
+        moves = ", ".join(f"{step.points} points from month {step.from_month}" for step in steps)
+        total = sum((one.total_paid for one in priced), Decimal(0))
+        text = (
+            f"On prime moving {moves}, from the rate of {market.rate_as_of}: total repaid "
+            f"{_to_agorot(total)} ₪."
         )
         return CallToolResult(
             content=[TextContent(type="text", text=text)],

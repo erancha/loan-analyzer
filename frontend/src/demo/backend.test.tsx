@@ -662,7 +662,7 @@ test('driving, each box, tap and send asks for one gesture, in the order of the 
       `box ${OFFER_MONTHS_LABEL}`,
       'sends .offer-form',
     ])
-    expect(targets.filter((target) => target.startsWith('sends'))).toHaveLength(9)
+    expect(targets.filter((target) => target.startsWith('sends'))).toHaveLength(10)
     expect(backend.progress()).toEqual({
       done: asked.length,
       total: asked.length,
@@ -720,15 +720,15 @@ async function driveToEnd({ backend, asked, makeAll }: ReturnType<typeof driven>
   return steps
 }
 
-test('driving, the step counts the sends begun, one to nine', async () => {
+test('driving, the step counts the sends begun, one to ten', async () => {
   vi.useFakeTimers()
   try {
     const run = driven()
     const steps = await driveToEnd(run)
     expect(steps[0]).toBe(1)
-    expect(steps.at(-1)).toBe(9)
-    expect([...new Set(steps)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
-    expect(run.backend.step()).toEqual({ current: 9, total: 9 })
+    expect(steps.at(-1)).toBe(10)
+    expect([...new Set(steps)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(run.backend.step()).toEqual({ current: 10, total: 10 })
   } finally {
     vi.useRealTimers()
   }
@@ -761,7 +761,7 @@ test('driving, a replay started at a step has played the sends before it and ask
     await vi.runAllTimersAsync()
     expect(asked).toHaveLength(1)
     expect(asked[0].target).toEqual(whole.asked[first].target)
-    expect(backend.step()).toEqual({ current: 3, total: 9 })
+    expect(backend.step()).toEqual({ current: 3, total: 10 })
     expect(backend.progress()).toEqual({ done: first, total: whole.asked.length })
     expect(backend.clock.elapsed()).toBe(backend.stepStarts[2])
   } finally {
@@ -775,7 +775,7 @@ test('driving, the step after the last rushes through the last step to the end w
     const whole = driven()
     await driveToEnd(whole)
 
-    const { backend, asked, shown, played } = driven({ step: 10 })
+    const { backend, asked, shown, played } = driven({ step: 11 })
     let ended = false
     void backend.finished.then(() => (ended = true))
     await vi.advanceTimersByTimeAsync(1000)
@@ -784,7 +784,7 @@ test('driving, the step after the last rushes through the last step to the end w
     expect(shown.length).toBeGreaterThan(0)
     expect(shown.filter((entry) => 'points' in entry)).toEqual([])
     expect(played).toEqual(whole.played)
-    expect(backend.step()).toEqual({ current: 9, total: 9 })
+    expect(backend.step()).toEqual({ current: 10, total: 10 })
     expect(backend.progress()).toEqual({ done: whole.asked.length, total: whole.asked.length })
   } finally {
     vi.useRealTimers()
@@ -956,5 +956,5 @@ test('a demo that opens signed out answers nobody until it signs in', async () =
 })
 
 test('the backend counts the sends of its recording', () => {
-  expect(createDemoBackend(loan as Recording, PACE, noEntry).sends).toBe(9)
+  expect(createDemoBackend(loan as Recording, PACE, noEntry).sends).toBe(10)
 })
