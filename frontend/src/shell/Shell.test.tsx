@@ -1015,7 +1015,8 @@ test.each([
   release()
 
   expect(await screen.findByRole('alert')).toHaveTextContent(line)
-  expect(window.location.hash).toBe('#check=open')
+  // The address follows the reopened check in an effect, a moment after the alert is drawn.
+  await waitFor(() => expect(window.location.hash).toBe('#check=open'))
   expect(archiveButtons()).toHaveLength(2)
   expect(screen.queryByText(/^בדיקות בארכיון/)).not.toBeInTheDocument()
 })
@@ -1043,7 +1044,8 @@ test.each([204, 500])("a folder's tracks leave with it at the click, answered %i
   if (status === 204) {
     expect(screen.getByText('בדיקות בארכיון (2)')).toBeInTheDocument()
   } else {
-    expect(window.location.hash).toBe('#check=folder')
+    // The address follows the reopened check in an effect, after the load is sent.
+    await waitFor(() => expect(window.location.hash).toBe('#check=folder'))
     expect(archiveButtons()).toHaveLength(before)
     expect(screen.queryByText(/^בדיקות בארכיון/)).not.toBeInTheDocument()
   }
