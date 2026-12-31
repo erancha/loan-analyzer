@@ -169,8 +169,8 @@ class TakenLoanRow(Base):
     started_on: Mapped[date | None] = mapped_column(Date)
     """Null while the report awaits the person's confirmation."""
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    """The loan as approved: its lender, track, figures, the balance after each payment, and
-    whether its terms differ from the offer's."""
+    """The loan as approved: its lender, track, figures, the balance after each payment, whether
+    its terms differ from the offer's, and the day it was paid out."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

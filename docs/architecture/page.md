@@ -351,10 +351,17 @@ the totals row show the months scrolling beneath it. A `taken.proposed` event be
 `check/TakenCard.tsx` draws: the loan the person reports taking, with its lender, amount and term,
 then its terms, monthly payment and interest; where the lender approved other terms, the offer's
 figures stand beside them under "בהצעה" and "כפי שאושר", each changed figure on an amber ground.
-While it waits it asks "תאריך תחילת ההלוואה" in a date box, which holds the day the person stated or
-none, with the line "יש לבחור תאריך כדי לאשר." until a day is picked, and takes a day ahead; "אישור"
-sends the day with the line "ההלוואה שלקחתי התחילה ב-<day>." ("תתחיל" for a day ahead) to `POST
-/api/checks/{check_id}/taken`, and "ביטול" discards the report with `DELETE` on the same path. A
+While it waits it asks for two days, in the order they fall, each in a date box
+(`check/DateBox.tsx`, React Aria's date picker set to Israel's order): the day, the month and the
+year are typed part by part, or picked from the month its calendar button opens, and read
+"14.02.2022" from left to right whatever language the browser is set to, where the browser's own
+date box follows the browser's language. "תאריך קבלת הכסף (לא חובה)" takes the
+day the money was received; a day that is not before the first payment's holds the confirmation
+with a line that says so. "תאריך התשלום הראשון" holds the day the person stated or none, with the
+line "יש לבחור תאריך כדי לאשר." until a day is typed, and takes a day ahead. "אישור" sends the
+days with the line "ההלוואה שלקחתי התחילה ב-<day>." ("תתחיל" for a day ahead), followed by "הכסף
+התקבל ב-<day>." when that day was given, to `POST /api/checks/{check_id}/taken`, and "ביטול"
+discards the report with `DELETE` on the same path. A
 `taken.confirmed` leaves the card with no box or buttons and no line of its own, since the person's
 line under it states the day. A `taken.withdrawn` of a report not yet confirmed, or a later report,
 settles it with "בוטל: ההלוואה לא נרשמה."; one of a confirmed loan leaves its card as confirmed and

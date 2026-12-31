@@ -13,6 +13,7 @@ from decimal import Decimal
 from loan_engine.domain.models import Track
 
 _MONTHS_PER_YEAR_PERCENT = Decimal(1200)
+_DAYS_PER_YEAR_PERCENT = Decimal(36500)
 
 
 @dataclass(frozen=True)
@@ -76,9 +77,10 @@ def schedule(
     The payment is recomputed every month from the remaining balance, remaining months and that
     month's rate. For a linked track the balance and the balloon are first indexed by that
     month's inflation fraction. In a grace month the payment is the interest alone, so none of the
-    balance is repaid. The last month also clears whatever remains (the balloon and
-    rounding residue), so the final balance is exactly 0; for a balloon track that clearance is
-    the balloon due.
+    balance is repaid. A track whose first period is counted in days repays in month 1 the
+    principal a whole month would, with interest for those days alone. The last month also
+    clears whatever remains (the balloon and rounding residue), so the final balance is exactly
+    0; for a balloon track that clearance is the balloon due.
     """
     n = track.term_months
     if len(annual_rates) != n:
@@ -110,6 +112,9 @@ def schedule(
             growth = (1 + r) ** remaining
             payment = (balance - balloon / growth) * r / (1 - 1 / growth)
         principal = payment - interest
+        if month == 1 and track.first_period_days is not None:
+            interest = balance * annual_rates[0] * track.first_period_days / _DAYS_PER_YEAR_PERCENT
+            payment = principal + interest
         balance -= principal
         if month == n:
             cleared = balance

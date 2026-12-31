@@ -204,13 +204,16 @@ that holds an option or an awaiting offer, reach the model, and only those count
   differ, from the link an option's card offers or typed as given, answered with one fixed text.
 - `POST /api/checks/{check_id}/schedule` — a click on an option's total in the comparison table,
   with its `option_id`: answered with the option's month-by-month repayment schedule, built from
-  the simulation its total was saved with, so no engine call either; 422 for an option the check
-  does not hold.
+  the simulation its total was saved with, so no engine call either; the offer a confirmed loan
+  was taken on answers with that loan's schedule. 422 for an option the check does not hold.
 - `POST /api/checks/{check_id}/taken` — the confirmation of the loan the person reported taking,
-  from the card that shows it, with `started_on`, the day the loan started: the loan becomes the
-  check's taken loan, and the answer is one fixed line with the months left and the balance, with
-  no model call. The day may be ahead, for a loan signed before it starts. 404 when no report
-  awaits confirmation.
+  from the card that shows it, with `started_on`, the day of the loan's first payment, and
+  optionally `paid_out_on`, the earlier day the money was received: the loan becomes the check's
+  taken loan, priced with its first period counted in the days between the two when both are
+  given, and the answer is one fixed line with the first payment, the months left and the
+  balance, with no model call. The day may be ahead, for a loan signed before it starts. 404 when
+  no report awaits confirmation; 422 for a `paid_out_on` that is not before `started_on` or is
+  more than 92 days before it.
 - `DELETE /api/checks/{check_id}/taken` — takes back the check's report of a taken loan,
   confirmed or awaiting confirmation, so the check compares its offers again; it starts no turn.
   404 when the check holds no report; 409 while a turn runs.
@@ -245,7 +248,10 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   `average_rate_month`) and how the rate stands against it (`against_average`). A fixed mortgage
   track whose rate changes after some months (`rate_changes_after_months`, below its term) gets
   no average; its `until_change` holds those months, what is paid over them and the balance left
-  then ([A rate that changes](domain-rules.md#a-rate-that-changes)).
+  then ([A rate that changes](domain-rules.md#a-rate-that-changes)). A track that names the days
+  from its payout to its first payment (`first_period_days`, 1 to 92) charges month 1's interest
+  for those days ([A first period counted in
+  days](domain-rules.md#a-first-period-counted-in-days)).
 - `simulate_scenario` — a loan priced on a scenario the person named (a yearly CPI rise and a
   yearly prime rise, each given as a figure or as the average of the last N years, either one
   defaulting to today's assumption): today's payment, the highest payment and the total repaid,

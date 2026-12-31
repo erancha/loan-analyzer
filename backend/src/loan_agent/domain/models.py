@@ -681,7 +681,8 @@ class Recommendation:
 class TakenLoan:
     """The loan the person reported taking on one of the check's offers, priced on the terms its
     lender approved, which may differ from the offer's. It is a report until the person confirms
-    it with the day the loan started. A check holds one at most."""
+    it with the day of its first payment and, when they know it, the day the loan was paid out,
+    which prices its first period by the day. A check holds one at most."""
 
     check_id: str
     offer_id: str
@@ -698,6 +699,10 @@ class TakenLoan:
     """The day the person gave for the loan's start, which is the day of its first payment; None
     while the report awaits the person's confirmation."""
     created_at: datetime
+    paid_out_on: date | None = None
+    """The day the lender paid the loan out, from which the first payment's interest is counted;
+    None while the report awaits confirmation, and for a loan confirmed with its first payment's
+    day alone, which is priced with a whole first month."""
 
     def __post_init__(self) -> None:
         _require_utc("created_at", self.created_at)

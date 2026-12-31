@@ -432,14 +432,25 @@ export const TAKEN_HEADINGS = {
   interest: 'ריבית כוללת, בתנאי היום',
   linkedInterest: 'ריבית והצמדה, בתנאי היום',
 } as const
-export const TAKEN_START_QUESTION = 'תאריך תחילת ההלוואה'
+/** What each part of an empty date box shows, as the browser's own date box does. */
+export const DATE_PARTS = { day: 'dd', month: 'mm', year: 'yyyy' } as const
+/** The name of a date box's button that opens its calendar. */
+export const DATE_CALENDAR = 'לוח שנה'
+export const TAKEN_START_QUESTION = 'תאריך התשלום הראשון'
+/** The day the lender paid the loan out, which the person may leave empty. */
+export const TAKEN_PAID_OUT_QUESTION = 'תאריך קבלת הכסף (לא חובה)'
+/** Under the payout box: what the day is for. */
+export const TAKEN_PAID_OUT_HINT = 'לפיו מחושבת הריבית של התשלום הראשון, לפי ימים.'
+/** Under the payout box while its day is not before the first payment's. */
+export const TAKEN_PAID_OUT_LATE = 'תאריך קבלת הכסף צריך להיות לפני התשלום הראשון.'
 /** Under the date box while it holds no day, which is why the confirm button waits. */
 export const TAKEN_START_NEEDED = 'יש לבחור תאריך כדי לאשר.'
 export const TAKEN_CORRECT = 'ביטול'
 /** The person's line when they confirm the card; started is false for a loan signed before the
- * day it starts. */
-export function takenConfirmLine(day: string, started: boolean): string {
-  return `ההלוואה שלקחתי ${started ? 'התחילה' : 'תתחיל'} ב-${day}.`
+ * day it starts, and paidOut is the day the money was received, when they gave it. */
+export function takenConfirmLine(day: string, started: boolean, paidOut: string | null): string {
+  const starts = `ההלוואה שלקחתי ${started ? 'התחילה' : 'תתחיל'} ב-${day}.`
+  return paidOut === null ? starts : `${starts} הכסף התקבל ב-${paidOut}.`
 }
 /** On the card of a report discarded before its confirmation. */
 export const TAKEN_WITHDRAWN = 'בוטל: ההלוואה לא נרשמה.'

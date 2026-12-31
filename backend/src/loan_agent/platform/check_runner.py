@@ -274,7 +274,7 @@ OPENING_CARD_ANSWERED = (
 # started and of one signed before it starts, and the sentence that follows it when the check
 # holds other offers.
 TAKEN_RECORDED = (
-    "רשמתי: ההלוואה מ{lender} {starts} ב-{day}, בהחזר של {payment:,} ₪ בחודש. נותרו {months_left} "
+    "רשמתי: ההלוואה מ{lender} {starts} ב-{day}, בהחזר ראשון של {payment:,} ₪. נותרו {months_left} "
     "חודשים והיתרה {balance:,} ₪, בתנאי היום."
 )
 TAKEN_STARTED, TAKEN_STARTS = "התחילה", "תתחיל"
@@ -848,18 +848,21 @@ class CheckRunner:
 
         await self._start(user, check_id, text, answer, reaches_model=False, before=build)
 
-    async def send_taken(self, user: User, check_id: str, text: str, started_on: date) -> None:
-        """The person's confirmation of the loan they reported taking, with the day it started,
-        answered with the line that records it and no model call. The loan is saved before the
-        person's line is stored, and its event follows the line. It raises as send does, the cap
-        aside, and NoTakenLoanError when no report awaits confirmation; nothing is recorded
-        then."""
+    async def send_taken(
+        self, user: User, check_id: str, text: str, started_on: date, paid_out_on: date | None
+    ) -> None:
+        """The person's confirmation of the loan they reported taking, with the day of its first
+        payment and, when they gave it, the day it was paid out, answered with the line that
+        records it and no model call. The loan is priced and saved before the person's line is
+        stored, and its event follows the line. It raises as send does, the cap aside,
+        NoTakenLoanError when no report awaits confirmation, and EngineError for a first period
+        the engine refuses; nothing is recorded then."""
         held = HeldEventSink(self._tool_deps.sink)
         tools = CheckTools(user.id, check_id, replace(self._tool_deps, sink=held))
         confirmed: list[TakenLoan] = []
 
         async def confirm() -> None:
-            confirmed.append(await tools.confirm_taken(started_on))
+            confirmed.append(await tools.confirm_taken(started_on, paid_out_on))
 
         async def answer(user_id: str, check_id: str, text: str) -> None:
             async def reply(_: CheckTools) -> AIMessage:

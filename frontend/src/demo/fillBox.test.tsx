@@ -10,6 +10,7 @@ import {
   offerKindBox,
   offerRateBox,
 } from '../check/copy.ts'
+import { DateBox } from '../check/DateBox.tsx'
 import { OfferForm } from '../check/OfferForm.tsx'
 import { OpeningCard } from '../check/OpeningCard.tsx'
 import { MARKET_RATES } from '../test/fixtures.ts'
@@ -125,4 +126,21 @@ test('a toggle that is open already gets no sign', () => {
     '<nav class="checks-list"><button type="button" aria-expanded="true">2</button></nav>'
   fillBox({ points: { expand: '2', within: '.checks-list' } })
   expect(document.querySelector('.demo-tap')).toBeNull()
+})
+
+/** A date box holding a day, as the taken loan's card holds the day of its first payment. */
+function Day() {
+  const [value, setValue] = useState('')
+  return <DateBox label="תאריך התשלום הראשון" value={value} disabled={false} onChange={setValue} />
+}
+
+test('fills a date box by its label with an ISO day, which its parts then show', () => {
+  render(<Day />)
+  const parts = () => screen.getAllByRole('spinbutton').map((part) => part.textContent)
+
+  act(() => {
+    fillBox({ box: 'תאריך התשלום הראשון', value: '2026-12-14' })
+  })
+
+  expect(parts()).toEqual(['14', '12', '2026'])
 })

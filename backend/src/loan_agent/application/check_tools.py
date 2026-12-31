@@ -2347,11 +2347,21 @@ class CheckTools(OfferTools):
     async def schedule_table(self, option_id: str) -> dict[str, object]:
         """The option's naming fields and figures with its schedule table, from its latest
         option.saved event: the rows its total was computed from, not priced again, since a prime
-        option's total would move with a later Bank of Israel rate."""
+        option's total would move with a later Bank of Israel rate. The offer a confirmed loan
+        was taken on answers with that loan's terms, figures and schedule."""
         try:
             option = await self._deps.options.get(self._check_id, option_id)
         except KeyError:
             raise ToolError(f"the check holds no option {option_id}") from None
+        taken = await self._deps.taken.of_check(self._check_id)
+        if taken is not None and taken.confirmed and taken.offer_id == option_id:
+            return {
+                **_taken_option_data(taken),
+                **schedule_table(
+                    replace(option, loan=taken.loan, summary=taken.summary),
+                    await self._taken_simulation(taken, "schedule", "its schedule cannot be shown"),
+                ),
+            }
         simulation = await self._saved_simulation(option_id)
         return {**_option_data(option), **schedule_table(option, simulation)}
 
@@ -3012,14 +3022,37 @@ class CheckTools(OfferTools):
             )
         return TAKEN_ON_SCREEN
 
-    async def confirm_taken(self, started_on: date) -> TakenLoan:
-        """Confirms the reported loan as the check's taken loan, starting on started_on, which
-        may be a day ahead for a loan signed before it starts. Raises NoTakenLoanError when no
-        report awaits confirmation."""
+    async def confirm_taken(self, started_on: date, paid_out_on: date | None) -> TakenLoan:
+        """Confirms the reported loan as the check's taken loan, with its first payment on
+        started_on, which may be a day ahead for a loan signed before it starts. With the day the
+        loan was paid out, the loan is priced again with its first period counted in the days
+        between the two, so its figures and balances are the lender's for that first payment;
+        with none, it keeps the figures of its report, a whole first month. Raises
+        NoTakenLoanError when no report awaits confirmation, and EngineError for a first period
+        the engine refuses."""
         reported = await self._deps.taken.of_check(self._check_id)
         if reported is None or reported.confirmed:
             raise NoTakenLoanError(self._check_id)
-        taken = replace(reported, started_on=started_on)
+        confirmation: dict[str, object] = {}
+        if paid_out_on is None:
+            taken = replace(reported, started_on=started_on)
+        else:
+            (track,) = cast(list[Mapping[str, object]], reported.loan["tracks"])
+            days = (started_on - paid_out_on).days
+            loan = {**reported.loan, "tracks": [{**track, "first_period_days": days}]}
+            simulation = await self._deps.engine.simulate(loan)
+            taken = replace(
+                reported,
+                loan=loan,
+                summary=simulation.figures,
+                balances=_balances(simulation.structured),
+                started_on=started_on,
+                paid_out_on=paid_out_on,
+            )
+            confirmation = {
+                "paid_out_on": paid_out_on.isoformat(),
+                "result": simulation.structured,
+            }
         async with self._deps.transaction():
             await self._deps.taken.save(taken)
             await self._deps.sink.emit(
@@ -3031,6 +3064,7 @@ class CheckTools(OfferTools):
                     "differs": taken.differs,
                     "started_on": started_on.isoformat(),
                     "balances": [str(balance) for balance in taken.balances],
+                    **confirmation,
                 },
             )
         return taken
@@ -3147,10 +3181,15 @@ class CheckTools(OfferTools):
     async def _taken_simulation(
         self, taken: TakenLoan, tool: str, cannot: str
     ) -> Mapping[str, Any]:
-        """The month-by-month simulation the taken loan's balances were saved from: the offer's
-        saved simulation, or for a loan approved on other terms the engine's simulation of them,
-        refused for tool once the engine prices them otherwise than on the day of the report, as
-        it does after prime or the index assumption moves."""
+        """The month-by-month simulation the confirmed loan's balances were saved from: the one
+        its taken.confirmed event holds, for a loan priced at its confirmation from the day it
+        was paid out. A loan confirmed with no such day has the offer's saved simulation, or
+        when approved on other terms the engine's simulation of them, refused for tool once the
+        engine prices them otherwise than on the day of the report, as it does after prime or
+        the index assumption moves."""
+        (confirmed, *_) = reversed(await self._deps.sink.all_of(self._check_id, TAKEN_CONFIRMED))
+        if "result" in confirmed:
+            return cast(Mapping[str, Any], confirmed["result"])
         if not taken.differs:
             return await self._saved_simulation(taken.offer_id)
         structured = (await self._deps.engine.simulate(taken.loan)).structured

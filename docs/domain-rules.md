@@ -39,6 +39,15 @@ months: 60 months with 12 of grace is 12 interest-only payments, then 48 by the 
 which works from the remaining balance and months. The grace period is below the term, and a
 balloon track has none.
 
+### A first period counted in days
+
+A lender pays a loan out on one day and collects its first payment on another, and charges the
+first payment's interest for the days between them. A track that names those days
+(`first_period_days`, 1 to 92, on `Track` in `domain/models.py`) repays in month 1 the principal
+a whole month would, with interest of `B * annual_rate / 100 * days / 365` in place of `B * r`.
+Every later month charges a twelfth of the annual rate. Only a taken loan's track names the days
+([A taken loan](#a-taken-loan)); an offer is priced with a whole first month.
+
 ### CPI linkage
 
 For a linked track, in month k the balance is multiplied by `1 + inflation[k-1]` before the
@@ -649,7 +658,12 @@ the comparison ([agent](architecture/agent.md#the-recommendation)). The loan is 
 with any term its lender approved otherwise (the rate, the margin over prime, the months), priced by
 the engine as an offer is; the offer itself stays as quoted. The day the person gives for the
 loan is the day of its first monthly payment, then one falls due on that day of every month, up to
-the loan's term
+the loan's term. When the person also gives the day the money was received, which comes before
+it, the confirmation prices the loan again with its first period counted in the days between the
+two ([A first period counted in days](#a-first-period-counted-in-days)), so the first payment is
+the lender's; the later months are a twelfth of the annual rate each, where a lender that counts
+every month's days charges a little more or less
+
 (`payments_made` of `domain/models.py`, and `check/taken.ts` on the page, which counts to the
 device's day). The months left are the term less the payments due, and the balance is the one the
 priced schedule leaves after that many payments, the whole principal before the first. For a track

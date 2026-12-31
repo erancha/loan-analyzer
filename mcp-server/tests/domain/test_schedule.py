@@ -235,3 +235,35 @@ def test_rates_length_must_match_term() -> None:
 def test_inflation_length_must_match_term_for_linked_track() -> None:
     with pytest.raises(ValueError, match="monthly_inflation"):
         schedule(make_track(cpi_linked=True), flat("7.75", 48), ZEROS[:47])
+
+
+def test_a_first_period_counted_in_days_charges_month_1_interest_by_the_day() -> None:
+    # A pension fund's letter: 45,000 ₪ at 6.25% over 54 months of equal principal, paid out 25
+    # days before the first payment, whose interest is 192.64 ₪ of a payment of 1,025.97 ₪.
+    track = make_track(
+        principal=Decimal(45000),
+        term_months=54,
+        annual_rate=Decimal("6.25"),
+        method="equal_principal",
+        first_period_days=25,
+    )
+    first, second, *_ = schedule(track, flat("6.25", 54), ZEROS[:54]).rows
+    assert cents(first.interest) == Decimal("192.64")
+    assert cents(first.payment) == Decimal("1025.97")
+    assert cents(first.balance) == Decimal("44166.67")
+    assert cents(second.interest) == Decimal("230.03")
+
+
+def test_a_first_period_in_days_repays_the_principal_a_whole_month_would() -> None:
+    whole = schedule(make_track(), flat("7.75", 48), ZEROS[:48])
+    short = schedule(make_track(first_period_days=10), flat("7.75", 48), ZEROS[:48])
+    assert [row.balance for row in short.rows] == [row.balance for row in whole.rows]
+    assert short.rows[0].interest == Decimal(25000) * Decimal("7.75") * 10 / 36500
+    assert short.rows[0].payment == whole.rows[0].principal + short.rows[0].interest
+    assert short.rows[1:] == whole.rows[1:]
+
+
+def test_a_grace_month_counted_in_days_pays_its_interest_alone() -> None:
+    track = make_track(grace_months=3, first_period_days=10)
+    first = schedule(track, flat("7.75", 48), ZEROS[:48]).rows[0]
+    assert first.payment == first.interest == Decimal(25000) * Decimal("7.75") * 10 / 36500

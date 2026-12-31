@@ -15,12 +15,20 @@
 from decimal import Decimal
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from loan_engine.domain.assumptions import DEFAULT_CPI_PER_YEAR, DEFAULT_PRIME_PER_YEAR
 from loan_engine.domain.limits import (
     MAX_ANNUAL_RATE,
     MAX_CPI_PER_YEAR,
+    MAX_FIRST_PERIOD_DAYS,
     MAX_LIKE_LAST_YEARS,
     MAX_MORTGAGE_TERM,
     MAX_PRIME_PER_YEAR,
@@ -30,6 +38,7 @@ from loan_engine.domain.limits import (
     MAX_TERM,
     MIN_ANNUAL_RATE,
     MIN_CPI_PER_YEAR,
+    MIN_FIRST_PERIOD_DAYS,
     MIN_MORTGAGE_PRINCIPAL,
     MIN_MORTGAGE_TERM,
     MIN_PRIME_PER_YEAR,
@@ -101,6 +110,26 @@ class Track(_Model):
         "below term_months; a fixed mortgage track only. Such a track is priced at annual_rate "
         "and reported up to the change, with no market average beside it",
     )
+
+    first_period_days: int | None = Field(
+        default=None,
+        ge=MIN_FIRST_PERIOD_DAYS,
+        le=MAX_FIRST_PERIOD_DAYS,
+        description="Days from the loan's payout to its first payment, for a loan already "
+        "taken: month 1 then charges interest for those days of a 365-day year, where it "
+        "otherwise charges a twelfth of the annual rate",
+    )
+
+    @model_serializer(mode="wrap")
+    def _omit_an_uncounted_first_period(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        # A track the engine answers with is stored and compared field by field by its caller,
+        # and only a taken loan's track counts its first period.
+        fields: dict[str, object] = handler(self)
+        if self.first_period_days is None:
+            del fields["first_period_days"]
+        return fields
 
     @model_validator(mode="after")
     def _check_term(self) -> Self:

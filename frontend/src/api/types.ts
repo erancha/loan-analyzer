@@ -1034,12 +1034,15 @@ export interface TakenProposed {
 
 /** The loan the person confirmed taking: the offer it was taken on, the loan as approved in an
  * option's shape, the day the person gave for its start, which is the day of its first payment,
- * and the balance left after each monthly payment, on the figures the loan was priced with. */
+ * and the balance left after each monthly payment, on the figures the loan was priced with.
+ * paid_out_on is the day the money was received, held by a loan confirmed with it alone: such a
+ * loan is priced from that day, so its figures are other than its offer's. */
 export interface TakenConfirmed {
   offer_id: string
   loan: OptionData
   differs: boolean
   started_on: string
+  paid_out_on?: string
   balances: string[]
 }
 

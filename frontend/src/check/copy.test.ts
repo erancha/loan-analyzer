@@ -449,8 +449,11 @@ test('a track is labelled by the number in its name, else by its place in Roman 
 })
 
 test('the line a loan is confirmed with says whether it started or will', () => {
-  expect(takenConfirmLine('01.11.2026', true)).toBe('ההלוואה שלקחתי התחילה ב-01.11.2026.')
-  expect(takenConfirmLine('15.01.2027', false)).toBe('ההלוואה שלקחתי תתחיל ב-15.01.2027.')
+  expect(takenConfirmLine('01.11.2026', true, null)).toBe('ההלוואה שלקחתי התחילה ב-01.11.2026.')
+  expect(takenConfirmLine('15.01.2027', false, null)).toBe('ההלוואה שלקחתי תתחיל ב-15.01.2027.')
+  expect(takenConfirmLine('14.12.2026', true, '19.11.2026')).toBe(
+    'ההלוואה שלקחתי התחילה ב-14.12.2026. הכסף התקבל ב-19.11.2026.',
+  )
 })
 
 test('the line the taken chip fills names the one lender, or leaves it to the person', () => {

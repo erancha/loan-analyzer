@@ -1544,16 +1544,153 @@ button.primary.looks-disabled,
   margin-top: 10px;
 }
 
-/* An empty date box collapses to a sliver on iOS, so it has a size of its own. */
-.taken-card .taken-start input[type="date"] {
+/* A date box (check/DateBox.tsx): its label as a field's, then the day's three parts and the
+   calendar button in one frame, as a text box has. */
+.date-box-label {
+  display: block;
+  margin-block-end: 4px;
+  color: var(--mute);
+  font-size: 0.9rem;
+}
+
+.date-box-input {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 11rem;
   min-height: 2.4rem;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--bg);
   color: var(--ink);
-  font: inherit;
+}
+
+.date-box-input[data-focus-within] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.date-box-input[data-disabled] {
+  opacity: 0.5;
+}
+
+.date-box-parts {
+  display: inline-flex;
+}
+
+.date-box-part {
+  padding: 0 1px;
+  border-radius: 3px;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-box-part[data-placeholder] {
+  color: var(--mute);
+}
+
+.date-box-part[data-focused] {
+  background: var(--accent);
+  color: var(--panel);
+}
+
+.date-box-open,
+.date-box-month button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.date-box-open[data-hovered],
+.date-box-month button[data-hovered] {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.date-box-open[data-disabled],
+.date-box-month button[data-disabled] {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.date-box-open .icon,
+.date-box-month .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* The month the calendar button opens, over the page. */
+.date-box-popover {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+
+.date-box-dialog {
+  outline: none;
+}
+
+.date-box-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 6px;
+}
+
+.date-box-heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.date-box-grid {
+  border-collapse: collapse;
+}
+
+.date-box-grid th {
+  padding: 4px 0;
+  color: var(--mute);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.date-box-day {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 6px;
+  line-height: 2.1rem;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+}
+
+.date-box-day[data-outside-month] {
+  display: none;
+}
+
+.date-box-day[data-hovered] {
+  background: var(--line);
+}
+
+.date-box-day[data-focus-visible] {
+  outline: 2px solid var(--accent);
+}
+
+.date-box-day[data-selected] {
+  background: var(--accent);
+  color: var(--panel);
 }
 
 .taken-card .taken-start-needed {

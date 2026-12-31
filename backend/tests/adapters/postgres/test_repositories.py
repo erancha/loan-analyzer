@@ -979,9 +979,13 @@ async def test_a_check_keeps_one_taken_loan_and_lists_it_once_confirmed(
     assert await taken_loans.of_check("c-taken") == reported
     assert await taken_loans.of_check("c-other") is None
     assert await taken_loans.confirmed(["c-taken", "c-other"]) == {}
+    # A loan confirmed with no payout day holds none.
     confirmed = replace(reported, started_on=date(2026, 11, 1))
     await taken_loans.save(confirmed)
     assert await taken_loans.confirmed(["c-taken", "c-other"]) == {"c-taken": confirmed}
+    paid_out = replace(confirmed, paid_out_on=date(2026, 10, 7))
+    await taken_loans.save(paid_out)
+    assert await taken_loans.of_check("c-taken") == paid_out
     await taken_loans.remove("c-taken")
     await taken_loans.remove("c-taken")
     assert await taken_loans.of_check("c-taken") is None

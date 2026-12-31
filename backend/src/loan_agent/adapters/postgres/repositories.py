@@ -826,6 +826,9 @@ class PostgresTakenLoanRepository:
                 "figures": taken.summary.to_json(),
                 "balances": [str(balance) for balance in taken.balances],
                 "differs": taken.differs,
+                "paid_out_on": (
+                    None if taken.paid_out_on is None else taken.paid_out_on.isoformat()
+                ),
             },
             "created_at": taken.created_at,
         }
@@ -857,6 +860,9 @@ class PostgresTakenLoanRepository:
 
 def _taken_loan(row: TakenLoanRow) -> TakenLoan:
     data = row.data
+    # The key is optional: a row may hold none, as a loan confirmed without the day holds no
+    # value.
+    paid_out_on = data.get("paid_out_on")
     return TakenLoan(
         check_id=row.check_id,
         offer_id=row.offer_id,
@@ -867,6 +873,7 @@ def _taken_loan(row: TakenLoanRow) -> TakenLoan:
         differs=data["differs"],
         started_on=row.started_on,
         created_at=_utc(row.created_at),
+        paid_out_on=None if paid_out_on is None else date.fromisoformat(paid_out_on),
     )
 
 

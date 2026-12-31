@@ -67,8 +67,9 @@ Each table, with its primary key and its index:
 - `taken_loans` (`check_id`) — the loan the person reported taking on one of the check's offers,
   one per check: `offer_id`, the offer it was taken on, which stays in `candidate_loans` as its
   lender quoted it; `started_on`, null while the report awaits the person's confirmation; and, as
-  JSON, the lender, the loan as approved, its figures, the balance left after each monthly payment
-  and whether the approved terms differ from the offer's. Taking the report back deletes the row,
+  JSON, the lender, the loan as approved, its figures, the balance left after each monthly payment,
+  whether the approved terms differ from the offer's, and the day the money was received, null
+  when the person gave none. Taking the report back deletes the row,
   as does deleting the check. A reset of the person deletes it, and `sql-helper.sh --clone` copies
   it under the new ids; a clone the page makes starts with none.
 - `mortgage_plans` (`id`; unique `folder_id`) — the one plan a mortgage folder holds, made by the

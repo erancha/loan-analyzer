@@ -212,3 +212,11 @@ def test_a_rate_change_belongs_to_a_fixed_mortgage_track_within_its_term() -> No
     ):
         with pytest.raises(ValidationError, match="rate_changes_after_months"):
             make_track(**{"mortgage": True, "rate_changes_after_months": 36, **bad})
+
+
+def test_a_first_period_runs_from_a_day_to_three_months() -> None:
+    assert make_track().first_period_days is None
+    assert make_track(first_period_days=25).first_period_days == 25
+    for days in (0, 93):
+        with pytest.raises(ValidationError, match="first_period_days"):
+            make_track(first_period_days=days)

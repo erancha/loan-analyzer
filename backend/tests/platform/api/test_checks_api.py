@@ -1197,7 +1197,7 @@ def test_a_reported_loan_is_confirmed_listed_and_taken_back(
     world: World, client: TestClient
 ) -> None:
     world.replies(AIMessage("מוכן"))
-    world.engine.simulations = [PRIME_SIMULATION] * 6
+    world.engine.simulations = [PRIME_SIMULATION] * 7
     check_id = client.post("/api/checks").json()["id"]
     client.post(f"/api/checks/{check_id}/opening", json=OPENING)
     world.drain(client)
@@ -1208,12 +1208,20 @@ def test_a_reported_loan_is_confirmed_listed_and_taken_back(
     report = {"name": "report_taken", "args": {"option_id": saved["option_id"]}, "id": "call-1"}
     world.replies(AIMessage("", tool_calls=[report]))
     taken = f"/api/checks/{check_id}/taken"
-    confirmation = {"text": "ההלוואה שלקחתי התחילה ב-27.09.2026.", "started_on": "2026-09-27"}
+    confirmation = {
+        "text": "ההלוואה שלקחתי התחילה ב-27.09.2026.",
+        "started_on": "2026-09-27",
+        "paid_out_on": "2026-09-02",
+    }
 
     assert client.post(taken, json=confirmation).status_code == 404
     client.post(f"/api/checks/{check_id}/messages", json={"text": "לקחתי את ההצעה של הבנק"})
     world.drain(client)
     assert world.events.rows[check_id][-2].type == "taken.proposed"
+    # The first payment follows the day the loan was paid out.
+    for paid_out_on in ("2026-09-27", "2026-10-01"):
+        late = {**confirmation, "paid_out_on": paid_out_on}
+        assert client.post(taken, json=late).status_code == 422
     response = client.post(taken, json=confirmation)
     world.drain(client)
 
@@ -1228,7 +1236,7 @@ def test_a_reported_loan_is_confirmed_listed_and_taken_back(
     ]
     # Two payments fell due by the clock's 27.10.2026, the first on the loan's own day.
     assert world.events.rows[check_id][-2].data["text"] == (
-        "רשמתי: ההלוואה מבנק התחילה ב-27.09.2026, בהחזר של 1,888 ₪ בחודש. נותרו 46 חודשים "
+        "רשמתי: ההלוואה מבנק התחילה ב-27.09.2026, בהחזר ראשון של 1,888 ₪. נותרו 46 חודשים "
         "והיתרה 77,050 ₪, בתנאי היום."
     )
     (listed,) = client.get("/api/account-data").json()["checks"]
@@ -1243,6 +1251,7 @@ def test_a_reported_loan_is_confirmed_listed_and_taken_back(
     world.replies(AIMessage("", tool_calls=[{**report, "id": "call-2"}]))
     client.post(f"/api/checks/{check_id}/messages", json={"text": "לקחתי את ההצעה של הבנק"})
     world.drain(client)
+    # With no day it was paid out, it keeps the figures of its report.
     ahead = {"text": "ההלוואה שלקחתי תתחיל ב-15.01.2027.", "started_on": "2027-01-15"}
     assert client.post(taken, json=ahead).status_code == 202
     world.drain(client)

@@ -15,6 +15,10 @@ MIN_MORTGAGE_TERM = 1
 # MAX_MORTGAGE_TERM.
 MAX_TERM = 84
 MAX_MORTGAGE_TERM = 360
+# The days from a loan's payout to its first payment, when a lender counts them: up to three
+# months, the longest a first collection day is put off.
+MIN_FIRST_PERIOD_DAYS = 1
+MAX_FIRST_PERIOD_DAYS = 92
 # The largest part of a planned mortgage at a prime rate, in percent: the Bank of Israel's
 # directive 329 keeps the part at a variable rate to two thirds of a housing loan.
 MAX_PRIME_SHARE = Decimal("66.66")

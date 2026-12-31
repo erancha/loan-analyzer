@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { OptionData } from '../api/types.ts'
 import { decimalText, formatShekels } from '../money.ts'
 import { hasTotal, interestOf, lastingPayment, optionName } from './card.ts'
@@ -8,11 +8,15 @@ import {
   TAKEN_CORRECT,
   TAKEN_DIFFERS_LEAD,
   TAKEN_HEADINGS,
+  TAKEN_PAID_OUT_HINT,
+  TAKEN_PAID_OUT_LATE,
+  TAKEN_PAID_OUT_QUESTION,
   TAKEN_START_NEEDED,
   TAKEN_START_QUESTION,
   TAKEN_WITHDRAWN,
   takenLead,
 } from './copy.ts'
+import { DateBox } from './DateBox.tsx'
 import { withValues } from './emphasis.tsx'
 import type { TakenEntry } from './events.ts'
 
@@ -31,8 +35,9 @@ interface Props {
   entry: TakenEntry
   /** False while a turn runs or once the check is archived: the card takes no answer then. */
   live: boolean
-  /** Confirms the loan with the day it started, an ISO date. */
-  onConfirm: (startedOn: string) => Promise<void>
+  /** Confirms the loan with the day of its first payment and, when the person gave it, the day
+   * its money was received, each an ISO date. */
+  onConfirm: (startedOn: string, paidOutOn: string | null) => Promise<void>
   /** Takes the report back, so the person states it again. */
   onCorrect: () => Promise<void>
 }
@@ -40,16 +45,20 @@ interface Props {
 /**
  * The loan the person reports taking, shown to confirm: its lender, amount and term, then its
  * track, monthly payment and interest, beside the offer's where the lender approved other terms,
- * with each changed figure marked. While it waits it asks for the day the loan starts, in a box
- * that holds the day the person stated or none, since no day is a fair guess; a line says a day
- * is needed until one is picked, which confirms the loan. It offers to discard the report; a
- * discarded card says so, and a confirmed one only loses its box and buttons.
+ * with each changed figure marked. While it waits it asks for two days, in the order they fall.
+ * The first box takes the day the money was received, which the person may leave empty and which
+ * must come before the first payment's. The second takes the day of the loan's first payment and
+ * holds the day the person stated or none, since no day is a fair guess; a line says a day is
+ * needed until one is typed, which confirms the loan. It offers to discard the report; a
+ * discarded card says so, and a confirmed one only loses its boxes and buttons.
  */
 export function TakenCard({ entry, live, onConfirm, onCorrect }: Props) {
   const { offer, approved, differs, started_on } = entry.taken
   const [startedOn, setStartedOn] = useState(started_on ?? '')
+  const [paidOutOn, setPaidOutOn] = useState('')
   const [busy, setBusy] = useState(false)
-  const dateId = useId()
+  // ISO dates compare as text.
+  const paidOutLate = paidOutOn !== '' && startedOn !== '' && paidOutOn >= startedOn
   if (approved.lender === null) throw new Error('a reported loan names its lender')
   const track = approved.loan.tracks[0]
   const stated = rowsOf(offer)
@@ -105,23 +114,35 @@ export function TakenCard({ entry, live, onConfirm, onCorrect }: Props) {
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void run(() => onConfirm(startedOn))
+            void run(() => onConfirm(startedOn, paidOutOn === '' ? null : paidOutOn))
           }}
         >
           <div className="field taken-start">
-            <label htmlFor={dateId}>{TAKEN_START_QUESTION}</label>
-            <input
-              id={dateId}
-              type="date"
-              required
+            <DateBox
+              label={TAKEN_PAID_OUT_QUESTION}
+              value={paidOutOn}
+              disabled={!live || busy}
+              onChange={setPaidOutOn}
+            />
+            <p className="taken-start-needed">
+              {paidOutLate ? TAKEN_PAID_OUT_LATE : TAKEN_PAID_OUT_HINT}
+            </p>
+          </div>
+          <div className="field taken-start">
+            <DateBox
+              label={TAKEN_START_QUESTION}
               value={startedOn}
               disabled={!live || busy}
-              onChange={(event) => setStartedOn(event.target.value)}
+              onChange={setStartedOn}
             />
             {startedOn === '' && <p className="taken-start-needed">{TAKEN_START_NEEDED}</p>}
           </div>
           <div className="question-actions">
-            <button type="submit" className="primary" disabled={!live || busy || startedOn === ''}>
+            <button
+              type="submit"
+              className="primary"
+              disabled={!live || busy || startedOn === '' || paidOutLate}
+            >
               {ANSWER}
             </button>
             <button type="button" disabled={!live || busy} onClick={() => void run(onCorrect)}>

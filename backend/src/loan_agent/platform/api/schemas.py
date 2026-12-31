@@ -798,9 +798,17 @@ class Schedule(Message):
 
 
 class TakenConfirmation(Message):
-    """The day the loan the person reported taking started, with the line that confirms it."""
+    """The day of the first payment of the loan the person reported taking and, when they gave
+    it, the earlier day the loan was paid out, with the line that confirms the loan."""
 
     started_on: date
+    paid_out_on: date | None = None
+
+    @model_validator(mode="after")
+    def _paid_out_before_the_first_payment(self) -> Self:
+        if self.paid_out_on is not None and self.paid_out_on >= self.started_on:
+            raise ValueError("paid_out_on must be a day before started_on")
+        return self
 
 
 class TermCeiling(Message):

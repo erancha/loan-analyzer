@@ -1298,8 +1298,9 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             coroutine=report_taken,
             name="report_taken",
             description="Call this when the person says they took one of the saved offers. The "
-            "screen then shows the loan beside the offer for them to confirm with the day it "
-            "started, and the turn ends; write nothing beside the call. When they say the lender "
+            "screen then shows the loan beside the offer for them to confirm with the day of its "
+            "first payment and the day it was paid out, and the turn ends; write nothing beside "
+            "the call. When they say the lender "
             "approved a rate or a term other than the offer's, pass that approved figure; the "
             "offer itself stays as it was quoted. Refused for an example, and once the check "
             "holds a confirmed taken loan.",

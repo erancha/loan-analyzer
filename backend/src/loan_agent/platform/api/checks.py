@@ -465,10 +465,10 @@ async def send_schedule(check_id: str, body: Schedule, user: CurrentUser, runner
 async def send_taken(
     check_id: str, body: TakenConfirmation, user: CurrentUser, runner: Runner
 ) -> None:
-    """The person's confirmation of the loan they reported taking, with the day it started,
-    answered with the line that records it and no model call; the loan arrives on the event
-    stream, and the errors are a message's."""
-    await runner.send_taken(user, check_id, body.text, body.started_on)
+    """The person's confirmation of the loan they reported taking, with the day of its first
+    payment and, when they gave it, the day it was paid out, answered with the line that records
+    it and no model call; the loan arrives on the event stream, and the errors are a message's."""
+    await runner.send_taken(user, check_id, body.text, body.started_on, body.paid_out_on)
 
 
 @router.delete("/{check_id}/taken", status_code=status.HTTP_204_NO_CONTENT)

@@ -104,6 +104,7 @@ from loan_agent.domain.models import (
     OptionPrice,
     PlanTerms,
     RateAgainstMarket,
+    TakenLoan,
     TrackCheck,
     UntilChange,
     shekels,
@@ -5938,13 +5939,64 @@ async def test_a_report_on_an_example_is_refused(world: World) -> None:
         await world.tools.report_taken(example.id, {}, None)
 
 
+async def confirm_taken(world: World, started_on: date) -> TakenLoan:
+    """Confirms the reported loan as paid out 25 days before its first payment on started_on,
+    priced again to the figures of its report."""
+    reported = await world.tools._deps.taken.of_check(CHECK)
+    if reported is not None and not reported.confirmed:
+        world.engine.simulations.append(Simulation(reported.summary, PRIME_SIMULATION.structured))
+    return await world.tools.confirm_taken(started_on, started_on - timedelta(days=25))
+
+
+async def test_a_confirmed_loan_is_priced_again_from_the_day_it_was_paid_out(
+    world: World,
+) -> None:
+    await two_offer_tracks(world)
+    await world.tools.report_taken("option-1", {}, None)
+    reported = await world.tools._deps.taken.of_check(CHECK)
+    assert reported is not None
+    world.engine.calls.clear()
+    world.engine.simulations = [figures_of("712", "26996")]
+
+    taken = await world.tools.confirm_taken(date(2026, 12, 14), date(2026, 11, 19))
+
+    (priced,) = [loan for name, loan in world.engine.calls if name == "simulate"]
+    (track,) = cast(Mapping[str, Any], priced)["tracks"]
+    (reported_track,) = cast(list[Mapping[str, Any]], reported.loan["tracks"])
+    assert track == {**reported_track, "first_period_days": 25}
+    assert (taken.paid_out_on, taken.started_on) == (date(2026, 11, 19), date(2026, 12, 14))
+    assert (taken.loan, taken.summary.first_payment) == (priced, Decimal(712))
+    assert await world.tools._deps.taken.of_check(CHECK) == taken
+    (confirmed,) = cast(list[Mapping[str, Any]], world.events_of(TAKEN_CONFIRMED))
+    assert (confirmed["paid_out_on"], confirmed["started_on"]) == ("2026-11-19", "2026-12-14")
+    assert confirmed["loan"]["figures"]["first_payment"] == "712"
+    assert confirmed["result"] == PRIME_SIMULATION.structured
+    # The offer keeps the figures its lender quoted.
+    assert (await world.options.get(CHECK, "option-1")).summary.first_payment == Decimal(751)
+
+
+async def test_a_taken_loans_schedule_is_the_one_it_was_confirmed_with(world: World) -> None:
+    await two_offer_tracks(world)
+    await world.tools.report_taken("option-1", {}, None)
+    world.engine.simulations = [figures_of("712", PRIME_SIMULATION.structured["total_paid"])]
+    await world.tools.confirm_taken(date(2026, 12, 14), date(2026, 11, 19))
+    world.engine.calls.clear()
+
+    table = await world.tools.schedule_table("option-1")
+
+    assert world.engine.calls == []
+    (track,) = cast(Mapping[str, Any], table["loan"])["tracks"]
+    assert track["first_period_days"] == 25
+    assert cast(Mapping[str, Any], table["figures"])["first_payment"] == "712"
+
+
 async def test_a_confirmed_report_is_the_checks_taken_loan_from_its_first_day(
     world: World,
 ) -> None:
     await two_offer_tracks(world)
     await world.tools.report_taken("option-1", {}, None)
 
-    taken = await world.tools.confirm_taken(date(2026, 8, 27))
+    taken = await confirm_taken(world, date(2026, 8, 27))
 
     assert taken.started_on == date(2026, 8, 27)
     assert await world.tools._deps.taken.of_check(CHECK) == taken
@@ -5961,14 +6013,19 @@ async def test_a_confirmation_needs_a_report_and_takes_a_day_ahead(world: World)
     await two_offer_tracks(world)
 
     with pytest.raises(NoTakenLoanError):
-        await world.tools.confirm_taken(date(2026, 10, 1))
+        await confirm_taken(world, date(2026, 10, 1))
     await world.tools.report_taken("option-1", {}, None)
-    taken = await world.tools.confirm_taken(date(2027, 1, 15))
+    world.engine.calls.clear()
+    # With no day it was paid out, the loan keeps the figures of its report.
+    taken = await world.tools.confirm_taken(date(2027, 1, 15), None)
+    assert (world.engine.calls, taken.paid_out_on) == ([], None)
+    (confirmed,) = cast(list[Mapping[str, Any]], world.events_of(TAKEN_CONFIRMED))
+    assert "result" not in confirmed and "paid_out_on" not in confirmed
     standing = taken.standing(world.clock().date())
     # Before its first payment the whole term and the whole principal are left.
     assert (standing.months_left, standing.balance) == (taken.term_months, Decimal(24000))
     with pytest.raises(NoTakenLoanError):
-        await world.tools.confirm_taken(date(2026, 10, 1))
+        await confirm_taken(world, date(2026, 10, 1))
 
 
 async def taken_at_prime(world: World, approved: Mapping[str, object]) -> None:
@@ -5977,7 +6034,7 @@ async def taken_at_prime(world: World, approved: Mapping[str, object]) -> None:
     world.engine.simulations = [PRIME_SIMULATION, PRIME_SIMULATION]
     await world.tools.save_offer([PRIME_TRACK], lender="Bank")
     await world.tools.report_taken("option-1", approved, None)
-    await world.tools.confirm_taken(date(2026, 8, 27))
+    await confirm_taken(world, date(2026, 8, 27))
     world.engine.calls.clear()
 
 
@@ -6032,10 +6089,29 @@ async def test_a_split_as_of_a_past_day_or_no_day_at_all_is_refused(world: World
         await world.tools.taken_paid("the end of 2027")
 
 
+def confirmed_with_no_simulation(world: World) -> None:
+    """Leaves the taken loan's event as one stored before a loan was priced at its confirmation,
+    with no simulation of it."""
+    (confirmed,) = cast(list[dict[str, Any]], world.events_of(TAKEN_CONFIRMED))
+    del confirmed["result"]
+
+
+async def test_a_taken_loan_is_split_from_the_simulation_of_its_confirmation(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {"prime_spread": "2.5"})
+
+    paid = await world.tools.taken_paid(None)
+
+    assert "interest_paid: 1227" in paid.splitlines()
+    assert world.engine.calls == []
+
+
 async def test_a_loan_approved_on_other_terms_is_split_from_the_engines_schedule_of_them(
     world: World,
 ) -> None:
     await taken_at_prime(world, {"prime_spread": "2.5"})
+    confirmed_with_no_simulation(world)
     world.engine.simulations = [PRIME_SIMULATION]
 
     paid = await world.tools.taken_paid(None)
@@ -6049,6 +6125,7 @@ async def test_a_split_is_refused_once_the_engine_prices_the_approved_loan_other
     world: World,
 ) -> None:
     await taken_at_prime(world, {"prime_spread": "2.5"})
+    confirmed_with_no_simulation(world)
     (track,) = PRIME_SIMULATION.structured["tracks"]
     moved = [{**row, "balance": str(Decimal(row["balance"]) + 1)} for row in track["schedule"]]
     world.engine.simulations = [
@@ -6176,7 +6253,7 @@ async def test_prime_moves_are_refused_for_a_fixed_loan_and_with_no_taken_loan(
     fixed = {**PRIME_TRACK, "rate_kind": "fixed", "annual_rate": "6.25", "prime_spread": None}
     await world.tools.save_offer([fixed], lender="Bank")
     await world.tools.report_taken("option-1", {}, None)
-    await world.tools.confirm_taken(date(2026, 8, 27))
+    await confirm_taken(world, date(2026, 8, 27))
 
     with pytest.raises(ToolError, match="fixed"):
         await world.tools.taken_if_prime_moves(PRIME_DROP, None)
@@ -6188,7 +6265,7 @@ async def test_a_check_with_a_taken_loan_refuses_changes_and_recommends_no_more(
     await two_offer_tracks(world)
     await world.tools.recommend()
     await world.tools.report_taken("option-1", {}, None)
-    await world.tools.confirm_taken(date(2026, 10, 1))
+    await confirm_taken(world, date(2026, 10, 1))
     track = {**PRIME_TRACK, "principal": "24000", "prime_spread": "3"}
 
     for change in (
@@ -6212,7 +6289,7 @@ async def test_a_report_taken_back_lets_the_check_compare_again(world: World) ->
     with pytest.raises(NoTakenLoanError):
         await world.tools.withdraw_taken()
     await world.tools.report_taken("option-1", {}, None)
-    await world.tools.confirm_taken(date(2026, 10, 1))
+    await confirm_taken(world, date(2026, 10, 1))
     await world.tools.withdraw_taken()
 
     assert await world.tools._deps.taken.of_check(CHECK) is None

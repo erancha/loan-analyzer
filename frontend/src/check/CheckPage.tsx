@@ -449,11 +449,16 @@ export function CheckPage({
     if (await send(takenReport(option.track, option.lender))) onShowChat()
   }
 
-  /** The day the loan starts, confirmed on the reported loan's card: it goes with its line in one
-   * request, which the server answers with no model. */
-  async function confirmTaken(startedOn: string): Promise<void> {
-    const line = takenConfirmLine(formatDate(startedOn), startedOn <= isoDay(new Date()))
-    await deliver(() => sendTaken(checkId, line, startedOn))
+  /** The day of the loan's first payment and, when the person gave it, the day its money was
+   * received, confirmed on the reported loan's card: they go with their line in one request,
+   * which the server answers with no model. */
+  async function confirmTaken(startedOn: string, paidOutOn: string | null): Promise<void> {
+    const line = takenConfirmLine(
+      formatDate(startedOn),
+      startedOn <= isoDay(new Date()),
+      paidOutOn === null ? null : formatDate(paidOutOn),
+    )
+    await deliver(() => sendTaken(checkId, line, startedOn, paidOutOn))
   }
 
   /** Takes back the report of a taken loan, from its card in the conversation or the loan's card.

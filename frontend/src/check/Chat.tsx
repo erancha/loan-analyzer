@@ -155,8 +155,9 @@ interface Props {
   statementActions?: StatementActions
   /** Saves an awaiting offer by the reading the person confirmed on its card. */
   onConfirmReading: (awaitingId: string, reading: Reading) => Promise<void>
-  /** Confirms the reported loan with the day it started, an ISO date. */
-  onConfirmTaken: (startedOn: string) => Promise<void>
+  /** Confirms the reported loan with the day of its first payment and, when the person gave
+   * it, the day its money was received, each an ISO date. */
+  onConfirmTaken: (startedOn: string, paidOutOn: string | null) => Promise<void>
   /** Takes the reported loan back, so the person states it again. */
   onCorrectTaken: () => Promise<void>
   /** The lender's answer, given on an offer's card, on covering the check's loan amount or term,

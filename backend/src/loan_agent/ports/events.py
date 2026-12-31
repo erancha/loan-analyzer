@@ -55,9 +55,12 @@ OFFER_SETTLED = "offer.settled"
 # new term, whose event alone holds grace_months.
 OFFER_DROPPED = "offer.dropped"
 # The person reported taking a loan on one of the check's offers: the offer beside the loan as
-# its lender approved it, for the person to confirm with the day the loan started.
+# its lender approved it, for the person to confirm with the day of its first payment and the day
+# the loan was paid out.
 TAKEN_PROPOSED = "taken.proposed"
 # The person confirmed the report: the check's loan, with the balance left after each payment.
+# One confirmed with the day it was paid out is priced from that day, and holds the day and, as
+# an option.saved event does, the engine's simulation of it under "result".
 TAKEN_CONFIRMED = "taken.confirmed"
 # The report, confirmed or not, was taken back. No data.
 TAKEN_WITHDRAWN = "taken.withdrawn"

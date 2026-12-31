@@ -882,6 +882,21 @@ test("an option's schedule table stays current until the option is priced again"
   expect(currentSchedule(play([...shown, repriced]), 'prime-36')).toBeNull()
 })
 
+test("an offer's schedule table is current for the loan taken on it once it holds that loan", () => {
+  const offerId = optionOfferFixed.data.option_id
+  // A loan priced from the day it was paid out has other figures than its offer.
+  const confirmed = takenConfirmed(3, '2026-12-14', true)
+  const offered = [withSeq(optionOfferFixed, 1), scheduleShown(2, scheduleOf(optionOfferFixed))]
+  expect(currentSchedule(play(offered), offerId)).toBe('l-2')
+
+  const taken = [...offered, takenProposed(3, true), { ...confirmed, seq: 4 }]
+  expect(currentSchedule(play(taken), offerId)).toBeNull()
+
+  const { loan, figures } = confirmed.data.loan
+  const again = scheduleShown(5, { ...scheduleOf(optionOfferFixed), loan, figures })
+  expect(currentSchedule(play([...taken, again]), offerId)).toBe('l-5')
+})
+
 test('a schedule table whose fields come in another order is still current', () => {
   const reversed = <T extends object>(value: T): T =>
     Object.fromEntries(Object.entries(value).reverse()) as T

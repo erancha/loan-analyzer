@@ -38,16 +38,40 @@ function choose(list: HTMLSelectElement, value: string) {
 
 /**
  * The page's control of that label, the latest one when a closed question left an older one
- * behind: by its aria-label, or by the text of the label element that names it.
+ * behind: by its aria-label, by the text of the label element that names it, or, for a date
+ * box, by the text of the element its group of parts is labelled by.
  */
 export function controlLabelled(label: string): Element {
   const named = [...document.querySelectorAll(`[aria-label="${CSS.escape(label)}"]`)]
   const labelled = [...document.querySelectorAll<HTMLLabelElement>('label[for]')]
     .filter((element) => element.textContent === label)
     .map((element) => document.getElementById(element.htmlFor))
-  const control = [...named, ...labelled].filter((element) => element !== null).at(-1)
+  const groups = document.querySelectorAll('.date-box [role="group"][aria-labelledby]')
+  const grouped = [...groups].filter(
+    (group) => labelText(group) === label,
+  )
+  const control = [...named, ...labelled, ...grouped].filter((element) => element !== null).at(-1)
   if (control === undefined) throw new Error(`the page has no control labelled ${label}`)
   return control
+}
+
+/** The text of the element a control is labelled by. */
+function labelText(control: Element): string | null {
+  const id = control.getAttribute('aria-labelledby')
+  if (id === null) throw new Error('the control names no label')
+  const labelling = document.getElementById(id)
+  if (labelling === null) throw new Error(`the page has no label ${id}`)
+  return labelling.textContent
+}
+
+/** The box a typed value goes into: the control itself, or for a date box's group of parts the
+ * browser's own date box kept unseen beside it, which takes an ISO day and sets the parts. */
+function typedBox(control: Element): Element {
+  const dateBox = control.closest('.date-box')
+  if (dateBox === null) return control
+  const native = dateBox.querySelector('input[type="date"]')
+  if (native === null) throw new Error('the date box keeps no date input of the browser')
+  return native
 }
 
 /** The latest element matching selector. */
@@ -131,7 +155,7 @@ export function fillBox(entry: Entry): () => void {
     return () => {}
   }
   if ('box' in entry) {
-    const box = controlLabelled(entry.box)
+    const box = typedBox(controlLabelled(entry.box))
     if (!(box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement)) {
       throw new Error(`${entry.box} is no box`)
     }

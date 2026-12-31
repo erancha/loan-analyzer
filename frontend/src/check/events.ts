@@ -187,8 +187,9 @@ export interface TakenEntry {
 
 /**
  * The entry of the latest schedule table of the option that still describes it: the option as
- * the check holds it now has the loan and figures the table was built from. Null when the
- * conversation holds none, or the option was priced again or removed since.
+ * the check holds it now, or the loan taken on it, has the loan and figures the table was built
+ * from. Null when the conversation holds none, or the option was priced again, taken or removed
+ * since.
  */
 export function currentSchedule(state: CheckState, optionId: string): string | null {
   const option = state.options.get(optionId)
@@ -199,7 +200,8 @@ export function currentSchedule(state: CheckState, optionId: string): string | n
   )
   if (table === undefined) return null
   const { loan, figures } = table.schedule
-  const same = sameData(loan, option.loan) && sameData(figures, option.figures)
+  const held = state.taken?.offer_id === optionId ? state.taken.loan : option
+  const same = sameData(loan, held.loan) && sameData(figures, held.figures)
   return same ? table.id : null
 }
 

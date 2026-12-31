@@ -79,7 +79,8 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   `langchain-mcp-adapters`; Anthropic or OpenAI, chosen by one setting, `LLM_MODEL`
 - **Storage** — Postgres 16 through SQLAlchemy and Alembic, with the LangGraph checkpoints; the
   engine keeps its market data in a Docker volume
-- **Page** — React and TypeScript built with Vite, served by the agent
+- **Page** — React and TypeScript built with Vite, served by the agent; React Aria for the
+  date boxes
 - **Auth** — Google sign-in, the ID token checked with PyJWT; a bearer token between agent and
   engine
 - **Runtime** — Docker Compose: Postgres, a migration run, the engine and the agent, on the
