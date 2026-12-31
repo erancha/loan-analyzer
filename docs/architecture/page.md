@@ -336,11 +336,11 @@ after the question's `latest_month`, sent to `POST /api/checks/{check_id}/prime-
 `schedule.shown` event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an
 option's repayment schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the
 title (a real offer's chip opens its card, as in a scenario table), and a row per month: payment,
-interest, principal and balance. On a wide screen each row's number is followed by the month its
-payment falls in, as MM/YY: the first in the month of the day the person gave for their taken loan,
-for a schedule of the offer it was taken on, and in the month after today for any other; a phone
-shows the numbers alone, in closer
-columns and smaller figures, so the balance is in view. A linked track's interest column is headed
+interest, principal and balance. In a schedule of the offer the person's loan was taken on, a
+wide screen follows each row's number with the month its payment falls in, as MM/YY, the first
+in the month of the day the person gave; any other schedule has the numbers alone, since its
+loan has no first payment day. A phone shows the numbers alone, in closer columns and smaller
+figures, so the balance is in view. A linked track's interest column is headed
 "ריבית והצמדה", since it holds the CPI's rise too. The figures are to the agora, the one place the
 page shows agorot: in whole shekels the rows would visibly miss their total. Every column aligns
 right, so the decimal points line up under the headings. A one-time fee has its own row above the

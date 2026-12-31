@@ -741,7 +741,7 @@ export function Chat({
             firstPaymentOn={
               takenStart !== null && takenStart.offerId === entry.schedule.option_id
                 ? localDay(takenStart.startedOn)
-                : new Date(today.getFullYear(), today.getMonth() + 1, 1)
+                : null
             }
             onShowOption={onShowOption}
           />

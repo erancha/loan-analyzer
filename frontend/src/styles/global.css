@@ -2386,6 +2386,10 @@ button.primary.looks-disabled,
   margin-block-start: 4px;
 }
 
+.status .sample-chip {
+  margin-block-start: 10px;
+}
+
 /* The link from a status of the check to the recommendation card. A wide screen shows the card
    beside the chat, so the link shows only where one pane shows at a time. */
 @media (min-width: 900px) {

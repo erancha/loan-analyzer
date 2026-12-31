@@ -5,11 +5,15 @@ import type { ScheduleShown } from '../api/types.ts'
 import { optionOfferFixed, scheduleOf } from '../test/fixtures.ts'
 import { ScheduleTable } from './ScheduleTable.tsx'
 
-function renderTable(schedule: ScheduleShown = scheduleOf(), onShowOption = vi.fn()) {
+function renderTable(
+  schedule: ScheduleShown = scheduleOf(),
+  onShowOption = vi.fn(),
+  firstPaymentOn: Date | null = null,
+) {
   render(<ScheduleTable
       entryId="l-2"
       schedule={schedule}
-      firstPaymentOn={new Date(2027, 0, 10)}
+      firstPaymentOn={firstPaymentOn}
       onShowOption={onShowOption}
     />)
   return { onShowOption }
@@ -26,12 +30,17 @@ test('a row per month to the agora, then the totals the option holds', () => {
 
   expect(rows()).toEqual([
     ['חודש', 'תשלום', 'ריבית', 'קרן', 'יתרה'],
-    // Each payment's month counts from the day the loan starts, 31.12.2026.
-    ['101/27', '904.08', '187.71', '716.37', '28,283.63'],
-    ['202/27', '904.08', '183.07', '721.01', '27,562.62'],
-    ['303/27', '904.08', '0.00', '−12.50', '27,575.12'],
+    ['1', '904.08', '187.71', '716.37', '28,283.63'],
+    ['2', '904.08', '183.07', '721.01', '27,562.62'],
+    ['3', '904.08', '0.00', '−12.50', '27,575.12'],
     ['סה״כ ל-3 חודשים', '32,546.86', '3,546.86', '29,000.00', ''],
   ])
+})
+
+test('a taken loan dates each payment by its month, counted from its first payment', () => {
+  renderTable(scheduleOf(), vi.fn(), new Date(2027, 0, 10))
+
+  expect(rows().slice(1, 4).map(([month]) => month)).toEqual(['101/27', '202/27', '303/27'])
 })
 
 test('the totals row colours what holds interest apart from its months and principal', () => {

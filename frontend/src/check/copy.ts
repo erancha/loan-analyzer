@@ -510,9 +510,6 @@ export function scheduleMonthlyFeeNote(fee: string): string {
 }
 
 export const SCHEDULE_UNITS_NOTE = 'הסכומים בשקלים; כל שורה מעוגלת לאגורה'
-/** The schedule charges a whole month of interest in month 1, while a lender charges the days
- * from the day it pays the loan out to its first collection day. */
-export const SCHEDULE_FIRST_PAYMENT_NOTE = 'התשלום הראשון בפועל תלוי ביום שבו הכסף מתקבל.'
 
 export const TOTALS_HEADINGS = {
   option: 'אפשרות',
