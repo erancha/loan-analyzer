@@ -680,16 +680,19 @@ paid. For a loan approved on terms other than the offer's, the engine simulates 
 and the split is refused when the simulation's balances are not the stored ones, which happens
 once prime or the index assumption has moved.
 
-A person may ask what the loan would cost if prime moved (`taken_if_prime_moves`). Each move is a
-calendar month and a number of points, and it takes effect with the loan's payment that falls in
-that month, or with the first payment for a month before the loan starts. A month before today's,
-one whose payment already fell due and one past the loan's last payment are refused, as is a loan at
-a fixed rate. The engine prices the loan on the moves as steps (above), and the answer sets the
+A person may ask what the loan would cost if prime moved (`if_prime_moves`). The same question
+about an option not taken, an offer or an example of one track, is priced the same way, with the
+first payment taken as falling a month from today, on the same day of the month or the month's
+last day, which the answer states; its figures on today's terms are the option's saved ones. Each
+move is a calendar month and a number of points, and it takes effect with the loan's payment that
+falls in that month, or with the first payment for a month before the loan starts. A month before
+today's, one whose payment already fell due and one past the loan's last payment are refused, as is
+a loan at a fixed rate. The engine prices the loan on the moves as steps (above), and the answer sets the
 payment from each move's month, the loan's whole interest and its total paid beside the figures on
 today's terms, and the balance on a day beside the balance of the stored schedule; each payment
 comes with the annual rate the loan charges from that month. It is refused when the rate the engine
 starts from is not the first month's rate of the loan's schedule, which happens once prime has moved
-since the report.
+since the report or since the option was saved, and for an option of several tracks.
 
 While the report stands, the check's loan, term and offers do not change: every tool that would
 change them refuses, and code recommends no more.

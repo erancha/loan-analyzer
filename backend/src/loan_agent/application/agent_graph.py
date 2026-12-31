@@ -184,7 +184,7 @@ LOAN_TOOLS: Final = frozenset(
         "choose_option",
         "report_taken",
         "taken_paid",
-        "taken_if_prime_moves",
+        "if_prime_moves",
         "show_scenario",
         "show_status",
     }
@@ -828,12 +828,17 @@ class PrimeMoveArgs(_Args):
     )
 
 
-class TakenIfPrimeMovesArgs(_Args):
+class IfPrimeMovesArgs(_Args):
     steps: list[PrimeMoveArgs] = Field(
         min_length=1,
         description="Every move of prime the person describes, one item each: 'a quarter of a "
         "percent down every half year for two years' is four items, half a year apart. Each "
         "move holds to the loan's end and the moves add up",
+    )
+    option_id: str | None = Field(
+        default=None,
+        description="The option the person asks about ('if I take the bank's offer'), by its "
+        "id; omit it for the loan they already took",
     )
     as_of: str | None = Field(
         default=None,
@@ -1100,11 +1105,14 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
     async def taken_paid(config: RunnableConfig, as_of: str | None = None) -> str:
         return await _tools_for(config, deps).taken_paid(as_of)
 
-    async def taken_if_prime_moves(
-        steps: list[PrimeMoveArgs], config: RunnableConfig, as_of: str | None = None
+    async def if_prime_moves(
+        steps: list[PrimeMoveArgs],
+        config: RunnableConfig,
+        option_id: str | None = None,
+        as_of: str | None = None,
     ) -> str:
         moves = [{"from_month": step.from_month, "points": step.points} for step in steps]
-        return await _tools_for(config, deps).taken_if_prime_moves(moves, as_of)
+        return await _tools_for(config, deps).if_prime_moves(moves, option_id, as_of)
 
     async def set_rolling_plan(
         config: RunnableConfig,
@@ -1318,16 +1326,18 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             args_schema=TakenPaidArgs,
         ),
         StructuredTool.from_function(
-            coroutine=taken_if_prime_moves,
-            name="taken_if_prime_moves",
-            description="Call this when the person asks what happens to the loan they took if "
-            "prime moves: once, or in several moves they describe. Returns the monthly payment "
-            "from each move's month with the loan's own annual rate then, and the loan's whole "
-            "interest and total paid, each amount beside the figure on today's terms, and the "
-            "balance on a day when they name one. Refused for a loan at "
-            "a fixed rate, for a month whose payment already fell due or that is past the "
-            "loan's end, and while the check holds no confirmed taken loan.",
-            args_schema=TakenIfPrimeMovesArgs,
+            coroutine=if_prime_moves,
+            name="if_prime_moves",
+            description="Call this when the person asks what happens to a loan if prime moves: "
+            "once, or in several moves they describe. The loan is the one they took, or with "
+            "option_id an offer or example of the check they have not taken, priced as if its "
+            "first payment fell a month from today. Returns the monthly payment from each "
+            "move's month with the loan's own annual rate then, and the loan's whole interest "
+            "and total paid, each amount beside the figure on today's terms, and the balance on "
+            "a day when they name one. Refused for a loan at a fixed rate or of several tracks, "
+            "for a month whose payment already fell due or that is past the loan's end, and "
+            "with no option_id while the check holds no confirmed taken loan.",
+            args_schema=IfPrimeMovesArgs,
         ),
         StructuredTool.from_function(
             coroutine=set_rolling_plan,
