@@ -889,10 +889,11 @@ kind, and the rest of the item is the same for every kind.
 
 In the checks list (`shell/ChecksList.tsx`), a check the person has written to has its dates under
 its card, in the small grey type of the chat's times (`datesText` of `shell/copy.ts`): the day of
-their first message, "עד", and the day and minute of the latest message, as in "15.12.2026 עד
-16.12.2026 12:52". The list is ordered by that latest message, newest first, a check with no message
-taking its creation time, and "the newest check" on this page means the first in that order. A live
-check with awaiting offers has a yellow bubble with their count beside its clone and archive icons;
+their first message, a middle dot, and the day and minute of the latest message, as in "15.12.2026
+· 16.12.2026 12:52". The list is ordered by that latest message, newest first, a check with no
+message taking its creation time, and "the newest check" on this page means the first in that
+order. A live check with awaiting offers has a yellow bubble with their count beside its clone and
+archive icons;
 its tooltip reads "הצעה אחת ממתינה לבירור מול הגורם המממן", or the count of offers for more than
 one. The list carries each check's awaiting offers, oldest first, with their lender and payment.
 Clicking the bubble unfolds a list of links under the check, one per offer: the lender, then "· 969

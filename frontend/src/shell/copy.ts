@@ -34,7 +34,7 @@ export const ARCHIVED = 'בארכיון'
 /** A check's dates in the list: the day of the person's first message, and the day and minute of
  * the latest message. */
 export function datesText(firstAt: string, lastAt: string): string {
-  return `${formatDayOf(firstAt)} עד ${formatMinute(lastAt)}`
+  return `${formatDayOf(firstAt)} · ${formatMinute(lastAt)}`
 }
 export const CHECKS_HEADING = 'הבדיקות שלי'
 /** The link on a check's months row that shows or hides its finances line above the chat. */

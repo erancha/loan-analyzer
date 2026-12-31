@@ -526,7 +526,7 @@ export const SCHEDULE_UNITS_NOTE = 'הסכומים בשקלים; כל שורה �
 
 export const TOTALS_HEADINGS = {
   option: 'אפשרות',
-  today: 'סך התשלומים בתנאי היום',
+  today: 'סה"כ תשלומים בתנאי היום',
   range: 'טווח בתרחישים',
 } as const
 

@@ -251,7 +251,7 @@ test('a check with messages shows the day of its first and the day and minute of
   const list = await screen.findByRole('navigation', { name: 'הבדיקות שלי' })
   const dates = list.querySelectorAll('.check-dates')
   expect(dates).toHaveLength(1)
-  expect(dates[0]).toHaveTextContent('15.12.2026 עד 16.12.2026 12:52')
+  expect(dates[0]).toHaveTextContent('15.12.2026 · 16.12.2026 12:52')
 })
 
 test('picking a check opens its recommendation if it has one, else its chat', async () => {

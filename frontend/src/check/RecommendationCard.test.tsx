@@ -212,7 +212,7 @@ test('the fold is open and lists totals; it can be closed', async () => {
   expect(fold).toHaveAttribute('open')
   const rows = within(fold).getAllByRole('row').map((row) => row.textContent)
   expect(rows).toHaveLength(4)
-  expect(within(fold).getByRole('columnheader', { name: 'סך התשלומים בתנאי היום' }))
+  expect(within(fold).getByRole('columnheader', { name: 'סה"כ תשלומים בתנאי היום' }))
     .toBeInTheDocument()
   expect(within(fold).getByRole('columnheader', { name: 'טווח בתרחישים' })).toBeInTheDocument()
   expect(rows[1]).toContain('32,547 ₪')
@@ -441,7 +441,7 @@ test("a mortgage track's option cards each end with a total that opens the sched
   expect(totals).toHaveLength(3)
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   expect(totals[0].closest('article')).not.toBeNull()
-  expect(totals[0].parentElement).toHaveTextContent(/^סך התשלומים בתנאי היום: /)
+  expect(totals[0].parentElement).toHaveTextContent(/^סה"כ תשלומים בתנאי היום: /)
   expect(onShowSchedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'fixed-36' }))
 })
 
