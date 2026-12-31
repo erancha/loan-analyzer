@@ -53,7 +53,9 @@
 #                 the answer to the ceiling question; a pension fund's offer at prime + 0.5%
 #                 on the form the offer chip opens, at the term the dealer's offer gave the
 #                 check; then the shorter term of 54 months the recommendation suggests,
-#                 confirmed on its card, which leaves the dealer's offer waiting on its lender
+#                 confirmed on its card, which leaves the dealer's offer waiting on its lender;
+#                 and the pension fund's loan reported in words as taken from the coming 10th,
+#                 confirmed on the card that shows it
 #                 demo-mortgage: the mortgage demo's check, an empty folder planned on its form:
 #                 1,000,000 ₪ under a ceiling of 7,500 ₪ a month, a third at prime, with the offer
 #                 of "בנק א'" at each of the day's market averages plus 0.3. The agent answers in
@@ -100,7 +102,7 @@
 #
 # A run makes real model calls on LLM_API_KEY: a one-track run 1 call, a two-tracks run about 5, a
 # words-60 or words-36 run 2, a five-offers run about 12, a mortgage-folder run 6, a
-# mortgage-changes run about 8, a rolling run about 6, a demo-car run 6, a demo-mortgage run none,
+# mortgage-changes run about 8, a rolling run about 6, a demo-car run 7, a demo-mortgage run none,
 # and --ask adds 1 or 2.
 # With gpt-6.1-terra a call costs under half a cent while the provider's cache holds the fixed
 # instructions, and about 3 cents when it has to write them: a turn's first call and a later call

@@ -17,6 +17,7 @@
  */
 import type {
   OptionData,
+  TakenConfirmed,
   OptionFigures,
   AwaitingOffer,
   OptionSaved,
@@ -61,6 +62,9 @@ import {
   SPITZER_MOVING,
   UNCHECKED_NOTE,
   aboveCeilingText,
+  takenDecision,
+  takenDiffers,
+  takenStanding,
   awaitingNote,
   balloonLine,
   chipText,
@@ -84,6 +88,7 @@ import {
   termText,
   untilChangeLine,
 } from './copy.ts'
+import { lastPaymentOn, standingOf } from './taken.ts'
 import { isMortgage, lenderGap, loanAskedOf, storedOption, type CheckState } from './events.ts'
 import { awaitingPart, isInterestOnly, PARTS, partOf } from './part.ts'
 import { rateLevel, type RateLevel } from './rateLevel.ts'
@@ -170,6 +175,21 @@ export interface CardModel {
   fold: { assumptions: string[]; gaps: Record<string, TotalGap> } | null
   /** Whether each option's card ends with its total today, which opens its schedule. */
   totalOnOptions: boolean
+  /** The loan the person confirmed taking, which the card then shows in place of the comparison;
+   * null while the check compares offers. */
+  taken: TakenCard | null
+}
+
+/** The card of a check whose person confirmed the loan they took: the loan as approved and where
+ * it stands today, and the check's other offers, which stay as they were and can no longer be
+ * taken. */
+export interface TakenCard {
+  decision: string
+  standing: string
+  option: OptionCard
+  /** What the offer stated, when the loan was approved on other terms; null otherwise. */
+  differs: string | null
+  notChosen: OptionCard[]
 }
 
 /** One of a rolling check's two loans on its card, with the offers for it. */
@@ -279,7 +299,7 @@ function methodChip(track: Track): OptionCard['method'] {
   }
 }
 
-function worstOf(option: OptionSaved, track: Track): OptionCard['worst'] {
+function worstOf(option: OptionData, track: Track): OptionCard['worst'] {
   const { worst_peak_payment: peak, worst_start: start, worst_end: end } = option.figures
   if (peak === null) return null
   if (start === null || end === null) {
@@ -314,7 +334,7 @@ const NOTABLE_GAP_PERCENT = 2.5
 const LARGE_GAP_PERCENT = 5
 
 /** Whether the option has a total: one whose rate changes to one not known today has none. */
-export function hasTotal(option: OptionSaved): boolean {
+export function hasTotal(option: OptionData): boolean {
   const change = option.figures.until_change
   return change === undefined || change === null
 }
@@ -361,6 +381,20 @@ function optionCard(
   isPreferred: boolean,
   ceiling: string | null,
 ): OptionCard {
+  return {
+    ...pricedCard(option, label, isPreferred, ceiling),
+    totalRange: hasTotal(option) ? totalRangeOf(option) : null,
+  }
+}
+
+/** An option's card from its data alone, which holds everything but the range of its totals over
+ * past periods. */
+function pricedCard(
+  option: OptionData,
+  label: OptionCard['label'],
+  isPreferred: boolean,
+  ceiling: string | null,
+): Omit<OptionCard, 'totalRange'> {
   const track = option.loan.tracks[0]
   const lasting = lastingPayment(option.figures)
   const change = option.figures.until_change
@@ -391,19 +425,18 @@ function optionCard(
         ? null
         : balloonLine(formatShekels(option.figures.balloon_due)),
     totalToday: total ? formatShekels(option.figures.total_paid) : null,
-    totalRange: total ? totalRangeOf(option) : null,
     untilChange,
     price: priceOf(option, track, total),
   }
 }
 
 /** An offer's interest as its card states it: what it pays in total beyond its principal. */
-export function interestOf(option: OptionSaved): string {
+export function interestOf(option: OptionData): string {
   const principal = decimalText(option.loan.tracks[0].principal)
   return subtractAmounts(option.figures.total_paid, principal)
 }
 
-function priceOf(option: OptionSaved, track: Track, total: boolean): OptionCard['price'] {
+function priceOf(option: OptionData, track: Track, total: boolean): OptionCard['price'] {
   if (option.source === 'example') return null
   const interest = total
     ? interestLine(
@@ -538,7 +571,46 @@ export function comparesOptions(state: CheckState): boolean {
   return namedIds.length + otherOptionsOf(state, namedIds).length > 1
 }
 
+function takenCard(state: CheckState, taken: TakenConfirmed, today: Date): TakenCard {
+  const approved = taken.loan
+  const track = approved.loan.tracks[0]
+  if (approved.lender === null) throw new Error('a taken loan names its lender')
+  const standing = standingOf(taken, today)
+  const offer = storedOption(state, taken.offer_id)
+  const others = otherOptionsOf(state, [taken.offer_id])
+  return {
+    decision: takenDecision(
+      formatShekels(decimalText(track.principal)),
+      approved.lender,
+      formatDate(taken.started_on),
+      track.term_months,
+      formatMonth(lastPaymentOn(taken)),
+    ),
+    standing: takenStanding(
+      formatShekels(standing.balance),
+      standing.monthsLeft,
+      standing.nextPaymentOn === null ? null : formatDate(standing.nextPaymentOn),
+      track.rate_kind === 'prime' || track.cpi_linked,
+    ),
+    option: { ...pricedCard(approved, null, true, null), totalRange: null },
+    differs: taken.differs
+      ? takenDiffers(
+          trackText(offer.loan.tracks[0], true),
+          formatShekels(lastingPayment(offer.figures)),
+        )
+      : null,
+    notChosen: others.map((o) => optionCard(o, null, false, null)),
+  }
+}
+
 export function buildCard(state: CheckState): CardModel {
+  return {
+    ...comparisonCard(state),
+    taken: state.taken === null ? null : takenCard(state, state.taken, new Date()),
+  }
+}
+
+function comparisonCard(state: CheckState): Omit<CardModel, 'taken'> {
   const recommendation = state.recommendation
   const named = namedOptions(state)
   const otherOptions = otherOptionsOf(

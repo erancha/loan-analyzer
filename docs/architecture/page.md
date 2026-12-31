@@ -97,7 +97,7 @@ first. The progress is the gestures made of all the replay asks for. Since the r
 visitor at every step, the bar has no pause, no speed and no jumps of ten seconds, and neither a
 tap nor the space bar pauses it. It moves by steps instead, a step being one message the person
 sent: "צעד קודם" and "צעד הבא" reload the page at the start of the step before or after, its earlier
-events already played and its gestures counted in the progress, and "צעד N מתוך 7" names the step.
+events already played and its gestures counted in the progress, and "צעד N מתוך 9" names the step.
 "צעד הבא" on the last step, and "לסיום" on any step, play the last step twenty times faster, its
 gestures made for the visitor and no tap marked, so the end panel opens at once over the screen the
 replay ends on. Watching, "לסיום" jumps to the replay's end. Once the replay ends, "לסיום" is
@@ -108,8 +108,16 @@ turn that first marks a total far above the cheapest, a red ellipse around each 
 the turn whose shorter term lowered the recommended offer's interest, a green ellipse around that
 interest and a popup saying by how much, from the two figures the card shows in whole shekels. On a
 phone each first opens the recommendation's tab. A circle holds the replay for 3 seconds and follows
-its figure on scroll and resize; the red one stays until the next step, the green one and its popup
-to the end.
+its figure on scroll and resize, and leaves when the replay moves on: watching, after its hold;
+driving, at the next step. A circle the replay ends on stays.
+
+The loan demo's last two steps report the loan taken: the person types that they took the pension
+fund's offer and that the loan will start on the coming 10th, and confirms it with the button of
+the card that shows it. A recording holds the day it was made, and the page counts a taken loan's
+payments from the day it starts, so the demo starts the recorded loan on the 10th that follows the
+day of the replay, the next month's on a 10th itself (`datedNow` of `demo/fills.ts`), in the
+report, its confirmation and each line that states the day; no payment has then fallen due, so the
+whole term and amount are left, as the recorded reply states.
 
 An event waits the full pause only when it adds to the conversation, as the page's own reducer
 decides; one that only updates the card or the page's state waits a short one. Watching, a tap on
@@ -232,6 +240,11 @@ A check opened 6 hours or more after its latest stored event shows the same stat
 the same function, under the line "איפה עצרנו:" (`returnStatus`). Nothing is stored and no model
 runs. Until the person acts it is the check as it stands, under the conversation; it does not
 show while a turn runs, on an archived check, or when the conversation already ends on a status.
+After 24 hours or more, in a check of a regular loan that holds a real offer and no report of a
+taken loan, the status ends with the chip "האם ההלוואה נלקחה?" (`takenAskOf` of `check/events.ts`).
+A click puts "לקחתי את ההלוואה מ<lender>." in the chat box for the person to send, or "לקחתי את
+ההלוואה של" for them to name the lender when the check holds several offers; the card that follows
+asks for the day. The chip sends nothing itself, and it leaves once the conversation resumes.
 Under that line it opens with a thumbnail of the check's item in the checks list (`CheckThumb`):
 the title, a loaded track's kind and rate, and the months, two pixels smaller, with none of the
 item's links, chips or icons, so the person recognises which check they came back to. A click
@@ -297,46 +310,61 @@ from the averages and not another bank's offer, and its columns of today read "�
 named track gives its rate today, red with "מעל הריבית הממוצעת" in its title when above the average,
 and the average, whose title names its month and, for a prime track, that it is prime plus the
 average margin; then its monthly payment today and, above the average, at the average with the
-difference in the total paid. Such a track's payment today is red like its rate, and a
-refinancing shows its average and those two in green, the difference under the heading
-"חיסכון בסך התשלומים"; a bank's offer heads it "הפרש בסך התשלומים", shows it in the rate's red
-and leaves the average's figures plain. A track the average would not lower says
-"דומה לממוצע", or "מתחת לממוצע" in green, in place of a payment at the average, with a dash for its
-difference, and a track with no comparison says why across the row
-("לא הושווה: הריבית משתנה"). The closing row, "כל המשכנתא", gives the monthly payment of all the
-folder's open tracks today and at the average, with the sum of the differences, in bold and, in a
-refinancing, green; an offer that costs more than the averages has its payment and the sum in red.
-A track compared only up to its rate change (the row's `rate_changes_month`) has a star after its
-difference and after the sum, and a line under the table names the track and the month, and says
-the difference covers what is paid until then and what is left to pay. The heading of the
-differences breaks into two lines, and a window narrower than 600px leaves the track column's
-heading to screen readers. A `refinance.recalled` event becomes the same kind of link entry, "לטבלת
-ההשוואה", to the latest refinance table. A question of kind `scenario` is the form
-`check/ScenarioForm.tsx` draws: one box for the yearly rise of the movement offered, sent as
-"סימולציה: הפריים יעלה X% בשנה". A question of kind `prime_average`, which only an admin's request
-brings, is the form `check/PrimeAverageForm.tsx` draws: the average margin on mortgage prime tracks
-and the month its report describes, starting at the question's ones and offering no month after the
-question's `latest_month`, sent to `POST /api/checks/{check_id}/prime-average`. A `schedule.shown`
-event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an option's repayment
-schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the title (a real offer's
-chip opens its card, as in a scenario table), and a row per month: payment, interest, principal and
-balance. A linked track's interest column is headed "ריבית והצמדה", since it holds the CPI's rise
-too. The figures are to the agora, the one place the page shows agorot: in whole shekels the rows
-would visibly miss their total. Every column aligns right, so the decimal points line up under the
-headings. A one-time fee has its own row above the totals row, "סה״כ ל-48 חודשים", whose payments
-total is the total the person clicked; a monthly fee is a note under the table. The table scrolls
-inside a box of about 18rem with its heading and totals row in view, so a second option's schedule
-below it stays readable; a heavy rule and a shadow above the totals row show the months scrolling
-beneath it. The `offer.*` events add an entry for an offer or mark its card settled, as [offers
-described in words](#offers-described-in-words) describes. The question is live while it is the last
-entry and no turn runs. Only the person's next message closes it; a running turn hides its controls
-until the turn ends. A closed question stays in the conversation as text. Stored events carry a
-sequence number and are applied once; a partial reply (`message.delta`) carries the whole reply so
-far and is dropped when its complete message has already arrived, and `message.retracted` removes a
-partial reply the assistant is rewriting. The conversation and the card both render from that state.
-A 401 on any call returns the page to sign-in. The browser retries a dropped stream by itself but
-closes it for good on a response it will not retry; the page treats any such close, a 401 among
-them, as signed out.
+difference in the total paid. Such a track's payment today is red like its rate, and a refinancing
+shows its average and those two in green, the difference under the heading "חיסכון בסך התשלומים"; a
+bank's offer heads it "הפרש בסך התשלומים", shows it in the rate's red and leaves the average's
+figures plain. A track the average would not lower says "דומה לממוצע", or "מתחת לממוצע" in green, in
+place of a payment at the average, with a dash for its difference, and a track with no comparison
+says why across the row ("לא הושווה: הריבית משתנה"). The closing row, "כל המשכנתא", gives the
+monthly payment of all the folder's open tracks today and at the average, with the sum of the
+differences, in bold and, in a refinancing, green; an offer that costs more than the averages has
+its payment and the sum in red. A track compared only up to its rate change (the row's
+`rate_changes_month`) has a star after its difference and after the sum, and a line under the table
+names the track and the month, and says the difference covers what is paid until then and what is
+left to pay. The heading of the differences breaks into two lines, and a window narrower than 600px
+leaves the track column's heading to screen readers. A `refinance.recalled` event becomes the same
+kind of link entry, "לטבלת ההשוואה", to the latest refinance table. A question of kind `scenario` is
+the form `check/ScenarioForm.tsx` draws: one box for the yearly rise of the movement offered, sent
+as "סימולציה: הפריים יעלה X% בשנה". A question of kind `prime_average`, which only an admin's
+request brings, is the form `check/PrimeAverageForm.tsx` draws: the average margin on mortgage prime
+tracks and the month its report describes, starting at the question's ones and offering no month
+after the question's `latest_month`, sent to `POST /api/checks/{check_id}/prime-average`. A
+`schedule.shown` event becomes a schedule entry, which `check/ScheduleTable.tsx` draws as an
+option's repayment schedule titled "לוח סילוקין בתנאי היום" with its track, its lender under the
+title (a real offer's chip opens its card, as in a scenario table), and a row per month: payment,
+interest, principal and balance. On a wide screen each row's number is followed by the month its
+payment falls in, as MM/YY: the first in the month of the day the person gave for their taken loan,
+for a schedule of the offer it was taken on, and in the month after today for any other; a phone
+shows the numbers alone, in closer
+columns and smaller figures, so the balance is in view. A linked track's interest column is headed
+"ריבית והצמדה", since it holds the CPI's rise too. The figures are to the agora, the one place the
+page shows agorot: in whole shekels the rows would visibly miss their total. Every column aligns
+right, so the decimal points line up under the headings. A one-time fee has its own row above the
+totals row, "סה״כ ל-48 חודשים", whose payments total is the total the person clicked; a monthly fee
+is a note under the table. The table scrolls inside a box of about 18rem with its heading and totals
+row in view, so a second option's schedule below it stays readable; a heavy rule and a shadow above
+the totals row show the months scrolling beneath it. A `taken.proposed` event becomes the card
+`check/TakenCard.tsx` draws: the loan the person reports taking, with its lender, amount and term,
+then its terms, monthly payment and interest; where the lender approved other terms, the offer's
+figures stand beside them under "בהצעה" and "כפי שאושר", each changed figure on an amber ground.
+While it waits it asks "תאריך תחילת ההלוואה" in a date box, which holds the day the person stated or
+none, with the line "יש לבחור תאריך כדי לאשר." until a day is picked, and takes a day ahead; "אישור"
+sends the day with the line "ההלוואה שלקחתי התחילה ב-<day>." ("תתחיל" for a day ahead) to `POST
+/api/checks/{check_id}/taken`, and "ביטול" discards the report with `DELETE` on the same path. A
+`taken.confirmed` leaves the card with no box or buttons and no line of its own, since the person's
+line under it states the day. A `taken.withdrawn` of a report not yet confirmed, or a later report,
+settles it with "בוטל: ההלוואה לא נרשמה."; one of a confirmed loan leaves its card as confirmed and
+ends the conversation with the line "ההלוואה סומנה כלא נלקחה. הבדיקה חזרה להשוואת ההצעות.", where
+and when it happened. The `offer.*` events add an entry for an offer or mark its card settled, as
+[offers described in words](#offers-described-in-words) describes. The question is live while it is
+the last entry and no turn runs. Only the person's next message closes it; a running turn hides its
+controls until the turn ends. A closed question stays in the conversation as text. Stored events
+carry a sequence number and are applied once; a partial reply (`message.delta`) carries the whole
+reply so far and is dropped when its complete message has already arrived, and `message.retracted`
+removes a partial reply the assistant is rewriting. The conversation and the card both render from
+that state. A 401 on any call returns the page to sign-in. The browser retries a dropped stream by
+itself but closes it for good on a response it will not retry; the page treats any such close, a 401
+among them, as signed out.
 
 A form sends a labelled line in the person's name ("רכב: הלוואה בסך 45,000 ₪", "אישור: 48 חודשים"),
 which is what the agent reads. The conversation shows it as the sentence the person could have typed
@@ -792,6 +820,19 @@ loan and figures (`currentSchedule` of `check/events.ts`), a click sends nothing
 and scrolls to that table, so repeated clicks add no copies. The links take no click while a turn
 runs or on an archived check.
 
+**A taken loan.** Each real offer's card on a loan that is no mortgage ends with the link "סימון
+כהלוואה שנלקחה", which sends "לקחתי את ה<lender>: <track>." as if typed, so the model shows the loan
+to confirm; a person may also say it in their own words, with what the lender approved. Once the
+check's `taken.confirmed` stands (`taken` of the state), `takenCard` of `check/card.ts` builds the
+card in place of the comparison: under "ההלוואה שלי", the amount, the lender, the day the loan
+started and its last month, then the balance today, the months left and the day of the next payment,
+counted on the device's day (`check/taken.ts`); the loan's card in a green frame under a solid green
+chip with a check mark, "נלקחה", with an amber line of what the offer stated when the approval
+differed, and the link "ביטול הסימון "נלקחה": חזרה להשוואה"; and every other offer dimmed under "לא
+נבחרה", after a note that they stay as they were and can no longer be taken. The comparison's fold
+stays under them, with each offer's total and its link to the repayment schedule. The chips that
+would change the comparison (the terms, a new offer, the ceiling) are not offered then.
+
 **The cap.** A line under the chat box shows the person's message status, which arrives with the
 signed-in person from `GET /api/auth/me` (`useSession`): "נותרו 14 מתוך 20 הודעות מבוססות AI עד
 09:05 ביום הבא", the messages left of the limit and, once one is used, the time a used message
@@ -853,19 +894,21 @@ asked for a goal may hold), the same with "הלוואה מתגלגלת" and what
 for a rolling check, "משכנתא · מסלול · <amount> ₪" for a mortgage check, "משכנתא · <bank>" for a
 mortgage folder, or "משכנתא" until its tracks name a bank (`listedTitle` of `check/copy.ts`), and
 "בדיקה חדשה" before the loan is known. It marks whether the check has a recommendation, with a
-"דוגמא" chip when that recommendation names only examples, whether it holds a ceiling or the person
-told a figure, and whether it is archived, so a turn can change it. The page loads it on start and
-after it creates a check. It refetches it when a turn this page started has ended, and after a
-finances save. The reducer counts a turn end when a running turn goes idle. The page records that
-count when a send is accepted and refetches once when the count passes it, so the replay of old
-turns on opening a check, and a turn another tab started, change nothing. A turn the page did not
-start, such as a clone's first turn, which the shell sends before it opens the clone, is caught by a
-second rule: once the stream has events and no turn runs, a list entry whose loan, term,
-recommendation, finances flag or number of awaiting offers differs from the check's own events is
-refetched. A third rule refetches the list once when the tracks of the person's existing mortgage
-were added to checks of their own while the check is open, by a `mortgage_tracks.added` stored after
-the page opened (`storedSince` of `check/events.ts`); one replayed from before is already listed.
-Refetches are numbered when sent, and an answer older than one already applied is dropped.
+"דוגמא" chip when that recommendation names only examples, or, once the person confirmed the loan
+they took, the solid chip "הלוואה נלקחה" with "נותרו N חודשים" in place of the term, whether it
+holds a ceiling or the person told a figure, and whether it is archived, so a turn can change it.
+The page loads it on start and after it creates a check. It refetches it when a turn this page
+started has ended, and after a finances save. The reducer counts a turn end when a running turn goes
+idle. The page records that count when a send is accepted and refetches once when the count passes
+it, so the replay of old turns on opening a check, and a turn another tab started, change nothing. A
+turn the page did not start, such as a clone's first turn, which the shell sends before it opens the
+clone, is caught by a second rule: once the stream has events and no turn runs, a list entry whose
+loan, term, recommendation, taken loan, finances flag or number of awaiting offers differs from the
+check's own events is refetched. A third rule refetches the list once when the tracks of the
+person's existing mortgage were added to checks of their own while the check is open, by a
+`mortgage_tracks.added` stored after the page opened (`storedSince` of `check/events.ts`); one
+replayed from before is already listed. Refetches are numbered when sent, and an answer older than
+one already applied is dropped.
 
 A person who holds both mortgage checks and others has a "משכנתאות" checkbox beside the list's
 heading. Ticked, it leaves only the mortgage checks in the list, mortgage folders among them, live

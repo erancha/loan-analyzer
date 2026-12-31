@@ -85,7 +85,12 @@ from loan_agent.application.tool_arguments import (
     decimal_argument,
     require_named_lender,
 )
-from loan_agent.domain.errors import AwaitingOfferNotFoundError, FinancesError, LoanError
+from loan_agent.domain.errors import (
+    AwaitingOfferNotFoundError,
+    FinancesError,
+    LoanError,
+    NoTakenLoanError,
+)
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
     HELD_TERMS,
@@ -109,6 +114,7 @@ from loan_agent.domain.models import (
     ReadingKind,
     Recommendation,
     RollingCheck,
+    TakenLoan,
     TypeWord,
     compares_options,
     grace_months_of,
@@ -149,6 +155,9 @@ from loan_agent.ports.events import (
     SCENARIO_RECALLED,
     SCENARIO_SHOWN,
     STATUS_SHOWN,
+    TAKEN_CONFIRMED,
+    TAKEN_PROPOSED,
+    TAKEN_WITHDRAWN,
     TERM_SET,
     TRACK_LOADED,
     EventSink,
@@ -161,6 +170,7 @@ from loan_agent.ports.repositories import (
     OptionRepository,
     RecommendationRepository,
     RollingRecommendationRepository,
+    TakenLoanRepository,
     Transaction,
 )
 
@@ -214,6 +224,11 @@ READING_ON_SCREEN = (
     "The screen showed the person what this offer may mean, or that its type was not "
     "recognized, with what to ask the lender: the check's loan amount when the offer was quoted "
     "for less, and the check's term when it was quoted for another. Write nothing about it."
+)
+
+TAKEN_ON_SCREEN = (
+    "The screen showed the person the loan as its lender approved it beside the offer, to confirm "
+    "with the day the loan started, and this turn ends here. Write nothing about it."
 )
 
 STATUS_ON_SCREEN = (
@@ -541,6 +556,7 @@ class ToolDeps:
     awaiting: AwaitingOfferRepository
     recommendations: RecommendationRepository
     rolling_recommendations: RollingRecommendationRepository
+    taken: TakenLoanRepository
     plans: MortgagePlanRepository
     finances: FinancesRepository
     engine: LoanEngine
@@ -573,6 +589,18 @@ class OfferTools(ABC):
         self._user_id = user_id
         self._check_id = check_id
         self._deps = deps
+
+    async def _require_not_taken(self, tool: str) -> None:
+        """Refuses a change to a check whose person confirmed the loan they took: its loan, term
+        and offers stay as the comparison left them."""
+        taken = await self._deps.taken.of_check(self._check_id)
+        if taken is not None and taken.confirmed:
+            raise ToolError(
+                f"{tool}: the person reported the loan they took on this check, from "
+                f"{taken.lender}, so its loan, term and offers no longer change. Tell them so in "
+                "one sentence: if the loan was not taken, the link on the loan's card returns the "
+                "check to comparing its offers; otherwise a new check compares new offers"
+            )
 
     async def _priced_at_amount(
         self, offer: Option, loan: LoanRequest
@@ -897,6 +925,7 @@ class OfferTools(ABC):
         checked before anything is saved. An awaiting offer repaid as no reading is, such as one
         with a grace period, is refused."""
         check = _require_loan(await self._check(), "read_offer")
+        await self._require_not_taken("read_offer")
         loan = check.loan
         stored = None if awaiting_id is None else await self.awaiting_offer(awaiting_id)
         if stored is not None and not self._reads_again(stored):
@@ -1248,6 +1277,7 @@ class OfferTools(ABC):
         assert option_id is None or len(loans) == 1, "an id names one option"
         assert not simulations or len(simulations) == len(loans), "one price per loan"
         tool = "save_offer" if source == "offer" else "save_examples"
+        await self._require_not_taken(tool)
         require_named_lender(lender)
         offered = None if offer_date is None else _offer_date(offer_date)
         check = _require_loan(await self._check(), tool)
@@ -1532,6 +1562,7 @@ class CheckTools(OfferTools):
         no lender is asked: the new amount corrects a misread figure. Every offer saved again is
         priced before anything is written, so an engine refusal leaves the check as it was."""
         check = _require_borrowing(await self._check())
+        await self._require_not_taken("set_loan")
         purpose = goal_argument(purpose)
         current = check.loan if isinstance(check, LoanCheck) else None
         if mortgage is None:
@@ -2038,6 +2069,7 @@ class CheckTools(OfferTools):
         saves nothing. The page's term confirmation saves through here too. A recommendation is
         made for a term, so a new term withdraws it."""
         check = _require_loan(await self._check(), "set_term")
+        await self._require_not_taken("set_term")
         _require_term(term_months, check.loan)
         repriced = []
         awaiting = []
@@ -2898,6 +2930,7 @@ class CheckTools(OfferTools):
         recommendable and fits the ceiling. Refused for an option of another amount or term, and
         for one whose highest payment in today's calculation is above the ceiling."""
         check = _require_loan(await self._check(), "a choice of option")
+        await self._require_not_taken("choose_option")
         loan = check.loan
         words = quoted_choice(person_words)
         option = await self._option("option_id", option_id)
@@ -2915,6 +2948,108 @@ class CheckTools(OfferTools):
                 ceiling,
             )
         return await self._present(check, loan, options, option, words)
+
+    async def report_taken(
+        self,
+        option_id: str,
+        approved: Mapping[str, object],
+        started_on: str | None,
+    ) -> str:
+        """Shows the person the loan they report taking on the offer option_id, to confirm: the
+        offer's track with the terms of approved in place of its own (annual_rate, prime_spread,
+        term_months), priced as an offer is; with none, the offer as it was saved. Nothing counts
+        as taken until confirm_taken, and a later report replaces this one. Refused for an
+        example, for the person's existing loan, and once a taken loan is confirmed."""
+        _require_loan(await self._check(), "report_taken")
+        await self._require_not_taken("report_taken")
+        offer = await self._option("option_id", option_id)
+        if offer.source != "offer" or offer.existing:
+            raise ToolError(
+                f"option_id: option {offer.id} is no lender's offer, and a loan is taken on an "
+                "offer; save the lender's offer with save_offer first"
+            )
+        assert offer.lender is not None, "an offer names its lender"
+        start = None if started_on is None else self._start_day(started_on)
+        (track,) = cast(list[Mapping[str, object]], offer.loan["tracks"])
+        stated = _approved_terms(track, approved)
+        if stated == track:
+            loan, figures = offer.loan, offer.summary
+            structured = await self._saved_simulation(offer.id)
+        else:
+            loan = {**offer.loan, "tracks": [stated]}
+            try:
+                simulation = await self._deps.engine.simulate(loan)
+            except EngineError as error:
+                raise ToolError(
+                    f"approved: the engine refused the loan: {error}; correct it and call "
+                    "report_taken again"
+                ) from None
+            figures, structured = simulation.figures, simulation.structured
+        taken = TakenLoan(
+            check_id=self._check_id,
+            offer_id=offer.id,
+            lender=offer.lender,
+            loan=loan,
+            summary=figures,
+            balances=_balances(structured),
+            differs=stated != track,
+            started_on=None,
+            created_at=self._deps.clock(),
+        )
+        async with self._deps.transaction():
+            await self._deps.taken.save(taken)
+            await self._deps.sink.emit(
+                self._check_id,
+                TAKEN_PROPOSED,
+                {
+                    "offer": _option_data(offer),
+                    "approved": _taken_option_data(taken),
+                    "differs": taken.differs,
+                    "started_on": _json_value(start),
+                },
+            )
+        return TAKEN_ON_SCREEN
+
+    async def confirm_taken(self, started_on: date) -> TakenLoan:
+        """Confirms the reported loan as the check's taken loan, starting on started_on, which
+        may be a day ahead for a loan signed before it starts. Raises NoTakenLoanError when no
+        report awaits confirmation."""
+        reported = await self._deps.taken.of_check(self._check_id)
+        if reported is None or reported.confirmed:
+            raise NoTakenLoanError(self._check_id)
+        taken = replace(reported, started_on=started_on)
+        async with self._deps.transaction():
+            await self._deps.taken.save(taken)
+            await self._deps.sink.emit(
+                self._check_id,
+                TAKEN_CONFIRMED,
+                {
+                    "offer_id": taken.offer_id,
+                    "loan": _taken_option_data(taken),
+                    "differs": taken.differs,
+                    "started_on": started_on.isoformat(),
+                    "balances": [str(balance) for balance in taken.balances],
+                },
+            )
+        return taken
+
+    async def withdraw_taken(self) -> None:
+        """Takes back the check's report of a taken loan, confirmed or not, so the check compares
+        its offers again. Raises NoTakenLoanError when it holds none."""
+        if await self._deps.taken.of_check(self._check_id) is None:
+            raise NoTakenLoanError(self._check_id)
+        async with self._deps.transaction():
+            await self._deps.taken.remove(self._check_id)
+            await self._deps.sink.emit(self._check_id, TAKEN_WITHDRAWN, {})
+
+    def _start_day(self, started_on: str) -> date:
+        try:
+            return date.fromisoformat(started_on)
+        except ValueError:
+            raise ToolError(
+                f"started_on: {started_on!r} is not a date; pass it as YYYY-MM-DD, or omit it "
+                "and the person gives it on the card"
+            ) from None
 
     async def _present(
         self,
@@ -3013,6 +3148,9 @@ class CheckTools(OfferTools):
         no longer recommend, or one older than an option it can."""
         check = await self._check()
         if not isinstance(check, LoanCheck):
+            return False
+        taken = await self._deps.taken.of_check(self._check_id)
+        if taken is not None and taken.confirmed:
             return False
         amount = check.loan.amount
         options = [
@@ -3248,6 +3386,41 @@ class CheckTools(OfferTools):
                 f"{argument}: this check has no option {option_id!r}; the options it can "
                 f"recommend are: {held}"
             ) from None
+
+
+def _approved_terms(
+    track: Mapping[str, object], approved: Mapping[str, object]
+) -> Mapping[str, object]:
+    """The offer's track with the terms its lender approved in place of its own. A rate of the
+    other kind of track is refused, since an approval changes a track's number, not its kind."""
+    other = {"fixed": "prime_spread", "prime": "annual_rate"}[cast(str, track["rate_kind"])]
+    if other in approved:
+        raise ToolError(
+            f"approved: the offer is a {track['rate_kind']} track, which has no {other}; pass the "
+            "approved rate under the offer's own kind, or save the approved loan as a new offer "
+            "with save_offer and report that one"
+        )
+    return {**track, **approved}
+
+
+def _balances(structured: Mapping[str, object]) -> tuple[Decimal, ...]:
+    """The balance left after each monthly payment of the engine's simulation of one track."""
+    (priced,) = cast(list[Mapping[str, Any]], structured["tracks"])
+    return tuple(Decimal(row["balance"]) for row in priced["schedule"])
+
+
+def _taken_option_data(taken: TakenLoan) -> dict[str, object]:
+    """The taken loan in the shape of an option's data, so the page draws it as it draws one."""
+    return {
+        "option_id": taken.offer_id,
+        "loan": taken.loan,
+        "source": "offer",
+        "lender": taken.lender,
+        "offer_date": None,
+        "max_term_months": None,
+        "figures": taken.summary.to_json(),
+        "existing": False,
+    }
 
 
 def option_names(options: Sequence[Option]) -> str:

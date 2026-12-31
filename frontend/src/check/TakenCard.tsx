@@ -1,0 +1,138 @@
+import { useId, useState } from 'react'
+import type { OptionData } from '../api/types.ts'
+import { decimalText, formatShekels } from '../money.ts'
+import { hasTotal, interestOf, lastingPayment, optionName } from './card.ts'
+import {
+  ANSWER,
+  NO_FIGURE,
+  TAKEN_CORRECT,
+  TAKEN_DIFFERS_LEAD,
+  TAKEN_HEADINGS,
+  TAKEN_START_NEEDED,
+  TAKEN_START_QUESTION,
+  TAKEN_WITHDRAWN,
+  takenLead,
+} from './copy.ts'
+import { withValues } from './emphasis.tsx'
+import type { TakenEntry } from './events.ts'
+
+/** The rows of the card's table for one loan: its track, its payment and its interest. */
+function rowsOf(option: OptionData): Record<'track' | 'payment' | 'interest', string> {
+  return {
+    track: optionName(option).track,
+    payment: formatShekels(lastingPayment(option.figures)),
+    interest: hasTotal(option) ? formatShekels(interestOf(option)) : NO_FIGURE,
+  }
+}
+
+const ROWS = ['track', 'payment', 'interest'] as const
+
+interface Props {
+  entry: TakenEntry
+  /** False while a turn runs or once the check is archived: the card takes no answer then. */
+  live: boolean
+  /** Confirms the loan with the day it started, an ISO date. */
+  onConfirm: (startedOn: string) => Promise<void>
+  /** Takes the report back, so the person states it again. */
+  onCorrect: () => Promise<void>
+}
+
+/**
+ * The loan the person reports taking, shown to confirm: its lender, amount and term, then its
+ * track, monthly payment and interest, beside the offer's where the lender approved other terms,
+ * with each changed figure marked. While it waits it asks for the day the loan starts, in a box
+ * that holds the day the person stated or none, since no day is a fair guess; a line says a day
+ * is needed until one is picked, which confirms the loan. It offers to discard the report; a
+ * discarded card says so, and a confirmed one only loses its box and buttons.
+ */
+export function TakenCard({ entry, live, onConfirm, onCorrect }: Props) {
+  const { offer, approved, differs, started_on } = entry.taken
+  const [startedOn, setStartedOn] = useState(started_on ?? '')
+  const [busy, setBusy] = useState(false)
+  const dateId = useId()
+  if (approved.lender === null) throw new Error('a reported loan names its lender')
+  const track = approved.loan.tracks[0]
+  const stated = rowsOf(offer)
+  const agreed = rowsOf(approved)
+  const interestHeading = track.cpi_linked
+    ? TAKEN_HEADINGS.linkedInterest
+    : TAKEN_HEADINGS.interest
+
+  async function run(request: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await request()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="bubble bubble-assistant readings-card taken-card">
+      <p>
+        {withValues(
+          takenLead(
+            approved.lender,
+            formatShekels(decimalText(track.principal)),
+            track.term_months,
+          ),
+        )}
+      </p>
+      {differs && <p>{TAKEN_DIFFERS_LEAD}</p>}
+      <table className="totals">
+        {differs && (
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">{TAKEN_HEADINGS.offer}</th>
+              <th scope="col">{TAKEN_HEADINGS.approved}</th>
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {ROWS.map((row) => (
+            <tr key={row}>
+              <th scope="row">{row === 'interest' ? interestHeading : TAKEN_HEADINGS[row]}</th>
+              {differs && <td>{withValues(stated[row])}</td>}
+              <td className={differs && stated[row] !== agreed[row] ? 'taken-changed' : undefined}>
+                {withValues(agreed[row])}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {entry.settled === null ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void run(() => onConfirm(startedOn))
+          }}
+        >
+          <div className="field taken-start">
+            <label htmlFor={dateId}>{TAKEN_START_QUESTION}</label>
+            <input
+              id={dateId}
+              type="date"
+              required
+              value={startedOn}
+              disabled={!live || busy}
+              onChange={(event) => setStartedOn(event.target.value)}
+            />
+            {startedOn === '' && <p className="taken-start-needed">{TAKEN_START_NEEDED}</p>}
+          </div>
+          <div className="question-actions">
+            <button type="submit" className="primary" disabled={!live || busy || startedOn === ''}>
+              {ANSWER}
+            </button>
+            <button type="button" disabled={!live || busy} onClick={() => void run(onCorrect)}>
+              {TAKEN_CORRECT}
+            </button>
+          </div>
+        </form>
+      ) : (
+        // A confirmed card says nothing more: the person's line under it states the day.
+        entry.settled === 'withdrawn' && <p className="readings-settled">{TAKEN_WITHDRAWN}</p>
+      )}
+    </div>
+  )
+}

@@ -7,7 +7,11 @@ import {
   CHIP_EQUAL,
   CHIP_EXAMPLE,
   CHIP_PIN,
+  CHIP_TAKEN,
+  LABEL_NOT_CHOSEN,
   monthlyPayment,
+  TAKE_OFFER,
+  TAKEN_WITHDRAW,
   TO_OFFER,
   TO_SCHEDULE,
   TOTALS_HEADINGS,
@@ -95,6 +99,24 @@ interface Props {
   /** Where the card ends with the option's total today, the request for its schedule; undefined
    * where the card's fold holds the totals. */
   onShowSchedule?: ShowSchedule
+  /** Reports the offer as the loan the person took; undefined on a card that offers no report,
+   * null while the check takes no request. */
+  onTake?: (() => void) | null
+  /** How the card stands once the person confirmed the loan they took: the loan itself, with
+   * what its offer stated when it was approved on other terms and the request that takes the
+   * report back (null while the check takes no request), or an offer the person did not take. */
+  standing?: { taken: { differs: string | null; onWithdraw: (() => void) | null } } | 'not-chosen'
+}
+
+/** The solid green chip that marks the loan the person took, on its card and in the checks
+ * list. */
+export function TakenChip({ text }: { text: string }) {
+  return (
+    <span className="chip chip-taken">
+      <Icon name="check" />
+      {text}
+    </span>
+  )
 }
 
 /** A track's line as a card words it: a balloon of the whole loan goes by its name alone, whose
@@ -139,17 +161,31 @@ function trackLine(option: OptionCard, onAskMethods: Props['onAskMethods']): Rea
  * is red, and its tooltip says so with both amounts. The method's name in the track and the words
  * of its chip each open a tooltip whose link asks the conversation how the repayment methods
  * differ. Where the card is given onShowSchedule, it ends with the option's total today, which
- * asks for its schedule.
+ * asks for its schedule. A real offer's card may end with the link that reports it as the loan the
+ * person took. Once a loan is confirmed, its card carries the taken chip in a green frame, an
+ * amber line with what the offer stated when the approval differed, and the link that takes the
+ * report back; every other offer's card is dimmed under a label saying it was not chosen.
  */
-export function OptionCardView({ option, onAskMethods, onShowSchedule }: Props) {
+export function OptionCardView({
+  option,
+  onAskMethods,
+  onShowSchedule,
+  onTake,
+  standing,
+}: Props) {
+  const taken = standing === undefined || standing === 'not-chosen' ? null : standing.taken
   const className = [
     'option',
     ...(option.isPreferred ? ['option-preferred'] : []),
     ...(option.isExample ? ['option-example'] : []),
+    ...(taken !== null ? ['option-taken'] : []),
+    ...(standing === 'not-chosen' ? ['option-not-chosen'] : []),
   ].join(' ')
   return (
     <article id={optionCardId(option.id)} className={className}>
       {option.label !== null && <span className="option-label">{option.label}</span>}
+      {taken !== null && <TakenChip text={CHIP_TAKEN} />}
+      {standing === 'not-chosen' && <span className="option-label">{LABEL_NOT_CHOSEN}</span>}
       {option.isExample && <ExampleChip />}
       <p className="option-track">{trackLine(option, onAskMethods)}</p>
       <p className="option-lender">
@@ -207,6 +243,33 @@ export function OptionCardView({ option, onAskMethods, onShowSchedule }: Props) 
             total={option.totalToday}
             onShowSchedule={onShowSchedule}
           />
+        </p>
+      )}
+      {taken !== null && taken.differs !== null && (
+        <p className="option-price taken-differs">{taken.differs}</p>
+      )}
+      {taken !== null && (
+        <p className="option-price">
+          <button
+            type="button"
+            className="underline-link"
+            disabled={taken.onWithdraw === null}
+            onClick={taken.onWithdraw ?? undefined}
+          >
+            {TAKEN_WITHDRAW}
+          </button>
+        </p>
+      )}
+      {onTake !== undefined && !option.isExample && (
+        <p className="option-price">
+          <button
+            type="button"
+            className="underline-link"
+            disabled={onTake === null}
+            onClick={onTake ?? undefined}
+          >
+            {TAKE_OFFER}
+          </button>
         </p>
       )}
     </article>

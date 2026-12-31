@@ -26,6 +26,10 @@
  * event, and the state records where the conversation last resumed after a quiet period, for
  * the status a returning person sees.
  *
+ * A `taken.proposed` becomes a card that shows the loan the person reports taking and asks when
+ * it started; `taken.confirmed` settles the card and gives the check its taken loan, and
+ * `taken.withdrawn` takes both back.
+ *
  * - reduce: applies one event to the state; initialState is the state before any
  * - the selectors beside it read the state for the page: the open question, the status of a
  *   returning person, the alert of a recommendation above its ceiling, the terms cards on offer
@@ -56,6 +60,8 @@ import type {
   RefinanceShown,
   StatementRead,
   ScenarioShown,
+  TakenConfirmed,
+  TakenProposed,
   ScheduleShown,
   TrackLoaded,
   TurnStep,
@@ -66,6 +72,7 @@ import {
   COMPARED_TERM_MIN_MONTHS,
   termRange,
   type LenderGap,
+  TAKEN_BACK,
 } from './copy.ts'
 import { awaitingPart, PARTS, partOf } from './part.ts'
 
@@ -165,6 +172,17 @@ export interface ScheduleEntry {
   id: string
   role: 'schedule'
   schedule: ScheduleShown
+}
+
+/** The loan the person reports taking, shown to confirm. `settled` is null while the card waits
+ * for the day the loan started, that day once the person confirmed, and 'withdrawn' once the
+ * report was taken back or replaced by a later one. */
+export interface TakenEntry {
+  id: string
+  role: 'taken'
+  taken: TakenProposed
+  settled: string | 'withdrawn' | null
+  at?: string
 }
 
 /**
@@ -325,6 +343,7 @@ export type ChatEntry =
   | StatementEntry
   | RefinanceLinkEntry
   | ScheduleEntry
+  | TakenEntry
   | ArchiveEntry
   | CloneEntry
   | TracksAddedEntry
@@ -409,6 +428,9 @@ export interface CheckState {
   recommendationAt: number | null
   /** Ids of options saved after the latest recommendation, excluding the ones it names. */
   optionsSinceRecommendation: string[]
+  /** The loan the person confirmed taking, while the report stands; null while the check
+   * compares offers. */
+  taken: TakenConfirmed | null
   loan: LoanRequest | null
   /** A rolling check's plan, in place of a loan and a term; null for any other check. */
   rolling: RollingPlan | null
@@ -458,6 +480,7 @@ export const initialState: CheckState = {
   rollingRecommendation: null,
   recommendationAt: null,
   optionsSinceRecommendation: [],
+  taken: null,
   loan: null,
   rolling: null,
   rollingChat: false,
@@ -695,6 +718,41 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
           { id: `l-${event.seq}`, role: 'schedule', schedule: event.data },
         ],
       }
+    case 'taken.proposed':
+      return {
+        ...state,
+        messages: [
+          ...settleTaken(state.messages, 'withdrawn'),
+          { id: `k-${event.seq}`, role: 'taken', taken: event.data, settled: null, at: event.at },
+        ],
+      }
+    case 'taken.confirmed':
+      return {
+        ...state,
+        taken: event.data,
+        messages: settleTaken(state.messages, event.data.started_on),
+      }
+    case 'taken.withdrawn':
+      // A report discarded before its confirmation closes its card. A confirmed loan taken back
+      // leaves its card as confirmed, and the conversation ends on a line that says so, where
+      // and when it happened.
+      if (state.taken === null) {
+        return { ...state, messages: settleTaken(state.messages, 'withdrawn') }
+      }
+      return {
+        ...state,
+        taken: null,
+        messages: [
+          ...state.messages,
+          {
+            id: `kb-${event.seq}`,
+            role: 'assistant',
+            text: TAKEN_BACK,
+            complete: true,
+            at: event.at,
+          },
+        ],
+      }
     case 'scenario.recalled': {
       const title = JSON.stringify([event.data.scenario, event.data.named])
       const table = state.messages.findLast(
@@ -901,6 +959,13 @@ function apply(state: CheckState, event: CheckEvent): CheckState {
   }
 }
 
+/** The card of a report that still waits for its confirmation, settled as given. */
+function settleTaken(messages: ChatEntry[], settled: TakenEntry['settled']): ChatEntry[] {
+  return messages.map((entry) =>
+    entry.role === 'taken' && entry.settled === null ? { ...entry, settled } : entry,
+  )
+}
+
 /** An awaiting offer leaves the check, and its card shows how: settled or dropped. */
 function closeAwaiting(
   state: CheckState,
@@ -1098,9 +1163,12 @@ export function isMortgage(state: CheckState): boolean {
  * move: an example, or an offer that leaves its term open. Shorter while a term above the
  * shortest the term searches compare remains; longer below the longest the option's lender allows.
  * The agent refuses, saying why, a card whose every compared shorter term is above the ceiling.
+ * None once the person took a loan, whose term no longer moves.
  */
 export function termComparisons(state: CheckState): { shorter: boolean; longer: boolean } {
-  if (state.recommendation === null) return { shorter: false, longer: false }
+  if (state.recommendation === null || state.taken !== null) {
+    return { shorter: false, longer: false }
+  }
   const id = state.recommendation.preferred.option_id
   const preferred = state.options.get(id)
   if (preferred === undefined) throw new Error(`the recommendation names option ${id}, not held`)
@@ -1120,6 +1188,9 @@ export function termComparisons(state: CheckState): { shorter: boolean; longer: 
 
 /** How long a check stays quiet before opening it shows where it stopped. */
 const RETURN_QUIET_MS = 6 * 60 * 60 * 1000
+/** How long a check stays quiet before the status of a return asks whether the loan was taken:
+ * a day, by which a person who was comparing offers may have signed one. */
+const TAKEN_ASK_QUIET_MS = 24 * 60 * 60 * 1000
 /** How far the device's clock may run ahead of the server's and still count an event stored
  * right after the check was opened as part of the visit. */
 const CLOCK_SLACK_MS = 60 * 1000
@@ -1177,6 +1248,24 @@ export interface ReturnStatus {
   at: string
   /** The last entry before the quiet period ended; null when the conversation held none. */
   afterId: string | null
+  /** The status asks whether the loan was taken: the lender of the check's one real offer, null
+   * when it holds several; undefined when the status does not ask. */
+  takenAsk?: { lender: string | null }
+}
+
+/**
+ * Whether the status of a return asks if the loan was taken, and of which lender: after a quiet
+ * period of TAKEN_ASK_QUIET_MS, in a check of one regular loan that holds a real offer and no
+ * report of a taken loan, confirmed or waiting on its card.
+ */
+function takenAskOf(state: CheckState, quietMs: number): { lender: string | null } | undefined {
+  if (quietMs < TAKEN_ASK_QUIET_MS || state.rolling !== null || isMortgage(state)) return undefined
+  const reported =
+    state.taken !== null ||
+    state.messages.some((entry) => entry.role === 'taken' && entry.settled === null)
+  const offers = [...state.options.values()].filter((option) => option.source === 'offer')
+  if (reported || offers.length === 0) return undefined
+  return { lender: offers.length === 1 ? offers[0].lender : null }
 }
 
 /** What the check borrows and for how many months: its loan and the term the person confirmed, or
@@ -1205,19 +1294,22 @@ function settledIdBefore(state: CheckState, count: number): string | null {
 /**
  * The status a person who opens the check after a quiet period sees. Until they act, it is the
  * check as it stands, under the conversation: nothing was stored for RETURN_QUIET_MS before
- * openedAt, and no turn runs. Once an event ends the quiet period during the visit, the status
- * stays where the conversation resumed, as the check stood then. Null otherwise.
+ * openedAt, and no turn runs; it then asks whether the loan was taken where takenAskOf says so.
+ * Once an event ends the quiet period during the visit, the status stays where the conversation
+ * resumed, as the check stood then, and asks no more. Null otherwise.
  */
 export function returnStatus(state: CheckState, openedAt: Date): ReturnStatus | null {
   const { lastEventAt, resumed } = state
   if (lastEventAt === null) return null
-  const quiet = openedAt.getTime() - new Date(lastEventAt).getTime() >= RETURN_QUIET_MS
-  if (quiet) {
+  const quietMs = openedAt.getTime() - new Date(lastEventAt).getTime()
+  if (quietMs >= RETURN_QUIET_MS) {
     if (state.turn === 'running' || !statusFits(state)) return null
+    const takenAsk = takenAskOf(state, quietMs)
     return {
       status: statusOf(state),
       at: openedAt.toISOString(),
       afterId: settledIdBefore(state, state.messages.length),
+      ...(takenAsk === undefined ? {} : { takenAsk }),
     }
   }
   if (resumed === null || !storedSince(resumed.at, openedAt)) return null

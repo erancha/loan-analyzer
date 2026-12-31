@@ -28,6 +28,7 @@ import {
   SEND_BUTTON,
   SHORTER_TERMS_CHIP,
   RETURN_STATUS_TITLE,
+  takenAskDraft,
   TO_CARD,
   capNotice,
   cloneLine,
@@ -74,7 +75,9 @@ import { StatementCard, type StatementActions } from './StatementCard.tsx'
 import { ScenarioTable, scenarioTableId } from './ScenarioTable.tsx'
 import { TableLink } from './TableLink.tsx'
 import { ScheduleTable } from './ScheduleTable.tsx'
+import { TakenCard } from './TakenCard.tsx'
 import { StatusBubble } from './StatusBubble.tsx'
+import { localDay } from './taken.ts'
 import { IdentifiedBubble, UnrecognizedBubble } from './OfferReplies.tsx'
 import { QuestionBubble } from './QuestionBubble.tsx'
 import type { Answer } from './QuestionBubble.tsx'
@@ -152,6 +155,10 @@ interface Props {
   statementActions?: StatementActions
   /** Saves an awaiting offer by the reading the person confirmed on its card. */
   onConfirmReading: (awaitingId: string, reading: Reading) => Promise<void>
+  /** Confirms the reported loan with the day it started, an ISO date. */
+  onConfirmTaken: (startedOn: string) => Promise<void>
+  /** Takes the reported loan back, so the person states it again. */
+  onCorrectTaken: () => Promise<void>
   /** The lender's answer, given on an offer's card, on covering the check's loan amount or term,
    * for the offer and its other tracks: the readings it covers them by, the offer's first; null
    * when it does not cover them. */
@@ -192,6 +199,9 @@ interface Props {
   /** The status a person who opened the check after a quiet period sees, with the entry it sits
    * under; null otherwise. */
   returnStatus: ReturnStatus | null
+  /** The loan the person took: the offer it was taken on and the day it starts, which dates the
+   * months of that offer's schedule; null while the check holds none. */
+  takenStart: { offerId: string; startedOn: string } | null
   /** The check as the checks list holds it, which the status of a return opens with; null while
    * the list holds no loan or plan for it yet. */
   listed: BorrowingSummary | null
@@ -328,6 +338,8 @@ export function Chat({
   onUpload,
   statementActions,
   onConfirmReading,
+  onConfirmTaken,
+  onCorrectTaken,
   onAnswerAmount,
   loanAskedOf,
   termMonths,
@@ -353,6 +365,7 @@ export function Chat({
   onShowNextStep,
   cardShown,
   returnStatus,
+  takenStart,
   listed,
   ceilingAlert,
   onShowCardPane,
@@ -713,6 +726,7 @@ export function Chat({
             cardShown={cardShown}
             onShowCardPane={onShowCardPane}
             onShowListPane={onShowListPane}
+            onAskTaken={null}
           />
         ) : entry.role === 'scenario' ? (
           <ScenarioTable
@@ -721,7 +735,23 @@ export function Chat({
             onShowOption={onShowOption}
           />
         ) : entry.role === 'schedule' ? (
-          <ScheduleTable entryId={entry.id} schedule={entry.schedule} onShowOption={onShowOption} />
+          <ScheduleTable
+            entryId={entry.id}
+            schedule={entry.schedule}
+            firstPaymentOn={
+              takenStart !== null && takenStart.offerId === entry.schedule.option_id
+                ? localDay(takenStart.startedOn)
+                : new Date(today.getFullYear(), today.getMonth() + 1, 1)
+            }
+            onShowOption={onShowOption}
+          />
+        ) : entry.role === 'taken' ? (
+          <TakenCard
+            entry={entry}
+            live={answerable}
+            onConfirm={onConfirmTaken}
+            onCorrect={onCorrectTaken}
+          />
         ) : entry.role === 'scenario-link' ? (
           <TableLink
             targetId={scenarioTableId(entry.tableId)}
@@ -787,7 +817,7 @@ export function Chat({
             {!entry.complete && <span className="caret" aria-hidden="true" />}
           </div>
         )}
-        {(entry.role === 'question' || isOfferReply(entry)) && (
+        {(entry.role === 'question' || entry.role === 'taken' || isOfferReply(entry)) && (
           <BubbleFoot at={entry.at} side="assistant" />
         )}
         {isMessage(entry) && (
@@ -810,6 +840,7 @@ export function Chat({
 
   // The status of a return, drawn under the row that holds the last entry before the quiet
   // period ended, which may be a folded run of declined forms.
+  const takenAsk = returnStatus?.takenAsk
   const returnTurn = returnStatus !== null && (
     <li key="return-status" className="chat-turn">
       <StatusBubble
@@ -822,6 +853,9 @@ export function Chat({
         cardShown={cardShown}
         onShowCardPane={onShowCardPane}
         onShowListPane={onShowListPane}
+        onAskTaken={
+          takenAsk === undefined ? null : () => fillInput(takenAskDraft(takenAsk.lender))
+        }
       />
     </li>
   )

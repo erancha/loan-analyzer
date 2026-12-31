@@ -277,12 +277,21 @@ export interface NewCheckSummary extends Listed {
   has_finances: boolean
 }
 
+/** What the checks list holds of the loan a check's person confirmed taking. */
+export interface TakenSummary {
+  lender: string
+  started_on: string
+  term_months: number
+}
+
 /** What the checks list holds of a check with a loan. */
 interface ListedLoan extends Listed {
   loan: LoanRequest
   /** The term the person confirmed, in months; null until then. */
   term_months: number | null
   recommendation: RecommendationSummary | null
+  /** The loan the person confirmed taking; null while the check compares offers. */
+  taken: TakenSummary | null
   /** Every option the recommendation names is an example nobody can take. */
   recommends_examples_only: boolean
   /** The recommendation's card shows more than one option, so it ranks them; one option alone
@@ -886,6 +895,9 @@ export const CHECK_EVENT_TYPES = [
   'refinance.shown',
   'refinance.recalled',
   'schedule.shown',
+  'taken.proposed',
+  'taken.confirmed',
+  'taken.withdrawn',
   'check.archived',
   'check.restored',
   'check.cloned',
@@ -1010,6 +1022,27 @@ export interface RefinanceShown {
  * the scenario and the values named, by which the page finds that table. */
 export type ScenarioRecalled = Pick<ScenarioShown, 'scenario' | 'named'>
 
+/** The loan the person reports taking on one of the check's offers, shown to confirm: the offer as
+ * its lender quoted it, and the loan as approved, which is the offer's own data unless `differs`.
+ * started_on is the day the person stated, when they stated one. */
+export interface TakenProposed {
+  offer: OptionData
+  approved: OptionData
+  differs: boolean
+  started_on: string | null
+}
+
+/** The loan the person confirmed taking: the offer it was taken on, the loan as approved in an
+ * option's shape, the day the person gave for its start, which is the day of its first payment,
+ * and the balance left after each monthly payment, on the figures the loan was priced with. */
+export interface TakenConfirmed {
+  offer_id: string
+  loan: OptionData
+  differs: boolean
+  started_on: string
+  balances: string[]
+}
+
 export type CheckEvent =
   | Sequenced<'message.user', { text: string }>
   | { type: 'message.delta'; data: { message_id: string; text: string }; seq: null }
@@ -1034,6 +1067,9 @@ export type CheckEvent =
   | Sequenced<'refinance.shown', RefinanceShown>
   | Sequenced<'refinance.recalled', Record<string, never>>
   | Sequenced<'schedule.shown', ScheduleShown>
+  | Sequenced<'taken.proposed', TakenProposed>
+  | Sequenced<'taken.confirmed', TakenConfirmed>
+  | Sequenced<'taken.withdrawn', Record<string, never>>
   | Sequenced<'check.archived', CheckArchived>
   | Sequenced<'check.cloned', CheckCloned>
   | Sequenced<'mortgage_tracks.added', MortgageTracksAdded>

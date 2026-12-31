@@ -3,7 +3,7 @@ check as it is: a mortgage folder stays a folder, with its lender and its plan, 
 keeps its loan, and the person's finances come along."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -91,6 +91,11 @@ def test_a_cloned_rolling_check_keeps_its_plan_and_a_recommendation_of_its_own_o
             "jsonb_build_object('check_id', %s::text, 'preferred', %s::text))",
             (check, check, option),
         )
+        conn.execute(
+            "INSERT INTO taken_loans (check_id, offer_id, started_on, data, created_at) "
+            "VALUES (%s, %s, '2026-11-01', '{}', %s)",
+            (check, option, AT),
+        )
 
     in_database_container(
         dsn,
@@ -111,6 +116,11 @@ def test_a_cloned_rolling_check_keeps_its_plan_and_a_recommendation_of_its_own_o
     assert new_check != check and new_option != option
     assert copied[2:9] == (150000, 50000, 90000, 48, "רכב", 1500, "stated")
     assert copied[9] == {"check_id": new_check, "preferred": new_option}
+    with psycopg.connect(dsn) as conn:
+        taken = conn.execute(
+            "SELECT offer_id, started_on FROM taken_loans WHERE check_id = %s", (new_check,)
+        ).fetchall()
+    assert taken == [(new_option, date(2026, 11, 1))]
 
 
 def test_a_cloned_folder_holds_a_copy_of_its_plan_with_its_tracks_in_place(pg_url: str) -> None:

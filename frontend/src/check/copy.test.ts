@@ -31,6 +31,8 @@ import {
   skipReasonText,
   trackLabel,
   trackSkipped,
+  takenAskDraft,
+  takenConfirmLine,
 } from './copy.ts'
 import type { Reading, TrackSkipped } from '../api/types.ts'
 import { awaitingAvis, identifiedMax, rollingPlan, trackLoaded } from '../test/fixtures.ts'
@@ -444,4 +446,14 @@ test('a track is labelled by the number in its name, else by its place in Roman 
   expect(trackLabel('פריים', 4)).toBe('IV')
   expect(trackLabel(null, 9)).toBe('IX')
   expect(trackLabel(null, 12)).toBe('XII')
+})
+
+test('the line a loan is confirmed with says whether it started or will', () => {
+  expect(takenConfirmLine('01.11.2026', true)).toBe('ההלוואה שלקחתי התחילה ב-01.11.2026.')
+  expect(takenConfirmLine('15.01.2027', false)).toBe('ההלוואה שלקחתי תתחיל ב-15.01.2027.')
+})
+
+test('the line the taken chip fills names the one lender, or leaves it to the person', () => {
+  expect(takenAskDraft('בנק לאומי')).toBe('לקחתי את ההלוואה מבנק לאומי.')
+  expect(takenAskDraft(null)).toBe('לקחתי את ההלוואה של')
 })

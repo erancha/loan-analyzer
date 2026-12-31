@@ -1,7 +1,7 @@
 """Persistence ports: what the application needs to keep and read back.
 
 - CheckRepository, OptionRepository, AwaitingOfferRepository, RecommendationRepository,
-  RollingRecommendationRepository: a check and what it produced
+  RollingRecommendationRepository, TakenLoanRepository: a check and what it produced
 - MortgagePlanRepository: the plan a mortgage folder holds, with its tracks
 - CheckEventStore: the per-check event log, also the source of the per-person message count
 - StoredEvent: one logged event as read back
@@ -29,6 +29,7 @@ from loan_agent.domain.models import (
     Recommendation,
     RollingPlan,
     RollingRecommendation,
+    TakenLoan,
 )
 
 # Aliases: a list method in a class body shadows the builtin for the annotations after it.
@@ -183,6 +184,25 @@ class RollingRecommendationRepository(Protocol):
 
     async def remove(self, check_id: str) -> None:
         """Leaves the check with no recommendation; a check that has none is left as it is."""
+        ...
+
+
+@runtime_checkable
+class TakenLoanRepository(Protocol):
+    """The loan a check's person reported taking, one per check. A clone starts without one."""
+
+    async def save(self, taken: TakenLoan) -> None:
+        """Replaces the check's previous report."""
+        ...
+
+    async def of_check(self, check_id: str) -> TakenLoan | None: ...
+
+    async def confirmed(self, check_ids: Collection[str]) -> dict[str, TakenLoan]:
+        """The confirmed taken loan of each of the checks that holds one, by check id."""
+        ...
+
+    async def remove(self, check_id: str) -> None:
+        """Leaves the check with no report; a check that has none is left as it is."""
         ...
 
 

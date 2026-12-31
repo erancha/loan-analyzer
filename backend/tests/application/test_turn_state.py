@@ -25,6 +25,7 @@ from fakes import (
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     InMemoryRollingRecommendationRepository,
+    InMemoryTakenLoanRepository,
     RecordingSink,
     SnapshotTransaction,
     awaiting_offer,
@@ -47,6 +48,7 @@ from loan_agent.domain.models import (
     Part,
     Recommendation,
     RollingPlan,
+    TakenLoan,
 )
 from loan_agent.ports.engine import Simulation
 from loan_agent.ports.events import OPTION_SAVED, SCENARIO_SHOWN
@@ -80,6 +82,7 @@ async def deps() -> ToolDeps:
         awaiting=awaiting,
         recommendations=recommendations,
         rolling_recommendations=rolling_recommendations,
+        taken=InMemoryTakenLoanRepository(),
         plans=plans,
         engine=FakeLoanEngine(),
         sink=sink,
@@ -762,4 +765,37 @@ async def test_a_rolling_checks_certainty_is_told_within_a_part_alone(
     assert (
         "option-1 (קרן) total_paid is 1000 below the total_paid of option-3 (בנק)"
         in ((await rolling_state(deps))["certainty_price"])
+    )
+
+
+async def test_turn_state_names_a_confirmed_taken_loan_as_it_stands_today(deps: ToolDeps) -> None:
+    await add_two_offers(deps)
+    reported = TakenLoan(
+        CHECK,
+        "option-1",
+        "לאומי",
+        {"tracks": [PRIME_TRACK]},
+        PRIME_SIMULATION.figures,
+        tuple(
+            Decimal(row["balance"]) for row in PRIME_SIMULATION.structured["tracks"][0]["schedule"]
+        ),
+        True,
+        None,
+        NOW,
+    )
+    await deps.taken.save(reported)
+    assert "taken_loan" not in await turn_state(PERSON, CHECK, deps)
+
+    await deps.taken.save(replace(reported, started_on=date(2026, 8, 27)))
+
+    (line,) = [
+        line
+        for line in (await turn_state(PERSON, CHECK, deps)).splitlines()
+        if line.startswith("taken_loan")
+    ]
+    # Three payments fell due by the clock's 27.10.2026, the first on the loan's own day.
+    assert line == (
+        "taken_loan: lender: לאומי, taken_on_offer: option-1, terms: other than the offer's, "
+        "started_on: 2026-08-27, monthly_payment: 1888, months_left: 45, balance_today: 75563, "
+        "note: the check's loan, term and offers no longer change"
     )

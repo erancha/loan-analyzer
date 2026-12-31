@@ -4,6 +4,7 @@ import { formatAgorot, formatDate, formatMonth, isZero } from '../money.ts'
 import { optionName } from './card.ts'
 import {
   dataDatesLine,
+  paymentMonthText,
   SCHEDULE_HEADINGS,
   SCHEDULE_FIRST_PAYMENT_NOTE,
   SCHEDULE_UNITS_NOTE,
@@ -37,6 +38,10 @@ interface Props {
   /** The id of the table's entry in the conversation. */
   entryId: string
   schedule: ScheduleShown
+  /** The day of the loan's first payment: the day the person gave for their taken loan, for a
+   * schedule of the offer it was taken on, and a month from today for any other, as the card's
+   * last month assumes. */
+  firstPaymentOn: Date
   onShowOption: (optionId: string) => void
 }
 
@@ -50,14 +55,15 @@ function Amount({ value, className }: { value: string; className?: string }) {
 
 /**
  * An option's month-by-month repayment schedule on today's assumptions, as a table in the
- * conversation: a row per month with its payment, interest, principal and the balance left, then
+ * conversation: a row per month, numbered and on a wide screen dated by its month, with its
+ * payment, interest, principal and the balance left, then
  * the totals, which are the option's own figures, so the payments total is the total the person
  * clicked. A linked track's interest column holds the CPI's rise too, and says so. The figures
  * are to the agora, since in whole shekels the rows would visibly miss their total. A long
  * schedule scrolls inside its own box with its heading and totals in view, so a second option's
  * schedule below it stays in reach.
  */
-export function ScheduleTable({ entryId, schedule, onShowOption }: Props) {
+export function ScheduleTable({ entryId, schedule, firstPaymentOn, onShowOption }: Props) {
   const titleId = useId()
   const { track, lender } = optionName(schedule)
   const isExample = schedule.source === 'example'
@@ -98,7 +104,12 @@ export function ScheduleTable({ entryId, schedule, onShowOption }: Props) {
           <tbody>
             {schedule.rows.map((row) => (
               <tr key={row.month}>
-                <th scope="row">{row.month}</th>
+                <th scope="row">
+                  {row.month}
+                  <span className="schedule-month-date">
+                    {paymentMonthText(firstPaymentOn, row.month)}
+                  </span>
+                </th>
                 <Amount value={row.payment} />
                 <Amount value={row.interest} />
                 <Amount value={row.principal} />

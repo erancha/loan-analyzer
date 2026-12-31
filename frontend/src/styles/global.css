@@ -1496,6 +1496,56 @@ button.primary.looks-disabled,
   border: 2px solid var(--accent);
 }
 
+/* The loan the person took: the preferred option's frame in the green of its chip. */
+.option-taken {
+  border-color: var(--green);
+}
+
+/* An offer the person did not take stays to compare against, set back from the taken loan. */
+.option-not-chosen {
+  opacity: 0.45;
+}
+
+.option-not-chosen .option-label {
+  color: var(--mute);
+}
+
+/* What the offer stated, on a loan approved on other terms. */
+.option .taken-differs {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+/* A figure of the reported loan that the approval changed from the offer's. */
+.taken-card .taken-changed {
+  background: var(--amber-bg);
+  font-weight: 600;
+}
+
+.taken-card .taken-start {
+  margin-top: 10px;
+}
+
+/* An empty date box collapses to a sliver on iOS, so it has a size of its own. */
+.taken-card .taken-start input[type="date"] {
+  min-width: 11rem;
+  min-height: 2.4rem;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.taken-card .taken-start-needed {
+  margin: 4px 0 0;
+  color: var(--mute);
+  font-size: 0.9em;
+}
+
 /* A dashed outline reads as not final, so an example never looks like a real offer. */
 .option-example {
   border-style: dashed;
@@ -1602,6 +1652,22 @@ button.primary.looks-disabled,
 .chip-green {
   background: var(--green-bg);
   color: var(--green);
+}
+
+/* The loan the person took: a solid chip with a check mark, set apart from the light green chips
+   that describe an option. */
+.chip-taken {
+  background: var(--green);
+  color: var(--panel);
+  font-weight: 600;
+}
+
+.chip-taken .icon {
+  width: 0.9em;
+  height: 0.9em;
+  margin-inline-end: 4px;
+  vertical-align: -0.1em;
+  stroke-width: 3;
 }
 
 /* A payment that falls every month: the green chip with a yellow border. */
@@ -1876,6 +1942,14 @@ button.primary.looks-disabled,
   white-space: normal;
 }
 
+/* The month a payment falls in, beside its number; a phone has no room for it. */
+.schedule-month-date {
+  display: inline-block;
+  margin-inline-start: 0.5em;
+  color: var(--mute);
+  font-weight: 400;
+}
+
 .schedule-note {
   margin: 0;
   font-size: var(--fine-print);
@@ -1894,6 +1968,21 @@ button.primary.looks-disabled,
   .opening-card,
   .term-card:has(.term-form) {
     width: 85%;
+  }
+
+  /* A schedule's five columns stand close on a phone, in smaller figures and with no month
+     beside the payment's number, so the balance is in view without scrolling sideways. */
+  .schedule-table {
+    font-size: 0.72rem;
+  }
+
+  .schedule-table th,
+  .schedule-table td {
+    padding-inline: 2px;
+  }
+
+  .schedule-month-date {
+    display: none;
   }
 
   /* The term card's title is smaller on a phone, so it stays on one line at that width. */

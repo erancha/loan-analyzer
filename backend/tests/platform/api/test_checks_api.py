@@ -129,6 +129,7 @@ def test_list_shows_only_the_persons_checks_newest_first(world: World, client: T
                 "checked": True,
                 "created_at": "2026-10-27T09:00:00Z",
             },
+            "taken": None,
             "recommends_examples_only": False,
             "compares_options": False,
             "archived": False,
@@ -1190,6 +1191,63 @@ def test_a_schedule_is_accepted_with_202_and_shown_for_an_option_the_check_holds
     assert world.events.rows[check_id][-2].type == "schedule.shown"
     for body in ({**request, "option_id": "option-9"}, {"text": "לוח סילוקין"}):
         assert client.post(f"/api/checks/{check_id}/schedule", json=body).status_code == 422
+
+
+def test_a_reported_loan_is_confirmed_listed_and_taken_back(
+    world: World, client: TestClient
+) -> None:
+    world.replies(AIMessage("מוכן"))
+    world.engine.simulations = [PRIME_SIMULATION] * 6
+    check_id = client.post("/api/checks").json()["id"]
+    client.post(f"/api/checks/{check_id}/opening", json=OPENING)
+    world.drain(client)
+    client.put(f"/api/checks/{check_id}/term", json={"term_months": 48})
+    client.post(f"/api/checks/{check_id}/messages", json={"offer": FORM_OFFER})
+    world.drain(client)
+    (saved, *_) = [e.data for e in world.events.rows[check_id] if e.type == "option.saved"]
+    report = {"name": "report_taken", "args": {"option_id": saved["option_id"]}, "id": "call-1"}
+    world.replies(AIMessage("", tool_calls=[report]))
+    taken = f"/api/checks/{check_id}/taken"
+    confirmation = {"text": "ההלוואה שלקחתי התחילה ב-27.09.2026.", "started_on": "2026-09-27"}
+
+    assert client.post(taken, json=confirmation).status_code == 404
+    client.post(f"/api/checks/{check_id}/messages", json={"text": "לקחתי את ההצעה של הבנק"})
+    world.drain(client)
+    assert world.events.rows[check_id][-2].type == "taken.proposed"
+    response = client.post(taken, json=confirmation)
+    world.drain(client)
+
+    assert response.status_code == 202
+    types = [event.type for event in world.events.rows[check_id]]
+    assert types[-5:] == [
+        "message.user",
+        "taken.confirmed",
+        "turn.status",
+        "message.assistant",
+        "turn.status",
+    ]
+    # Two payments fell due by the clock's 27.10.2026, the first on the loan's own day.
+    assert world.events.rows[check_id][-2].data["text"] == (
+        "רשמתי: ההלוואה מבנק התחילה ב-27.09.2026, בהחזר של 1,888 ₪ בחודש. נותרו 46 חודשים "
+        "והיתרה 77,050 ₪, בתנאי היום."
+    )
+    (listed,) = client.get("/api/account-data").json()["checks"]
+    assert listed["taken"] == {"lender": "בנק", "started_on": "2026-09-27", "term_months": 48}
+    assert client.delete(taken).status_code == 204
+    assert world.events.rows[check_id][-1].type == "taken.withdrawn"
+    (listed,) = client.get("/api/account-data").json()["checks"]
+    assert listed["taken"] is None
+    assert client.delete(taken).status_code == 404
+
+    # A loan signed before it starts is recorded with its whole term left.
+    world.replies(AIMessage("", tool_calls=[{**report, "id": "call-2"}]))
+    client.post(f"/api/checks/{check_id}/messages", json={"text": "לקחתי את ההצעה של הבנק"})
+    world.drain(client)
+    ahead = {"text": "ההלוואה שלקחתי תתחיל ב-15.01.2027.", "started_on": "2027-01-15"}
+    assert client.post(taken, json=ahead).status_code == 202
+    world.drain(client)
+    recorded = world.events.rows[check_id][-2].data["text"]
+    assert "תתחיל ב-15.01.2027" in recorded and "נותרו 48 חודשים" in recorded
 
 
 def test_a_message_takes_text_or_an_offer_never_both_or_neither(client: TestClient) -> None:

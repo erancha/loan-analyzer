@@ -2,7 +2,7 @@ import type { BorrowingSummary } from '../api/kinds.ts'
 import { BubbleFoot } from './BubbleFoot.tsx'
 import { optionName, paymentOf } from './card.ts'
 import { CheckThumb } from './CheckThumb.tsx'
-import { TO_CARD_PANE, statusLines } from './copy.ts'
+import { TAKEN_ASK_CHIP, TO_CARD_PANE, statusLines } from './copy.ts'
 import type { CheckStatus } from './events.ts'
 
 interface Props {
@@ -24,6 +24,9 @@ interface Props {
   onShowCardPane: () => void
   /** Shows the checks list's pane on a screen that shows one pane at a time. */
   onShowListPane: () => void
+  /** Puts the report of a taken loan in the chat box, unsent; null for a status that does not ask
+   * whether the loan was taken. */
+  onAskTaken: (() => void) | null
 }
 
 /**
@@ -31,7 +34,7 @@ interface Props {
  * it, as an assistant bubble with the lines statusLines words, after the check's thumbnail when
  * the status has one. Under the bubble, a status of a check that had a recommendation leads to
  * the recommendation card, while the check still has one, on the line that says when the status
- * was shown.
+ * was shown. A status that asks whether the loan was taken ends with the chip that asks it.
  */
 export function StatusBubble({
   status,
@@ -43,6 +46,7 @@ export function StatusBubble({
   cardShown,
   onShowCardPane,
   onShowListPane,
+  onAskTaken,
 }: Props) {
   const { recommended, rolling } = status
   const recommends = recommended !== null || (rolling !== null && rolling.recommended !== null)
@@ -66,6 +70,11 @@ export function StatusBubble({
         {lines.map((line) => (
           <p key={line}>{line}</p>
         ))}
+        {onAskTaken !== null && (
+          <button type="button" className="sample-chip" onClick={onAskTaken}>
+            {TAKEN_ASK_CHIP}
+          </button>
+        )}
       </div>
       <BubbleFoot at={at} side="assistant">
         {recommends && cardShown && (

@@ -631,6 +631,23 @@ example of a part with none lends its payment and total to the pair and is never
 
 A changed plan also drops the person's picks.
 
+### A taken loan
+
+A person who took one of a check's offers reports it, and the check then holds that loan in place of
+the comparison ([agent](architecture/agent.md#the-recommendation)). The loan is the offer's track
+with any term its lender approved otherwise (the rate, the margin over prime, the months), priced by
+the engine as an offer is; the offer itself stays as quoted. The day the person gives for the
+loan is the day of its first monthly payment, then one falls due on that day of every month, up to
+the loan's term
+(`payments_made` of `domain/models.py`, and `check/taken.ts` on the page, which counts to the
+device's day). The months left are the term less the payments due, and the balance is the one the
+priced schedule leaves after that many payments, the whole principal before the first. For a track
+at prime or linked to the index the schedule assumes today's rate and index for the whole term, so
+the page labels that balance "בתנאי היום". The day may be ahead, for a loan signed before it starts:
+until its first payment the whole term and the whole principal are left. While the report stands,
+the check's loan, term and offers do not change: every tool that would change them refuses, and code
+recommends no more.
+
 ### Reading an offer
 
 Lenders often word an offer so that one sentence fits several loans: "פריים 6.45" may mean prime +

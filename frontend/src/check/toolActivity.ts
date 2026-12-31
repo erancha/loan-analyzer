@@ -15,6 +15,7 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   read_offer: 'מזהה את סוג ההצעה',
   answer_offer_amount: 'שומר את תשובת הגורם המממן',
   choose_option: 'מעדכן את ההמלצה לבחירה שלך',
+  report_taken: 'מכין את ההלוואה לאישור',
   compare_terms: 'משווה בין תקופות',
   ask: 'מנסח שאלה',
   ask_term: 'מחשב את מספר החודשים',

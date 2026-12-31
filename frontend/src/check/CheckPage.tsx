@@ -22,6 +22,8 @@ import {
   sendOfferSample,
   sendOpening,
   sendSchedule,
+  sendTaken,
+  withdrawTaken,
   sendTermCeiling,
   sendTermConfirmation,
 } from '../api/checks.ts'
@@ -51,6 +53,8 @@ import {
   questionLabel,
   SCENARIO_SAMPLES,
   scheduleRequest,
+  takenConfirmLine,
+  takenReport,
   sendFailed,
   skipLine,
   TERM_CARD_SKIP,
@@ -99,6 +103,8 @@ import type {
   Reading,
   RollingAmounts,
 } from '../api/types.ts'
+import { formatDate } from '../money.ts'
+import { isoDay } from './taken.ts'
 import { isMarketSample, isMethodsQuestion, isOfferSample } from './serverSamples.ts'
 import { useCheckEvents } from './useCheckEvents.ts'
 
@@ -130,10 +136,14 @@ function BuiltCard({
   state,
   onShowSchedule,
   onAskMethods,
+  onTake,
+  onWithdraw,
 }: {
   state: CheckState
   onShowSchedule: (option: OptionCard) => void
   onAskMethods: () => void
+  onTake: (option: OptionCard) => void
+  onWithdraw: () => void
 }) {
   const takesRequests = state.turn !== 'running' && !isArchived(state)
   const requests = {
@@ -141,7 +151,12 @@ function BuiltCard({
     onAskMethods: takesRequests ? onAskMethods : null,
   }
   return state.rolling === null ? (
-    <RecommendationCard model={buildCard(state)} {...requests} />
+    <RecommendationCard
+      model={buildCard(state)}
+      {...requests}
+      onTake={takesRequests ? onTake : null}
+      onWithdraw={takesRequests ? onWithdraw : null}
+    />
   ) : (
     <RollingRecommendationCard model={buildRollingCard(state)} {...requests} />
   )
@@ -183,9 +198,10 @@ function borrowsAsShown(listed: CheckSummary, { loan, termMonths, rolling }: Che
 
 /**
  * Whether the checks list shows the check as its own events do: whether it is a mortgage folder,
- * its loan and term or its rolling plan, whether it has a recommendation or financial details, and
- * how many offers await their lender. They differ after a change this page did not make, such as
- * the first turn of a clone, which the page that cloned it sends, or a folder made in another tab.
+ * its loan and term or its rolling plan, whether it has a recommendation, a taken loan or financial
+ * details, and how many offers await their lender. They differ after a change this page did not
+ * make, such as the first turn of a clone, which the page that cloned it sends, or a folder made in
+ * another tab.
  */
 function listedAsShown(listed: CheckSummary, finances: Finances, state: CheckState): boolean {
   if (listed.kind === 'folder') return state.folder
@@ -194,6 +210,7 @@ function listedAsShown(listed: CheckSummary, finances: Finances, state: CheckSta
     !state.folder &&
     borrowsAsShown(listed, state) &&
     (held !== null && held.recommendation !== null) === hasRecommendation(state) &&
+    (listed.kind === 'loan' && listed.taken !== null) === (state.taken !== null) &&
     listed.has_finances === hasFinancialDetails(finances, ceilingAmountOf(state)) &&
     (held === null ? 0 : held.awaiting_offers.length) === state.awaiting.size
   )
@@ -426,6 +443,30 @@ export function CheckPage({
     if (await deliverPastOfferForm(() => sendSchedule(checkId, text, option.id))) onShowChat()
   }
 
+  /** The person's click on an offer's link that reports it as the loan they took: the line is
+   * sent as if typed, and the conversation's pane shows the loan to confirm. */
+  async function reportTaken(option: OptionCard): Promise<void> {
+    if (await send(takenReport(option.track, option.lender))) onShowChat()
+  }
+
+  /** The day the loan starts, confirmed on the reported loan's card: it goes with its line in one
+   * request, which the server answers with no model. */
+  async function confirmTaken(startedOn: string): Promise<void> {
+    const line = takenConfirmLine(formatDate(startedOn), startedOn <= isoDay(new Date()))
+    await deliver(() => sendTaken(checkId, line, startedOn))
+  }
+
+  /** Takes back the report of a taken loan, from its card in the conversation or the loan's card.
+   * It starts no turn: the stream brings the change. A check busy meanwhile (409) keeps the
+   * report, as its disabled control then shows. */
+  async function withdrawReport(): Promise<void> {
+    try {
+      await withdrawTaken(checkId)
+    } catch (error) {
+      if (!isStatus(error, 409)) setNotice(sendFailureText(error))
+    }
+  }
+
   /** The person's click on the card's link about the repayment methods: the question is sent as
    * if typed, and the conversation's pane shows. */
   async function askMethods(): Promise<void> {
@@ -611,8 +652,8 @@ export function CheckPage({
     state.rollingChat && borrowing === null && !state.folder && !isArchived(state)
   const hasTerm = borrowing !== null && borrowing.termMonths !== null
   // An offer may be brought before the term is confirmed, but not beside the card that asks for it,
-  // which is then the one step on screen.
-  const offersOpen = borrowing !== null && (hasTerm || !termCardLive)
+  // which is then the one step on screen, and not once the person took a loan.
+  const offersOpen = borrowing !== null && (hasTerm || !termCardLive) && state.taken === null
 
   return (
     <div
@@ -659,6 +700,8 @@ export function CheckPage({
             onUpload={isFolder && tracks.length === 0 ? uploadStatement : undefined}
             statementActions={statementActions}
             onConfirmReading={confirmOfferReading}
+            onConfirmTaken={confirmTaken}
+            onCorrectTaken={withdrawReport}
             onAnswerAmount={answerOfferAmount}
             loanAskedOf={(offer) => loanAskedOf(state, offer)}
             mortgage={isMortgage(state)}
@@ -686,6 +729,11 @@ export function CheckPage({
             cardShown={hasRecommendation(state)}
             ceilingAlert={ceilingAlert(state)}
             returnStatus={returnStatus(state, openedAt)}
+            takenStart={
+              state.taken === null
+                ? null
+                : { offerId: state.taken.offer_id, startedOn: state.taken.started_on }
+            }
             listed={withOffers(listed)}
             onShowCardPane={onShowCard}
             onShowListPane={onShowList}
@@ -718,7 +766,7 @@ export function CheckPage({
                 ? null
                 : SCENARIO_SAMPLES[scenarioKind]
             }
-            ceilingOffered={state.ceiling === null}
+            ceilingOffered={state.ceiling === null && state.taken === null}
             termChips={termComparisons(state)}
             focusAwaiting={focusAwaiting}
           />
@@ -740,6 +788,8 @@ export function CheckPage({
               state={state}
               onShowSchedule={(option) => void showSchedule(option)}
               onAskMethods={() => void askMethods()}
+              onTake={(option) => void reportTaken(option)}
+              onWithdraw={() => void withdrawReport()}
             />
           )}
         </CardBoundary>

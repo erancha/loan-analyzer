@@ -33,6 +33,7 @@ from fakes import (
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     InMemoryRollingRecommendationRepository,
+    InMemoryTakenLoanRepository,
     RecordingSink,
     ScriptedChatModel,
     SnapshotTransaction,
@@ -66,6 +67,7 @@ from loan_agent.application.agent_graph import (
     OfferTrackArgs,
     QuestionField,
     ReadOfferArgs,
+    ReportTakenArgs,
     SetCeilingArgs,
     SetLoanArgs,
     SetRollingPlanArgs,
@@ -142,6 +144,7 @@ CHECK_TOOL_NAMES = {
     "read_offer",
     "answer_offer_amount",
     "choose_option",
+    "report_taken",
     "ask",
     "show_chart",
     "show_scenario",
@@ -182,6 +185,7 @@ async def world() -> World:
         awaiting=awaiting,
         recommendations=recommendations,
         rolling_recommendations=rolling_recommendations,
+        taken=InMemoryTakenLoanRepository(),
         plans=plans,
         engine=engine,
         sink=sink,
@@ -1558,6 +1562,7 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         *AskQuestion.model_fields,
         *AskArgs.model_fields,
         *ChooseOptionArgs.model_fields,
+        *ReportTakenArgs.model_fields,
         *ReadOfferArgs.model_fields,
         *ShowScenarioArgs.model_fields,
         *SetRollingPlanArgs.model_fields,
@@ -1565,8 +1570,9 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
     state_keys = {
         line.split(":")[0] for line in (await turn_state(PERSON, CHECK, world.deps)).splitlines()
     }
-    # The keys only a mortgage folder's state holds, which CHECK is not.
-    state_keys |= {"tracks_total", "mortgage_payment_ceiling"}
+    # The keys only a mortgage folder's state holds, which CHECK is not, and the one only a check
+    # with a confirmed taken loan holds.
+    state_keys |= {"tracks_total", "mortgage_payment_ceiling", "taken_loan"}
     # Keys of a tool's result that the prompt tells the model how to use.
     result_keys = {
         "preferred_ceiling_margin",

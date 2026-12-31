@@ -18,6 +18,7 @@ model reads what the page saved even when no tool was called to fetch it.
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict
+from datetime import date
 from decimal import Decimal
 from typing import cast
 
@@ -51,6 +52,7 @@ from loan_agent.domain.models import (
     Recommendation,
     RollingCheck,
     RollingRecommendation,
+    TakenLoan,
     compares_options,
     part_of,
     part_of_track,
@@ -84,6 +86,7 @@ async def turn_state(user_id: str, check_id: str, deps: ToolDeps) -> str:
             )
             or None,
             "recommendation": _recommendation_state(recommendation, options, term_months),
+            **_taken_state(await deps.taken.of_check(check_id), deps.clock().date()),
             "scenarios_shown": await _scenarios_shown(check_id, deps, _cheapest_of_all),
             "certainty_price": "; ".join(_certainty_clauses(options)) or None,
         }
@@ -254,6 +257,28 @@ async def _ceiling_basis(check: BorrowingCheck, finances: Finances, deps: ToolDe
         f"{bounds.ceiling_by_income_share} and {bounds.disposable_share:.0%} of "
         f"(net_fixed_income minus fixed_expenses) = {bounds.ceiling_by_disposable_income}"
     )
+
+
+def _taken_state(taken: TakenLoan | None, today: date) -> dict[str, str]:
+    """The loan the person confirmed taking, as it stands today; nothing while the check holds
+    none."""
+    if taken is None or taken.started_on is None:
+        return {}
+    standing = taken.standing(today)
+    return {
+        "taken_loan": _one_line(
+            {
+                "lender": taken.lender,
+                "taken_on_offer": taken.offer_id,
+                "terms": "other than the offer's" if taken.differs else "the offer's",
+                "started_on": taken.started_on.isoformat(),
+                "monthly_payment": shekels(taken.summary.first_payment),
+                "months_left": standing.months_left,
+                "balance_today": shekels(standing.balance),
+                "note": "the check's loan, term and offers no longer change",
+            }
+        )
+    }
 
 
 def _one_line(values: Mapping[str, object]) -> str:

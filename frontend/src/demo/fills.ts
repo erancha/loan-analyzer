@@ -1,9 +1,10 @@
 /**
- * What the person did on the page before each send of a recorded check, worked out from the
- * events the send stored: fillOf names the boxes typed, the choices ticked and the buttons
- * pressed, in order, for the opening card, the offer form, the term card, an awaiting offer's
- * card, a question's own box, a chip and the chat box, and for a mortgage folder made from the
- * opening card and planned on its form; fillsOf gives a whole recording's, a send after a send.
+ * What the person did on the page before each send of a recorded check, worked out from the events
+ * the send stored: fillOf names the boxes typed, the choices ticked and the buttons pressed, in
+ * order, for the opening card, the offer form, the term card, an awaiting offer's card, the card of
+ * a reported loan, a question's own box, a chip and the chat box, and for a mortgage folder made
+ * from the opening card and planned on its form; fillsOf gives a whole recording's, a send after a
+ * send.
  */
 import type {
   AwaitingOffer,
@@ -35,11 +36,14 @@ import {
   REGULAR_TYPE,
   questionLabel,
   STAY_CHOICE,
+  TAKEN_START_QUESTION,
   TERM_BOX_LABEL,
 } from '../check/copy.ts'
 import { initialState, reduce } from '../check/events.ts'
+import { isoDay } from '../check/taken.ts'
 import type { CheckState } from '../check/events.ts'
 import { awaitingLink, TABS } from '../shell/copy.ts'
+import { formatDate } from '../money.ts'
 import type { Action, Sends, StoredEvent } from './backend.ts'
 
 /** When the replay started, which dates what the recording holds no time for. */
@@ -50,9 +54,51 @@ export const STARTED_AT = new Date().toISOString()
 const DATED = ['mortgage.folder', 'mortgage_tracks.added', 'track.loaded']
 
 /** A recording's events, those of DATED given a time, the replay's start unless another is
- * named, since a recording holds none. */
+ * named, since a recording holds none; a loan the recording's person took starts on the 10th
+ * that follows that day. */
 export function datedNow(events: StoredEvent[], at = STARTED_AT): StoredEvent[] {
-  return events.map((event) => (DATED.includes(event.type) ? { ...event, at } : event))
+  return startedOn(events, at).map((event) =>
+    DATED.includes(event.type) ? { ...event, at } : event,
+  )
+}
+
+/**
+ * The events with a recorded taken loan starting on the 10th that follows the day of at, the
+ * next month's on a 10th itself, in the report, its confirmation and every line that states the
+ * day. The page counts a taken loan's payments from the day it starts to today, so a loan that
+ * started by the day of the recording would stand further along at every later replay than the
+ * recorded reply says; one that starts after the replay's day has the whole term left at each.
+ */
+const TAKEN_START_DAY = 10
+
+function startedOn(events: StoredEvent[], at: string): StoredEvent[] {
+  const confirmed = events.find((event) => event.type === 'taken.confirmed')
+  if (confirmed === undefined) return events
+  const recorded = confirmed.data.started_on
+  const moment = new Date(at)
+  const day = isoDay(
+    new Date(
+      moment.getFullYear(),
+      moment.getMonth() + (moment.getDate() < TAKEN_START_DAY ? 0 : 1),
+      TAKEN_START_DAY,
+    ),
+  )
+  const restated = (text: string) => text.replaceAll(formatDate(recorded), formatDate(day))
+  return events.map((event): StoredEvent => {
+    if (event.type === 'taken.confirmed') {
+      return { ...event, data: { ...event.data, started_on: day } }
+    }
+    if (event.type === 'taken.proposed' && event.data.started_on === recorded) {
+      return { ...event, data: { ...event.data, started_on: day } }
+    }
+    if (event.type === 'message.user') {
+      return { ...event, data: { text: restated(event.data.text) } }
+    }
+    if (event.type === 'message.assistant') {
+      return { ...event, data: { ...event.data, text: restated(event.data.text) } }
+    }
+    return event
+  })
 }
 
 /** What a chat message's send presses: the form around the chat box. */
@@ -249,6 +295,16 @@ export function fillOf(
   if (dropped !== undefined && dropped.data.grace_months === undefined) {
     const offer = awaitingOf(state, dropped.data.awaiting_id)
     return { entries: openAwaitingEntries(state, offer), emptied: false, sent: null }
+  }
+  const taken = batch.find((event) => event.type === 'taken.confirmed')
+  if (taken !== undefined) {
+    const card = state.messages.findLast((entry) => entry.role === 'taken')
+    if (card === undefined) throw new Error('a loan is confirmed on the card that reported it')
+    // The card opens with the day the person stated with the report, when they stated one.
+    const { started_on } = taken.data
+    const entries: Action[] =
+      card.taken.started_on === started_on ? [] : [{ box: TAKEN_START_QUESTION, value: started_on }]
+    return { entries, emptied: false, sent: { sends: '.taken-card' } }
   }
   const message = batch.find((event) => event.type === 'message.user')
   if (message === undefined) return null

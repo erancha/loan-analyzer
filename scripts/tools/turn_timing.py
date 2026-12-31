@@ -38,7 +38,7 @@ import tempfile
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any
@@ -495,14 +495,35 @@ def _five_offers() -> Scenario:
     return Scenario(steps, 5)
 
 
+def _coming_tenth() -> date:
+    """The 10th that follows the agent's own UTC date, the next month's on a 10th itself: the day
+    the demo's taken loan starts, so no payment of it has fallen due at any replay."""
+    today = datetime.now(UTC).date()
+    if today.day < 10:
+        return today.replace(day=10)
+    return (today.replace(day=1) + timedelta(days=31)).replace(day=10)
+
+
+def _taken_on_the_coming_tenth(_account: dict[str, Any]) -> dict[str, Any]:
+    """The confirmation the card of a reported loan sends for a loan that starts on the coming
+    10th."""
+    day = _coming_tenth()
+    return {
+        "text": f"ההלוואה שלקחתי תתחיל ב-{day:%d.%m.%Y}.",
+        "started_on": day.isoformat(),
+    }
+
+
 def _demo_car() -> Scenario:
     """The demo's check: a car loan of 150,000 whose term card is left unanswered, a dealer's
     offer typed as dealers word it, 60 payments of 3,190 ₪ with no rate, which waits on the card
     until its fixed, unlinked reading of 10.04% is confirmed and gives the check its term; the
     ceiling question that follows the recommendation, answered with 3,200 ₪, which the dealer's
     payment fits; then a pension fund's offer at prime + 1%, which costs less, on the form the
-    offer chip opens; and the shorter term of 54 months the recommendation's card suggests under
-    that ceiling, confirmed on the card."""
+    offer chip opens; the shorter term of 54 months the recommendation's card suggests under
+    that ceiling, confirmed on the card; and the pension fund's loan reported as taken from the
+    coming 10th, which the model shows to confirm and the card's button then confirms with no model
+    call."""
     limit = Decimal(3200)
     return Scenario(
         [
@@ -560,6 +581,18 @@ def _demo_car() -> Scenario:
                 checks_recommendation=True,
                 # The dealer quoted 60 months, so at 54 its offer waits on the dealer's answer.
                 options=1,
+            ),
+            _typed(
+                "loan taken",
+                f"לקחתי את ההצעה של קרן הפנסיה. ההלוואה תתחיל ב-{_coming_tenth():%d.%m.%Y}.",
+            ),
+            Step(
+                "taken confirmed",
+                "POST",
+                "/taken",
+                None,
+                True,
+                body_from=_taken_on_the_coming_tenth,
             ),
         ],
         2,

@@ -26,6 +26,9 @@ import {
   optionFixed36,
   optionOfferFixed,
   optionPrime36,
+  takenConfirmed,
+  takenProposed,
+  takenWithdrawn,
   offerAwaiting,
   offerIdentified,
   avisReading,
@@ -238,6 +241,27 @@ test('a check opened after a quiet period shows its status as it stands', () => 
     at: '2026-12-01T20:00:00.000Z',
     afterId: null,
   })
+})
+
+test('a check with a real offer, quiet for a day, asks on return whether the loan was taken', () => {
+  const offered = [
+    ...QUIET_CHECK,
+    at(withSeq(optionOfferFixed, 8), '2026-12-01T08:03:00Z'),
+    at(turnStatus(9, 'idle'), '2026-12-01T08:03:30Z'),
+  ]
+  const nextDay = new Date('2026-12-02T08:03:30Z')
+  expect(returnStatus(play(offered), nextDay)?.takenAsk).toEqual({ lender: 'בנק הפועלים' })
+
+  const sameDay = new Date('2026-12-02T08:03:29Z')
+  expect(returnStatus(play(offered), sameDay)).not.toHaveProperty('takenAsk')
+  expect(returnStatus(play(QUIET_CHECK), nextDay)).not.toHaveProperty('takenAsk')
+
+  const reported = [...offered, at(takenProposed(10, false), '2026-12-01T08:04:00Z')]
+  const later = new Date('2026-12-03T09:00:00Z')
+  expect(returnStatus(play(reported), later)).not.toHaveProperty('takenAsk')
+  const confirmedAt = '2026-12-01T08:05:00Z'
+  const confirmed = [...reported, at(takenConfirmed(11, '2026-12-01', false), confirmedAt)]
+  expect(returnStatus(play(confirmed), later)).not.toHaveProperty('takenAsk')
 })
 
 test('the status of a return stays where the conversation resumed, for that visit', () => {
@@ -1163,4 +1187,45 @@ test('a rolling check opened after a quiet period shows its status', () => {
     at(optionRegular, '2026-12-01T08:01:00Z'),
   ])
   expect(returnStatus(state, new Date('2026-12-01T20:00:00Z'))?.status).toEqual(ROLLING_STATUS)
+})
+
+test('a reported loan is a card that its confirmation settles into the check\'s taken loan', () => {
+  const reported = play([loanSet, optionOfferFixed, takenProposed(8, true)])
+  expect(reported.taken).toBeNull()
+  expect(reported.messages.at(-1)).toMatchObject({ id: 'k-8', role: 'taken', settled: null })
+
+  const confirmed = reduce(reported, takenConfirmed(9, '2026-11-01', true))
+  expect(confirmed.taken?.started_on).toBe('2026-11-01')
+  expect(confirmed.messages.at(-1)).toMatchObject({ id: 'k-8', settled: '2026-11-01' })
+  // The offer stays in the check as its lender quoted it.
+  expect(confirmed.options.get('offer-hapoalim')).toBe(reported.options.get('offer-hapoalim'))
+
+  const withdrawn = reduce(confirmed, takenWithdrawn(10))
+  expect(withdrawn.taken).toBeNull()
+  // The card keeps what was confirmed on it, and the conversation ends on the take-back.
+  expect(withdrawn.messages.slice(-2)).toMatchObject([
+    { id: 'k-8', settled: '2026-11-01' },
+    {
+      id: 'kb-10',
+      role: 'assistant',
+      text: 'ההלוואה סומנה כלא נלקחה. הבדיקה חזרה להשוואת ההצעות.',
+    },
+  ])
+})
+
+test('a report taken back or replaced closes its waiting card', () => {
+  const replaced = play([
+    loanSet,
+    optionOfferFixed,
+    takenProposed(8, false),
+    takenProposed(9, true),
+  ])
+  expect(replaced.messages.slice(-2)).toMatchObject([
+    { id: 'k-8', settled: 'withdrawn' },
+    { id: 'k-9', settled: null },
+  ])
+  expect(reduce(replaced, takenWithdrawn(10)).messages.at(-1)).toMatchObject({
+    id: 'k-9',
+    settled: 'withdrawn',
+  })
 })

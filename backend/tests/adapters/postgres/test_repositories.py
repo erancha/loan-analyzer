@@ -38,6 +38,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresRecommendationRepository,
     PostgresReminderLog,
     PostgresRollingRecommendationRepository,
+    PostgresTakenLoanRepository,
 )
 from loan_agent.adapters.postgres.sessions import Sessions
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
@@ -60,6 +61,7 @@ from loan_agent.domain.models import (
     RollingCheck,
     RollingPlan,
     RollingRecommendation,
+    TakenLoan,
 )
 from loan_agent.platform.db import build_engine, session_factory
 from loan_agent.ports.model_calls import ModelCall, Usage
@@ -948,3 +950,55 @@ async def test_deleting_a_rolling_check_removes_its_plan_and_recommendation(
     assert await recommendations.latest("r-del") is None
     async with sessions() as session:
         assert await session.get(RollingCheckRow, "r-del") is None
+
+
+def make_taken(check_id: str, started_on: date | None) -> TakenLoan:
+    return TakenLoan(
+        check_id,
+        "o-1",
+        "Bank X",
+        {"tracks": [{"principal": "150000", "term_months": 2}]},
+        make_figures(),
+        (Decimal("75200.10"), Decimal("0.00")),
+        True,
+        started_on,
+        T0,
+    )
+
+
+async def test_a_check_keeps_one_taken_loan_and_lists_it_once_confirmed(
+    repos: Repos, sessions: Sessions
+) -> None:
+    taken_loans = PostgresTakenLoanRepository(sessions)
+    await repos.checks.add(make_check("c-taken"))
+    await repos.checks.add(make_check("c-other"))
+    reported = make_taken("c-taken", None)
+
+    await taken_loans.save(reported)
+
+    assert await taken_loans.of_check("c-taken") == reported
+    assert await taken_loans.of_check("c-other") is None
+    assert await taken_loans.confirmed(["c-taken", "c-other"]) == {}
+    confirmed = replace(reported, started_on=date(2026, 11, 1))
+    await taken_loans.save(confirmed)
+    assert await taken_loans.confirmed(["c-taken", "c-other"]) == {"c-taken": confirmed}
+    await taken_loans.remove("c-taken")
+    await taken_loans.remove("c-taken")
+    assert await taken_loans.of_check("c-taken") is None
+
+
+async def test_a_taken_loan_goes_with_its_check_and_a_clone_starts_without_one(
+    repos: Repos, sessions: Sessions
+) -> None:
+    taken_loans = PostgresTakenLoanRepository(sessions)
+    await repos.checks.add(make_check("c-gone", "taker"))
+    await repos.checks.set_loan("c-gone", LoanRequest("רכב", Decimal("150000.00")))
+    await taken_loans.save(make_taken("c-gone", date(2026, 11, 1)))
+    source = await repos.checks.get("taker", "c-gone")
+    clone = replace(source, id="c-gone-copy", created_at=T0 + timedelta(hours=1))
+
+    await repos.checks.clone("c-gone", clone, ())
+    assert await taken_loans.of_check("c-gone-copy") is None
+    await repos.checks.delete("c-gone", "message.user", T0)
+
+    assert await taken_loans.of_check("c-gone") is None

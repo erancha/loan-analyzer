@@ -7,7 +7,8 @@ import type {
   NewCheckSummary,
   TrackCheckSummary,
 } from '../api/types.ts'
-import { CHIP_EXAMPLE, listedTitle } from '../check/copy.ts'
+import { CHIP_EXAMPLE, CHIP_TAKEN_LISTED, listedTitle } from '../check/copy.ts'
+import { TakenChip } from '../check/OptionCardView.tsx'
 import { withValues } from '../check/emphasis.tsx'
 import {
   ARCHIVED,
@@ -362,13 +363,16 @@ export function ChecksList({
     )
   }
 
-  /** The chip of a live check that holds a recommendation, and nothing for any other. A rolling
-   * check's always names a real offer. */
+  /** The chip of a live check that holds a recommendation, and nothing for any other: the taken
+   * chip once the person confirmed the loan they took. A rolling check's always names a real
+   * offer. */
   const chips = (check: BorrowingSummary, id: (part: string) => string) =>
     check.recommendation !== null &&
     !check.archived && (
       <span id={id('chips')} className="check-chips">
-        {check.kind !== 'rolling' && check.recommends_examples_only ? (
+        {check.kind === 'loan' && check.taken !== null ? (
+          <TakenChip text={CHIP_TAKEN_LISTED} />
+        ) : check.kind !== 'rolling' && check.recommends_examples_only ? (
           <span className="chip chip-example">{CHIP_EXAMPLE}</span>
         ) : (
           <span className="chip chip-green">

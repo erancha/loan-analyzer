@@ -44,6 +44,7 @@ from loan_agent.domain.errors import (
     FinancesError,
     FolderHoldsNoLoanError,
     NotAdminError,
+    NoTakenLoanError,
     NotOnRollingCheckError,
     PlanNeedsEmptyFolderError,
     StatementNeedsEmptyCheckError,
@@ -85,6 +86,7 @@ from loan_agent.platform.api.schemas import (
     RollingOpening,
     Schedule,
     StatementCorrection,
+    TakenConfirmation,
     TermCeiling,
     TermConfirmation,
     TrackSummary,
@@ -131,6 +133,7 @@ async def _listed_loan(deps: AppDeps, check: LoanCheck, held: Option | None) -> 
         ),
         awaiting=await deps.awaiting.list(check.id),
         track=track,
+        taken=(await deps.taken.confirmed([check.id])).get(check.id),
     )
 
 
@@ -458,6 +461,23 @@ async def send_schedule(check_id: str, body: Schedule, user: CurrentUser, runner
     await runner.send_schedule(user, check_id, body.text, body.option_id)
 
 
+@router.post("/{check_id}/taken", status_code=status.HTTP_202_ACCEPTED)
+async def send_taken(
+    check_id: str, body: TakenConfirmation, user: CurrentUser, runner: Runner
+) -> None:
+    """The person's confirmation of the loan they reported taking, with the day it started,
+    answered with the line that records it and no model call; the loan arrives on the event
+    stream, and the errors are a message's."""
+    await runner.send_taken(user, check_id, body.text, body.started_on)
+
+
+@router.delete("/{check_id}/taken", status_code=status.HTTP_204_NO_CONTENT)
+async def withdraw_taken(check_id: str, user: CurrentUser, runner: Runner) -> None:
+    """Takes back the check's report of a taken loan, confirmed or awaiting confirmation, so
+    the check compares its offers again."""
+    await runner.withdraw_taken(user, check_id)
+
+
 @router.post("/{check_id}/opening", status_code=status.HTTP_202_ACCEPTED)
 async def send_opening(check_id: str, body: Opening, user: CurrentUser, runner: Runner) -> None:
     """The opening card's goal and amount, saved as the check's loan before the line is stored;
@@ -521,6 +541,12 @@ def register_error_handlers(app: FastAPI) -> None:
     async def not_found(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, CheckNotFoundError)
         return JSONResponse({"detail": "no such check"}, status_code=status.HTTP_404_NOT_FOUND)
+
+    async def no_taken_loan(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, NoTakenLoanError)
+        return JSONResponse(
+            {"detail": "no such report of a taken loan"}, status_code=status.HTTP_404_NOT_FOUND
+        )
 
     async def awaiting_not_found(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, AwaitingOfferNotFoundError)
@@ -586,6 +612,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotAdminError, not_admin)
     app.add_exception_handler(CheckNotFoundError, not_found)
     app.add_exception_handler(AwaitingOfferNotFoundError, awaiting_not_found)
+    app.add_exception_handler(NoTakenLoanError, no_taken_loan)
     app.add_exception_handler(TurnConflictError, conflict)
     app.add_exception_handler(CheckArchivedError, conflict)
     app.add_exception_handler(CheckNotRestorableError, conflict)

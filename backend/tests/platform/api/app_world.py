@@ -31,6 +31,7 @@ from fakes import (
     InMemoryRecommendationRepository,
     InMemoryReminderLog,
     InMemoryRollingRecommendationRepository,
+    InMemoryTakenLoanRepository,
     RecordingMailer,
     ScriptedChatModel,
     SnapshotTransaction,
@@ -109,6 +110,7 @@ class World:
             awaiting=self.awaiting,
             recommendations=self.recommendations,
             rolling_recommendations=self.rolling_recommendations,
+            taken=InMemoryTakenLoanRepository(),
             plans=self.plans,
             events=self.events,
             transaction=SnapshotTransaction(

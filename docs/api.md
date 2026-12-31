@@ -206,6 +206,14 @@ that holds an option or an awaiting offer, reach the model, and only those count
   with its `option_id`: answered with the option's month-by-month repayment schedule, built from
   the simulation its total was saved with, so no engine call either; 422 for an option the check
   does not hold.
+- `POST /api/checks/{check_id}/taken` — the confirmation of the loan the person reported taking,
+  from the card that shows it, with `started_on`, the day the loan started: the loan becomes the
+  check's taken loan, and the answer is one fixed line with the months left and the balance, with
+  no model call. The day may be ahead, for a loan signed before it starts. 404 when no report
+  awaits confirmation.
+- `DELETE /api/checks/{check_id}/taken` — takes back the check's report of a taken loan,
+  confirmed or awaiting confirmation, so the check compares its offers again; it starts no turn.
+  404 when the check holds no report; 409 while a turn runs.
 
 ### Event stream
 

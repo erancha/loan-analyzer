@@ -2334,6 +2334,252 @@
       "data": {
         "status": "idle"
       }
+    },
+    {
+      "seq": 50,
+      "type": "message.user",
+      "data": {
+        "text": "לקחתי את ההצעה של קרן הפנסיה. ההלוואה תתחיל ב-10.11.2026."
+      }
+    },
+    {
+      "seq": 51,
+      "type": "turn.status",
+      "data": {
+        "status": "running"
+      }
+    },
+    {
+      "seq": 52,
+      "type": "taken.proposed",
+      "data": {
+        "offer": {
+          "option_id": "0e35139c-db10-46ea-86b7-2753e4aeb5ad",
+          "loan": {
+            "tracks": [
+              {
+                "method": "spitzer",
+                "principal": "150000",
+                "rate_kind": "prime",
+                "cpi_linked": false,
+                "term_months": 54,
+                "prime_spread": "1"
+              }
+            ]
+          },
+          "source": "offer",
+          "lender": "קרן הפנסיה",
+          "offer_date": null,
+          "max_term_months": 60,
+          "figures": {
+            "first_payment": "3159.25",
+            "payment_after_grace": null,
+            "peak_payment": "3159.25",
+            "worst_peak_payment": "3447.99",
+            "worst_start": "2022-04-01",
+            "worst_end": "2026-09-01",
+            "total_paid_low": "170735.03",
+            "total_paid_high": "183750.37",
+            "balloon_due": null,
+            "total_paid": "170599.31",
+            "rate_as_of": "2026-12-21",
+            "cpi_as_of": "2026-11-01",
+            "price": {
+              "rate_today": "5.75",
+              "against_market": "below",
+              "market_rate": "7.9",
+              "market_rate_month": "2026-08-01"
+            },
+            "until_change": null
+          },
+          "existing": false
+        },
+        "approved": {
+          "option_id": "0e35139c-db10-46ea-86b7-2753e4aeb5ad",
+          "loan": {
+            "tracks": [
+              {
+                "method": "spitzer",
+                "principal": "150000",
+                "rate_kind": "prime",
+                "cpi_linked": false,
+                "term_months": 54,
+                "prime_spread": "1"
+              }
+            ]
+          },
+          "source": "offer",
+          "lender": "קרן הפנסיה",
+          "offer_date": null,
+          "max_term_months": null,
+          "figures": {
+            "first_payment": "3159.25",
+            "payment_after_grace": null,
+            "peak_payment": "3159.25",
+            "worst_peak_payment": "3447.99",
+            "worst_start": "2022-04-01",
+            "worst_end": "2026-09-01",
+            "total_paid_low": "170735.03",
+            "total_paid_high": "183750.37",
+            "balloon_due": null,
+            "total_paid": "170599.31",
+            "rate_as_of": "2026-12-21",
+            "cpi_as_of": "2026-11-01",
+            "price": {
+              "rate_today": "5.75",
+              "against_market": "below",
+              "market_rate": "7.9",
+              "market_rate_month": "2026-08-01"
+            },
+            "until_change": null
+          },
+          "existing": false
+        },
+        "differs": false,
+        "started_on": "2026-11-10"
+      }
+    },
+    {
+      "seq": 53,
+      "type": "turn.status",
+      "data": {
+        "status": "idle"
+      }
+    },
+    {
+      "seq": 54,
+      "type": "message.user",
+      "data": {
+        "text": "ההלוואה שלקחתי תתחיל ב-10.11.2026."
+      }
+    },
+    {
+      "seq": 55,
+      "type": "taken.confirmed",
+      "data": {
+        "offer_id": "0e35139c-db10-46ea-86b7-2753e4aeb5ad",
+        "loan": {
+          "option_id": "0e35139c-db10-46ea-86b7-2753e4aeb5ad",
+          "loan": {
+            "tracks": [
+              {
+                "method": "spitzer",
+                "principal": "150000",
+                "rate_kind": "prime",
+                "cpi_linked": false,
+                "term_months": 54,
+                "prime_spread": "1"
+              }
+            ]
+          },
+          "source": "offer",
+          "lender": "קרן הפנסיה",
+          "offer_date": null,
+          "max_term_months": null,
+          "figures": {
+            "first_payment": "3159.25",
+            "payment_after_grace": null,
+            "peak_payment": "3159.25",
+            "worst_peak_payment": "3447.99",
+            "worst_start": "2022-04-01",
+            "worst_end": "2026-09-01",
+            "total_paid_low": "170735.03",
+            "total_paid_high": "183750.37",
+            "balloon_due": null,
+            "total_paid": "170599.31",
+            "rate_as_of": "2026-12-21",
+            "cpi_as_of": "2026-11-01",
+            "price": {
+              "rate_today": "5.75",
+              "against_market": "below",
+              "market_rate": "7.9",
+              "market_rate_month": "2026-08-01"
+            },
+            "until_change": null
+          },
+          "existing": false
+        },
+        "differs": false,
+        "started_on": "2026-11-10",
+        "balances": [
+          "147559.50",
+          "145107.31",
+          "142643.37",
+          "140167.63",
+          "137680.02",
+          "135180.49",
+          "132668.98",
+          "130145.44",
+          "127609.81",
+          "125062.02",
+          "122502.03",
+          "119929.77",
+          "117345.19",
+          "114748.22",
+          "112138.81",
+          "109516.90",
+          "106882.42",
+          "104235.32",
+          "101575.53",
+          "98903.00",
+          "96217.67",
+          "93519.46",
+          "90808.33",
+          "88084.21",
+          "85347.03",
+          "82596.74",
+          "79833.27",
+          "77056.56",
+          "74266.54",
+          "71463.15",
+          "68646.33",
+          "65816.02",
+          "62972.14",
+          "60114.64",
+          "57243.44",
+          "54358.48",
+          "51459.70",
+          "48547.04",
+          "45620.41",
+          "42679.76",
+          "39725.02",
+          "36756.13",
+          "33773.00",
+          "30775.58",
+          "27763.80",
+          "24737.59",
+          "21696.88",
+          "18641.60",
+          "15571.68",
+          "12487.04",
+          "9387.63",
+          "6273.37",
+          "3144.18",
+          "0.00"
+        ]
+      }
+    },
+    {
+      "seq": 56,
+      "type": "turn.status",
+      "data": {
+        "status": "running"
+      }
+    },
+    {
+      "seq": 57,
+      "type": "message.assistant",
+      "data": {
+        "text": "רשמתי: ההלוואה מקרן הפנסיה תתחיל ב-10.11.2026, בהחזר של 3,159 ₪ בחודש. נותרו 54 חודשים והיתרה 150,000 ₪, בתנאי היום.",
+        "message_id": "taken-recorded"
+      }
+    },
+    {
+      "seq": 58,
+      "type": "turn.status",
+      "data": {
+        "status": "idle"
+      }
     }
   ],
   "source": null

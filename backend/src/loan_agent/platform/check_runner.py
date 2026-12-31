@@ -183,6 +183,7 @@ from loan_agent.domain.models import (
     PlanTerms,
     ReadingKind,
     RollingCheck,
+    TakenLoan,
     TrackCheck,
     User,
     shekels,
@@ -213,6 +214,9 @@ from loan_agent.ports.events import (
     SCENARIO_SHOWN,
     SCHEDULE_SHOWN,
     STATEMENT_READ,
+    TAKEN_CONFIRMED,
+    TAKEN_PROPOSED,
+    TAKEN_WITHDRAWN,
     TERM_SET,
     TURN_FAILED,
     TURN_STATUS,
@@ -266,6 +270,15 @@ OPENING_CARD_ANSWERED = (
     "The screen's opening card saved the loan, its amount and any goal, and showed the term "
     "card. The person's answer to that card arrives as the next message."
 )
+# What the person reads once they confirm the loan they took, with the verb of a loan that
+# started and of one signed before it starts, and the sentence that follows it when the check
+# holds other offers.
+TAKEN_RECORDED = (
+    "רשמתי: ההלוואה מ{lender} {starts} ב-{day}, בהחזר של {payment:,} ₪ בחודש. נותרו {months_left} "
+    "חודשים והיתרה {balance:,} ₪, בתנאי היום."
+)
+TAKEN_STARTED, TAKEN_STARTS = "התחילה", "תתחיל"
+TAKEN_OTHERS_STAY = " ההצעות האחרות נשארות בכרטיס כפי שהיו, להשוואה."
 # What the person reads once a rolling check's plan is saved, from the opening card or the chat.
 ROLLING_PLAN_BUILT = (
     "בניתי תכנית של שתי הלוואות ל-{months} חודשים, רגילה ובלון, שבסופה נשארים בידך "
@@ -835,6 +848,50 @@ class CheckRunner:
 
         await self._start(user, check_id, text, answer, reaches_model=False, before=build)
 
+    async def send_taken(self, user: User, check_id: str, text: str, started_on: date) -> None:
+        """The person's confirmation of the loan they reported taking, with the day it started,
+        answered with the line that records it and no model call. The loan is saved before the
+        person's line is stored, and its event follows the line. It raises as send does, the cap
+        aside, and NoTakenLoanError when no report awaits confirmation; nothing is recorded
+        then."""
+        held = HeldEventSink(self._tool_deps.sink)
+        tools = CheckTools(user.id, check_id, replace(self._tool_deps, sink=held))
+        confirmed: list[TakenLoan] = []
+
+        async def confirm() -> None:
+            confirmed.append(await tools.confirm_taken(started_on))
+
+        async def answer(user_id: str, check_id: str, text: str) -> None:
+            async def reply(_: CheckTools) -> AIMessage:
+                (taken,) = confirmed
+                today = self._clock().date()
+                standing = taken.standing(today)
+                others = len(await self._tool_deps.options.list(check_id)) > 1
+                return await self._say(
+                    check_id,
+                    (TAKEN_RECORDED + (TAKEN_OTHERS_STAY if others else "")).format(
+                        lender=taken.lender,
+                        starts=TAKEN_STARTED if started_on <= today else TAKEN_STARTS,
+                        day=f"{started_on:%d.%m.%Y}",
+                        payment=shekels(taken.summary.first_payment),
+                        months_left=standing.months_left,
+                        balance=shekels(standing.balance),
+                    ),
+                )
+
+            await self._answer_without_model(user_id, check_id, text, "taken loan", reply)
+
+        await self._start(
+            user, check_id, text, answer, reaches_model=False, before=confirm, held=held
+        )
+
+    async def withdraw_taken(self, user: User, check_id: str) -> None:
+        """Takes back the check's report of a taken loan. Raises as save_finances does for an
+        unknown, archived or busy check, and NoTakenLoanError for a check that holds none."""
+        async with self._send_lock:
+            await self._idle_open_check(user, check_id)
+            await CheckTools(user.id, check_id, self._tool_deps).withdraw_taken()
+
     async def send_offer_sample(self, user: User, check_id: str, text: str) -> None:
         """The page sends the offer chip's sentence here; the offer form answers it with no model
         call. It raises as send does, the cap aside."""
@@ -1037,7 +1094,15 @@ class CheckRunner:
             if check_id in self._turns:
                 raise TurnConflictError(check_id)
             clone = source.copied(str(uuid.uuid4()), self._clock())
-            left_out = (CHECK_ARCHIVED, CHECK_RESTORED, CHECK_CLONED)
+            # A clone compares the offers again, so it starts with no report of a taken loan.
+            left_out = (
+                CHECK_ARCHIVED,
+                CHECK_RESTORED,
+                CHECK_CLONED,
+                TAKEN_PROPOSED,
+                TAKEN_CONFIRMED,
+                TAKEN_WITHDRAWN,
+            )
             await self._checks.clone(source.id, clone, left_out)
             await copy_conversation(self._graph, source.id, clone.id)
             await self._sink.emit(source.id, CHECK_CLONED, {"clone_id": clone.id})

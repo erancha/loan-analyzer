@@ -25,6 +25,7 @@ import type {
   OptionPrice,
   OptionSaved,
   Question,
+  OptionData,
   Reading,
   ReadingKind,
   RecommendationPresented,
@@ -962,6 +963,7 @@ export function listedCheck(
     loan,
     term_months: null,
     recommendation: null,
+    taken: null,
     recommends_examples_only: false,
     compares_options: false,
     awaiting_offers: [],
@@ -1026,6 +1028,7 @@ export function listedTrack(
     has_finances: false,
     term_months: null,
     recommendation: null,
+    taken: null,
     recommends_examples_only: false,
     compares_options: false,
     awaiting_offers: [],
@@ -1053,4 +1056,52 @@ export function totalled(checks: CheckSummary[]): CheckSummary[] {
       },
     }
   })
+}
+
+/** The loan the bank approved on optionOfferFixed at a higher rate, in an option's shape. */
+const approvedDearer: OptionData = {
+  ...optionData(optionOfferFixed),
+  offer_date: null,
+  loan: { tracks: [{ ...optionOfferFixed.data.loan.tracks[0], annual_rate: '7.4' }] },
+  figures: { ...optionOfferFixed.data.figures, first_payment: '896.50', total_paid: '32274.00' },
+}
+
+function optionData({ data }: EventOf<'option.saved'>): OptionData {
+  const { option_id, loan, source, lender, offer_date, max_term_months, figures } = data
+  return { option_id, loan, source, lender, offer_date, max_term_months, figures }
+}
+
+/** A report of taking optionOfferFixed: as the bank offered it, or approved at a higher rate. */
+export function takenProposed(seq: number, differs: boolean): EventOf<'taken.proposed'> {
+  const offer = optionData(optionOfferFixed)
+  return {
+    type: 'taken.proposed',
+    data: { offer, approved: differs ? approvedDearer : offer, differs, started_on: null },
+    seq,
+    at: '2026-11-10T09:30:00+00:00',
+  }
+}
+
+/** The report confirmed: 36 payments, each leaving 800 less, down to nothing. */
+export function takenConfirmed(
+  seq: number,
+  startedOn: string,
+  differs = false,
+): EventOf<'taken.confirmed'> {
+  return {
+    type: 'taken.confirmed',
+    data: {
+      offer_id: optionOfferFixed.data.option_id,
+      loan: differs ? approvedDearer : optionData(optionOfferFixed),
+      differs,
+      started_on: startedOn,
+      balances: Array.from({ length: 36 }, (_, paid) => `${(35 - paid) * 800}.00`),
+    },
+    seq,
+    at: '2026-11-10T09:31:00+00:00',
+  }
+}
+
+export function takenWithdrawn(seq: number): EventOf<'taken.withdrawn'> {
+  return { type: 'taken.withdrawn', data: {}, seq, at: '2026-11-10T09:32:00+00:00' }
 }

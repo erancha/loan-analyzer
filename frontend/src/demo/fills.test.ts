@@ -10,8 +10,26 @@ const fills = fillsOf((recording as Recording).events)
 const boxes = (index: number) =>
   (fills[index]?.entries ?? []).flatMap((entry) => ('box' in entry ? [entry] : []))
 
-test('the car-loan recording holds seven sends', () => {
-  expect(fills).toHaveLength(7)
+test('the car-loan recording holds nine sends', () => {
+  expect(fills).toHaveLength(9)
+})
+
+test('the loan taken is reported in the chat box and confirmed on its card as it opens', () => {
+  expect(fills[7]).toEqual({
+    entries: [
+      {
+        box: INPUT_LABEL,
+        // The 10th that follows the replay's day.
+        value: expect.stringMatching(
+          /^לקחתי את ההצעה של קרן הפנסיה\. ההלוואה תתחיל ב-10\.\d\d\.\d{4}\.$/,
+        ),
+      },
+    ],
+    emptied: true,
+    sent: { sends: '.chat-input' },
+  })
+  // The card opens with the day the report stated, so its button alone confirms it.
+  expect(fills[8]).toEqual({ entries: [], emptied: false, sent: { sends: '.taken-card' } })
 })
 
 test('the opening card is filled with the loan type, the amount and the goal', () => {

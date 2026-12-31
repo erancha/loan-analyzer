@@ -12,6 +12,8 @@ await their lender's answer, and recommendations.
 - Option, which may be the person's existing loan, with its OptionFigures, their OptionPrice
   and UntilChange; Recommendation, and compares_options: whether a recommendation's card ranks
   more than one option
+- TakenLoan, the loan the person reported taking on one of the check's offers, with its
+  TakenStanding on a day, and payments_made, how many of its payments fell due by a day
 - RollingRecommendation, the preferred option of each part of a rolling check, each part's with
   its alternative in a PartChoice
 - Reading, one loan an offer of open type may mean; AwaitingOffer, an offer that awaits its
@@ -673,6 +675,69 @@ class Recommendation:
         if self.alternative_option_id is None:
             return (self.preferred_option_id,)
         return (self.preferred_option_id, self.alternative_option_id)
+
+
+@dataclass(frozen=True)
+class TakenLoan:
+    """The loan the person reported taking on one of the check's offers, priced on the terms its
+    lender approved, which may differ from the offer's. It is a report until the person confirms
+    it with the day the loan started. A check holds one at most."""
+
+    check_id: str
+    offer_id: str
+    """The offer the loan was taken on, which stays in the check as its lender quoted it."""
+    lender: str
+    loan: Mapping[str, object]
+    """The loan as approved: one track for the check's loan amount."""
+    summary: OptionFigures
+    balances: tuple[Decimal, ...]
+    """The balance left after each monthly payment, on the figures the loan was priced with."""
+    differs: bool
+    """Whether the approved terms are other than the offer's."""
+    started_on: date | None
+    """The day the person gave for the loan's start, which is the day of its first payment; None
+    while the report awaits the person's confirmation."""
+    created_at: datetime
+
+    def __post_init__(self) -> None:
+        _require_utc("created_at", self.created_at)
+
+    @property
+    def confirmed(self) -> bool:
+        return self.started_on is not None
+
+    @property
+    def term_months(self) -> int:
+        (track,) = cast(list[Mapping[str, object]], self.loan["tracks"])
+        return cast(int, track["term_months"])
+
+    def standing(self, today: date) -> "TakenStanding":
+        """Where the confirmed loan stands on today: the months left to pay and the balance
+        left, the whole principal before the first payment."""
+        assert self.started_on is not None, "only a confirmed loan has started"
+        paid = payments_made(self.started_on, today, self.term_months)
+        if paid == 0:
+            (track,) = cast(list[Mapping[str, object]], self.loan["tracks"])
+            balance = Decimal(cast(str | int, track["principal"]))
+        else:
+            balance = self.balances[paid - 1]
+        return TakenStanding(months_left=self.term_months - paid, balance=balance)
+
+
+@dataclass(frozen=True)
+class TakenStanding:
+    months_left: int
+    balance: Decimal
+
+
+def payments_made(started_on: date, today: date, term_months: int) -> int:
+    """How many monthly payments of a loan fell due by today: the first on the day the loan
+    started, which is the day the person gave for it, then one on that day of every month, up to
+    the loan's term."""
+    months = (today.year - started_on.year) * 12 + today.month - started_on.month
+    if today.day < started_on.day:
+        months -= 1
+    return max(0, min(months + 1, term_months))
 
 
 @dataclass(frozen=True)

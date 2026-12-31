@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { CardModel, OptionCard, RollingCard, TotalGap } from './card.ts'
+import type { CardModel, OptionCard, RollingCard, TakenCard, TotalGap } from './card.ts'
 import {
   AWAITING_ONLY,
   DECISION_TITLE,
@@ -15,6 +15,8 @@ import {
   RANGE_HINT,
   REASONING_LEAD,
   ROLLING_NEXT_STEP_TITLE,
+  TAKEN_OTHERS_NOTE,
+  TAKEN_TITLE,
   TOTALS_HEADINGS,
 } from './copy.ts'
 import { withValues } from './emphasis.tsx'
@@ -29,14 +31,25 @@ import {
   trackWords,
 } from './OptionCardView.tsx'
 
+/** Reports an offer as the loan the person took; undefined on a card that offers no report, null
+ * while the check takes no request. */
+type TakeOffer = ((option: OptionCard) => void) | null | undefined
+
+/** The request of one option's card, from the card's. */
+function takeOf(onTake: TakeOffer, option: OptionCard): (() => void) | null | undefined {
+  return onTake === undefined || onTake === null ? onTake : () => onTake(option)
+}
+
 function OthersGroup({
   title,
   options,
   onAskMethods,
   onShowSchedule,
+  onTake,
 }: NonNullable<CardModel['others']> & {
   onAskMethods: AskMethods
   onShowSchedule: ShowSchedule | undefined
+  onTake: TakeOffer
 }) {
   const titleId = useId()
   return (
@@ -50,6 +63,7 @@ function OthersGroup({
           option={option}
           onAskMethods={onAskMethods}
           onShowSchedule={onShowSchedule}
+          onTake={takeOf(onTake, option)}
         />
       ))}
     </section>
@@ -272,23 +286,83 @@ function NextStep({ title, text }: { title: string; text: string }) {
   )
 }
 
+/** The card of a check whose person confirmed the loan they took: the loan and where it stands
+ * today, its card, and the other offers dimmed under a note that they can no longer be taken. */
+function TakenView({
+  taken,
+  comparison,
+  onShowSchedule,
+  onAskMethods,
+  onWithdraw,
+}: {
+  taken: TakenCard
+  /** The comparison the check held when the loan was taken, whose fold stays under the loan. */
+  comparison: Pick<CardModel, 'recommended' | 'others' | 'fold'>
+  onShowSchedule: ShowSchedule
+  onAskMethods: AskMethods
+  onWithdraw: (() => void) | null
+}) {
+  const { recommended, others, fold } = comparison
+  const compared = others === null ? recommended : [...recommended, ...others.options]
+  return (
+    <div className="card">
+      <section className="decision">
+        <h3 className="decision-title">{TAKEN_TITLE}</h3>
+        <p>{withValues(taken.decision)}</p>
+        <p className="ceiling-line">{withValues(taken.standing)}</p>
+      </section>
+      <OptionCardView
+        option={taken.option}
+        onAskMethods={onAskMethods}
+        standing={{ taken: { differs: taken.differs, onWithdraw } }}
+      />
+      {taken.notChosen.length > 0 && <p className="awaiting-note">{TAKEN_OTHERS_NOTE}</p>}
+      {taken.notChosen.map((option) => (
+        <OptionCardView key={option.id} option={option} onAskMethods={null} standing="not-chosen" />
+      ))}
+      {fold !== null && <Fold fold={fold} options={compared} onShowSchedule={onShowSchedule} />}
+    </div>
+  )
+}
+
 /**
  * The recommendation card: the decision with its ceiling check, the options grouped by the latest
  * recommendation, a note per offer still awaiting its lender, the sentence on why the preferred
  * option is recommended and the fold with the figures behind them; on a mortgage track each
  * option's card ends with its total in place of the sentence and the fold. While every option is
  * an example, a flashing next step says where to bring real offers from. A check holding only
- * awaiting offers shows a line saying the recommendation follows the lender's answer.
+ * awaiting offers shows a line saying the recommendation follows the lender's answer. Each real
+ * offer of a loan that is no mortgage ends with the link that reports it as taken, and once the
+ * person confirmed the loan they took, the card shows that loan in place of the comparison's
+ * options, over the same fold, so the offers' totals and their schedules stay at hand.
  */
 export function RecommendationCard({
   model,
   onShowSchedule,
   onAskMethods,
+  onTake,
+  onWithdraw,
 }: {
   model: CardModel
   onShowSchedule: ShowSchedule
   onAskMethods: AskMethods
+  /** Reports an offer as the loan the person took; null as ShowSchedule is. */
+  onTake: ((option: OptionCard) => void) | null
+  /** Takes back the report of the loan the person took; null as ShowSchedule is. */
+  onWithdraw: (() => void) | null
 }) {
+  if (model.taken !== null) {
+    return (
+      <TakenView
+        taken={model.taken}
+        comparison={model}
+        onShowSchedule={onShowSchedule}
+        onAskMethods={onAskMethods}
+        onWithdraw={onWithdraw}
+      />
+    )
+  }
+  const take = model.totalOnOptions ? undefined : onTake
   const { decision, check, checkNote, ceiling, recommended, others, awaiting, reasoning, fold } =
     model
   const cardSchedule = model.totalOnOptions ? onShowSchedule : undefined
@@ -315,6 +389,7 @@ export function RecommendationCard({
           option={option}
           onAskMethods={onAskMethods}
           onShowSchedule={cardSchedule}
+          onTake={takeOf(take, option)}
         />
       ))}
       {others !== null && (
@@ -323,6 +398,7 @@ export function RecommendationCard({
           options={others.options}
           onAskMethods={onAskMethods}
           onShowSchedule={cardSchedule}
+          onTake={take}
         />
       )}
       <AwaitingNotes notes={awaiting} />

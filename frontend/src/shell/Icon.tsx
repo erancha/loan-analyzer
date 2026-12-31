@@ -73,6 +73,7 @@ const GLYPHS = {
       <path d="M12 14v7" />
     </>
   ),
+  check: <path d="M4 12l5 5L20 6" />,
   equal: (
     <>
       <path d="M5 9h14" />

@@ -6,7 +6,8 @@ Core building blocks:
   everything it produced in one transaction
 - PostgresFinancesRepository: a person's monthly finances, one row per person
 - PostgresOptionRepository, PostgresAwaitingOfferRepository, PostgresRecommendationRepository,
-  PostgresRollingRecommendationRepository: what a check produced; a check keeps one recommendation
+  PostgresRollingRecommendationRepository, PostgresTakenLoanRepository: what a check produced; a
+  check keeps one recommendation and one taken loan
 - PostgresMortgagePlanRepository: a mortgage folder's plan with its tracks, written a load at a
   time
 - PostgresCheckEventStore: per-check event log; each append locks the check's row, so sequence
@@ -44,6 +45,7 @@ from loan_agent.adapters.postgres.orm import (
     ReminderSentRow,
     RollingCheckRow,
     RollingRecommendationRow,
+    TakenLoanRow,
 )
 from loan_agent.adapters.postgres.sessions import Sessions
 from loan_agent.domain.errors import AwaitingOfferNotFoundError, CheckNotFoundError
@@ -70,6 +72,7 @@ from loan_agent.domain.models import (
     RollingCheck,
     RollingPlan,
     RollingRecommendation,
+    TakenLoan,
     TrackCheck,
     TypeWord,
     track_positions,
@@ -804,6 +807,67 @@ class PostgresRecommendationRepository:
             await session.execute(
                 delete(RecommendationRow).where(RecommendationRow.check_id == check_id)
             )
+
+
+class PostgresTakenLoanRepository:
+    """The TakenLoanRepository port over the taken_loans table: one row per check, which a save
+    replaces."""
+
+    def __init__(self, sessions: Sessions) -> None:
+        self._sessions = sessions
+
+    async def save(self, taken: TakenLoan) -> None:
+        values = {
+            "offer_id": taken.offer_id,
+            "started_on": taken.started_on,
+            "data": {
+                "lender": taken.lender,
+                "loan": dict(taken.loan),
+                "figures": taken.summary.to_json(),
+                "balances": [str(balance) for balance in taken.balances],
+                "differs": taken.differs,
+            },
+            "created_at": taken.created_at,
+        }
+        statement = insert(TakenLoanRow).values(check_id=taken.check_id, **values)
+        statement = statement.on_conflict_do_update(
+            index_elements=[TakenLoanRow.check_id], set_=values
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement)
+
+    async def of_check(self, check_id: str) -> TakenLoan | None:
+        async with self._sessions() as session:
+            row = await session.get(TakenLoanRow, check_id)
+        return None if row is None else _taken_loan(row)
+
+    async def confirmed(self, check_ids: Collection[str]) -> dict[str, TakenLoan]:
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(TakenLoanRow).where(
+                    TakenLoanRow.check_id.in_(check_ids), TakenLoanRow.started_on.is_not(None)
+                )
+            )
+            return {row.check_id: _taken_loan(row) for row in rows}
+
+    async def remove(self, check_id: str) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(delete(TakenLoanRow).where(TakenLoanRow.check_id == check_id))
+
+
+def _taken_loan(row: TakenLoanRow) -> TakenLoan:
+    data = row.data
+    return TakenLoan(
+        check_id=row.check_id,
+        offer_id=row.offer_id,
+        lender=data["lender"],
+        loan=data["loan"],
+        summary=OptionFigures.from_json(data["figures"]),
+        balances=tuple(Decimal(balance) for balance in data["balances"]),
+        differs=data["differs"],
+        started_on=row.started_on,
+        created_at=_utc(row.created_at),
+    )
 
 
 class PostgresRollingRecommendationRepository:

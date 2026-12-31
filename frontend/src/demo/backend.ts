@@ -7,6 +7,8 @@ import type {
   OptionSaved,
   CheckSummary,
   ListedTrack,
+  TakenConfirmed,
+  TakenSummary,
   TrackCheckSummary,
   RecommendationPresented,
   User,
@@ -146,6 +148,7 @@ const TURN_ROUTES = [
   'term-confirmation',
   'term-ceiling',
   'unanswered',
+  'taken',
 ]
 const SOURCE_CHECK_ID = 'demo-source'
 const EARLIER_CHECK_ID = 'demo-earlier'
@@ -203,6 +206,13 @@ function latestOf<Type extends StoredEvent['type']>(events: StoredEvent[], type:
   )
 }
 
+/** A confirmed taken loan as the checks list holds it. */
+function takenSummaryOf(taken: TakenConfirmed): TakenSummary {
+  const { lender, loan } = taken.loan
+  if (lender === null) throw new Error('a taken loan names its lender')
+  return { lender, started_on: taken.started_on, term_months: loan.tracks[0].term_months }
+}
+
 /** The offers still awaiting their lender, each in the place its first emit gave it. */
 function awaitingOf(events: StoredEvent[]): AwaitingSummary[] {
   // Key: awaiting id. A Map keeps an id's first insertion place when it is set again.
@@ -243,6 +253,7 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
   if (loan === undefined) return { ...listed, kind: 'new', has_finances }
   const recommendation = latestOf(events, 'recommendation.presented')
   const term = latestOf(events, 'term.set')
+  const taken = events.reduce(reduce, initialState).taken
   return {
     ...listed,
     kind: 'loan',
@@ -261,6 +272,7 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
             checked: recommendation.data.checked,
             created_at: createdAt,
           },
+    taken: taken === null ? null : takenSummaryOf(taken),
     recommends_examples_only: recommendation !== undefined && examplesOnly(recommendation.data),
     compares_options:
       recommendation !== undefined && comparesOptions(events.reduce(reduce, initialState)),
@@ -467,7 +479,8 @@ function stepsOf(events: StoredEvent[], pace: Pace, mode: Mode, closing: Action[
   // Whether the next event is the first the person sends since the last turn ended.
   let sending = true
   let sends = 0
-  // Whether the gap was circled; the next fill then starts back on the conversation's tab.
+  // Whether the gap was circled, and whether a circle was just shown on the card; the next fill
+  // then starts back on the conversation's tab.
   let gapShown = false
   let backToChat = false
   // The recommended offer and its interest when a shorter term was set, until the next
@@ -545,6 +558,7 @@ function stepsOf(events: StoredEvent[], pace: Pace, mode: Mode, closing: Action[
     if (sending && saving !== null && event !== last) {
       steps.push(emphasis(saving))
       saving = null
+      backToChat = true
     }
   })
   // The replay ends where a person would look next: the recommended offer, opened from the
@@ -700,7 +714,7 @@ export function createDemoBackend(
 
   async function play() {
     let clear = () => {}
-    // Driving, the gap's circle stays until the next step asks for the visitor's gesture.
+    // Driving, a circle stays until the next step asks for the visitor's gesture.
     let uncircle = () => {}
     for (const [offset, step] of steps.slice(resume.index).entries()) {
       at = resume.index + offset
@@ -720,9 +734,9 @@ export function createDemoBackend(
       if (step.kind === 'emphasis') {
         const remove = page.showEmphasis(step.emphasis)
         await wait(step.holdMs)
-        // The saving's circle stays to the end of the replay.
-        if (step.emphasis.mark === 'gap' && page.mode === 'drive') uncircle = remove
-        else if (step.emphasis.mark === 'gap') remove()
+        // A circle the replay ends on stays, with nothing after it to move on to.
+        if (page.mode === 'drive') uncircle = remove
+        else if (at < steps.length - 1) remove()
       }
       if (step.kind === 'clear') clear()
       if (step.kind === 'delta') {

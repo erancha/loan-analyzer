@@ -63,7 +63,7 @@ def test_a_reset_person_leaves_no_plan_and_no_track(pg_url: str) -> None:
     assert checks == (0,)
 
 
-def test_a_reset_person_leaves_no_rolling_check(pg_url: str) -> None:
+def test_a_reset_person_leaves_no_rolling_check_or_taken_loan(pg_url: str) -> None:
     dsn = libpq_dsn(pg_url)
     gone, kept = (str(uuid.uuid4()) for _ in range(2))
     with psycopg.connect(dsn, autocommit=True) as conn:
@@ -81,6 +81,11 @@ def test_a_reset_person_leaves_no_rolling_check(pg_url: str) -> None:
                 "INSERT INTO rolling_recommendations (check_id, data) VALUES (%s, '{}')",
                 (check_id,),
             )
+            conn.execute(
+                "INSERT INTO taken_loans (check_id, offer_id, data, created_at) "
+                "VALUES (%s, 'offer', '{}', %s)",
+                (check_id, AT),
+            )
 
     in_database_container(
         dsn,
@@ -90,7 +95,7 @@ def test_a_reset_person_leaves_no_rolling_check(pg_url: str) -> None:
     )
 
     with psycopg.connect(dsn) as conn:
-        for table in ("rolling_checks", "rolling_recommendations"):
+        for table in ("rolling_checks", "rolling_recommendations", "taken_loans"):
             left = conn.execute(f"SELECT check_id FROM {table}").fetchall()
             assert left == [(kept,)]
         checks = conn.execute(

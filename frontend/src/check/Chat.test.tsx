@@ -72,6 +72,8 @@ const noQuestion = {
   onMortgagePlan: vi.fn(),
   folderPlanAmount: null,
   onConfirmReading: vi.fn(() => Promise.resolve()),
+  onConfirmTaken: vi.fn(() => Promise.resolve()),
+  onCorrectTaken: vi.fn(() => Promise.resolve()),
   onAnswerAmount: vi.fn(() => Promise.resolve()),
   loanAskedOf: () => ({ amount: '45000', termMonths: null }),
   termMonths: null,
@@ -97,6 +99,7 @@ const noQuestion = {
   cardShown: false,
   ceilingAlert: null,
   returnStatus: null,
+  takenStart: null,
   listed: null,
   onShowCardPane: vi.fn(),
   onShowListPane: vi.fn(),
@@ -1247,6 +1250,30 @@ test('the status of a return opens with the check as the checks list names it', 
   const title = 'רכב · הלוואה רגילה · 29,000 ₪'
   fireEvent.click(within(thumb as HTMLElement).getByRole('button', { name: title }))
   expect(onShowListPane).toHaveBeenCalledTimes(1)
+})
+
+test('the chip that asks whether the loan was taken fills the chat box and sends nothing', () => {
+  const shownAt = new Date(2026, 11, 17, 8, 0, 0).toISOString()
+  const onSend = vi.fn(() => Promise.resolve(true))
+  render(
+    <Chat
+      {...IDLE_CHAT}
+      onSend={onSend}
+      returnStatus={{
+        status: { ...statusPrime, real_offers: 1 },
+        at: shownAt,
+        afterId: exchange[1].id,
+        takenAsk: { lender: 'בנק הפועלים' },
+      }}
+    />,
+  )
+
+  const status = screen.getByText('איפה עצרנו:').closest('.bubble') as HTMLElement
+  fireEvent.click(within(status).getByRole('button', { name: 'האם ההלוואה נלקחה?' }))
+
+  expect(screen.getByRole('textbox')).toHaveValue('לקחתי את ההלוואה מבנק הפועלים. ')
+  expect(screen.getByRole('textbox')).toHaveFocus()
+  expect(onSend).not.toHaveBeenCalled()
 })
 
 test('the status of a return names the loan in words while the checks list holds none', () => {

@@ -1,7 +1,7 @@
 """Tables of the loan agent: checks, each with the table of its kind, a person's finances, the
-checks' options, awaiting offers, recommendation and event log, a mortgage folder's plan with
-its tracks, the times of deleted checks' events, the model's calls with what each cost, and the
-days the admins' reminders went out.
+checks' options, awaiting offers, recommendation, taken loan and event log, a mortgage folder's
+plan with its tracks, the times of deleted checks' events, the model's calls with what each cost,
+and the days the admins' reminders went out.
 
 Every row belongs to a Google account id; options, awaiting offers, recommendations, plans and
 tracks reach it through their check, while events also carry it themselves. Money inside JSONB
@@ -153,6 +153,24 @@ class AwaitingOfferRow(Base):
     lender: Mapped[str] = mapped_column(Text)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     """Every other field of the offer, its readings included."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TakenLoanRow(Base):
+    """The loan a check's person reported taking on one of its offers, one row per check, deleted
+    with its check."""
+
+    __tablename__ = "taken_loans"
+
+    check_id: Mapped[str] = mapped_column(
+        ForeignKey("checks.id", ondelete="CASCADE"), primary_key=True
+    )
+    offer_id: Mapped[str] = mapped_column(Text)
+    started_on: Mapped[date | None] = mapped_column(Date)
+    """Null while the report awaits the person's confirmation."""
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    """The loan as approved: its lender, track, figures, the balance after each payment, and
+    whether its terms differ from the offer's."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

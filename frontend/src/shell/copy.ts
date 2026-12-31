@@ -2,7 +2,12 @@ import type { BorrowingSummary } from '../api/kinds.ts'
 import type { ListedTrack } from '../api/types.ts'
 /** Every Hebrew label and sentence of the signed-in shell (header, checks list and tabs), and of
  * a mortgage folder's tracks table, which lines its tracks up as the checks list does. */
-import { monthlyPayment as monthlyPaymentText, termText } from '../check/copy.ts'
+import {
+  monthlyPayment as monthlyPaymentText,
+  monthsLeftText,
+  termText,
+} from '../check/copy.ts'
+import { paymentsMade } from '../check/taken.ts'
 import {
   decimalText,
   formatAmount,
@@ -104,14 +109,20 @@ export const trackEndsLine = (createdAt: string, termMonths: number) =>
   `${TRACK_ENDS} ${trackEndMonth(createdAt, termMonths)} (${termText(termMonths)})`
 /** What a borrowing check's item in the checks list says under its title, each null when the check
  * holds none: the kind and rate of a track loaded in a folder, and the check's months, which such
- * a track gives after the month it ends. */
+ * a track gives after the month it ends, and a loan the person took as the months left on today. */
 export function borrowingLines(check: BorrowingSummary): {
   kind: string | null
   term: string | null
 } {
   switch (check.kind) {
-    case 'loan':
+    case 'loan': {
+      if (check.taken !== null) {
+        const { started_on, term_months } = check.taken
+        const left = term_months - paymentsMade(started_on, new Date(), term_months)
+        return { kind: null, term: monthsLeftText(left) }
+      }
       return { kind: null, term: check.term_months === null ? null : termText(check.term_months) }
+    }
     case 'rolling':
       return { kind: null, term: termText(check.plan.months) }
     case 'track': {

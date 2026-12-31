@@ -39,6 +39,7 @@ from fakes import (
     InMemoryOptionRepository,
     InMemoryRecommendationRepository,
     InMemoryRollingRecommendationRepository,
+    InMemoryTakenLoanRepository,
     RecordedEvent,
     RecordingSink,
     SnapshotTransaction,
@@ -65,6 +66,7 @@ from loan_agent.application.check_tools import (
     MORTGAGE_PURPOSE,
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
+    TAKEN_ON_SCREEN,
     TRACKS_ON_SCREEN,
     WHY_CHEAPEST,
     WHY_ONLY,
@@ -83,7 +85,10 @@ from loan_agent.application.check_tools import (
     summary,
 )
 from loan_agent.application.loaded_tracks import DEFAULT_LENDER, MAX_TRACKS
-from loan_agent.domain.errors import AwaitingOfferNotFoundError
+from loan_agent.domain.errors import (
+    AwaitingOfferNotFoundError,
+    NoTakenLoanError,
+)
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
     HELD_TERMS,
@@ -133,6 +138,9 @@ from loan_agent.ports.events import (
     SCENARIO_RECALLED,
     SCENARIO_SHOWN,
     STATUS_SHOWN,
+    TAKEN_CONFIRMED,
+    TAKEN_PROPOSED,
+    TAKEN_WITHDRAWN,
     TERM_SET,
     TRACK_LOADED,
 )
@@ -211,6 +219,7 @@ async def new_world() -> World:
         awaiting=awaiting,
         recommendations=recommendations,
         rolling_recommendations=rolling_recommendations,
+        taken=InMemoryTakenLoanRepository(),
         plans=plans,
         engine=engine,
         sink=sink,
@@ -5490,6 +5499,7 @@ async def loaded_check(
         awaiting=world.awaiting,
         recommendations=world.recommendations,
         rolling_recommendations=world.tools._deps.rolling_recommendations,
+        taken=world.tools._deps.taken,
         plans=world.plans,
         engine=world.engine,
         sink=world.sink,
@@ -5847,3 +5857,142 @@ async def test_a_rate_today_beside_a_margin_or_on_a_fixed_track_is_refused(
     with pytest.raises(ToolError, match="prime_rate_today"):
         await world.tools.save_offer([track], "Fund")
     assert not [name for name, _ in world.engine.calls if name == "simulate"]
+
+
+async def test_a_reported_loan_awaits_confirmation_at_the_offers_terms(world: World) -> None:
+    await two_offer_tracks(world)
+    world.engine.calls.clear()
+
+    result = await world.tools.report_taken("option-1", {}, None)
+
+    assert result == TAKEN_ON_SCREEN
+    taken = await world.tools._deps.taken.of_check(CHECK)
+    assert taken is not None and not taken.confirmed
+    assert (taken.offer_id, taken.lender, taken.differs) == ("option-1", "Fund", False)
+    assert taken.summary.total_paid == Decimal(27035)
+    assert (len(taken.balances), taken.balances[0]) == (48, Decimal("78528.68"))
+    (proposed,) = cast(list[Mapping[str, Any]], world.events_of(TAKEN_PROPOSED))
+    assert proposed["offer"] == proposed["approved"]
+    assert (proposed["differs"], proposed["started_on"]) == (False, None)
+    assert not [name for name, _ in world.engine.calls if name == "simulate"]
+
+
+async def test_a_loan_approved_on_other_terms_is_priced_on_them_and_leaves_the_offer(
+    world: World,
+) -> None:
+    await two_offer_tracks(world)
+    offer = await world.options.get(CHECK, "option-1")
+    world.engine.calls.clear()
+    world.engine.simulations = [figures_of("760", "27400")]
+
+    await world.tools.report_taken("option-1", {"prime_spread": "2.5"}, "2026-10-01")
+
+    (priced,) = [loan for name, loan in world.engine.calls if name == "simulate"]
+    (track,) = cast(Mapping[str, Any], priced)["tracks"]
+    assert (track["prime_spread"], track["principal"]) == ("2.5", "24000")
+    taken = await world.tools._deps.taken.of_check(CHECK)
+    assert taken is not None
+    assert (taken.differs, taken.summary.first_payment) == (True, Decimal(760))
+    assert await world.options.get(CHECK, "option-1") == offer
+    (proposed,) = cast(list[Mapping[str, Any]], world.events_of(TAKEN_PROPOSED))
+    assert (proposed["differs"], proposed["started_on"]) == (True, "2026-10-01")
+    assert proposed["offer"]["figures"]["first_payment"] == "751"
+    assert proposed["approved"]["figures"]["first_payment"] == "760"
+
+
+async def test_a_report_is_refused_for_a_rate_of_the_other_kind_an_example_and_a_bad_day(
+    world: World,
+) -> None:
+    await two_offer_tracks(world)
+
+    with pytest.raises(ToolError, match="has no annual_rate"):
+        await world.tools.report_taken("option-1", {"annual_rate": "7"}, None)
+    with pytest.raises(ToolError, match="is not a date"):
+        await world.tools.report_taken("option-1", {}, "last month")
+    with pytest.raises(ToolError, match="no option 'option-9'"):
+        await world.tools.report_taken("option-9", {}, None)
+    assert await world.tools._deps.taken.of_check(CHECK) is None
+    assert world.events_of(TAKEN_PROPOSED) == []
+
+
+async def test_a_report_on_an_example_is_refused(world: World) -> None:
+    await examples_ready(world)
+    await world.tools.save_examples()
+    (example, *_) = await world.options.list(CHECK)
+
+    with pytest.raises(ToolError, match="is no lender's offer"):
+        await world.tools.report_taken(example.id, {}, None)
+
+
+async def test_a_confirmed_report_is_the_checks_taken_loan_from_its_first_day(
+    world: World,
+) -> None:
+    await two_offer_tracks(world)
+    await world.tools.report_taken("option-1", {}, None)
+
+    taken = await world.tools.confirm_taken(date(2026, 8, 27))
+
+    assert taken.started_on == date(2026, 8, 27)
+    assert await world.tools._deps.taken.of_check(CHECK) == taken
+    (confirmed,) = cast(list[Mapping[str, Any]], world.events_of(TAKEN_CONFIRMED))
+    assert (confirmed["offer_id"], confirmed["started_on"]) == ("option-1", "2026-08-27")
+    assert (len(confirmed["balances"]), confirmed["balances"][0]) == (48, "78528.68")
+    assert confirmed["loan"]["lender"] == "Fund"
+    # Three payments fell due by the clock's 27.10.2026, the first on the loan's own day.
+    standing = taken.standing(world.clock().date())
+    assert (standing.months_left, standing.balance) == (45, taken.balances[2])
+
+
+async def test_a_confirmation_needs_a_report_and_takes_a_day_ahead(world: World) -> None:
+    await two_offer_tracks(world)
+
+    with pytest.raises(NoTakenLoanError):
+        await world.tools.confirm_taken(date(2026, 10, 1))
+    await world.tools.report_taken("option-1", {}, None)
+    taken = await world.tools.confirm_taken(date(2027, 1, 15))
+    standing = taken.standing(world.clock().date())
+    # Before its first payment the whole term and the whole principal are left.
+    assert (standing.months_left, standing.balance) == (taken.term_months, Decimal(24000))
+    with pytest.raises(NoTakenLoanError):
+        await world.tools.confirm_taken(date(2026, 10, 1))
+
+
+async def test_a_check_with_a_taken_loan_refuses_changes_and_recommends_no_more(
+    world: World,
+) -> None:
+    await two_offer_tracks(world)
+    await world.tools.recommend()
+    await world.tools.report_taken("option-1", {}, None)
+    await world.tools.confirm_taken(date(2026, 10, 1))
+    track = {**PRIME_TRACK, "principal": "24000", "prime_spread": "3"}
+
+    for change in (
+        world.tools.save_offer([track], "Bank"),
+        world.tools.set_term(36),
+        world.tools.set_loan(None, "30000"),
+        world.tools.choose_option("option-2", "את השני"),
+        world.tools.read_offer("Bank", "24000", 48, None, "600", (), None),
+        world.tools.report_taken("option-2", {}, None),
+    ):
+        with pytest.raises(ToolError, match="the loan they took on this check, from Fund"):
+            await change
+    await world.tools.set_ceiling("500")
+    assert not await world.tools.recommendation_due()
+    assert len(await world.options.list(CHECK)) == 2
+
+
+async def test_a_report_taken_back_lets_the_check_compare_again(world: World) -> None:
+    await two_offer_tracks(world)
+
+    with pytest.raises(NoTakenLoanError):
+        await world.tools.withdraw_taken()
+    await world.tools.report_taken("option-1", {}, None)
+    await world.tools.confirm_taken(date(2026, 10, 1))
+    await world.tools.withdraw_taken()
+
+    assert await world.tools._deps.taken.of_check(CHECK) is None
+    assert world.events_of(TAKEN_WITHDRAWN) == [{}]
+    world.engine.simulations = [figures_of("700", "26000")]
+    track = {**PRIME_TRACK, "principal": "24000", "prime_spread": "3"}
+    await world.tools.save_offer([track], "Bank")
+    assert len(await world.options.list(CHECK)) == 3

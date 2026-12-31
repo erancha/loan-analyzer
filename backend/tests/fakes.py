@@ -66,6 +66,7 @@ from loan_agent.domain.models import (
     RollingCheck,
     RollingPlan,
     RollingRecommendation,
+    TakenLoan,
     TrackCheck,
     track_positions,
 )
@@ -595,6 +596,29 @@ class InMemoryRecommendationRepository:
 
     async def latest(self, check_id: str) -> Recommendation | None:
         return self.rows.get(check_id)
+
+    async def remove(self, check_id: str) -> None:
+        self.rows.pop(check_id, None)
+
+
+class InMemoryTakenLoanRepository:
+    """Keeps one taken loan per check, the one saved last."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, TakenLoan] = {}
+
+    async def save(self, taken: TakenLoan) -> None:
+        self.rows[taken.check_id] = taken
+
+    async def of_check(self, check_id: str) -> TakenLoan | None:
+        return self.rows.get(check_id)
+
+    async def confirmed(self, check_ids: Collection[str]) -> dict[str, TakenLoan]:
+        return {
+            check_id: taken
+            for check_id, taken in self.rows.items()
+            if check_id in check_ids and taken.confirmed
+        }
 
     async def remove(self, check_id: str) -> None:
         self.rows.pop(check_id, None)

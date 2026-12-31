@@ -32,8 +32,11 @@ from loan_agent.domain.models import (
     RollingPlan,
     RollingPlanError,
     RollingRecommendation,
+    TakenLoan,
+    TakenStanding,
     UntilChange,
     part_of,
+    payments_made,
     quote_covers,
     whole_balloon,
 )
@@ -532,3 +535,41 @@ def option_of(track: dict[str, object]) -> Option:
 def test_only_a_whole_balloon_is_the_balloon_part(track: dict[str, object], part: str) -> None:
     assert whole_balloon(track) is (part == "balloon")
     assert part_of(option_of(track)) == part
+
+
+@pytest.mark.parametrize(
+    ("today", "made"),
+    [
+        (date(2026, 10, 31), 0),
+        (date(2026, 11, 1), 1),
+        (date(2026, 11, 30), 1),
+        (date(2026, 12, 1), 2),
+        (date(2031, 10, 1), 60),
+        (date(2040, 1, 1), 60),
+        (date(2026, 10, 1), 0),
+    ],
+)
+def test_a_payment_falls_due_on_the_loans_day_of_every_month_up_to_its_term(
+    today: date, made: int
+) -> None:
+    assert payments_made(date(2026, 11, 1), today, 60) == made
+
+
+def test_a_taken_loan_stands_on_its_principal_until_its_first_payment() -> None:
+    track = {"principal": "150000", "term_months": 3}
+    balances = (Decimal("100500.10"), Decimal("50400.20"), Decimal("0.00"))
+    taken = TakenLoan(
+        "c1",
+        "o1",
+        "בנק",
+        {"tracks": [track]},
+        figures(None),
+        balances,
+        False,
+        date(2026, 11, 1),
+        NOW,
+    )
+
+    assert taken.standing(date(2026, 10, 20)) == TakenStanding(3, Decimal(150000))
+    assert taken.standing(date(2026, 12, 15)) == TakenStanding(1, Decimal("50400.20"))
+    assert taken.standing(date(2027, 6, 1)) == TakenStanding(0, Decimal("0.00"))

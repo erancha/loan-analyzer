@@ -54,6 +54,13 @@ OFFER_SETTLED = "offer.settled"
 # check's term on the same terms, or one, saved or awaiting, whose grace period reaches the check's
 # new term, whose event alone holds grace_months.
 OFFER_DROPPED = "offer.dropped"
+# The person reported taking a loan on one of the check's offers: the offer beside the loan as
+# its lender approved it, for the person to confirm with the day the loan started.
+TAKEN_PROPOSED = "taken.proposed"
+# The person confirmed the report: the check's loan, with the balance left after each payment.
+TAKEN_CONFIRMED = "taken.confirmed"
+# The report, confirmed or not, was taken back. No data.
+TAKEN_WITHDRAWN = "taken.withdrawn"
 QUESTION_ASKED = "question.asked"
 CHART_SHOWN = "chart.shown"
 # The person asked what to do now: the page shows where the check stood at this point of its

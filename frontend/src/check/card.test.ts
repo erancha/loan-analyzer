@@ -8,6 +8,7 @@ import {
   optionGrace,
   optionInterestOnly,
   optionOfferFixed,
+  takenConfirmed,
   optionPrime36,
   primeTrack,
   offerAwaiting,
@@ -106,6 +107,7 @@ test('no options: empty card', () => {
     reasoning: null,
     fold: null,
     totalOnOptions: false,
+    taken: null,
   })
 })
 
@@ -999,5 +1001,50 @@ describe("a rolling check's card", () => {
       'rolling-balloon',
       'rolling-balloon-2',
     ])
+  })
+})
+
+describe('a check whose person confirmed the loan they took', () => {
+  const dearerOffer: CheckEvent = {
+    ...optionOfferFixed,
+    seq: 8,
+    data: {
+      ...optionOfferFixed.data,
+      option_id: 'offer-dearer',
+      lender: 'מקס',
+      figures: { ...optionOfferFixed.data.figures, total_paid: '33000.00' },
+    },
+  }
+
+  test('shows the loan as approved, where it stands today, and the other offers', () => {
+    const { taken } = buildCard(
+      stateOf(loanSet, optionOfferFixed, dearerOffer, takenConfirmed(9, '2026-11-01', true)),
+    )
+
+    expect(taken).toMatchObject({
+      decision: '29,000 ₪ מבנק הפועלים, מ-01.11.2026 ל-36 חודשים (עד 10/2029).',
+      // One payment fell due by 16.11.2026.
+      standing: 'יתרה היום: 28,000 ₪ · נותרו 35 חודשים · ההחזר הבא ב-01.12.2026',
+      differs: 'אושרה בתנאים אחרים. בהצעה: ריבית קבועה 6.9%, שפיצר, 36 חודשים, 890 ₪ בחודש',
+    })
+    expect(taken?.option).toMatchObject({
+      id: 'offer-hapoalim',
+      track: 'ריבית קבועה 7.4%, שפיצר, 36 חודשים',
+      payment: '897 ₪',
+      isPreferred: true,
+      totalRange: null,
+    })
+    expect(taken?.notChosen.map((option) => option.id)).toEqual(['offer-dearer'])
+  })
+
+  test('a loan taken as offered has no line of other terms', () => {
+    const { taken } = buildCard(stateOf(loanSet, optionOfferFixed, takenConfirmed(9, '2026-10-01')))
+
+    expect(taken?.differs).toBeNull()
+    expect(taken?.notChosen).toEqual([])
+  })
+
+  test('a check that compares offers has no taken loan', () => {
+    expect(buildCard(stateOf(loanSet, optionOfferFixed)).taken).toBeNull()
   })
 })

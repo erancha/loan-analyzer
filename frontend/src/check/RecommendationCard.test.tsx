@@ -11,6 +11,8 @@ import {
   optionGrace,
   optionOfferFixed,
   optionPrime36,
+  takenConfirmed,
+  loanSet,
   exampleBalloon,
   exampleRegular,
   optionBalloon,
@@ -26,7 +28,7 @@ import {
 import { buildCard, buildRollingCard } from './card.ts'
 import { initialState, reduce } from './events.ts'
 import {
-  RecommendationCard,
+  RecommendationCard as Card,
   RollingRecommendationCard,
   revealNextStep,
 } from './RecommendationCard.tsx'
@@ -38,6 +40,7 @@ import {
   TO_SCHEDULE,
   awaitingNote,
 } from './copy.ts'
+import type { ComponentProps } from 'react'
 import { restoreScrollIntoView, stubScrollIntoView } from '../test/scrollIntoView.ts'
 import { wholeText } from '../test/wholeText.ts'
 
@@ -46,6 +49,15 @@ function modelOf(...events: CheckEvent[]) {
 }
 
 const reference = modelOf(optionPrime36, optionFixed36, recommendationPrime, optionOfferFixed)
+
+type CardProps = ComponentProps<typeof Card>
+
+/** The card with the requests of a taken loan closed, unless a test passes them. */
+function RecommendationCard(
+  props: Omit<CardProps, 'onTake' | 'onWithdraw'> & Partial<Pick<CardProps, 'onTake' | 'onWithdraw'>>,
+) {
+  return <Card onTake={null} onWithdraw={null} {...props} />
+}
 
 test('the reference model shows the decision and both labelled options', () => {
   render(<RecommendationCard model={reference} onShowSchedule={null} onAskMethods={null} />)
@@ -626,5 +638,68 @@ describe("a rolling check's card", () => {
     expect(step).toHaveTextContent('לבקש מגורמים מממנים שתי הצעות ל-48 חודשים')
     expect(card.querySelector('.reasoning')).toBeNull()
     expect(card.querySelector('.totals-together')).toBeNull()
+  })
+})
+
+describe('the loan the person took', () => {
+  const offers = [loanSet, optionOfferFixed] as CheckEvent[]
+
+  test('a real offer ends with the link that reports it as taken, an example with none', async () => {
+    const onTake = vi.fn()
+    const model = buildCard([...offers, optionPrime36].reduce(reduce, initialState))
+    render(
+      <RecommendationCard model={model} onShowSchedule={null} onAskMethods={null} onTake={onTake} />,
+    )
+
+    const links = screen.getAllByRole('button', { name: 'סימון כהלוואה שנלקחה' })
+    expect(links).toHaveLength(1)
+    await userEvent.click(links[0])
+    expect(onTake).toHaveBeenCalledWith(expect.objectContaining({ id: 'offer-hapoalim' }))
+  })
+
+  test('a taken loan keeps the comparison table, with the way to each schedule', async () => {
+    const onShowSchedule = vi.fn()
+    const model = modelOf(
+      optionPrime36,
+      optionFixed36,
+      recommendationPrime,
+      optionOfferFixed,
+      takenConfirmed(9, '2026-10-01', false),
+    )
+    render(
+      <RecommendationCard
+        model={model}
+        onShowSchedule={onShowSchedule}
+        onAskMethods={null}
+        onWithdraw={null}
+      />,
+    )
+
+    const table = document.querySelector('table.totals') as HTMLElement
+    expect(within(table).getAllByRole('row')).toHaveLength(4)
+    await userEvent.click(within(table).getAllByRole('button')[0])
+    expect(onShowSchedule).toHaveBeenCalledOnce()
+  })
+
+  test('once confirmed, the card shows the loan under its chip and takes the report back', async () => {
+    const onWithdraw = vi.fn()
+    const model = buildCard(
+      [...offers, takenConfirmed(9, '2026-10-01', true)].reduce(reduce, initialState),
+    )
+    render(
+      <RecommendationCard
+        model={model}
+        onShowSchedule={null}
+        onAskMethods={null}
+        onWithdraw={onWithdraw}
+      />,
+    )
+
+    expect(screen.getByRole('heading', { name: 'ההלוואה שלי' })).toBeInTheDocument()
+    expect(screen.getByText('נלקחה').closest('.option')).toHaveClass('option-taken')
+    expect(screen.getByText(/אושרה בתנאים אחרים/)).toHaveClass('taken-differs')
+    expect(screen.queryByRole('button', { name: 'סימון כהלוואה שנלקחה' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'ביטול הסימון "נלקחה": חזרה להשוואה' }))
+    expect(onWithdraw).toHaveBeenCalledOnce()
   })
 })

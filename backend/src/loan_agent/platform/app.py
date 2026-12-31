@@ -58,6 +58,7 @@ from loan_agent.adapters.postgres.repositories import (
     PostgresRecommendationRepository,
     PostgresReminderLog,
     PostgresRollingRecommendationRepository,
+    PostgresTakenLoanRepository,
 )
 from loan_agent.adapters.smtp_mailer import SmtpMailer
 from loan_agent.adapters.structured_reader import StructuredReader
@@ -153,6 +154,7 @@ async def production_infrastructure(settings: Settings) -> AsyncIterator[Infrast
             awaiting=PostgresAwaitingOfferRepository(sessions),
             recommendations=PostgresRecommendationRepository(sessions),
             rolling_recommendations=PostgresRollingRecommendationRepository(sessions),
+            taken=PostgresTakenLoanRepository(sessions),
             plans=PostgresMortgagePlanRepository(sessions),
             events=PostgresCheckEventStore(sessions),
             transaction=sessions.transaction,
@@ -270,6 +272,7 @@ def create_app(
                 awaiting=opened.awaiting,
                 recommendations=opened.recommendations,
                 rolling_recommendations=opened.rolling_recommendations,
+                taken=opened.taken,
                 plans=opened.plans,
                 finances=opened.finances,
                 engine=opened.engine,
@@ -359,6 +362,7 @@ def create_app(
                 awaiting=opened.awaiting,
                 recommendations=opened.recommendations,
                 rolling_recommendations=opened.rolling_recommendations,
+                taken=opened.taken,
                 plans=opened.plans,
                 events=opened.events,
                 engine=opened.engine,

@@ -24,6 +24,14 @@ class AwaitingOfferNotFoundError(Exception):
         self.awaiting_id = awaiting_id
 
 
+class NoTakenLoanError(Exception):
+    """The check holds no report of a taken loan, or none that awaits confirmation."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"check {check_id!r} holds no such report of a taken loan")
+        self.check_id = check_id
+
+
 class TurnConflictError(Exception):
     """A turn is already running for the check."""
 

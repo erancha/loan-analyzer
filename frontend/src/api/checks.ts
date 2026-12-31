@@ -149,6 +149,17 @@ export function sendSchedule(id: string, text: string, optionId: string): Promis
   return apiPost(`/api/checks/${id}/schedule`, { text, option_id: optionId })
 }
 
+/** Confirms the loan the person reported taking, with the day it started; the server records it
+ * and answers with a fixed line and no model. */
+export function sendTaken(id: string, text: string, startedOn: string): Promise<void> {
+  return apiPost(`/api/checks/${id}/taken`, { text, started_on: startedOn })
+}
+
+/** Takes back the check's report of a taken loan, confirmed or awaiting confirmation. */
+export function withdrawTaken(id: string): Promise<void> {
+  return apiDelete(`/api/checks/${id}/taken`)
+}
+
 /** Sends the market-data sample, which the server answers from the market data with no model. */
 export function sendMarketSample(id: string, text: string): Promise<void> {
   return apiPost(`/api/checks/${id}/market-sample`, { text })

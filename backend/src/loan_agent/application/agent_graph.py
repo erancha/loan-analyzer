@@ -71,6 +71,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from loan_agent.application.check_tools import (
     READING_ON_SCREEN,
     STATUS_ON_SCREEN,
+    TAKEN_ON_SCREEN,
     TERM_STEP,
     ChartSeries,
     CheckTools,
@@ -181,6 +182,7 @@ LOAN_TOOLS: Final = frozenset(
         "read_offer",
         "answer_offer_amount",
         "choose_option",
+        "report_taken",
         "show_scenario",
         "show_status",
     }
@@ -665,6 +667,34 @@ class ChooseOptionArgs(_Args):
     person_words: str = Field(description="What the person said when choosing it, in their words")
 
 
+class ReportTakenArgs(_Args):
+    option_id: str = Field(
+        description="option_id of the offer the person says they took, from offers"
+    )
+    annual_rate: str | None = Field(
+        default=None,
+        pattern=_DECIMAL,
+        description="The annual percent the lender approved for a fixed offer, when the person "
+        "says it differs from the offer's; omit otherwise",
+    )
+    prime_spread: str | None = Field(
+        default=None,
+        pattern=_SIGNED_DECIMAL,
+        description="The annual percent over prime the lender approved for a prime offer ('1.5' "
+        "means prime + 1.5%), when the person says it differs from the offer's; omit otherwise",
+    )
+    term_months: int | None = Field(
+        default=None,
+        description="The term the lender approved, months, when the person says it differs from "
+        "the offer's; omit otherwise",
+    )
+    started_on: str | None = Field(
+        default=None,
+        description="The day the loan started or will start, YYYY-MM-DD, only when the person "
+        "stated it in this message; otherwise omit it and the card asks",
+    )
+
+
 QuestionField = Literal[
     "purpose", "amount", "own_capital", "net_fixed_income", "fixed_expenses", "payment_ceiling"
 ]
@@ -1014,6 +1044,22 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         tools = await _tools_of_kind(config, deps)
         return await tools.choose_option(option_id, person_words)
 
+    async def report_taken(
+        option_id: str,
+        config: RunnableConfig,
+        annual_rate: str | None = None,
+        prime_spread: str | None = None,
+        term_months: int | None = None,
+        started_on: str | None = None,
+    ) -> str:
+        stated = {"annual_rate": annual_rate, "prime_spread": prime_spread}
+        approved: dict[str, object] = {
+            name: value for name, value in stated.items() if value is not None
+        }
+        if term_months is not None:
+            approved["term_months"] = term_months
+        return await _tools_for(config, deps).report_taken(option_id, approved, started_on)
+
     async def set_rolling_plan(
         config: RunnableConfig,
         price: str | None = None,
@@ -1201,6 +1247,17 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "their words, while it fits the ceiling. Refused, with what to tell them, for an "
             "option above the ceiling.",
             args_schema=ChooseOptionArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=report_taken,
+            name="report_taken",
+            description="Call this when the person says they took one of the saved offers. The "
+            "screen then shows the loan beside the offer for them to confirm with the day it "
+            "started, and the turn ends; write nothing beside the call. When they say the lender "
+            "approved a rate or a term other than the offer's, pass that approved figure; the "
+            "offer itself stays as it was quoted. Refused for an example, and once the check "
+            "holds a confirmed taken loan.",
+            args_schema=ReportTakenArgs,
         ),
         StructuredTool.from_function(
             coroutine=set_rolling_plan,
@@ -1508,7 +1565,7 @@ def _correction_for(
 
 
 # The results of a tool whose showing on the screen is the whole answer.
-_SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN})
+_SHOWN_WITH_NO_REPLY = frozenset({READING_ON_SCREEN, STATUS_ON_SCREEN, TAKEN_ON_SCREEN})
 
 
 def _after_tools(state: MessagesState) -> Literal["model", "__end__"]:

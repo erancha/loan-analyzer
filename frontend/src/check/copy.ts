@@ -233,6 +233,14 @@ export function lastMonthText(termMonths: number, today: Date): string {
   return `${String(last.getMonth() + 1).padStart(2, '0')}/${last.getFullYear()}`
 }
 
+/** The month a loan's payment of a number falls in, as MM/YY, counted from the day of its first
+ * payment. */
+export function paymentMonthText(firstPaymentOn: Date, payment: number): string {
+  const at = new Date(firstPaymentOn.getFullYear(), firstPaymentOn.getMonth() + payment - 1, 1)
+  const month = String(at.getMonth() + 1).padStart(2, '0')
+  return `${month}/${String(at.getFullYear()).slice(-2)}`
+}
+
 /** The term line of a reply's data block, "מספר החודשים: 60", unless it names its last month. */
 const REPLY_TERM_LINE = /מספר החודשים: (\d+)(?!\d| \(עד)/g
 
@@ -400,6 +408,78 @@ export const FOLD_TITLE = 'למה המספרים האלה'
 export function scheduleRequest(track: string, lender: string, isExample: boolean): string {
   const example = isExample ? ` (${CHIP_EXAMPLE})` : ''
   return `אפשר לראות את לוח הסילוקין של ${track}, ${lender}${example}?`
+}
+
+/** The link on a real offer's card that reports the offer as the loan the person took. */
+export const TAKE_OFFER = 'סימון כהלוואה שנלקחה'
+
+/** The person's line when they click that link, as they would type it. */
+export function takenReport(track: string, lender: string): string {
+  return `לקחתי את ה${lender}: ${track}.`
+}
+
+/** The card that shows a reported loan to confirm: its opening line, the headings of its table,
+ * its question, and the lines that settle it. */
+export function takenLead(lender: string, amount: string, termMonths: number): string {
+  return `ההלוואה שלקחת ${fromLender(lender)}, ${amount} ל-${termText(termMonths)}:`
+}
+export const TAKEN_DIFFERS_LEAD = 'לפי מה שאושר, לעומת ההצעה:'
+export const TAKEN_HEADINGS = {
+  offer: 'בהצעה',
+  approved: 'כפי שאושר',
+  track: 'תנאים',
+  payment: 'החזר חודשי',
+  interest: 'ריבית כוללת, בתנאי היום',
+  linkedInterest: 'ריבית והצמדה, בתנאי היום',
+} as const
+export const TAKEN_START_QUESTION = 'תאריך תחילת ההלוואה'
+/** Under the date box while it holds no day, which is why the confirm button waits. */
+export const TAKEN_START_NEEDED = 'יש לבחור תאריך כדי לאשר.'
+export const TAKEN_CORRECT = 'ביטול'
+/** The person's line when they confirm the card; started is false for a loan signed before the
+ * day it starts. */
+export function takenConfirmLine(day: string, started: boolean): string {
+  return `ההלוואה שלקחתי ${started ? 'התחילה' : 'תתחיל'} ב-${day}.`
+}
+/** On the card of a report discarded before its confirmation. */
+export const TAKEN_WITHDRAWN = 'בוטל: ההלוואה לא נרשמה.'
+/** What closes the conversation once a confirmed loan is taken back. */
+export const TAKEN_BACK = 'ההלוואה סומנה כלא נלקחה. הבדיקה חזרה להשוואת ההצעות.'
+
+/** The recommendation card of a check whose person confirmed the loan they took. */
+export const TAKEN_TITLE = 'ההלוואה שלי'
+export const CHIP_TAKEN = 'נלקחה'
+export const CHIP_TAKEN_LISTED = 'הלוואה נלקחה'
+export const LABEL_NOT_CHOSEN = 'לא נבחרה'
+export const TAKEN_WITHDRAW = 'ביטול הסימון "נלקחה": חזרה להשוואה'
+export const TAKEN_OTHERS_NOTE = 'ההצעות האחרות נשארות כפי שהיו, ואי אפשר עוד לבחור בהן:'
+export function takenDecision(
+  amount: string,
+  lender: string,
+  startedOn: string,
+  termMonths: number,
+  lastMonth: string,
+): string {
+  return `${amount} ${fromLender(lender)}, מ-${startedOn} ל-${termText(termMonths)} (עד ${lastMonth}).`
+}
+/** Where the taken loan stands today. A balance the prime rate or the index can still move is
+ * stated on today's terms. */
+export function takenStanding(
+  balance: string,
+  monthsLeft: number,
+  nextPaymentOn: string | null,
+  moves: boolean,
+): string {
+  if (nextPaymentOn === null) return 'כל ההחזרים שולמו.'
+  const basis = moves ? 'יתרה בתנאי היום' : 'יתרה היום'
+  return `${basis}: ${balance} · ${monthsLeftText(monthsLeft)} · ההחזר הבא ב-${nextPaymentOn}`
+}
+export function monthsLeftText(monthsLeft: number): string {
+  return monthsLeft === 1 ? 'נותר חודש אחד' : `נותרו ${termText(monthsLeft)}`
+}
+/** The amber line of a loan approved on other terms than its offer's. */
+export function takenDiffers(offerTrack: string, offerPayment: string): string {
+  return `אושרה בתנאים אחרים. בהצעה: ${offerTrack}, ${monthlyPayment(offerPayment)}`
 }
 
 /** The title of an option's repayment schedule, which names its track. */
@@ -1108,6 +1188,15 @@ export const TO_CARD_PANE = 'לכרטיס ההמלצה'
 export const TO_CHECKS_LIST = 'לרשימת הבדיקות'
 /** What opens the status a check shows when the person comes back to it after a quiet period. */
 export const RETURN_STATUS_TITLE = 'איפה עצרנו:'
+
+/** The chip in the status of a return that asks whether the person took the loan, and the line
+ * it puts in the chat box for them to send: the report of the loan taken, naming the lender when
+ * the check holds one offer and left for the person to name it when it holds several. The card
+ * that follows asks for the day. */
+export const TAKEN_ASK_CHIP = 'האם ההלוואה נלקחה?'
+export function takenAskDraft(lender: string | null): string {
+  return lender === null ? 'לקחתי את ההלוואה של' : `לקחתי את ההלוואה ${fromLender(lender)}.`
+}
 
 /** The offers a status names: those in the comparison, then those still waiting on the lender's
  * answer, which are real offers too even though the comparison does not hold them yet. */

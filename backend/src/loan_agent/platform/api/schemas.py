@@ -44,6 +44,7 @@ from loan_agent.domain.models import (
     RollingCheck,
     RollingPlan,
     RollingRecommendation,
+    TakenLoan,
     TrackCheck,
 )
 from loan_agent.domain.models import Recommendation as DomainRecommendation
@@ -253,6 +254,20 @@ class NewCheckSummary(_Listed):
     finances line shows."""
 
 
+class TakenSummary(BaseModel):
+    """What the checks list holds of the loan a check's person confirmed taking. The page counts
+    the months left from the day it started."""
+
+    lender: str
+    started_on: date
+    term_months: int
+
+    @classmethod
+    def of(cls, taken: TakenLoan) -> Self:
+        assert taken.started_on is not None, "the list holds confirmed loans alone"
+        return cls(lender=taken.lender, started_on=taken.started_on, term_months=taken.term_months)
+
+
 class _ListedLoan(_Listed):
     """What the checks list holds of a check with a loan."""
 
@@ -260,6 +275,8 @@ class _ListedLoan(_Listed):
     term_months: int | None
     """The term the person confirmed; None until then."""
     recommendation: RecommendationSummary | None
+    taken: TakenSummary | None
+    """The loan the person confirmed taking; None while the check compares offers."""
     recommends_examples_only: bool
     """Every option the recommendation names is an example nobody can take."""
     compares_options: bool
@@ -334,6 +351,8 @@ class ListedLoan:
     awaiting: list[AwaitingOffer]
     track: TrackSummary | None
     """Of a track's check; None for a check the person opened."""
+    taken: TakenLoan | None
+    """The loan the person confirmed taking; None while the check compares offers."""
 
 
 @dataclass(frozen=True)
@@ -392,6 +411,7 @@ def check_summary(
         recommendation=None
         if loan.recommendation is None
         else RecommendationSummary.of(loan.recommendation),
+        taken=None if loan.taken is None else TakenSummary.of(loan.taken),
         recommends_examples_only=loan.recommends_examples_only,
         compares_options=loan.compares_options,
         has_finances=has_finances,
@@ -775,6 +795,12 @@ class Schedule(Message):
     line that asks for it."""
 
     option_id: str = Field(min_length=1)
+
+
+class TakenConfirmation(Message):
+    """The day the loan the person reported taking started, with the line that confirms it."""
+
+    started_on: date
 
 
 class TermCeiling(Message):
