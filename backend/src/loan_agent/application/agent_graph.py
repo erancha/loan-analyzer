@@ -185,6 +185,7 @@ LOAN_TOOLS: Final = frozenset(
         "report_taken",
         "taken_paid",
         "if_prime_moves",
+        "if_repaid_early",
         "show_scenario",
         "show_status",
     }
@@ -847,6 +848,15 @@ class IfPrimeMovesArgs(_Args):
     )
 
 
+class IfRepaidEarlyArgs(_Args):
+    amount: str = _money("The sum the person can repay early, in shekels")
+    option_id: str | None = Field(
+        default=None,
+        description="The option the person asks about, by its id; omit it for the loan they "
+        "already took, and while no loan is taken and the check holds one offer",
+    )
+
+
 class ShowStatusArgs(_Args):
     """show_status takes no argument: the status is of the check as it stands."""
 
@@ -1114,6 +1124,11 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
         moves = [{"from_month": step.from_month, "points": step.points} for step in steps]
         return await _tools_for(config, deps).if_prime_moves(moves, option_id, as_of)
 
+    async def if_repaid_early(
+        amount: str, config: RunnableConfig, option_id: str | None = None
+    ) -> str:
+        return await _tools_for(config, deps).if_repaid_early(amount, option_id)
+
     async def set_rolling_plan(
         config: RunnableConfig,
         price: str | None = None,
@@ -1338,6 +1353,21 @@ def _check_model_tools(deps: ToolDeps) -> list[BaseTool]:
             "for a month whose payment already fell due or that is past the loan's end, and "
             "with no option_id while the check holds no confirmed taken loan.",
             args_schema=IfPrimeMovesArgs,
+        ),
+        StructuredTool.from_function(
+            coroutine=if_repaid_early,
+            name="if_repaid_early",
+            description="Call this when the person names a sum they can repay early, or asks "
+            "what repaying a sum early would do. The loan is the one they took, priced from its "
+            "balance today; while none is taken, the check's one offer, or with option_id the "
+            "offer or example they mean, priced as repaid before its first payment. Returns "
+            "the balance before and after the sum, and the payments still ahead as they are, "
+            "at a lower monthly payment over the same months, and over fewer months at a "
+            "payment no higher than today's, each with the interest still ahead and the "
+            "interest saved, before any early repayment fee. Refused for a loan of several "
+            "tracks or with a balloon, for a sum that leaves no balance, and with no option_id "
+            "while no loan is taken and the check holds several offers or none.",
+            args_schema=IfRepaidEarlyArgs,
         ),
         StructuredTool.from_function(
             coroutine=set_rolling_plan,

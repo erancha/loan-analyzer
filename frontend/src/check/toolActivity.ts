@@ -18,6 +18,7 @@ export const TOOL_ACTIVITY: Readonly<Record<string, string>> = {
   report_taken: 'מכין את ההלוואה לאישור',
   taken_paid: 'מחשב כמה שולם עד היום',
   if_prime_moves: 'מחשב את ההלוואה בשינוי הפריים',
+  if_repaid_early: 'מחשב פירעון מוקדם',
   compare_terms: 'משווה בין תקופות',
   ask: 'מנסח שאלה',
   ask_term: 'מחשב את מספר החודשים',

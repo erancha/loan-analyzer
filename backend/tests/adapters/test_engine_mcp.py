@@ -31,6 +31,7 @@ from loan_agent.ports.engine import (
     EnginePlan,
     MarketPoint,
     OfferTerm,
+    PaymentsAhead,
     PlannedTrack,
     PlanRates,
     ProposedTerm,
@@ -250,7 +251,32 @@ def _stub_server(calls: list[tuple[str, dict[str, Any]]]) -> FastMCP:
         }
         return _result(priced, json.dumps(priced))
 
+    @server.tool()
+    def simulate_early_repayment(
+        track: dict[str, Any], payments_made: int, amount: str
+    ) -> CallToolResult:
+        asked = {"track": track, "payments_made": payments_made, "amount": amount}
+        calls.append(("simulate_early_repayment", asked))
+        repaid = {
+            "rate_today": "6.25",
+            "balance": "61210.44",
+            "unchanged": _ahead(36, "1887.99", "6757.20"),
+            "lower_payment": _ahead(36, "1579.55", "5653.36"),
+            "shorter_term": _ahead(30, "1848.02", "4230.16"),
+            "rate_as_of": "2026-10-26",
+        }
+        return _result(repaid, json.dumps(repaid))
+
     return server
+
+
+def _ahead(term_months: int, payment: str, interest: str) -> dict[str, Any]:
+    return {
+        "term_months": term_months,
+        "payment": payment,
+        "interest": interest,
+        "total_paid": str(Decimal(payment) * term_months),
+    }
 
 
 class _BearerGate:
@@ -606,6 +632,29 @@ async def test_simulate_prime_steps_sends_each_step_and_parses_the_months(
     assert (len(stepped.payments), stepped.payments[0]) == (48, Decimal("1887.99"))
     assert (stepped.balances[0], stepped.balances[-1]) == (Decimal("78528.68"), Decimal(0))
     assert stepped.rates == (Decimal("6.25"),) * 48
+
+
+async def test_simulate_early_repayment_sends_the_sum_and_parses_both_outcomes(
+    engine: McpLoanEngine, stub: StubEngine
+) -> None:
+    repaid = await engine.simulate_early_repayment(PRIME_TRACK, 12, Decimal(10000))
+
+    assert stub.calls[0] == (
+        "simulate_early_repayment",
+        {"track": PRIME_TRACK, "payments_made": 12, "amount": "10000"},
+    )
+    assert (repaid.rate_today, repaid.balance) == (Decimal("6.25"), Decimal("61210.44"))
+    assert repaid.unchanged == PaymentsAhead(
+        36, Decimal("1887.99"), Decimal("6757.20"), Decimal("67967.64")
+    )
+    assert (repaid.lower_payment.term_months, repaid.lower_payment.payment) == (
+        36,
+        Decimal("1579.55"),
+    )
+    assert (repaid.shorter_term.term_months, repaid.shorter_term.interest) == (
+        30,
+        Decimal("4230.16"),
+    )
 
 
 async def test_plan_mortgage_parses_the_term_and_each_track_s_rate(

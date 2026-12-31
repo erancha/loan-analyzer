@@ -1,10 +1,10 @@
 """The loan engine as the application sees it: affordability, simulation, suggested tracks, the
-ceiling searches (terms and the largest loan), prime moving in steps, the readings of an offer of
-open type and the market data, with money as Decimal.
+ceiling searches (terms and the largest loan), prime moving in steps, a sum repaid early, the
+readings of an offer of open type and the market data, with money as Decimal.
 
 - LoanEngine: the engine calls
-- Bounds, Simulation, ScenarioFigures, SteppedSchedule, OfferTerm, ProposedTerm, OfferReadings,
-  MarketSeries, PrimeMargin: their parsed results
+- Bounds, Simulation, ScenarioFigures, SteppedSchedule, EarlyRepayment (PaymentsAhead),
+  OfferTerm, ProposedTerm, OfferReadings, MarketSeries, PrimeMargin: their parsed results
 - EngineError: a call the engine refused, or a loan of more than one track, which the agent does
   not price; the message names the fault
 """
@@ -55,6 +55,34 @@ class SteppedSchedule:
     """The balance left after each monthly payment."""
     rates: tuple[Decimal, ...]
     """The annual percent the track charges in each month."""
+
+
+@dataclass(frozen=True)
+class PaymentsAhead:
+    """The payments a track still has to make."""
+
+    term_months: int
+    payment: Decimal
+    """The first of them past any grace period, the monthly fee included."""
+    interest: Decimal
+    """What they hold beyond the balance they repay and the monthly fees; for a linked track the
+    CPI's rise is in it."""
+    total_paid: Decimal
+
+
+@dataclass(frozen=True)
+class EarlyRepayment:
+    """A one-track loan's payments still ahead, as they are and after a sum repaid early."""
+
+    rate_today: Decimal
+    """The annual percent the track charges."""
+    balance: Decimal
+    """What the track owes after the payments made, before the repayment."""
+    unchanged: PaymentsAhead
+    lower_payment: PaymentsAhead
+    """After the repayment, over the same months."""
+    shorter_term: PaymentsAhead
+    """After the repayment, over the fewest months whose payment is no higher than unchanged's."""
 
 
 @dataclass(frozen=True)
@@ -268,6 +296,14 @@ class LoanEngine(Protocol):
         """The one-track loan priced on prime moving in steps: each a month of the loan and the
         percentage points prime moves from that month's payment to the loan's end, the steps
         adding up. Raises EngineError for a step the engine refuses."""
+        ...
+
+    async def simulate_early_repayment(
+        self, track: Mapping[str, object], payments_made: int, amount: Decimal
+    ) -> EarlyRepayment:
+        """track: an engine Loan track, priced on amount repaid right after payments_made of its
+        payments. Raises EngineError for a balloon track, for a track with no payment left and
+        for an amount that leaves no balance."""
         ...
 
     async def simulate_scenario(

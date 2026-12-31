@@ -20,12 +20,14 @@ from mcp.types import CallToolResult, TextContent
 from loan_agent.domain.models import OptionFigures, OptionPrice, Reading, UntilChange
 from loan_agent.ports.engine import (
     Bounds,
+    EarlyRepayment,
     EngineError,
     EnginePlan,
     MarketPoint,
     MarketSeries,
     OfferReadings,
     OfferTerm,
+    PaymentsAhead,
     PlannedTrack,
     PlanRates,
     PrimeMargin,
@@ -224,6 +226,21 @@ class McpLoanEngine:
             rates=tuple(_money(row, "annual_rate") for row in rows),
         )
 
+    async def simulate_early_repayment(
+        self, track: Mapping[str, object], payments_made: int, amount: Decimal
+    ) -> EarlyRepayment:
+        result = await self._call(
+            "simulate_early_repayment",
+            {"track": dict(track), "payments_made": payments_made, "amount": str(amount)},
+        )
+        return EarlyRepayment(
+            rate_today=Decimal(result["rate_today"]),
+            balance=_money(result, "balance"),
+            unchanged=_payments_ahead(result["unchanged"]),
+            lower_payment=_payments_ahead(result["lower_payment"]),
+            shorter_term=_payments_ahead(result["shorter_term"]),
+        )
+
     async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         async with self._client.session(_SERVER) as session:
             result = await session.call_tool(tool, arguments)
@@ -232,6 +249,15 @@ class McpLoanEngine:
         if result.structuredContent is None:
             raise ValueError(f"The engine's {tool} returned no structured content")
         return result.structuredContent
+
+
+def _payments_ahead(result: Mapping[str, Any]) -> PaymentsAhead:
+    return PaymentsAhead(
+        term_months=result["term_months"],
+        payment=_money(result, "payment"),
+        interest=_money(result, "interest"),
+        total_paid=_money(result, "total_paid"),
+    )
 
 
 def mortgage_plan_of(result: Mapping[str, Any]) -> EnginePlan:

@@ -694,6 +694,21 @@ comes with the annual rate the loan charges from that month. It is refused when 
 starts from is not the first month's rate of the loan's schedule, which happens once prime has moved
 since the report or since the option was saved, and for an option of several tracks.
 
+A person may name a sum they can repay early (`if_repaid_early`). The sum comes off the balance
+left after the payments that fell due by today, and the payments still ahead are priced on today's
+rates three ways (`repay_early` of `domain/history.py`, the engine's `simulate_early_repayment`):
+as they are; over the same months, which lowers the monthly payment; and over the fewest months
+whose payment is no higher than the unchanged one, found month by month, which shortens the loan.
+Each comes with the interest still ahead, which for a linked track holds the CPI's rise, and the
+answer sets the interest each of the two saves beside it. No figure includes a fee the lender
+charges for an early repayment, which the answer states. While the check holds no confirmed taken
+loan, the same question is priced on its one offer, or on the option the model names, with the sum
+repaid before the first payment, which is a loan smaller by the sum; the answer states that, and
+ends by saying that once the loan is reported as taken the question is answered from its balance
+and dates. With several offers and no option named, the model is told to ask which. A loan of
+several tracks, a balloon track, a loan whose payments all fell due and a sum that leaves no
+balance are refused, as is a rate that moved since the report or since the option was saved.
+
 While the report stands, the check's loan, term and offers do not change: every tool that would
 change them refuses, and code recommends no more.
 

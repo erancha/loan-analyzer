@@ -72,6 +72,7 @@ from loan_agent.domain.models import (
 )
 from loan_agent.ports.engine import (
     Bounds,
+    EarlyRepayment,
     EngineError,
     EnginePlan,
     MarketSeries,
@@ -727,7 +728,7 @@ class FakeLoanEngine:
     set, answers every simulation from its loan instead;
     simulate_error, suggest_error, assess_error and market_error, when set, are raised instead;
     scenarios are answered in order, or scenario_error raised when set; prime_steps are answered
-    in order; suggest answers the
+    in order, and so are early_repayments, an EngineError among them raised; suggest answers the
     captured tracks at the principal and term asked for; market_series answers from the captured
     engine result.
     comfortable_terms and largest_loans answer the ceiling searches, None meaning nothing fits;
@@ -747,6 +748,7 @@ class FakeLoanEngine:
     prime_margin_error: EngineError | None = None
     scenarios: list[ScenarioFigures] = field(default_factory=list)
     prime_steps: list[SteppedSchedule] = field(default_factory=list)
+    early_repayments: list[EarlyRepayment | EngineError] = field(default_factory=list)
     scenario_error: EngineError | None = None
     offer_terms: OfferTerm = COMFORTABLE_OFFER_TERM
     offer_term_error: EngineError | None = None
@@ -901,6 +903,16 @@ class FakeLoanEngine:
     ) -> SteppedSchedule:
         self.calls.append(("simulate_prime_steps", {"loan": loan, "steps": list(steps)}))
         return self.prime_steps.pop(0)
+
+    async def simulate_early_repayment(
+        self, track: Mapping[str, object], payments_made: int, amount: Decimal
+    ) -> EarlyRepayment:
+        asked = {"track": track, "payments_made": payments_made, "amount": amount}
+        self.calls.append(("simulate_early_repayment", asked))
+        answer = self.early_repayments.pop(0)
+        if isinstance(answer, EngineError):
+            raise answer
+        return answer
 
     async def market_series(self, months: int) -> MarketSeries:
         self.calls.append(("market_series", {"months": months}))

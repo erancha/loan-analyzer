@@ -150,6 +150,7 @@ CHECK_TOOL_NAMES = {
     "report_taken",
     "taken_paid",
     "if_prime_moves",
+    "if_repaid_early",
     "ask",
     "show_chart",
     "show_scenario",
@@ -1611,6 +1612,9 @@ async def test_every_tool_the_system_prompt_names_is_bound(world: World) -> None
         "mortgage_first_payment",
         "not_above_average",
         "not_compared",
+        "with_no_repayment",
+        "lower_payment",
+        "shorter_term",
     }
     named_tools = (
         (identifiers - set(get_args(OptionSource)) - set(get_args(QuestionField)) - tool_fields)

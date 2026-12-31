@@ -110,8 +110,10 @@ from loan_agent.domain.models import (
     shekels,
 )
 from loan_agent.ports.engine import (
+    EarlyRepayment,
     EngineError,
     OfferTerm,
+    PaymentsAhead,
     PrimeMargin,
     ProposedTerm,
     ScenarioFigures,
@@ -6314,6 +6316,101 @@ async def test_prime_moves_on_an_offer_are_refused_for_a_fixed_rate_and_an_unkno
         await world.tools.if_prime_moves(PRIME_DROP, "option-1", None)
     with pytest.raises(ToolError, match="no option 'option-9'"):
         await world.tools.if_prime_moves(PRIME_DROP, "option-9", None)
+
+
+def repaid_early(balance: str) -> EarlyRepayment:
+    """A repayment of 10,000 ₪ on the fixture's prime loan, owing balance before it."""
+    (track,) = PRIME_SIMULATION.structured["tracks"]
+
+    def ahead(months: int, payment: str, interest: str) -> PaymentsAhead:
+        return PaymentsAhead(months, Decimal(payment), Decimal(interest), Decimal(payment) * months)
+
+    return EarlyRepayment(
+        rate_today=Decimal(track["schedule"][0]["annual_rate"]),
+        balance=Decimal(balance),
+        unchanged=ahead(45, "1887.99", "9959.55"),
+        lower_payment=ahead(45, "1638.20", "8719.00"),
+        shorter_term=ahead(39, "1861.40", "7594.60"),
+    )
+
+
+async def test_a_sum_repaid_early_on_a_taken_loan_is_priced_after_the_payments_made(
+    world: World,
+) -> None:
+    await taken_at_prime(world, {})
+    world.engine.early_repayments = [repaid_early("75000")]
+
+    answer = await world.tools.if_repaid_early("10000", None)
+
+    assert answer.splitlines() == [
+        "payments_made: 3 of 48",
+        "balance: 75000 before the repayment, 65000 after it",
+        "with_no_repayment: 45 payments from 1888 a month, interest still ahead 9960",
+        (
+            "lower_payment: 45 payments from 1638 a month, interest still ahead 8719 "
+            "(250 less a month, 1241 of interest saved)"
+        ),
+        (
+            "shorter_term: 39 payments from 1861 a month, interest still ahead 7595 "
+            "(6 payments fewer, 2365 of interest saved)"
+        ),
+        "fee: the figures are before any early repayment fee the lender charges; say so",
+    ]
+    (call,) = [asked for name, asked in world.engine.calls if name == "simulate_early_repayment"]
+    asked = cast(Mapping[str, Any], call)
+    assert (asked["payments_made"], asked["amount"]) == (3, Decimal(10000))
+    assert asked["track"]["first_period_days"] == 25
+
+
+async def test_with_no_loan_taken_the_checks_one_offer_is_priced_before_its_first_payment(
+    world: World,
+) -> None:
+    await offered_at_prime(world)
+    world.engine.early_repayments = [repaid_early("80000")]
+
+    answer = await world.tools.if_repaid_early("10000", None)
+
+    lines = answer.splitlines()
+    assert lines[0].startswith("loan: option option-1, not taken")
+    assert lines[1] == "balance: 80000 before the repayment, 70000 after it"
+    assert lines[-1].startswith("then: end by saying these are an offer's figures")
+    (call,) = [asked for name, asked in world.engine.calls if name == "simulate_early_repayment"]
+    asked = cast(Mapping[str, Any], call)
+    assert (asked["payments_made"], asked["track"]) == (0, PRIME_TRACK)
+
+
+async def test_with_several_offers_and_no_loan_taken_the_model_is_told_to_ask_which(
+    world: World,
+) -> None:
+    await two_offer_tracks(world)
+    world.engine.calls.clear()
+
+    with pytest.raises(ToolError, match="ask the person which offer .* option-1 .* option-2"):
+        await world.tools.if_repaid_early("10000", None)
+    assert world.engine.calls == []
+
+    world.engine.early_repayments = [replace(repaid_early("24000"), rate_today=Decimal("6.25"))]
+    answer = await world.tools.if_repaid_early("10000", "option-2")
+    assert answer.splitlines()[0].startswith("loan: option option-2, not taken")
+
+
+async def test_an_early_repayment_is_refused_with_no_offer_and_for_a_sum_the_engine_refuses(
+    world: World,
+) -> None:
+    await world.tools.set_loan(None, "80000")
+    with pytest.raises(ToolError, match="no taken loan and no offer"):
+        await world.tools.if_repaid_early("10000", None)
+
+    world.engine.simulations = [PRIME_SIMULATION]
+    await world.tools.save_offer([PRIME_TRACK], lender="Bank")
+    world.engine.early_repayments = [
+        EngineError("amount is 90000, and the track owes 80000; pass less"),
+        replace(repaid_early("80000"), rate_today=Decimal(6)),
+    ]
+    with pytest.raises(ToolError, match="the track owes 80000"):
+        await world.tools.if_repaid_early("90000", None)
+    with pytest.raises(ToolError, match="rates .* moved"):
+        await world.tools.if_repaid_early("10000", None)
 
 
 async def test_a_check_with_a_taken_loan_refuses_changes_and_recommends_no_more(

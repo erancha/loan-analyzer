@@ -15,6 +15,7 @@ from loan_engine.domain.history import (
     price,
     price_on_steps,
     rate_today,
+    repay_early,
     resolved,
     simulate,
 )
@@ -312,6 +313,64 @@ def test_prime_steps_stop_at_the_rate_floor_and_leave_a_fixed_track_as_it_is() -
 def test_a_prime_step_past_the_tracks_last_month_is_refused() -> None:
     with pytest.raises(ValueError, match="from_month 7"):
         price_on_steps(make_track(), make_history(["1"] * 6), [step(7, "1")])
+
+
+def test_the_payments_ahead_with_no_repayment_are_the_tracks_own() -> None:
+    track = make_track(principal=Decimal(12000), term_months=12)
+    history = make_history(["1"] * 12)
+    whole = price(track, history, DEFAULT_SCENARIO)
+
+    repaid = repay_early(track, history, 4, Decimal(3000))
+
+    assert repaid.balance == whole.rows[3].balance
+    assert [row.payment for row in repaid.unchanged.rows] == pytest.approx(
+        [row.payment for row in whole.rows[4:]]
+    )
+
+
+def test_an_early_repayment_lowers_the_payment_or_shortens_the_loan() -> None:
+    track = make_track(principal=Decimal(60000), term_months=36)
+    history = make_history(["1"] * 36)
+
+    repaid = repay_early(track, history, 6, Decimal(10000))
+
+    kept = repaid.unchanged.first_payment
+    assert len(repaid.lower_payment.rows) == 30
+    assert repaid.lower_payment.first_payment == pytest.approx(
+        kept * (repaid.balance - 10000) / repaid.balance
+    )
+    months = len(repaid.shorter_term.rows)
+    assert months < 30
+    assert repaid.shorter_term.first_payment <= kept
+    # One month fewer would take a payment above the one paid today.
+    shorter = make_track(principal=repaid.balance - 10000, term_months=months - 1)
+    assert price(shorter, history, DEFAULT_SCENARIO).first_payment > kept
+    assert repaid.shorter_term.total_paid < repaid.lower_payment.total_paid
+
+
+def test_a_repayment_before_the_first_payment_keeps_its_period_in_days() -> None:
+    track = make_track(term_months=12, first_period_days=45, one_time_fee=Decimal(200))
+    history = make_history(["1"] * 12)
+
+    repaid = repay_early(track, history, 0, Decimal(5000))
+
+    assert repaid.balance == track.principal
+    whole = price(track, history, DEFAULT_SCENARIO)
+    assert repaid.unchanged.rows == whole.rows
+    assert repaid.unchanged.one_time_fee == 0
+    lower = track.model_copy(update={"principal": Decimal(20000), "one_time_fee": Decimal(0)})
+    assert repaid.lower_payment == price(lower, history, DEFAULT_SCENARIO)
+
+
+def test_an_early_repayment_a_track_cannot_take_is_refused() -> None:
+    history = make_history(["1"] * 6)
+    with pytest.raises(ValueError, match="the track owes"):
+        repay_early(make_track(), history, 0, Decimal(25000))
+    with pytest.raises(ValueError, match="payments_made is 6"):
+        repay_early(make_track(), history, 6, Decimal(100))
+    balloon = make_track(method="balloon", balloon_amount=Decimal(10000))
+    with pytest.raises(ValueError, match="no balloon"):
+        repay_early(balloon, history, 0, Decimal(100))
 
 
 def test_a_cpi_like_the_last_years_is_its_compounded_yearly_rise_over_them() -> None:

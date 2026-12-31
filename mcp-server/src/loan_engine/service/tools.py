@@ -4,6 +4,7 @@
 - Output models: Bounds, LoanSimulation (TrackSimulation, UntilChange, Window, MoneyRange,
   MonthRow),
   ScenarioSimulation (PricedScenario, ScenarioTrack), PrimeStepsSimulation (SteppedTrack),
+  EarlyRepaymentSimulation (PaymentsAhead),
   ComfortableTerm, OfferTerm, ProposedTerm,
   LargestLoan, TrackSuggestions, MortgagePlan, MarketSeries (PrimeMonth, CpiMonth),
   PrimeMarginRecorded, OfferReadings (Reading)
@@ -15,9 +16,10 @@ content and only a short summary as text, so a month-by-month schedule reaches t
 filling the model's context.
 
 Argument validation failures, a consumer loan's amount or term below its minimum, the domain's
-NoHistoryWindowError, a prime step past a track's last month and an offer with neither a number
-nor a payment reach the caller as tool errors whose message names the field or the term at fault;
-the MCP SDK withholds the text of any other exception.
+NoHistoryWindowError, a prime step past a track's last month, an early repayment the track
+cannot take and an offer with neither a number nor a payment reach the caller as tool errors
+whose message names the field or the term at fault; the MCP SDK withholds the text of any other
+exception.
 """
 
 from collections.abc import Callable, Sequence
@@ -397,6 +399,47 @@ class PrimeStepsSimulation(_Output):
     rate_as_of: date = Field(description="Date of the Bank of Israel rate the steps start from")
 
 
+class PaymentsAhead(_Output):
+    term_months: int = Field(description="Payments still ahead")
+    payment: Money = Field(
+        description="The first of them past any grace period, including the monthly fee, ₪"
+    )
+    interest: Money = Field(
+        description="What they hold beyond the balance they repay and the monthly fees, ₪; for "
+        "a CPI-linked track the CPI's rise is in it"
+    )
+    total_paid: Money = Field(description="Their total, including the monthly fees, ₪")
+
+    @classmethod
+    def of(cls, priced: schedule.Schedule, owed: Decimal, monthly_fee: Decimal) -> "PaymentsAhead":
+        months = len(priced.rows)
+        return cls(
+            term_months=months,
+            payment=priced.lasting_payment,
+            interest=priced.total_paid - owed - monthly_fee * months,
+            total_paid=priced.total_paid,
+        )
+
+
+class EarlyRepaymentSimulation(_Output):
+    rate_today: Decimal = Field(
+        description="Annual percent the track charges: the fixed rate, or today's prime plus "
+        "the spread"
+    )
+    balance: Money = Field(
+        description="What the track owes after the payments made, before the repayment, ₪"
+    )
+    unchanged: PaymentsAhead = Field(description="The payments ahead with no repayment")
+    lower_payment: PaymentsAhead = Field(
+        description="After the repayment, over the same months: a lower monthly payment"
+    )
+    shorter_term: PaymentsAhead = Field(
+        description="After the repayment, over the fewest months whose payment is no higher "
+        "than the unchanged one"
+    )
+    rate_as_of: date = Field(description="Date of the Bank of Israel rate the track is priced at")
+
+
 class ComfortableTerm(_Output):
     term_months: int | None = Field(
         description="The shortest comfortable term, months; null when no term up to the longest "
@@ -757,6 +800,39 @@ def register_tools(
         return CallToolResult(
             content=[TextContent(type="text", text=text)],
             structured_content=simulation.model_dump(mode="json"),
+        )
+
+    @server.tool()
+    def simulate_early_repayment(
+        track: Annotated[Track, Field(description="The loan's one track, as it was taken")],
+        payments_made: Annotated[
+            int, Field(ge=0, description="Monthly payments already paid; 0 for a loan not started")
+        ],
+        amount: Annotated[Decimal, Field(gt=0, description="The sum repaid early, ₪")],
+    ) -> EarlyRepaymentSimulation:
+        """Call this to price a sum repaid early on a loan, right after the payments already
+        made: the balance before it, and the payments still ahead as they are, with the sum
+        lowering the monthly payment over the same months, and with it shortening the loan at
+        a payment no higher than today's. Priced on today's rates, before any fee the lender
+        charges for an early repayment. Refuses a balloon track, a track with no payment left
+        and a sum that leaves no balance.
+        """
+        market = history_provider()
+        try:
+            repaid = history.repay_early(track, market, payments_made, amount)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        return EarlyRepaymentSimulation(
+            rate_today=history.rate_today(track, market),
+            balance=repaid.balance,
+            unchanged=PaymentsAhead.of(repaid.unchanged, repaid.balance, track.monthly_fee),
+            lower_payment=PaymentsAhead.of(
+                repaid.lower_payment, repaid.balance - amount, track.monthly_fee
+            ),
+            shorter_term=PaymentsAhead.of(
+                repaid.shorter_term, repaid.balance - amount, track.monthly_fee
+            ),
+            rate_as_of=market.rate_as_of,
         )
 
     @server.tool()

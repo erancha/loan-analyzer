@@ -27,6 +27,7 @@ TOOLS = {
     "simulate_loan",
     "simulate_scenario",
     "simulate_prime_steps",
+    "simulate_early_repayment",
     "shortest_comfortable_term",
     "shortest_comfortable_offer_term",
     "propose_term",
@@ -673,6 +674,36 @@ async def test_simulate_prime_steps_returns_each_tracks_schedule_on_the_steps(
     )
     assert stepped["rate_as_of"] == plain["rate_as_of"]
     assert late.is_error
+
+
+async def test_simulate_early_repayment_prices_the_payments_ahead_both_ways(
+    settings: Settings, history: MarketHistory
+) -> None:
+    asked = {"track": PRIME_TRACK, "payments_made": 12, "amount": "10000"}
+    async with client(settings, history) as c:
+        result = await c.call_tool("simulate_early_repayment", asked)
+        base = await c.call_tool("simulate_loan", {"loan": {"tracks": [PRIME_TRACK]}})
+        whole = await c.call_tool("simulate_early_repayment", asked | {"amount": "31000"})
+    assert not result.is_error, result.content
+    repaid, plain = result.structured_content, base.structured_content
+    assert repaid is not None and plain is not None
+
+    (on_base,) = plain["tracks"]
+    rows = on_base["schedule"]
+    assert repaid["rate_today"] == on_base["rate_today"]
+    assert repaid["balance"] == rows[11]["balance"]
+    unchanged, lower, shorter = (
+        repaid[name] for name in ("unchanged", "lower_payment", "shorter_term")
+    )
+    assert unchanged["term_months"] == lower["term_months"] == 36
+    assert unchanged["payment"] == rows[12]["payment"]
+    interest_ahead = sum((Decimal(row["interest"]) for row in rows[12:]), Decimal(0))
+    assert Decimal(unchanged["interest"]) == pytest.approx(interest_ahead, abs=Decimal("0.2"))
+    assert Decimal(lower["payment"]) < Decimal(unchanged["payment"])
+    assert shorter["term_months"] < 36
+    assert Decimal(shorter["payment"]) <= Decimal(unchanged["payment"])
+    assert Decimal(shorter["interest"]) < Decimal(lower["interest"])
+    assert whole.is_error
 
 
 async def test_simulate_scenario_prices_each_track_on_the_scenario_alone(

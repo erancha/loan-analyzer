@@ -7,10 +7,13 @@
   rate changes and inflation
 - price(): prices the track on a scenario, with no historical window
 - price_on_steps(): prices the track on prime moving in dated steps
+- EarlyRepayment, repay_early(): the payments still ahead of a track, as they are and after a
+  sum repaid early, once keeping the months left and once keeping the monthly payment
 - resolved(): a scenario with each movement given as the last years turned into its yearly figure
 - rate_today(): the annual rate the track charges in its first month on the base path
 """
 
+from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -146,6 +149,73 @@ def price_on_steps(track: Track, history: MarketHistory, steps: Sequence[PrimeSt
         for month in range(1, n + 1)
     ]
     return schedule(track, _rates(track, history, deltas), [inflation] * n)
+
+
+@dataclass(frozen=True)
+class EarlyRepayment:
+    """A track's payments still ahead on the base path, as they are and after a sum repaid
+    early. Each schedule starts at the first payment still ahead, with no one-time fee."""
+
+    balance: Decimal
+    """What the track owes after the payments made, before the repayment."""
+    unchanged: Schedule
+    lower_payment: Schedule
+    """The repayment taken off the balance, over the months left."""
+    shorter_term: Schedule
+    """The same, over the fewest months whose payment is no higher than the unchanged one."""
+
+
+def repay_early(
+    track: Track, history: MarketHistory, payments_made: int, amount: Decimal
+) -> EarlyRepayment:
+    """The track on the base path once amount is repaid right after payments_made of its
+    payments, before the next one. Raises ValueError for a balloon track, for a track with no
+    payment left and for an amount that leaves no balance."""
+    if track.method == "balloon":
+        raise ValueError("an early repayment is priced for a track with no balloon")
+    left = track.term_months - payments_made
+    if left < 1:
+        raise ValueError(
+            f"payments_made is {payments_made}, and the track has {track.term_months} payments"
+        )
+    whole = price(track, history, DEFAULT_SCENARIO)
+    balance = whole.rows[payments_made - 1].balance if payments_made else track.principal
+    if amount >= balance:
+        raise ValueError(f"amount is {amount}, and the track owes {balance}; pass less")
+    grace = max(track.grace_months - payments_made, 0)
+
+    def ahead(principal: Decimal, term_months: int) -> Schedule:
+        # Only the first payment of the whole track counts its period in days.
+        days = track.first_period_days if payments_made == 0 else None
+        rest = track.model_copy(
+            update={
+                "principal": principal,
+                "term_months": term_months,
+                "grace_months": grace,
+                "one_time_fee": Decimal(0),
+                "first_period_days": days,
+            }
+        )
+        return price(rest, history, DEFAULT_SCENARIO)
+
+    unchanged = ahead(balance, left)
+    # A longer term only lowers the payment, so the terms that keep it form the tail of the range.
+    terms = range(grace + 1, left + 1)
+    shortest = terms[
+        bisect_left(
+            terms,
+            True,
+            key=lambda term: (
+                ahead(balance - amount, term).lasting_payment <= unchanged.lasting_payment
+            ),
+        )
+    ]
+    return EarlyRepayment(
+        balance=balance,
+        unchanged=unchanged,
+        lower_payment=ahead(balance - amount, left),
+        shorter_term=ahead(balance - amount, shortest),
+    )
 
 
 def resolved(scenario: Scenario, history: MarketHistory) -> Scenario:

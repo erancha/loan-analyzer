@@ -261,6 +261,12 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   end, −5 to 5, the steps adding up): each track's month-by-month schedule on the steps, its
   total repaid and the rate it charges before any step. A step past a track's last month is
   refused. The agent calls it; the model does not.
+- `simulate_early_repayment` — one track priced on a sum repaid early (`amount`) right after
+  `payments_made` of its payments: the balance before the sum, and the payments still ahead as
+  they are, at a lower payment over the same months, and over the fewest months whose payment is
+  no higher than the unchanged one, each with its number of payments, its payment, its interest
+  and its total. A balloon track, a track with no payment left and a sum that leaves no balance
+  are refused. The agent calls it; the model does not.
 - The tools below that take a `mortgage` flag take a mortgage's amounts and terms with it, and
   refuse a consumer loan below 10,000 ₪ or 6 months.
 - `suggest_tracks` — a fixed and a prime track priced from the published average bank rate, and a

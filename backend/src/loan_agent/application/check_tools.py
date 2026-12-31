@@ -131,6 +131,7 @@ from loan_agent.ports.engine import (
     EngineError,
     LoanEngine,
     MarketPoint,
+    PaymentsAhead,
     ProposedTerm,
     ScenarioFigures,
     Simulation,
@@ -3112,7 +3113,7 @@ class CheckTools(OfferTools):
         already fell due or that is past the loan's end, and once the rate the engine starts
         from is no longer the one the loan was priced with."""
         today = self._deps.clock().date()
-        subject = await self._prime_subject(option_id, today)
+        subject = await self._priced_loan(_IF_PRIME_MOVES, "prime moving", option_id, today)
         (track,) = subject.tracks
         if track["rate_kind"] != "prime":
             raise ToolError(
@@ -3169,41 +3170,139 @@ class CheckTools(OfferTools):
             answer["balance"] = f"{shekels(balance)} ({shekels(balance_today)} on today's terms)"
         return summary(answer)
 
-    async def _prime_subject(self, option_id: str | None, today: date) -> "_PrimeSubject":
-        """The loan if_prime_moves prices: the confirmed taken loan for no option and for the
+    async def if_repaid_early(self, amount: str, option_id: str | None) -> str:
+        """A loan priced on a sum the person repays early, today. The loan is the option the
+        model names, or with no option the loan the person confirmed taking, or while they
+        confirmed none the check's one offer; with several offers and no option the refusal has
+        the model ask which. A taken loan repays the sum right after the payments that fell due
+        by today; an option not taken, before its first payment. Returns the balance before and
+        after the sum, and the payments still ahead three ways: as they are, at a lower payment
+        over the same months, and over fewer months at a payment no higher than today's, each
+        with its interest. Before any fee the lender charges for the repayment. Refused for a
+        loan of several tracks or with a balloon, for a sum that leaves no balance, for a loan
+        whose payments all fell due, and once the rate the engine prices with is no longer the
+        one the loan was priced with."""
+        today = self._deps.clock().date()
+        if option_id is None and not await self._has_confirmed_taken():
+            option_id = await self._only_offer(_IF_REPAID_EARLY)
+        subject = await self._priced_loan(_IF_REPAID_EARLY, "an early repayment", option_id, today)
+        (track,) = subject.tracks
+        term = cast(int, track["term_months"])
+        paid = 0 if subject.start_assumed else payments_made(subject.started_on, today, term)
+        if paid == term:
+            raise ToolError(
+                f"{_IF_REPAID_EARLY}: every payment of the loan already fell due, so nothing "
+                "is left to repay; tell the person so in one sentence"
+            )
+        sum_repaid = Decimal(amount)
+        try:
+            repaid = await self._deps.engine.simulate_early_repayment(track, paid, sum_repaid)
+        except EngineError as error:
+            raise ToolError(
+                f"amount: the engine refused it: {error}. Tell the person so in one sentence"
+            ) from None
+        if repaid.rate_today != Decimal(subject.rows[0]["annual_rate"]):
+            raise subject.rates_moved
+        cost = "interest and linkage" if track["cpi_linked"] else "interest"
+        unchanged, lower, shorter = repaid.unchanged, repaid.lower_payment, repaid.shorter_term
+
+        def ahead(outcome: PaymentsAhead) -> str:
+            return (
+                f"{outcome.term_months} payments from {shekels(outcome.payment)} a month, "
+                f"{cost} still ahead {shekels(outcome.interest)}"
+            )
+
+        def saved(outcome: PaymentsAhead) -> str:
+            return f"{shekels(unchanged.interest - outcome.interest)} of {cost} saved"
+
+        answer: dict[str, object] = {}
+        if subject.start_assumed:
+            answer["loan"] = (
+                f"option {option_id}, not taken: the sum is priced as repaid before its first "
+                "payment, which is a loan smaller by the sum; say so"
+            )
+        else:
+            answer["payments_made"] = f"{paid} of {term}"
+        answer |= {
+            "balance": (
+                f"{shekels(repaid.balance)} before the repayment, "
+                f"{shekels(repaid.balance - sum_repaid)} after it"
+            ),
+            "with_no_repayment": ahead(unchanged),
+            "lower_payment": (
+                f"{ahead(lower)} ({shekels(unchanged.payment - lower.payment)} less a month, "
+                f"{saved(lower)})"
+            ),
+            "shorter_term": (
+                f"{ahead(shorter)} ({unchanged.term_months - shorter.term_months} payments "
+                f"fewer, {saved(shorter)})"
+            ),
+            "fee": "the figures are before any early repayment fee the lender charges; say so",
+        }
+        if subject.start_assumed:
+            answer["then"] = (
+                "end by saying these are an offer's figures, and that once the person reports "
+                "the loan as taken, the same question is answered from its balance and dates"
+            )
+        return summary(answer)
+
+    async def _has_confirmed_taken(self) -> bool:
+        taken = await self._deps.taken.of_check(self._check_id)
+        return taken is not None and taken.confirmed
+
+    async def _only_offer(self, tool: str) -> str:
+        """The id of the check's one real offer; a refusal for tool that lists the offers when
+        it holds several, and one that says so when it holds none."""
+        offers = [option for option in await self._options() if option.source == "offer"]
+        if len(offers) == 1:
+            return offers[0].id
+        if not offers:
+            raise ToolError(
+                f"{tool}: the check holds no taken loan and no offer to price; tell the person "
+                "so in one sentence. To price an example, pass its option_id"
+            )
+        raise ToolError(
+            f"{tool}: the check holds no taken loan and several offers, so ask the person "
+            f"which offer they mean, with ask and one choice per offer, then call again with "
+            f"its option_id. The offers: {option_names(offers)}"
+        )
+
+    async def _priced_loan(
+        self, tool: str, what: str, option_id: str | None, today: date
+    ) -> "_PricedLoan":
+        """The loan tool prices on what: the confirmed taken loan for no option and for the
         option it was taken on, any other option as first paid a month from today."""
         taken = await self._deps.taken.of_check(self._check_id)
         confirmed = taken is not None and taken.started_on is not None
         if option_id is None or (confirmed and cast(TakenLoan, taken).offer_id == option_id):
-            taken, started_on = await self._confirmed_taken(_IF_PRIME_MOVES)
-            cannot = "the loan cannot be priced on prime moving"
-            (base,) = (await self._taken_simulation(taken, _IF_PRIME_MOVES, cannot))["tracks"]
-            return _PrimeSubject(
+            taken, started_on = await self._confirmed_taken(tool)
+            cannot = f"the loan cannot be priced on {what}"
+            (base,) = (await self._taken_simulation(taken, tool, cannot))["tracks"]
+            return _PricedLoan(
                 loan=taken.loan,
                 started_on=started_on,
                 start_assumed=False,
                 total_paid=taken.summary.total_paid,
                 rows=base["schedule"],
-                rates_moved=_rates_moved(_IF_PRIME_MOVES, cannot),
+                rates_moved=_rates_moved(tool, cannot),
             )
         option = await self._option("option_id", option_id)
         if len(cast(list[object], option.loan["tracks"])) != 1:
             raise ToolError(
-                f"{_IF_PRIME_MOVES}: option {option_id!r} has several tracks, and prime moving "
-                "on dated months is priced for a loan of one track; tell the person so in one "
-                "sentence"
+                f"{tool}: option {option_id!r} has several tracks, and {what} is priced for a "
+                "loan of one track; tell the person so in one sentence"
             )
         (base,) = (await self._saved_simulation(option.id))["tracks"]
-        return _PrimeSubject(
+        return _PricedLoan(
             loan=option.loan,
             started_on=_a_month_after(today),
             start_assumed=True,
             total_paid=option.summary.total_paid,
             rows=base["schedule"],
             rates_moved=ToolError(
-                f"{_IF_PRIME_MOVES}: the rates option {option_id!r} was priced with have moved "
-                "since it was saved, so it cannot be priced on prime moving; tell the person so "
-                "in one sentence"
+                f"{tool}: the rates option {option_id!r} was priced with have moved since it "
+                f"was saved, so it cannot be priced on {what}; tell the person so in one "
+                "sentence"
             ),
         )
 
@@ -3217,7 +3316,7 @@ class CheckTools(OfferTools):
                 "they took one of the offers, call report_taken"
                 + (
                     "; to price an offer they have not taken, pass its option_id"
-                    if tool == _IF_PRIME_MOVES
+                    if tool in (_IF_PRIME_MOVES, _IF_REPAID_EARLY)
                     else ""
                 )
             )
@@ -3628,11 +3727,13 @@ def _day_ahead(as_of: str, today: date) -> date:
 
 
 _IF_PRIME_MOVES: Final = "if_prime_moves"
+_IF_REPAID_EARLY: Final = "if_repaid_early"
 
 
 @dataclass(frozen=True)
-class _PrimeSubject:
-    """The loan if_prime_moves prices, with what its figures on today's terms are read from."""
+class _PricedLoan:
+    """The loan if_prime_moves or if_repaid_early prices, with what its figures on today's
+    terms are read from."""
 
     loan: Mapping[str, object]
     started_on: date
