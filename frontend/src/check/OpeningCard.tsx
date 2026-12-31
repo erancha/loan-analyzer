@@ -22,6 +22,7 @@ import {
   ROLLING_TYPE,
   ROLLING_VALUE_REFUSED,
 } from './copy.ts'
+import { WordsHint } from './AskHint.tsx'
 import { GroupedAmountInput } from './GroupedAmountInput.tsx'
 import { ApiException } from '../api/client.ts'
 import { isRefusal } from './rejection.ts'
@@ -200,7 +201,17 @@ export function OpeningCard({
 
       <div className="opening-panel">
         <fieldset className="opening-row">
-          <legend>{OPENING_TYPE_LABEL}</legend>
+          <legend>
+            <WordsHint
+              text={OPENING_TYPE_CHOICES.map((choice) => (
+                <span key={choice} className="opening-types-hint">
+                  <strong>{choice}</strong>: {OPENING_TYPE_HINTS[choice]}
+                </span>
+              ))}
+            >
+              {OPENING_TYPE_LABEL}
+            </WordsHint>
+          </legend>
           <span className="opening-choices">
             {OPENING_TYPE_CHOICES.map((choice) => (
               <label key={choice} className="opening-choice" title={OPENING_TYPE_HINTS[choice]}>

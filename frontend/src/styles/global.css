@@ -415,6 +415,20 @@ fieldset.field.changed {
   padding: 0;
 }
 
+/* The type label's tooltip opens under the row of types, as wide as the row, with a line per
+   type. */
+.opening-card fieldset.opening-row {
+  position: relative;
+}
+
+.opening-types-hint {
+  display: block;
+}
+
+.opening-types-hint + .opening-types-hint {
+  margin-top: 4px;
+}
+
 .opening-choices {
   display: flex;
   gap: 6px;
@@ -1155,6 +1169,8 @@ textarea::placeholder {
   display: flex;
   flex-wrap: wrap;
   gap: 0.24rem;
+  /* Sets the chips apart from the conversation's last message. */
+  margin-top: 1rem;
   font-size: 0.68rem;
 }
 

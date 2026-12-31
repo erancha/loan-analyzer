@@ -398,7 +398,10 @@ has read it. The card has one panel per thing the person gives. The first, "סו
 the type of loan, one tap between רגילה (whose hover tooltip says it is one loan for any goal),
 מתגלגלת (a car replaced every few years, financed by a regular loan and a balloon the car's sale
 repays) and משכנתא (whose hover tooltip offers planning a new mortgage or checking the tracks of one
-already held). For a regular loan two more panels, with המשך under them, show once the type is
+already held). The panel's label carries a dotted line and a tooltip that lists the three types,
+each with its name in bold before its own hint (`OPENING_TYPE_HINTS` of `check/copy.ts`), which a
+tap opens on a touch screen, where a type's own hover tooltip never shows. For a regular loan two
+more panels, with המשך under them, show once the type is
 chosen and stay. One asks for the amount in one box, "סכום ההלוואה". The other, "מטרה (לא חובה)",
 takes the loan's goal: up to 12 characters that only name the check in the checks list, with a count
 of the characters typed, and it may stay empty. Each type is a button as wide as its share of the

@@ -14,6 +14,7 @@ import {
   OPENING_TITLE,
   OPENING_EXPLANATION,
   OPENING_TYPE_CHOICES,
+  OPENING_TYPE_HINTS,
   ROLLING_LABELS,
   ROLLING_LIMITS,
   ROLLING_NOT_BUILT,
@@ -61,6 +62,20 @@ test('only the first check card explains what it settles and what comes next', (
   expect(screen.queryByText(OPENING_EXPLANATION)).not.toBeInTheDocument()
 })
 
+test("the type label's tooltip explains every type by its own hint", async () => {
+  card()
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  await userEvent.click(screen.getByRole('button', { name: OPENING_TYPE_LABEL }))
+
+  expect(
+    [...screen.getByRole('tooltip').children].map((line) => line.textContent),
+  ).toEqual(OPENING_TYPE_CHOICES.map((choice) => `${choice}: ${OPENING_TYPE_HINTS[choice]}`))
+  expect(
+    [...screen.getByRole('tooltip').querySelectorAll('strong')].map((name) => name.textContent),
+  ).toEqual(OPENING_TYPE_CHOICES)
+})
+
 test('the card opens on its loan types; a type shows the amount panel for good', async () => {
   card()
   expect(screen.getByText(OPENING_TITLE)).toBeTruthy()
@@ -106,7 +121,10 @@ test('the mortgage type asks for no amount and no goal, and makes a folder', asy
   await userEvent.click(type('משכנתא'))
   expect(type('רגילה')).not.toBeChecked()
   expect(screen.queryByRole('textbox')).toBeNull()
-  expect(screen.getAllByRole('button')).toHaveLength(1)
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    OPENING_TYPE_LABEL,
+    CONTINUE,
+  ])
   await userEvent.click(proceed())
   expect(onFolder).toHaveBeenCalledExactlyOnceWith()
   expect(onSubmit).not.toHaveBeenCalled()
