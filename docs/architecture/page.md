@@ -1003,21 +1003,23 @@ last words, "דוח לדוגמא", download the sample payoff statement among th
 statement is, the agent shows it with no model call ([agent](agent.md)). The first link, "לתכנן
 חדשה", opens and closes a form in the note (`MortgagePlanForm`) of three steps: the mortgage's
 amount and the largest part of it at a prime rate (a percent up to 66.66, starting at 33.33); either
-the largest monthly payment or the number of months; and a bank's offer. A step's "המשך", or Enter,
-checks it and folds it into one line of its figures with a chevron, which opens it again; "המשך"
-then returns to the step the person was at, and the plan button shows only with the last step open.
-The form is built from the term card's rows and its choice of what to calculate by (`CalculateBy`,
-which both render), under the term form's classes. The last step's panel, opened by the tick "יש לי
-הצעה מבנק", takes a bank's offer: the bank's name and a rate per track, the prime one as a margin
-typed with either minus sign. Its boxes open empty, a rate's box with its market average of the
-account data (`mortgage_plan_rates`) as a faint placeholder, and while it is open the button reads
-"שמירה" and waits for every box. A box outside the engine's range or with more than two decimals
-shows one line and sends nothing; closed, a line says the tracks are priced at the averages. It
-sends `POST /api/checks/{check_id}/mortgage-plan`, with `offer` when the panel is open. When no term
-keeps the first payment within the ceiling, the plan runs the longest term and the conversation says
-so, with that payment. A plan the server refuses shows one line in the form, that every track needs
-1,000 ₪ at least; the server's own reason goes to the console. The agent loads the plan's tracks
-with no model call ([agent](agent.md)).
+the largest monthly payment or the number of months; and a bank's offer. The share has one line
+under its box, "עד 66.66%: לפי בנק ישראל, לפחות שליש מהמשכנתא בריבית קבועה.", which turns red while
+the box holds a share the server would refuse; the step waits for a share it takes. A step's "המשך",
+or Enter, checks it and folds it into one line of its figures with a chevron, which opens it again;
+"המשך" then returns to the step the person was at, and the plan button shows only with the last step
+open. The form is built from the term card's rows and its choice of what to calculate by
+(`CalculateBy`, which both render), under the term form's classes. The last step's panel, opened by
+the tick "יש לי הצעה מבנק", takes a bank's offer: the bank's name and a rate per track, the prime
+one as a margin typed with either minus sign. Its boxes open empty, a rate's box with its market
+average of the account data (`mortgage_plan_rates`) as a faint placeholder, and while it is open the
+button reads "שמירה" and waits for every box. A box outside the engine's range or with more than two
+decimals shows one line and sends nothing; closed, a line says the tracks are priced at the
+averages. It sends `POST /api/checks/{check_id}/mortgage-plan`, with `offer` when the panel is open.
+When no term keeps the first payment within the ceiling, the plan runs the longest term and the
+conversation says so, with that payment. A plan the server refuses shows one line in the form, that
+every track needs 1,000 ₪ at least; the server's own reason goes to the console. The agent loads the
+plan's tracks with no model call ([agent](agent.md)).
 
 An empty folder's chat box also takes the bank's payoff statement as a PDF. A paperclip at the start
 of the box's row of buttons opens the file picker; the chosen file shows above the box with its name

@@ -763,8 +763,6 @@ export const MORTGAGE_PLAN_FORM = {
   amount: 'סכום המשכנתא',
   primeShare: 'חלק מרבי בפריים',
   primeShareHint: `עד ${MAX_PRIME_SHARE}%: לפי בנק ישראל, לפחות שליש מהמשכנתא בריבית קבועה.`,
-  primeShareInvalid:
-    `אפשר להקליד אחוז בין 0 ל-${MAX_PRIME_SHARE}, ` + 'עם שתי ספרות לכל היותר אחרי הנקודה',
   refused: 'אי אפשר לתכנן משכנתא מהנתונים האלה: כל מסלול בה צריך להיות של 1,000 ₪ לפחות',
   submit: 'תכנון',
   /** The line a finished step folds into, its figures grouped as typed. */

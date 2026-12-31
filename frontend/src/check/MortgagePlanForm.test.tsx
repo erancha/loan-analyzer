@@ -125,24 +125,37 @@ test('a term in months folds into its own line', async () => {
   expect(screen.getByRole('button', { name: '240 חודשים' })).toBeInTheDocument()
 })
 
-test.each(['66.67', '33.333', '-1', '', 'שליש'])(
-  'a prime share of "%s" is refused and the step stays open',
+const shareHint = () => screen.getByText(MORTGAGE_PLAN_FORM.primeShareHint)
+
+test.each(['66.67', '33.333', '-1', 'שליש'])(
+  'a prime share of "%s" turns the hint red and holds the step, with no other message',
   async (share) => {
     const onSubmit = show()
     await userEvent.type(amountBox(), '900000')
     await userEvent.clear(shareBox())
-    if (share !== '') await userEvent.type(shareBox(), share)
+    await userEvent.type(shareBox(), share)
 
-    await userEvent.click(next())
-
-    expect(screen.getByText(MORTGAGE_PLAN_FORM.primeShareInvalid)).toBeInTheDocument()
-    expect(amountBox()).toBeInTheDocument()
+    expect(shareHint()).toHaveClass('refused')
+    expect(next()).toBeDisabled()
+    expect(document.querySelector('.field-error')).toBeNull()
     expect(onSubmit).not.toHaveBeenCalled()
   },
 )
 
+test('an empty prime share holds the step with the hint as it is', async () => {
+  show()
+  await userEvent.type(amountBox(), '900000')
+  await userEvent.clear(shareBox())
+
+  expect(shareHint()).not.toHaveClass('refused')
+  expect(next()).toBeDisabled()
+})
+
 test('the largest prime share the Bank of Israel allows is sent', async () => {
   const onSubmit = show()
+  await userEvent.clear(shareBox())
+  await userEvent.type(shareBox(), '66.66')
+  expect(shareHint()).not.toHaveClass('refused')
   await stepOne('900000', '66.66')
   await chooseTerm('240')
   await userEvent.click(next())

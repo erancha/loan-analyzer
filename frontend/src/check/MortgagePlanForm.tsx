@@ -119,18 +119,18 @@ export function MortgagePlanForm({ hidden, live, averages, onSubmit }: Props) {
   const [reached, setReached] = useState<Step>(1)
   const amount = typedAmount(amountText)
   const amountValid = amount !== null && inLoanRange(amount)
+  const share = typedShare(shareText)
+  // A typed share the server would refuse, which the hint under its box turns red for.
+  const shareRefused = shareText.trim() !== '' && share === null
   const disabled = busy || !live
   const ready: Record<Step, boolean> = {
-    1: amountValid,
+    1: amountValid && share !== null,
     2: byCeiling ? ceilingReady(ceilingText) : typedTerm(termText) !== null,
     3: true,
   }
 
   /** The open step's mistake, or null once it may fold. */
   function stepError(step: Step): string | null {
-    if (step === 1) {
-      return typedShare(shareText) === null ? MORTGAGE_PLAN_FORM.primeShareInvalid : null
-    }
     if (step === 2 && !byCeiling) {
       const months = typedTerm(termText)
       if (months === null || months < TERMS.min || months > TERMS.max) return termOutOfRange(TERMS)
@@ -163,8 +163,7 @@ export function MortgagePlanForm({ hidden, live, averages, onSubmit }: Props) {
   /** The plan the form holds, or the text of what is wrong with it. */
   function built(): MortgagePlan | string {
     if (amount === null) throw new Error('the button is enabled only once an amount is given')
-    const share = typedShare(shareText)
-    if (share === null) return MORTGAGE_PLAN_FORM.primeShareInvalid
+    if (share === null) throw new Error('the first step folds only once a share is given')
     let offered: { offer?: MortgageOffer } = {}
     if (offerOpen) {
       const offer = builtOffer(offerText)
@@ -276,7 +275,7 @@ export function MortgagePlanForm({ hidden, live, averages, onSubmit }: Props) {
             <span className="unit">%</span>
           </span>
         </div>
-        <p id={shareHintId} className="opening-hint">
+        <p id={shareHintId} className={shareRefused ? 'opening-hint refused' : 'opening-hint'}>
           {MORTGAGE_PLAN_FORM.primeShareHint}
         </p>
       </div>

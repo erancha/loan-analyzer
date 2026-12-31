@@ -488,6 +488,11 @@ fieldset.field.changed {
   font-size: 0.85rem;
 }
 
+/* A hint whose box holds a value it rules out. */
+.opening-hint.refused {
+  color: var(--red);
+}
+
 .opening-chat-link {
   color: var(--accent);
   text-decoration: underline;
