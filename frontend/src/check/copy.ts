@@ -459,12 +459,12 @@ export const TAKEN_BACK = 'ההלוואה סומנה כלא נלקחה. הבדי
 
 /** The recommendation card of a check whose person confirmed the loan they took. */
 export const TAKEN_TITLE = 'ההלוואה שלי'
-export const CHIP_TAKEN = 'נלקחה'
-export const CHIP_TAKEN_LISTED = 'הלוואה נלקחה'
-/** In the checks list, once every payment of the taken loan fell due. */
-export const CHIP_ENDED_LISTED = 'הלוואה הסתיימה'
+/** The mark of the loan the person took, wherever the page draws it. */
+export const CHIP_TAKEN = 'הלוואה נלקחה'
+/** The same mark once every payment of the taken loan fell due. */
+export const CHIP_ENDED = 'הלוואה הסתיימה'
 export const LABEL_NOT_CHOSEN = 'לא נבחרה'
-export const TAKEN_WITHDRAW = 'ביטול הסימון "נלקחה": חזרה להשוואה'
+export const TAKEN_WITHDRAW = `ביטול הסימון "${CHIP_TAKEN}": חזרה להשוואה`
 export const TAKEN_OTHERS_NOTE = 'ההצעות האחרות נשארות כפי שהיו, ואי אפשר עוד לבחור בהן:'
 export function takenDecision(
   amount: string,
@@ -1270,7 +1270,8 @@ function rollingRecommendedLine(
  * that it names an example, which the person did not bring. A rolling check's step names the part
  * that has no offer, after the step of an offer that waits on its lender. A status shown under
  * the check's thumbnail leaves the loan and its months to it (namesLoan false), and its first line
- * says only what the check still lacks or which offers it holds.
+ * says only what the check still lacks or which offers it holds. A check whose person confirmed
+ * the loan they took compares no more, so its status is that loan's two lines and nothing else.
  */
 export function statusLines(
   status: CheckStatus,
@@ -1283,7 +1284,9 @@ export function statusLines(
   mortgage: boolean,
   loadedTrack: boolean,
   namesLoan: boolean,
+  taken: { decision: string; standing: string } | null,
 ): string[] {
+  if (taken !== null) return [taken.decision, taken.standing]
   const { rolling } = status
   const noun = rolling === null ? loanNoun(mortgage) : ROLLING_LOAN
   const loan = `הבדיקה הנוכחית היא של ${noun} בסך ${formatShekels(status.loan_amount)}`

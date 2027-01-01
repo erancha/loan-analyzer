@@ -314,7 +314,7 @@ function TakenView({
       <OptionCardView
         option={taken.option}
         onAskMethods={onAskMethods}
-        standing={{ taken: { differs: taken.differs, onWithdraw } }}
+        standing={{ taken: { differs: taken.differs, ended: taken.ended, onWithdraw } }}
       />
       {taken.notChosen.length > 0 && <p className="awaiting-note">{TAKEN_OTHERS_NOTE}</p>}
       {taken.notChosen.map((option) => (

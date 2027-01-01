@@ -89,6 +89,7 @@ from loan_agent.application.loaded_tracks import DEFAULT_LENDER, MAX_TRACKS
 from loan_agent.domain.errors import (
     AwaitingOfferNotFoundError,
     NoTakenLoanError,
+    TakenLoanEndedError,
 )
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
@@ -6435,6 +6436,19 @@ async def test_a_check_with_a_taken_loan_refuses_changes_and_recommends_no_more(
     await world.tools.set_ceiling("500")
     assert not await world.tools.recommendation_due()
     assert len(await world.options.list(CHECK)) == 2
+
+
+async def test_a_loan_whose_payments_all_fell_due_stays_reported(world: World) -> None:
+    await two_offer_tracks(world)
+    await world.tools.report_taken("option-1", {}, None)
+    taken = await confirm_taken(world, NOW.date() - timedelta(days=366 * 30))
+    assert taken.standing(NOW.date()).months_left == 0
+
+    with pytest.raises(TakenLoanEndedError):
+        await world.tools.withdraw_taken()
+
+    assert await world.tools._deps.taken.of_check(CHECK) is not None
+    assert world.events_of(TAKEN_WITHDRAWN) == []
 
 
 async def test_a_report_taken_back_lets_the_check_compare_again(world: World) -> None:

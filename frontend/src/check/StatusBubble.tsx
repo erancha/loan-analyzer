@@ -1,9 +1,10 @@
 import type { BorrowingSummary } from '../api/kinds.ts'
 import { BubbleFoot } from './BubbleFoot.tsx'
-import { optionName, paymentOf } from './card.ts'
+import { optionName, paymentOf, takenLines } from './card.ts'
 import { CheckThumb } from './CheckThumb.tsx'
 import { TAKEN_ASK_CHIP, TO_CARD_PANE, statusLines } from './copy.ts'
 import type { CheckStatus } from './events.ts'
+import { TakenChip } from './OptionCardView.tsx'
 
 interface Props {
   status: CheckStatus
@@ -34,7 +35,8 @@ interface Props {
  * it, as an assistant bubble with the lines statusLines words, after the check's thumbnail when
  * the status has one. Under the bubble, a status of a check that had a recommendation leads to
  * the recommendation card, while the check still has one, on the line that says when the status
- * was shown. A status that asks whether the loan was taken ends with the chip that asks it.
+ * was shown. A status that asks whether the loan was taken ends with the chip that asks it, and
+ * a status of a check whose person confirmed the loan they took opens with that loan's mark.
  */
 export function StatusBubble({
   status,
@@ -50,6 +52,7 @@ export function StatusBubble({
 }: Props) {
   const { recommended, rolling } = status
   const recommends = recommended !== null || (rolling !== null && rolling.recommended !== null)
+  const taken = status.taken === null ? null : takenLines(status.taken, new Date())
   const lines = statusLines(
     status,
     recommended === null
@@ -61,12 +64,18 @@ export function StatusBubble({
     mortgage,
     loadedTrack,
     listed === null,
+    taken,
   )
   return (
     <>
       <div className="bubble bubble-assistant status">
         {title !== null && <p>{title}</p>}
         {listed !== null && <CheckThumb check={listed} onShowList={onShowListPane} />}
+        {taken !== null && (
+          <p>
+            <TakenChip ended={taken.ended} />
+          </p>
+        )}
         {lines.map((line) => (
           <p key={line}>{line}</p>
         ))}

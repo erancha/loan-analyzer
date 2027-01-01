@@ -88,7 +88,7 @@ import {
   termText,
   untilChangeLine,
 } from './copy.ts'
-import { lastPaymentOn, standingOf } from './taken.ts'
+import { lastPaymentOn, loanEnded, standingOf } from './taken.ts'
 import { isMortgage, lenderGap, loanAskedOf, storedOption, type CheckState } from './events.ts'
 import { awaitingPart, isInterestOnly, PARTS, partOf } from './part.ts'
 import { rateLevel, type RateLevel } from './rateLevel.ts'
@@ -189,6 +189,8 @@ export interface TakenCard {
   option: OptionCard
   /** What the offer stated, when the loan was approved on other terms; null otherwise. */
   differs: string | null
+  /** Whether every payment of the loan fell due. */
+  ended: boolean
   notChosen: OptionCard[]
 }
 
@@ -572,13 +574,16 @@ export function comparesOptions(state: CheckState): boolean {
   return namedIds.length + otherOptionsOf(state, namedIds).length > 1
 }
 
-function takenCard(state: CheckState, taken: TakenConfirmed, today: Date): TakenCard {
+/** The loan the person took in words, on a day: what was borrowed, from whom and for how long,
+ * where it stands, and whether every payment fell due. */
+export function takenLines(
+  taken: TakenConfirmed,
+  today: Date,
+): Pick<TakenCard, 'decision' | 'standing' | 'ended'> {
   const approved = taken.loan
   const track = approved.loan.tracks[0]
   if (approved.lender === null) throw new Error('a taken loan names its lender')
   const standing = standingOf(taken, today)
-  const offer = storedOption(state, taken.offer_id)
-  const others = otherOptionsOf(state, [taken.offer_id])
   return {
     decision: takenDecision(
       formatShekels(decimalText(track.principal)),
@@ -593,6 +598,16 @@ function takenCard(state: CheckState, taken: TakenConfirmed, today: Date): Taken
       standing.nextPaymentOn === null ? null : formatDate(standing.nextPaymentOn),
       track.rate_kind === 'prime' || track.cpi_linked,
     ),
+    ended: loanEnded(standing.monthsLeft),
+  }
+}
+
+function takenCard(state: CheckState, taken: TakenConfirmed, today: Date): TakenCard {
+  const approved = taken.loan
+  const offer = storedOption(state, taken.offer_id)
+  const others = otherOptionsOf(state, [taken.offer_id])
+  return {
+    ...takenLines(taken, today),
     option: { ...pricedCard(approved, null, true, null), totalRange: null },
     differs: taken.differs
       ? takenDiffers(

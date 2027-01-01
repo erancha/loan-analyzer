@@ -8,12 +8,11 @@ import type {
   TrackCheckSummary,
 } from '../api/types.ts'
 import {
-  CHIP_ENDED_LISTED,
   CHIP_EXAMPLE,
-  CHIP_TAKEN_LISTED,
   listedTitle,
 } from '../check/copy.ts'
 import { TakenChip } from '../check/OptionCardView.tsx'
+import { loanEnded } from '../check/taken.ts'
 import { withValues } from '../check/emphasis.tsx'
 import {
   ARCHIVED,
@@ -95,7 +94,7 @@ function holdsWork(check: CheckSummary): boolean {
 
 /** Whether the check holds a loan its person took whose every payment fell due. */
 function takenEnded(check: NewCheckSummary | BorrowingSummary): boolean {
-  return check.kind === 'loan' && check.taken !== null && takenMonthsLeft(check.taken) === 0
+  return check.kind === 'loan' && check.taken !== null && loanEnded(takenMonthsLeft(check.taken))
 }
 
 /** A live check with no work and no finances: it shows the opening card and holds nothing. */
@@ -384,11 +383,7 @@ export function ChecksList({
     !check.archived && (
       <span id={id('chips')} className="check-chips">
         {check.kind === 'loan' && check.taken !== null ? (
-          takenEnded(check) ? (
-            <TakenChip text={CHIP_ENDED_LISTED} ended />
-          ) : (
-            <TakenChip text={CHIP_TAKEN_LISTED} />
-          )
+          <TakenChip ended={takenEnded(check)} />
         ) : check.kind !== 'rolling' && check.recommends_examples_only ? (
           <span className="chip chip-example">{CHIP_EXAMPLE}</span>
         ) : (

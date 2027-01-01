@@ -82,6 +82,14 @@ class PlanNeedsEmptyFolderError(Exception):
         self.check_id = check_id
 
 
+class TakenLoanEndedError(Exception):
+    """Every payment of the check's taken loan fell due, so its report stands."""
+
+    def __init__(self, check_id: str) -> None:
+        super().__init__(f"the taken loan of check {check_id!r} ended and stays reported")
+        self.check_id = check_id
+
+
 class FolderHoldsNoLoanError(Exception):
     """The check is a mortgage folder, which never holds a loan."""
 

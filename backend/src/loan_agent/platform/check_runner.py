@@ -890,7 +890,8 @@ class CheckRunner:
 
     async def withdraw_taken(self, user: User, check_id: str) -> None:
         """Takes back the check's report of a taken loan. Raises as save_finances does for an
-        unknown, archived or busy check, and NoTakenLoanError for a check that holds none."""
+        unknown, archived or busy check, NoTakenLoanError for a check that holds none, and
+        TakenLoanEndedError for a loan whose every payment fell due."""
         async with self._send_lock:
             await self._idle_open_check(user, check_id)
             await CheckTools(user.id, check_id, self._tool_deps).withdraw_taken()

@@ -125,6 +125,9 @@ export interface CheckStatus {
     | null
   /** What a rolling check still lacks and recommends, part by part; null for any other check. */
   rolling: RollingStatus | null
+  /** The loan the person confirmed taking, which the status then tells in place of the offers,
+   * the recommendation and the next step; null while the check holds none. */
+  taken: TakenConfirmed | null
 }
 
 export interface RollingStatus {
@@ -1376,6 +1379,7 @@ function statusOf(state: CheckState): CheckStatus {
             payment_after_grace: preferred.figures.payment_after_grace,
           },
     rolling: rollingStatusOf(state),
+    taken: state.taken,
   }
 }
 

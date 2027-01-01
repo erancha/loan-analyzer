@@ -696,10 +696,32 @@ describe('the loan the person took', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'ההלוואה שלי' })).toBeInTheDocument()
-    expect(screen.getByText('נלקחה').closest('.option')).toHaveClass('option-taken')
+    expect(screen.getByText('הלוואה נלקחה').closest('.option')).toHaveClass('option-taken')
     expect(screen.getByText(/אושרה בתנאים אחרים/)).toHaveClass('taken-differs')
     expect(screen.queryByRole('button', { name: 'סימון כהלוואה שנלקחה' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'ביטול הסימון "נלקחה": חזרה להשוואה' }))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'ביטול הסימון "הלוואה נלקחה": חזרה להשוואה' }),
+    )
     expect(onWithdraw).toHaveBeenCalledOnce()
+  })
+
+  test('a loan whose payments all fell due carries the ended mark and no way back', () => {
+    const model = buildCard(
+      [...offers, takenConfirmed(9, '2010-10-01', true)].reduce(reduce, initialState),
+    )
+    render(
+      <RecommendationCard
+        model={model}
+        onShowSchedule={null}
+        onAskMethods={null}
+        onWithdraw={vi.fn()}
+      />,
+    )
+
+    const mark = screen.getByText('הלוואה הסתיימה')
+    expect(mark).toHaveClass('chip-taken', 'chip-ended')
+    expect(mark.querySelectorAll('.icon')).toHaveLength(2)
+    expect(screen.queryByText('הלוואה נלקחה')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ביטול הסימון/ })).not.toBeInTheDocument()
   })
 })

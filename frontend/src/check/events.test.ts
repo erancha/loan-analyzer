@@ -1144,6 +1144,7 @@ const ROLLING_STATUS = {
   awaiting_offers: 0,
   recommended: null,
   rolling: { missing: ['balloon'], recommended: null },
+  taken: null,
 }
 
 test("a rolling check's status states what is borrowed in all, for the plan's months", () => {

@@ -875,6 +875,7 @@ export const statusPrime: CheckStatus = {
     first_payment: optionPrime36.data.figures.first_payment,
   },
   rolling: null,
+  taken: null,
 }
 
 export function statusShown(seq: number): EventOf<'status.shown'> {

@@ -7,7 +7,7 @@ import {
   monthsLeftText,
   termText,
 } from '../check/copy.ts'
-import { paymentsMade } from '../check/taken.ts'
+import { loanEnded, paymentsMade } from '../check/taken.ts'
 import {
   decimalText,
   formatAmount,
@@ -124,7 +124,7 @@ export function borrowingLines(check: BorrowingSummary): {
     case 'loan': {
       if (check.taken !== null) {
         const left = takenMonthsLeft(check.taken)
-        return { kind: null, term: left === 0 ? null : monthsLeftText(left) }
+        return { kind: null, term: loanEnded(left) ? null : monthsLeftText(left) }
       }
       return { kind: null, term: check.term_months === null ? null : termText(check.term_months) }
     }

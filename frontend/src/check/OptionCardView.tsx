@@ -7,6 +7,7 @@ import {
   CHIP_EQUAL,
   CHIP_EXAMPLE,
   CHIP_PIN,
+  CHIP_ENDED,
   CHIP_TAKEN,
   LABEL_NOT_CHOSEN,
   monthlyPayment,
@@ -103,19 +104,23 @@ interface Props {
    * null while the check takes no request. */
   onTake?: (() => void) | null
   /** How the card stands once the person confirmed the loan they took: the loan itself, with
-   * what its offer stated when it was approved on other terms and the request that takes the
-   * report back (null while the check takes no request), or an offer the person did not take. */
-  standing?: { taken: { differs: string | null; onWithdraw: (() => void) | null } } | 'not-chosen'
+   * what its offer stated when it was approved on other terms, whether every payment fell due,
+   * which leaves no way to take the report back, and the request that takes it back (null while
+   * the check takes no request), or an offer the person did not take. */
+  standing?:
+    | { taken: { differs: string | null; ended: boolean; onWithdraw: (() => void) | null } }
+    | 'not-chosen'
 }
 
-/** The solid purple chip that marks the loan the person took, on its card and in the checks
- * list, where a loan whose every payment fell due is dark gray with a second check mark. */
-export function TakenChip({ text, ended = false }: { text: string; ended?: boolean }) {
+/** The solid chip that marks the loan the person took, the same wherever the page draws it:
+ * purple with one check mark, and once every payment fell due (ended), dark gray with two and
+ * the words that say the loan ended. */
+export function TakenChip({ ended }: { ended: boolean }) {
   return (
     <span className={ended ? 'chip chip-taken chip-ended' : 'chip chip-taken'}>
       <Icon name="check" />
       {ended && <Icon name="check" />}
-      {text}
+      {ended ? CHIP_ENDED : CHIP_TAKEN}
     </span>
   )
 }
@@ -185,7 +190,7 @@ export function OptionCardView({
   return (
     <article id={optionCardId(option.id)} className={className}>
       {option.label !== null && <span className="option-label">{option.label}</span>}
-      {taken !== null && <TakenChip text={CHIP_TAKEN} />}
+      {taken !== null && <TakenChip ended={taken.ended} />}
       {standing === 'not-chosen' && <span className="option-label">{LABEL_NOT_CHOSEN}</span>}
       {option.isExample && <ExampleChip />}
       <p className="option-track">{trackLine(option, onAskMethods)}</p>
@@ -249,7 +254,7 @@ export function OptionCardView({
       {taken !== null && taken.differs !== null && (
         <p className="option-price taken-differs">{taken.differs}</p>
       )}
-      {taken !== null && (
+      {taken !== null && !taken.ended && (
         <p className="option-price">
           <button
             type="button"

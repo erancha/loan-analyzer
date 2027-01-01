@@ -91,6 +91,7 @@ from loan_agent.domain.errors import (
     FinancesError,
     LoanError,
     NoTakenLoanError,
+    TakenLoanEndedError,
 )
 from loan_agent.domain.models import (
     FIRST_PAYMENT_TARGET,
@@ -3343,9 +3344,14 @@ class CheckTools(OfferTools):
 
     async def withdraw_taken(self) -> None:
         """Takes back the check's report of a taken loan, confirmed or not, so the check compares
-        its offers again. Raises NoTakenLoanError when it holds none."""
-        if await self._deps.taken.of_check(self._check_id) is None:
+        its offers again. Raises NoTakenLoanError when it holds none, and TakenLoanEndedError
+        once every payment of a confirmed loan fell due: a loan that ran its whole term was
+        taken."""
+        taken = await self._deps.taken.of_check(self._check_id)
+        if taken is None:
             raise NoTakenLoanError(self._check_id)
+        if taken.confirmed and taken.standing(self._deps.clock().date()).months_left == 0:
+            raise TakenLoanEndedError(self._check_id)
         async with self._deps.transaction():
             await self._deps.taken.remove(self._check_id)
             await self._deps.sink.emit(self._check_id, TAKEN_WITHDRAWN, {})

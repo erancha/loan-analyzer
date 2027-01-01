@@ -49,6 +49,7 @@ from loan_agent.domain.errors import (
     PlanNeedsEmptyFolderError,
     StatementNeedsEmptyCheckError,
     StatementNotReadError,
+    TakenLoanEndedError,
     TrackChangesInFolderError,
     TurnConflictError,
     TurnLimitError,
@@ -474,7 +475,7 @@ async def send_taken(
 @router.delete("/{check_id}/taken", status_code=status.HTTP_204_NO_CONTENT)
 async def withdraw_taken(check_id: str, user: CurrentUser, runner: Runner) -> None:
     """Takes back the check's report of a taken loan, confirmed or awaiting confirmation, so
-    the check compares its offers again."""
+    the check compares its offers again; refused once every payment of the loan fell due."""
     await runner.withdraw_taken(user, check_id)
 
 
@@ -566,6 +567,7 @@ def register_error_handlers(app: FastAPI) -> None:
             | StatementNotReadError
             | FolderHoldsNoLoanError
             | NotOnRollingCheckError
+            | TakenLoanEndedError
             | TrackChangesInFolderError,
         )
         return JSONResponse(
@@ -618,6 +620,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(CheckNotRestorableError, conflict)
     app.add_exception_handler(CheckNotFreshError, conflict)
     app.add_exception_handler(FolderHoldsNoLoanError, conflict)
+    app.add_exception_handler(TakenLoanEndedError, conflict)
     app.add_exception_handler(NotOnRollingCheckError, conflict)
     app.add_exception_handler(TrackChangesInFolderError, conflict)
     app.add_exception_handler(PlanNeedsEmptyFolderError, conflict)

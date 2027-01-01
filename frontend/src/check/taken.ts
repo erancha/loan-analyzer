@@ -5,6 +5,7 @@
  *
  * - paymentsMade: the payments due by a day
  * - standingOf: the months left, the balance left and the day of the next payment
+ * - loanEnded: whether a count of months left means every payment fell due
  * - lastPaymentOn: the day of the loan's last payment
  * - isoDay: a moment's day on the device, as an ISO date
  * - localDay: an ISO date as that day on the device
@@ -71,6 +72,11 @@ function monthsAfter(start: Day, months: number): string {
 /** The day of the loan's last payment, as an ISO date. */
 export function lastPaymentOn(taken: TakenConfirmed): string {
   return monthsAfter(dayOf(taken.started_on), taken.loan.loan.tracks[0].term_months - 1)
+}
+
+/** Whether a taken loan with this many months left ended: every payment of it fell due. */
+export function loanEnded(monthsLeft: number): boolean {
+  return monthsLeft === 0
 }
 
 export interface TakenStanding {

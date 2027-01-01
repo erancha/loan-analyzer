@@ -216,7 +216,8 @@ that holds an option or an awaiting offer, reach the model, and only those count
   more than 92 days before it.
 - `DELETE /api/checks/{check_id}/taken` — takes back the check's report of a taken loan,
   confirmed or awaiting confirmation, so the check compares its offers again; it starts no turn.
-  404 when the check holds no report; 409 while a turn runs.
+  404 when the check holds no report; 409 while a turn runs, and once every payment of a
+  confirmed loan fell due.
 
 ### Event stream
 

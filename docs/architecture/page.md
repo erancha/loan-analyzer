@@ -220,25 +220,28 @@ simulation "like the last n years" uses it to point at the worst period's figure
 chat.
 
 A status (`check/StatusBubble.tsx`) is an entry of its own kind, placed by a `status.shown` event
-the agent stores when the person asks what to do now. The event holds no data: the page composes
-the status from the check's state at that point of its events (`statusOf` of `check/events.ts`) and
+the agent stores when the person asks what to do now. The event holds no data: the page composes the
+status from the check's state at that point of its events (`statusOf` of `check/events.ts`) and
 words it (`statusLines` of `check/copy.ts`): the loan with its term and its count of real offers,
 the recommended option as its card names it with the card's payment line (a grace option's later
-payment, then its grace payment in parentheses), once the check holds a real offer (before that
-the recommendation names an example), and one next step. A check with no term says so in place of
-its offers, and that it has no ceiling when it has none. The step is the term while the check has
-none, unless the person put the term card aside before setting a ceiling: no card then asks for a
-term, so the step is the ceiling, set with the "החזר חודשי" chip or in the chat. Then it is the
-offer that waits on its lender, and otherwise an offer to bring,
-worded as a condition ("לכשתהיה הצעה מגורם מממן…"), since the check cannot tell whether the person
-holds one; a track loaded in a mortgage folder is invited to bring none, so its status then names
-no step. Under a status of a check that had a recommendation, while the check still has one, the
-link "לכרטיס ההמלצה" switches to the "המלצה" pane; it shows only where there are tabs, since a wide
-screen shows the card beside the chat. A status asked for again with only the person's messages
-since the one before replaces it (`withoutSupersededStatuses`), so asking several times in a row
-leaves one status. A status has a light amber background, on return and when asked for alike,
-which sets the page's own report apart from the replies the model writes. Under it stands the
-time it came up: when the person asked, or when they opened the check on a return.
+payment, then its grace payment in parentheses), once the check holds a real offer (before that the
+recommendation names an example), and one next step. A check with no term says so in place of its
+offers, and that it has no ceiling when it has none. The step is the term while the check has none,
+unless the person put the term card aside before setting a ceiling: no card then asks for a term, so
+the step is the ceiling, set with the "החזר חודשי" chip or in the chat. Then it is the offer that
+waits on its lender, and otherwise an offer to bring, worded as a condition ("לכשתהיה הצעה מגורם
+מממן…"), since the check cannot tell whether the person holds one; a track loaded in a mortgage
+folder is invited to bring none, so its status then names no step. A check whose person confirmed
+the loan they took compares no more, so its status is that loan alone: the chip its card carries
+("הלוואה נלקחה", or "הלוואה הסתיימה" once every payment fell due) and the card's two opening lines
+(`takenLines` of `check/card.ts`), with no offers, no recommendation and no step. Under a status of
+a check that had a recommendation, while the check still has one, the link "לכרטיס ההמלצה" switches
+to the "המלצה" pane; it shows only where there are tabs, since a wide screen shows the card beside
+the chat. A status asked for again with only the person's messages since the one before replaces it
+(`withoutSupersededStatuses`), so asking several times in a row leaves one status. A status has a
+light amber background, on return and when asked for alike, which sets the page's own report apart
+from the replies the model writes. Under it stands the time it came up: when the person asked, or
+when they opened the check on a return.
 
 A check opened 6 hours or more after its latest stored event shows the same status, composed by
 the same function, under the line "איפה עצרנו:" (`returnStatus`). Nothing is stored and no model
@@ -840,12 +843,15 @@ to confirm; a person may also say it in their own words, with what the lender ap
 check's `taken.confirmed` stands (`taken` of the state), `takenCard` of `check/card.ts` builds the
 card in place of the comparison: under "ההלוואה שלי", the amount, the lender, the day the loan
 started and its last month, then the balance today, the months left and the day of the next payment,
-counted on the device's day (`check/taken.ts`); the loan's card in a green frame under a solid green
-chip with a check mark, "נלקחה", with an amber line of what the offer stated when the approval
-differed, and the link "ביטול הסימון "נלקחה": חזרה להשוואה"; and every other offer dimmed under "לא
-נבחרה", after a note that they stay as they were and can no longer be taken. The comparison's fold
-stays under them, with each offer's total and its link to the repayment schedule. The chips that
-would change the comparison (the terms, a new offer, the ceiling) are not offered then.
+counted on the device's day (`check/taken.ts`); the loan's card in a green frame under the chip the
+checks list shows for it, the solid purple "הלוואה נלקחה" with a check mark, with an amber line of
+what the offer stated when the approval differed, and the link "ביטול הסימון "הלוואה נלקחה": חזרה
+להשוואה"; once every payment fell due, the chip is the dark gray "הלוואה הסתיימה" with two check
+marks, and the link is gone, since the agent no longer takes that report back; and every other offer
+dimmed under "לא נבחרה", after a note that they stay as they were and can no longer be taken. The
+comparison's fold stays under them, with each offer's total and its link to the repayment schedule.
+The chips that would change the comparison (the terms, a new offer, the ceiling) are not offered
+then.
 
 **The cap.** A line under the chat box shows the person's message status, which arrives with the
 signed-in person from `GET /api/auth/me` (`useSession`): "נותרו 14 מתוך 20 הודעות מבוססות AI עד
