@@ -59,6 +59,8 @@ import {
   skipLine,
   TERM_CARD_SKIP,
   STATEMENT_UPLOAD,
+  REGULAR_TYPE,
+  ROLLING_TYPE,
 } from './copy.ts'
 import { FinancesPanel, hasFinancialDetails } from './FinancesPanel.tsx'
 import { OpeningCard } from './OpeningCard.tsx'
@@ -167,6 +169,13 @@ function hasRecommendation(state: CheckState): boolean {
   return state.recommendation !== null || state.rollingRecommendation !== null
 }
 
+/** The type a new check opened from this one starts on: its own, but none from a mortgage check,
+ * where a person asking about another loan seldom means another folder. */
+function typeOf(state: CheckState): string | null {
+  if (state.folder || isMortgage(state)) return null
+  return state.rolling === null ? REGULAR_TYPE : ROLLING_TYPE
+}
+
 function cardPhrasesOf(state: CheckState): CardPhrase[] {
   if (state.rolling !== null) return rollingCardPhrases(recommendedOffers(state))
   return state.recommendation === null ? [] : cardPhrases(state.recommendation)
@@ -262,6 +271,10 @@ interface Props {
   onShowChat: () => void
   /** Shows the checks list's pane, on a screen that shows one pane at a time. */
   onShowList: () => void
+  /** Opens a new check that starts on this type of loan; null for no type. */
+  onNewCheck: (type: string | null) => void
+  /** The type this check's opening card starts on; null for none. */
+  openingType: string | null
   /** The person's standing against the message cap; null on a page with no cap. */
   messages: MessageStatus | null
   /** A send was accepted or refused over the cap, so the message status may have changed. */
@@ -315,6 +328,8 @@ export function CheckPage({
   onShowCard,
   onShowChat,
   onShowList,
+  onNewCheck,
+  openingType,
   messages,
   onMessagesChanged,
 }: Props) {
@@ -742,6 +757,7 @@ export function CheckPage({
             listed={withOffers(listed)}
             onShowCardPane={onShowCard}
             onShowListPane={onShowList}
+            onNewCheck={() => onNewCheck(typeOf(state))}
             onShowOption={(optionId) => {
               onShowCard()
               revealOption(optionId)
@@ -753,6 +769,7 @@ export function CheckPage({
                   onRolling={submitRolling}
                   onRollingChat={startRollingChat}
                   rollingChat={rollingChat}
+                  initialType={openingType}
                   turnRunning={state.turn === 'running'}
                   onFolder={openFolder}
                   explained={firstCheck}

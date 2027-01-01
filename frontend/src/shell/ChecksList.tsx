@@ -22,6 +22,7 @@ import {
   CANCEL_NEW_CHECK,
   FINANCES_LINK,
   MORTGAGES_ONLY,
+  MORTGAGES_ONLY_HINT,
   NEW_CHECK,
   OFFER_EVALUATED,
   RECOMMENDATION_READY,
@@ -583,7 +584,7 @@ export function ChecksList({
       <div className="checks-heading">
         <h2 className="panel-title">{CHECKS_HEADING}</h2>
         {canFilter && (
-          <label className="checks-mortgages">
+          <label className="checks-mortgages" title={MORTGAGES_ONLY_HINT}>
             {MORTGAGES_ONLY}
             <input
               type="checkbox"

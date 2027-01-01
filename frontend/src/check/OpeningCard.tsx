@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useId, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useState } from 'react'
 import { RollingPlanRefused } from '../api/checks.ts'
 import type { RollingAmounts } from '../api/types.ts'
 import { exceeds, subtractAmounts, typedAmount } from '../money.ts'
@@ -21,6 +21,7 @@ import {
   OPENING_TYPE_CHOICES,
   OPENING_TYPE_HINTS,
   OPENING_TYPE_LABEL,
+  REGULAR_TYPE,
   ROLLING_NOT_BUILT,
   ROLLING_TYPE,
   ROLLING_VALUE_REFUSED,
@@ -68,6 +69,8 @@ interface Props {
   onRollingChat: () => Promise<boolean>
   /** The chat is building a rolling plan, so the card opens on that type and offers it no more. */
   rollingChat: boolean
+  /** The type the card opens on, for a check opened from another of that type; null for none. */
+  initialType: string | null
   /** The chat beside the card is answering, and the server takes no other request until it ends. */
   turnRunning: boolean
   /**
@@ -86,7 +89,8 @@ interface Props {
  * amount (RollingPanel), and a preview of its two loans once the four are valid; the plan may be
  * built in the chat instead, and the card then stays above the conversation until it or the chat
  * settles what the check is. The panels under the type and the button show once a type is chosen,
- * and stay, since a chosen type can change but not be unset. The mortgage type has no panel under
+ * and stay, since a chosen type can change but not be unset. A check opened from a reply of
+ * another check starts on that check's type (initialType). The mortgage type has no panel under
  * it: its button makes the check a mortgage folder, where the person loads the mortgage they hold
  * from its payoff statement or plans a new one, and a held mortgage has no amount to ask for. For
  * the other two the button is enabled only while the figures are valid: one out of range is marked
@@ -99,12 +103,13 @@ export function OpeningCard({
   onRolling,
   onRollingChat,
   rollingChat,
+  initialType,
   turnRunning,
   onFolder,
   explained,
 }: Props) {
   const id = useId()
-  const [type, setType] = useState<string | null>(rollingChat ? ROLLING_TYPE : null)
+  const [type, setType] = useState<string | null>(rollingChat ? ROLLING_TYPE : initialType)
   const mortgage = type === MORTGAGE_PURPOSE
   const rolling = type === ROLLING_TYPE
   const [loanText, setLoanText] = useState('')
@@ -199,6 +204,10 @@ export function OpeningCard({
   }
 
   const loanId = `${id}-loan`
+  // A card that opens on the regular type is ready for its amount, so the box takes the cursor.
+  useEffect(() => {
+    if (initialType === REGULAR_TYPE) document.getElementById(loanId)?.focus()
+  }, [initialType, loanId])
   const goalId = `${id}-goal`
   const goalHintId = `${id}-goal-hint`
   return (

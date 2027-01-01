@@ -475,15 +475,14 @@ export function takenDecision(
 ): string {
   return `${amount} ${fromLender(lender)}, מ-${startedOn} ל-${termText(termMonths)} (עד ${lastMonth}).`
 }
-/** Where the taken loan stands today. A balance the prime rate or the index can still move is
- * stated on today's terms. */
+/** Where a taken loan with payments ahead stands today. A balance the prime rate or the index can
+ * still move is stated on today's terms. */
 export function takenStanding(
   balance: string,
   monthsLeft: number,
-  nextPaymentOn: string | null,
+  nextPaymentOn: string,
   moves: boolean,
 ): string {
-  if (nextPaymentOn === null) return 'כל ההחזרים שולמו.'
   const basis = moves ? 'יתרה בתנאי היום' : 'יתרה היום'
   return `${basis}: ${balance} · ${monthsLeftText(monthsLeft)} · ההחזר הבא ב-${nextPaymentOn}`
 }
@@ -1203,6 +1202,10 @@ export function rollingCardPhrases(
   ]
 }
 
+/** The words of a reply that open a new check; the agent's instructions tell the model to use
+ * them when a person asks about a loan apart from the check's. */
+export const NEW_CHECK_PHRASE = 'לפתוח בדיקה חדשה'
+
 /** Under a status of a check that has a recommendation: the way to the recommendation card. */
 export const TO_CARD_PANE = 'לכרטיס ההמלצה'
 /** The hint of the check's thumbnail in a status: where a click on it leads. */
@@ -1295,9 +1298,11 @@ export function statusLines(
   mortgage: boolean,
   loadedTrack: boolean,
   namesLoan: boolean,
-  taken: { decision: string; standing: string } | null,
+  taken: { decision: string; standing: string | null } | null,
 ): string[] {
-  if (taken !== null) return [taken.decision, taken.standing]
+  if (taken !== null) {
+    return taken.standing === null ? [taken.decision] : [taken.decision, taken.standing]
+  }
   const { rolling } = status
   const noun = rolling === null ? loanNoun(mortgage) : ROLLING_LOAN
   const loan = `הבדיקה הנוכחית היא של ${noun} בסך ${formatShekels(status.loan_amount)}`

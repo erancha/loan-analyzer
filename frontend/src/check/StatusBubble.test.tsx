@@ -33,15 +33,19 @@ test('a status of a taken loan tells the loan, not the comparison', () => {
 
   expect(screen.getByText('הלוואה נלקחה')).toHaveClass('chip-taken')
   expect(screen.getByText(decision)).toBeInTheDocument()
+  if (standing === null) throw new Error('a loan with payments ahead has a standing line')
   expect(screen.getByText(standing)).toBeInTheDocument()
   expect(screen.queryByText(/ההמלצה כרגע/)).not.toBeInTheDocument()
   expect(screen.queryByText(/לכשתהיה הצעה/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'לכרטיס ההמלצה' })).toBeNull()
 })
 
 test('a status of a loan whose payments all fell due carries the ended mark', () => {
-  takenStatus('2010-10-01')
+  const { decision, standing } = takenStatus('2010-10-01')
 
+  expect(standing).toBeNull()
+  expect(screen.getByText(decision)).toBeInTheDocument()
   expect(screen.getByText('הלוואה הסתיימה')).toHaveClass('chip-taken', 'chip-ended')
-  expect(screen.getByText('כל ההחזרים שולמו.')).toBeInTheDocument()
+  expect(document.querySelectorAll('.status > p')).toHaveLength(2)
   expect(screen.queryByText(/ההמלצה כרגע/)).not.toBeInTheDocument()
 })

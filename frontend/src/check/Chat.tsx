@@ -29,6 +29,7 @@ import {
   SHORTER_TERMS_CHIP,
   RETURN_STATUS_TITLE,
   takenAskDraft,
+  NEW_CHECK_PHRASE,
   TO_CARD,
   capNotice,
   cloneLine,
@@ -63,6 +64,7 @@ import type {
   ReadingsEntry,
   UnrecognizedEntry,
 } from './events.ts'
+import { NEW_CHECK } from '../shell/copy.ts'
 import { Icon } from '../shell/Icon.tsx'
 import { withValues } from './emphasis.tsx'
 import type { ReplyLink } from './emphasis.tsx'
@@ -212,6 +214,8 @@ interface Props {
   onShowListPane: () => void
   /** Shows the recommendation card with the card of the option a lender's chip names. */
   onShowOption: (optionId: string) => void
+  /** Opens a new check, as the checks list's plus icon does. */
+  onNewCheck: () => void
   /** The card a new check opens with; while it is given, the chat shows it alone, with no input
    * and no chips. */
   opening: ReactNode | null
@@ -372,6 +376,7 @@ export function Chat({
   onShowCardPane,
   onShowListPane,
   onShowOption,
+  onNewCheck,
 }: Props) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -665,6 +670,10 @@ export function Chat({
   }))
 
   const leadsIntoCard = (text: string) => cardLinks.some((link) => text.includes(link.phrase))
+  const replyLinks: ReplyLink[] = [
+    ...cardLinks,
+    { phrase: NEW_CHECK_PHRASE, title: NEW_CHECK, onOpen: onNewCheck },
+  ]
 
   function renderReadings(entry: ReadingsEntry) {
     const asked = loanAskedOf(entry.offer)
@@ -812,7 +821,7 @@ export function Chat({
               ? withValues(
                   withLastMonth(entry.text, today),
                   undefined,
-                  cardLinks,
+                  replyLinks,
                 )
               : spokenLine(entry.text, askedBefore(entries, index))}
             {!entry.complete && <span className="caret" aria-hidden="true" />}

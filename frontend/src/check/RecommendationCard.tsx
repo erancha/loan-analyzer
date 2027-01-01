@@ -309,7 +309,9 @@ function TakenView({
       <section className="decision">
         <h3 className="decision-title">{TAKEN_TITLE}</h3>
         <p>{withValues(taken.decision)}</p>
-        <p className="ceiling-line">{withValues(taken.standing)}</p>
+        {taken.standing !== null && (
+          <p className="ceiling-line">{withValues(taken.standing)}</p>
+        )}
       </section>
       <OptionCardView
         option={taken.option}

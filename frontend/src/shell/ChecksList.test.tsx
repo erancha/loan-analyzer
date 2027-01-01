@@ -102,7 +102,9 @@ test('a rolling check has its row beside a loan, a track and a folder', () => {
 
 test('a rolling check beside a folder alone is enough for the mortgages filter to show', () => {
   renderList([listedRolling('rolling', AT), listedFolder('folder', AT)])
-  expect(screen.getByRole('checkbox', { name: 'משכנתאות' })).toBeInTheDocument()
+  const filter = screen.getByRole('checkbox', { name: 'משכנתאות' })
+  expect(filter).toBeInTheDocument()
+  expect(filter.closest('label')).toHaveAttribute('title', 'הצגת המשכנתאות בלבד')
 })
 
 const RECOMMENDATION: RollingCheckSummary['recommendation'] = {

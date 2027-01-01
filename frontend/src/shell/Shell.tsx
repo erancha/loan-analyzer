@@ -121,6 +121,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   // creation the button started.
   const creating = useRef(false)
   const [createPending, setCreatePending] = useState(false)
+  // The type of loan the newest check was opened for, which its opening card starts on.
+  const [openingType, setOpeningType] = useState<{ id: string; type: string | null } | null>(null)
   // How many archive requests wait for their answer. A load answered meanwhile may still list such
   // a check as live, so it is dropped; the load after the answer lists what the server holds.
   const archiving = useRef(0)
@@ -191,7 +193,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   // The new check is listed and opened as soon as its creation answers, ahead of the list's next
   // load, whose answer then replaces it. A load sent before the creation would list the checks
   // without it, so its answer is dropped.
-  const createAndOpen = useCallback(() => {
+  const createAndOpen = useCallback((type: string | null = null) => {
     if (personHasFinances === null) throw new Error('a check is created once the list arrived')
     if (creating.current) return Promise.resolve()
     creating.current = true
@@ -203,6 +205,7 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
           if (listed === null) throw new Error('a check is created once the list arrived')
           return newestFirst([createdCheck(id, personHasFinances), ...listed])
         })
+        setOpeningType({ id, type })
         select(id, 'chat')
         return refresh()
       },
@@ -298,15 +301,16 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
   }
 
   // An unused check is already a new one, so it is opened instead of adding another.
-  async function create() {
+  async function create(type: string | null = null) {
     const unused = checks?.find(isUnused)
     if (unused !== undefined) {
+      setOpeningType({ id: unused.id, type })
       select(unused.id, 'chat')
       return
     }
     setCreatePending(true)
     try {
-      await createAndOpen()
+      await createAndOpen(type)
     } finally {
       setCreatePending(false)
     }
@@ -509,6 +513,8 @@ export function Shell({ user, onSignOut, onMessagesChanged }: Props) {
             onShowCard={() => setPane('card')}
             onShowChat={() => setPane('chat')}
             onShowList={() => setPane('side')}
+            onNewCheck={(type) => void create(type)}
+            openingType={openingType?.id === selected.id ? openingType.type : null}
             messages={user.messages}
             onMessagesChanged={onMessagesChanged}
           />

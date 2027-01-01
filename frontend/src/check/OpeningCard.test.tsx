@@ -31,6 +31,7 @@ function card(
   onRolling = vi.fn().mockResolvedValue(true),
   onRollingChat = vi.fn().mockResolvedValue(true),
   rollingChat = false,
+  initialType: string | null = null,
 ) {
   render(
     <OpeningCard
@@ -38,6 +39,7 @@ function card(
       onRolling={onRolling}
       onRollingChat={onRollingChat}
       rollingChat={rollingChat}
+      initialType={initialType}
       turnRunning={false}
       onFolder={onFolder}
       explained={explained}
@@ -643,4 +645,18 @@ test('a tick for one large amount does not carry to a larger one typed after it'
   await userEvent.type(loanBox(), '0')
   expect(goOn()).not.toBeChecked()
   expect(proceed()).toBeDisabled()
+})
+
+test('a card opened for a regular loan starts on that type, its amount box holding the cursor', () => {
+  card(undefined, undefined, undefined, undefined, undefined, false, 'רגילה')
+  expect(type('רגילה')).toBeChecked()
+  expect(loanBox()).toHaveFocus()
+})
+
+test('a card opened for a rolling loan starts on that type, which the person can still change', async () => {
+  card(undefined, undefined, undefined, undefined, undefined, false, 'מתגלגלת')
+  expect(type('מתגלגלת')).toBeChecked()
+  expect(rollingBox('price')).toBeInTheDocument()
+  await userEvent.click(type('רגילה'))
+  expect(loanBox()).toBeInTheDocument()
 })

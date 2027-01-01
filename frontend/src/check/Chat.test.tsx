@@ -104,6 +104,7 @@ const noQuestion = {
   onShowCardPane: vi.fn(),
   onShowListPane: vi.fn(),
   onShowOption: vi.fn(),
+  onNewCheck: vi.fn(),
 }
 
 interface Options {
@@ -1757,4 +1758,25 @@ test("a rolling check's replies lead from their words into the card", async () =
   await userEvent.click(screen.getByRole('button', { name: 'קרן ההשתלמות' }))
   await userEvent.click(screen.getByRole('button', { name: 'חברת מימון' }))
   expect(onShowOption.mock.calls).toEqual([['rolling-regular'], ['rolling-balloon']])
+})
+
+test("the words 'לפתוח בדיקה חדשה' in a reply open a new check", async () => {
+  const onNewCheck = vi.fn()
+  const text = 'כדי לבדוק הלוואה אחרת, אפשר לפתוח בדיקה חדשה.'
+  const props = { ...noQuestion, turn: 'idle' as const, failure: null, notice: null, onSend: vi.fn() }
+  render(
+    <Chat
+      {...props}
+      messages={[{ id: 'a1', role: 'assistant', text, complete: true }]}
+      onNewCheck={onNewCheck}
+    />,
+  )
+
+  await userEvent.click(screen.getByRole('button', { name: 'לפתוח בדיקה חדשה' }))
+
+  expect(onNewCheck).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: 'לפתוח בדיקה חדשה' })).toHaveAttribute(
+    'title',
+    'פתיחת בדיקה חדשה',
+  )
 })

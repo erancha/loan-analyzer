@@ -167,6 +167,7 @@ export const cancelFailed = (message: string) => `לא הצלחנו לבטל א�
 export const ARCHIVED_GROUP = (count: number) => `בדיקות בארכיון (${count})`
 /** The checkbox beside the list's heading that leaves only the mortgage checks in the list. */
 export const MORTGAGES_ONLY = 'משכנתאות'
+export const MORTGAGES_ONLY_HINT = 'הצגת המשכנתאות בלבד'
 export const archiveLabel = (title: string) => `העברה לארכיון: ${title}`
 export const restoreLabel = (title: string) => `שחזור מהארכיון: ${title}`
 export const archiveFailed = (message: string) => `לא הצלחנו להעביר את הבדיקה לארכיון: ${message}`

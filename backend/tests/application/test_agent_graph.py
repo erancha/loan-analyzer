@@ -896,7 +896,7 @@ def test_the_collecting_part_states_each_rule_of_its_answers(rule: str) -> None:
         ("loan", "נשמר עם prime_rate_today: לעולם אל תשאל על המרווח ואל תחשב אותו"),
         # The type of a balloon's or a grace offer's rate is one question, not three.
         ("loan", "'ריבית קבועה', 'פריים: זאת הריבית היום' ו-'פריים ועוד המספר הזה'"),
-        ("loan", '"זאת בדיקה של הלוואה רגילה; הלוואה מתגלגלת פותחים בבדיקה חדשה."'),
+        ("loan", '"זאת בדיקה של הלוואה רגילה; להלוואה מתגלגלת אפשר לפתוח בדיקה חדשה."'),
     ],
 )
 def test_a_part_states_what_to_do_with_a_message_it_did_not_foresee(kind: str, rule: str) -> None:

@@ -86,7 +86,7 @@ export function StatusBubble({
         )}
       </div>
       <BubbleFoot at={at} side="assistant">
-        {recommends && cardShown && (
+        {recommends && cardShown && status.taken === null && (
           <button
             type="button"
             className="underline-link to-card to-card-pane"

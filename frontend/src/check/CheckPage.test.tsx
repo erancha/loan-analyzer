@@ -216,6 +216,8 @@ function renderPage(
       onShowCard={onShowCard}
       onShowChat={onShowChat}
       onShowList={vi.fn()}
+      onNewCheck={vi.fn()}
+      openingType={null}
       messages={messages}
       onMessagesChanged={onMessagesChanged}
     />,

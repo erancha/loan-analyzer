@@ -212,12 +212,15 @@ heading line, a line of dashes, then rows) shows as a table that scrolls sideway
 bubble is narrower than it. Amounts, percentages and numbers of months show in the accent
 colour, inside a table too.
 
-Every other reply leads into the card by the same phrases, so an answer to a later question
-points at the card's figures in place of repeating them; only the link under the bubble belongs
-to the recommendation's reply alone. The reply after a
-simulation "like the last n years" uses it to point at the worst period's figures on the card
-("בכרטיס, ליד ההמלצה שלי, מסומן מה שהיה קורה בתקופה הגרועה ביותר."), with no numbers in the
-chat.
+Every other reply leads into the card by the same phrases, so an answer to a later question points
+at the card's figures in place of repeating them; only the link under the bubble belongs to the
+recommendation's reply alone. The words "לפתוח בדיקה חדשה" in a reply that holds them
+(`NEW_CHECK_PHRASE`) are a link that opens a new check as the list's plus icon does; the agent's
+instructions use those words when a person asks about a loan apart from the check's. The new check's
+opening card starts on the type of the check the person came from, regular or rolling, and on no
+type from a mortgage check. The reply after a simulation "like the last n years" uses it to point at
+the worst period's figures on the card ("בכרטיס, ליד ההמלצה שלי, מסומן מה שהיה קורה בתקופה הגרועה
+ביותר."), with no numbers in the chat.
 
 A status (`check/StatusBubble.tsx`) is an entry of its own kind, placed by a `status.shown` event
 the agent stores when the person asks what to do now. The event holds no data: the page composes the
@@ -233,15 +236,16 @@ waits on its lender, and otherwise an offer to bring, worded as a condition ("ל
 מממן…"), since the check cannot tell whether the person holds one; a track loaded in a mortgage
 folder is invited to bring none, so its status then names no step. A check whose person confirmed
 the loan they took compares no more, so its status is that loan alone: the chip its card carries
-("הלוואה נלקחה", or "הלוואה הסתיימה" once every payment fell due) and the card's two opening lines
-(`takenLines` of `check/card.ts`), with no offers, no recommendation and no step. Under a status of
-a check that had a recommendation, while the check still has one, the link "לכרטיס ההמלצה" switches
-to the "המלצה" pane; it shows only where there are tabs, since a wide screen shows the card beside
-the chat. A status asked for again with only the person's messages since the one before replaces it
-(`withoutSupersededStatuses`), so asking several times in a row leaves one status. A status has a
-light amber background, on return and when asked for alike, which sets the page's own report apart
-from the replies the model writes. Under it stands the time it came up: when the person asked, or
-when they opened the check on a return.
+("הלוואה נלקחה", or "הלוואה הסתיימה" once every payment fell due) and the card's opening lines
+(`takenLines` of `check/card.ts`: the loan as approved, and where it stands today while payments
+are ahead), with no offers, no recommendation and no step. Under a status of
+a check that had a recommendation, while the check still has one and no loan was taken, the link
+"לכרטיס ההמלצה" switches to the "המלצה" pane; it shows only where there are tabs, since a wide
+screen shows the card beside the chat. A status asked for again with only the person's messages
+since the one before replaces it (`withoutSupersededStatuses`), so asking several times in a row
+leaves one status. A status has a light amber background, on return and when asked for alike, which
+sets the page's own report apart from the replies the model writes. Under it stands the time it came
+up: when the person asked, or when they opened the check on a return.
 
 A check opened 6 hours or more after its latest stored event shows the same status, composed by
 the same function, under the line "איפה עצרנו:" (`returnStatus`). Nothing is stored and no model
@@ -937,10 +941,10 @@ replayed from before is already listed. Refetches are numbered when sent, and an
 one already applied is dropped.
 
 A person who holds both mortgage checks and others has a "משכנתאות" checkbox beside the list's
-heading. Ticked, it leaves only the mortgage checks in the list, mortgage folders among them, live
-and archived, with any check that has no loan yet; the open check stays open. Ticking it fetches the
-archived checks, and the archived group then shows only when one of them is a mortgage check,
-counting those. The tick lasts until the page reloads.
+heading, with the hover hint "הצגת המשכנתאות בלבד". Ticked, it leaves only the mortgage checks in
+the list, mortgage folders among them, live and archived, with any check that has no loan yet; the
+open check stays open. Ticking it fetches the archived checks, and the archived group then shows
+only when one of them is a mortgage check, counting those. The tick lasts until the page reloads.
 
 ## Archiving and deleting a check
 

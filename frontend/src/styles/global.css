@@ -2681,6 +2681,7 @@ button.primary.looks-disabled,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-block-end: 6px;
 }
 
 .checks-heading .panel-title {
@@ -2710,6 +2711,12 @@ button.checks-new {
   border-radius: 50%;
   background: none;
   color: var(--ink);
+}
+
+/* Larger than the list's other icons, so a person looking for a new check finds it. */
+button.checks-new .icon {
+  width: 1.6rem;
+  height: 1.6rem;
 }
 
 button.checks-new:hover:not(:disabled) {

@@ -185,7 +185,8 @@ export interface CardModel {
  * taken. */
 export interface TakenCard {
   decision: string
-  standing: string
+  /** Where the loan stands today; null once every payment fell due, which the mark says. */
+  standing: string | null
   option: OptionCard
   /** What the offer stated, when the loan was approved on other terms; null otherwise. */
   differs: string | null
@@ -599,12 +600,15 @@ export function takenLines(
       track.term_months,
       formatMonth(lastPaymentOn(taken)),
     ),
-    standing: takenStanding(
-      formatShekels(standing.balance),
-      standing.monthsLeft,
-      standing.nextPaymentOn === null ? null : formatDate(standing.nextPaymentOn),
-      track.rate_kind === 'prime' || track.cpi_linked,
-    ),
+    standing:
+      standing.nextPaymentOn === null
+        ? null
+        : takenStanding(
+            formatShekels(standing.balance),
+            standing.monthsLeft,
+            formatDate(standing.nextPaymentOn),
+            track.rate_kind === 'prime' || track.cpi_linked,
+          ),
     ended: loanEnded(standing.monthsLeft),
   }
 }

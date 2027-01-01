@@ -42,6 +42,7 @@ test("ticks the opening card's loan type and types its amount and goal, which en
       onRolling={() => Promise.resolve(true)}
       onRollingChat={() => Promise.resolve(true)}
       rollingChat={false}
+      initialType={null}
       turnRunning={false}
       onFolder={() => Promise.resolve(true)}
       explained={false}
