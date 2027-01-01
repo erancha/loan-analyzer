@@ -198,12 +198,12 @@ greyed and takes no tap, and a swipe passes over it.
 The reply that presents the check's recommendation, the first finished one after it in its own
 turn, leads into the card from its own words on every screen width (`cardPhrases` of
 `check/copy.ts`). Its heading, "ההמלצה שלי" or "ההצעה שבדקתי", leads to the preferred option's
-card, a lender's name to that lender's offer, and the words "בסך הכול" to the table "למה המספרים
-האלה". Each phrase is a link where it first appears. A link switches to the "המלצה" pane where
-there are tabs, then scrolls its target into view and highlights it for a moment; the table is
-also opened, since on a wide screen it sits low on the card beside the chat. A reply with none of
-these phrases carries one link under its bubble instead, "השוואת המספרים בכרטיס: למה המספרים
-האלה", to the table. The link stands on the line that says when the reply was said
+card, a lender's name to that lender's offer, and the words "בסך הכול" to the table "סך התשלומים
+לכל אפשרות". Each phrase is a link where it first appears. A link switches to the "המלצה" pane
+where there are tabs, then scrolls its target into view and highlights it for a moment; the table
+is also opened, since on a wide screen it sits low on the card beside the chat. A reply with none
+of these phrases carries one link under its bubble instead, "השוואת המספרים בכרטיס: סך התשלומים
+לכל אפשרות", to the table. The link stands on the line that says when the reply was said
 (`BubbleFoot`), so that time is always right under its bubble.
 
 A reply is plain text with its line breaks kept. The page reads two marks in it
@@ -825,9 +825,9 @@ and shows the next one when it arrives. In the conversation, the words "תכני
 reply's sentence "בכרטיס מופיע מה לבקש מהגורמים המממנים" leads to "הצעד הבא" while the card shows
 it, and to the decision afterwards. A status names the part that has no offer yet.
 
-**The fold.** "למה המספרים האלה" is open when the card first renders and the person may close it. It
-holds a table of total cost today and the range across history for each listed option, and the
-assumptions. A row names a real offer's lender and date, and a pension fund's example by the terms
+**The fold.** "סך התשלומים לכל אפשרות" is open when the card first renders and the person may close
+it. It holds a table of total cost today and the range across history for each listed option, and
+the assumptions. A row names a real offer's lender and date, and a pension fund's example by the terms
 it follows; an example at the banks' average has its "דוגמא" chip and track line alone. A range
 reads "108,763 עד 119,225 ₪", with the word rather than a dash, which beside a number reads as a
 minus sign. The heading of the range column carries a hint on hover: a range may start under the

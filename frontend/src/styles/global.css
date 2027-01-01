@@ -1441,11 +1441,16 @@ button.primary.looks-disabled,
   margin: 0 0 12px;
 }
 
+/* The title of a part of the card, at the size and weight of a chat card's title
+   (.scenario-title). The fold's title shares the rule. */
+.decision-title,
+.fold summary {
+  font-size: calc(1rem - var(--narrow-shrink, 0px));
+  font-weight: 600;
+}
+
 .decision-title {
   margin: 0 0 4px;
-  color: var(--mute);
-  font-size: calc(0.85rem - var(--narrow-shrink, 0px));
-  font-weight: 600;
 }
 
 .decision p {
@@ -1950,9 +1955,7 @@ button.primary.looks-disabled,
 
 .fold summary {
   margin-block-start: 1rem;
-  font-size: calc(1em + 10px);
   cursor: pointer;
-  font-weight: 600;
 }
 
 /* A moment's highlight on the table a reply's link brought into view. */

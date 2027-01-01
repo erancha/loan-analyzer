@@ -402,7 +402,7 @@ export function dataDatesLine(rateDate: string, cpiMonth: string): string {
 export const PUBLISHED_RATE_LINE =
   'ריבית ממוצעת על הלוואות צרכניות חדשות שמפרסם בנק ישראל, עד שיוזנו הצעות אמיתיות'
 
-export const FOLD_TITLE = 'למה המספרים האלה'
+export const FOLD_TITLE = 'סך התשלומים לכל אפשרות'
 
 /** The person's line when they click an option's total: a request for its repayment schedule. */
 export function scheduleRequest(track: string, lender: string, isExample: boolean): string {

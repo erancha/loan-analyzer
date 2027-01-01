@@ -208,7 +208,7 @@ test('the reasoning of a single option has no lead naming a preferred one', () =
 
 test('the fold is open and lists totals; it can be closed', async () => {
   render(<RecommendationCard model={reference} onShowSchedule={null} onAskMethods={null} />)
-  const fold = screen.getByText('למה המספרים האלה').closest('details')!
+  const fold = screen.getByText('סך התשלומים לכל אפשרות').closest('details')!
   expect(fold).toHaveAttribute('open')
   const rows = within(fold).getAllByRole('row').map((row) => row.textContent)
   expect(rows).toHaveLength(4)
@@ -229,7 +229,7 @@ test('the fold is open and lists totals; it can be closed', async () => {
   expect(rowHeaders[0]).not.toHaveTextContent('לפי ריבית ממוצעת בבנקים')
   expect(rowHeaders[2]).toHaveTextContent('הצעה מבנק הפועלים · 02.11.2026')
 
-  await userEvent.click(screen.getByText('למה המספרים האלה'))
+  await userEvent.click(screen.getByText('סך התשלומים לכל אפשרות'))
   expect(fold).not.toHaveAttribute('open')
 })
 
@@ -241,7 +241,7 @@ test("the fold names a pension fund's example by its terms, unlike a bank averag
   }
   const model = modelOf(optionPrime36, pension, recommendationPrime, optionOfferFixed)
   render(<RecommendationCard model={model} onShowSchedule={null} onAskMethods={null} />)
-  const fold = screen.getByText('למה המספרים האלה').closest('details')!
+  const fold = screen.getByText('סך התשלומים לכל אפשרות').closest('details')!
   const named = within(fold)
     .getAllByRole('rowheader')
     .filter((header) => header.textContent.includes('לפי תנאים שקרן פנסיה מפרסמת לעמיתיה'))
@@ -293,7 +293,7 @@ test('a recommendation on examples names every source of real offers and what to
 test('options before a recommendation show without a decision or fold', () => {
   render(<RecommendationCard model={modelOf(optionPrime36)} onShowSchedule={null} onAskMethods={null} />)
   expect(screen.getByRole('region', { name: 'האפשרויות שנבדקו' })).toBeInTheDocument()
-  expect(screen.queryByText('למה המספרים האלה')).not.toBeInTheDocument()
+  expect(screen.queryByText('סך התשלומים לכל אפשרות')).not.toBeInTheDocument()
   expect(screen.queryByText('מועדפת')).not.toBeInTheDocument()
 })
 
