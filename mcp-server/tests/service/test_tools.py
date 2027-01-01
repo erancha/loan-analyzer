@@ -296,7 +296,7 @@ async def test_simulate_loan_without_history_window_is_tool_error(
             "balloon_amount must be at most principal",
         ),
         ({"one_time_fee": -1}, "one_time_fee"),
-        ({"term_months": 97}, "term_months"),
+        ({"term_months": 121}, "term_months"),
         (
             {"method": "equal_principal", "balloon_amount": 5000},
             "balloon_amount must be 0 unless method is 'balloon'",
@@ -850,7 +850,7 @@ async def test_a_mortgage_track_is_simulated_with_no_historical_window(
     assert len(priced["schedule"]) == 240
     assert "a mortgage track is not replayed" in result.content[0].text
     assert refused.is_error
-    assert "between 6 and 84 for a consumer loan" in refused.content[0].text
+    assert "between 6 and 120 for a consumer loan" in refused.content[0].text
 
 
 async def test_a_mortgage_track_is_suggested_below_a_consumer_loans_smallest_principal(

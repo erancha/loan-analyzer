@@ -530,11 +530,22 @@ export const TOTALS_HEADINGS = {
   range: 'טווח בתרחישים',
 } as const
 
-/** What the range column holds. The ten years are the engine's HISTORY_MONTHS, in
- * mcp-server/src/loan_engine/domain/assumptions.py. */
-export const HISTORY_LINE =
-  `${TOTALS_HEADINGS.range}: סך התשלומים אם הריבית והמדד ישתנו כמו בכל אחת מהתקופות באורך ` +
-  'ההלוואה בעשר השנים האחרונות, מהזולה ועד היקרה'
+// The engine's HISTORY_MONTHS and LONG_TERM_WINDOWS, in
+// mcp-server/src/loan_engine/domain/assumptions.py: a loan's periods start in the last ten years,
+// and a loan too long to have 37 of them there looks back as far as that many need.
+const HISTORY_MONTHS = 120
+const LONG_TERM_WINDOWS = 37
+
+/** What the range column holds, for the longest replayed loan it prices: the whole years that
+ * loan's periods lie within, ten for a loan of up to 84 months. */
+export function historyLine(termMonths: number): string {
+  const years = Math.ceil(Math.max(HISTORY_MONTHS, termMonths + LONG_TERM_WINDOWS - 1) / 12)
+  const span = years === 10 ? 'בעשר השנים האחרונות' : `ב-${years} השנים האחרונות`
+  return (
+    `${TOTALS_HEADINGS.range}: סך התשלומים אם הריבית והמדד ישתנו כמו בכל אחת מהתקופות באורך ` +
+    `ההלוואה ${span}, מהזולה ועד היקרה`
+  )
+}
 
 /**
  * The hint on the range column's heading: why a range may start under the total in today's terms.
@@ -798,7 +809,7 @@ export interface TermRange {
   min: number
   max: number
 }
-const LOAN_TERMS: TermRange = { min: 6, max: 84 }
+const LOAN_TERMS: TermRange = { min: 6, max: 120 }
 // A mortgage track near its end still runs its last months, so the analyzer prices it from one.
 const MORTGAGE_TERMS: TermRange = { min: 1, max: 360 }
 /** The terms the analyzer prices: a loan's, or a mortgage track's. */
@@ -1866,6 +1877,14 @@ export const LOAN_MAX_AMOUNT = '10000000'
 
 export const OPENING_AMOUNT_INVALID =
   `צריך סכום הלוואה בין ${formatAmount(LOAN_MIN_AMOUNT)} ל-${formatShekels(LOAN_MAX_AMOUNT)}`
+
+/** The most the large banks publish for a loan with no collateral; a regular or rolling check
+ * that borrows more is sent only once the person says to go on. */
+export const LARGE_LOAN_AMOUNT = '250000'
+export const LARGE_LOAN_WARNING =
+  `גופים מממנים בדרך כלל לא נותנים יותר מ-${formatShekels(LARGE_LOAN_AMOUNT)} בהלוואה ללא ` +
+  'מישכון נכס.'
+export const LARGE_LOAN_GO_ON = 'להמשיך בכל זאת בסכום הזה'
 
 /** The boxes of the opening card's rolling type. */
 export const ROLLING_LABELS: Record<keyof RollingAmounts, string> = {

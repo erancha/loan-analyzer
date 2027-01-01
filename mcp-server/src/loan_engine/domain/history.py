@@ -20,7 +20,12 @@ from datetime import date
 from decimal import Decimal
 from itertools import pairwise
 
-from loan_engine.domain.assumptions import BOI_RATE_FLOOR, HISTORY_MONTHS, PRIME_MARGIN
+from loan_engine.domain.assumptions import (
+    BOI_RATE_FLOOR,
+    HISTORY_MONTHS,
+    LONG_TERM_WINDOWS,
+    PRIME_MARGIN,
+)
 from loan_engine.domain.models import DEFAULT_SCENARIO, PrimeStep, Scenario, Track
 from loan_engine.domain.schedule import Schedule, schedule
 
@@ -102,8 +107,8 @@ class TrackOutcome:
 
 
 def simulate(track: Track, history: MarketHistory) -> TrackOutcome:
-    """Price the track on the base path and on every window of its term that lies within the last
-    HISTORY_MONTHS months. A mortgage track is priced on the base path alone: it outlasts the
+    """Price the track on the base path and on every window of its term that starts within its
+    lookback (lookback_months). A mortgage track is priced on the base path alone: it outlasts the
     replayed history, so no window says what its worst case is.
 
     Worst is the window with the highest peak recurring payment, the earliest one on a tie; the
@@ -256,13 +261,20 @@ def _month_index(month: date) -> int:
     return month.year * 12 + month.month
 
 
+def lookback_months(term_months: int) -> int:
+    """How far back a term's windows start: HISTORY_MONTHS, or for a term with fewer than
+    LONG_TERM_WINDOWS windows in that span, the months that many windows take."""
+    return max(HISTORY_MONTHS, term_months + LONG_TERM_WINDOWS - 1)
+
+
 def _window_starts(n: int, history: MarketHistory) -> range:
-    first = max(len(history.months) - HISTORY_MONTHS, 0)
+    lookback = lookback_months(n)
+    first = max(len(history.months) - lookback, 0)
     available = len(history.months) - first
     if available < n:
         raise NoHistoryWindowError(
             f"term of {n} months exceeds the {available} months of history available "
-            f"in the last {HISTORY_MONTHS} months"
+            f"in the last {lookback} months"
         )
     return range(first, len(history.months) - n + 1)
 

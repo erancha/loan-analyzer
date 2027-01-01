@@ -1,11 +1,14 @@
 import { type FormEvent, type KeyboardEvent, useId, useState } from 'react'
 import { RollingPlanRefused } from '../api/checks.ts'
 import type { RollingAmounts } from '../api/types.ts'
-import { exceeds, typedAmount } from '../money.ts'
+import { exceeds, subtractAmounts, typedAmount } from '../money.ts'
 import {
   CONTINUE,
   GOAL_MAX_LENGTH,
   goalCount,
+  LARGE_LOAN_AMOUNT,
+  LARGE_LOAN_GO_ON,
+  LARGE_LOAN_WARNING,
   LOAN_MAX_AMOUNT,
   LOAN_MIN_AMOUNT,
   OPENING_AMOUNT_INVALID,
@@ -87,8 +90,9 @@ interface Props {
  * it: its button makes the check a mortgage folder, where the person loads the mortgage they hold
  * from its payoff statement or plans a new one, and a held mortgage has no amount to ask for. For
  * the other two the button is enabled only while the figures are valid: one out of range is marked
- * once the person leaves its box. For every type it is disabled while a turn runs. A valid card is
- * sent once, with its amounts as decimal strings.
+ * once the person leaves its box. A sum borrowed above LARGE_LOAN_AMOUNT shows a warning, and the
+ * button then waits for the box that says to go on with that sum. For every type it is disabled
+ * while a turn runs. A valid card is sent once, with its amounts as decimal strings.
  */
 export function OpeningCard({
   onSubmit,
@@ -115,7 +119,15 @@ export function OpeningCard({
   const amountValid = amount !== null && inLoanRange(amount)
   const outOfRange = amount !== null && !amountValid
   const plan = typedPlan(rollingTexts)
-  const ready = mortgage || (rolling ? plan !== null : amountValid)
+  // The sum the check borrows in all, once its figures are valid: a rolling plan's two loans.
+  const rollingBorrowed = plan === null ? null : subtractAmounts(plan.price, plan.own_capital)
+  const borrowed = rolling ? rollingBorrowed : amountValid ? amount : null
+  const large = !mortgage && borrowed !== null && exceeds(borrowed, LARGE_LOAN_AMOUNT)
+  // The large sum the person said to go on with; another sum typed after it asks again.
+  const [acceptedLarge, setAcceptedLarge] = useState<string | null>(null)
+  const goesOn = acceptedLarge === borrowed
+  const valid = mortgage || (rolling ? plan !== null : amountValid)
+  const ready = valid && (!large || goesOn)
 
   /** Sends the card, disabled from here on unless it was not sent; a refusal the card expects is
    * logged and handed to onRefused. */
@@ -274,6 +286,20 @@ export function OpeningCard({
                 </p>
               </div>
               {rolling && plan !== null && <RollingPreview plan={plan} />}
+              {large && (
+                <div className="opening-panel large-loan">
+                  <p>{LARGE_LOAN_WARNING}</p>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={goesOn}
+                      disabled={busy}
+                      onChange={(event) => setAcceptedLarge(event.target.checked ? borrowed : null)}
+                    />
+                    {LARGE_LOAN_GO_ON}
+                  </label>
+                </div>
+              )}
             </>
           )}
 

@@ -2,7 +2,11 @@
 
 from decimal import Decimal
 
+# A track's worst case replays the windows of its term that start in the last HISTORY_MONTHS
+# months. A term too long to have LONG_TERM_WINDOWS windows in that span looks back as far as that
+# many need, so its worst case never rests on fewer windows than an 84-month term has in the span.
 HISTORY_MONTHS = 120
+LONG_TERM_WINDOWS = 37
 # The future the engine assumes for today's figures: the CPI rises DEFAULT_CPI_PER_YEAR percent a
 # year and prime stays where it is.
 DEFAULT_CPI_PER_YEAR = Decimal("2.0")

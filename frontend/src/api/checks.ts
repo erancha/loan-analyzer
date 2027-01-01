@@ -125,7 +125,7 @@ export function sendTermCeiling(id: string, text: string, paymentCeiling: string
 
 /**
  * Saves the term the person confirms on the term card, and the payment ceiling typed beside it
- * when one is given; refused outside 6 to 84 months.
+ * when one is given; refused outside 6 to 120 months.
  */
 export function saveTerm(
   checkId: string,

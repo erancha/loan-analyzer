@@ -279,7 +279,7 @@ ceiling, an offer's reading or a remedy is fixed in code rather than left to the
 of tool:
 
 - **The proposed term.** Any purpose gets `shortest_comfortable_term`: the shortest term at which
-  both unlinked example tracks fit the ceiling, else 84 months, since a limit
+  both unlinked example tracks fit the ceiling, else 120 months, since a limit
   the person knows decides the term. Without a ceiling, the assumed 1,000 ₪ is searched the same
   way, so typing it as the ceiling confirms the same term. The card's question carries this basis
   (the rule, its amount and whether the term fits it), so the card states the assumption. The
@@ -405,9 +405,9 @@ stay as they were, so the page shows them beside the loan.
 When no option fits, the term is the person's to keep, so the lowest payment today is recommended
 and the card marks it above the ceiling. An option whose worst historical window alone passes the
 ceiling fits it: the card shows that payment, and the recommendation's message says nothing of it.
-Its result names the remedy the model offers the person once: the shortest term up to 84 months at
+Its result names the remedy the model offers the person once: the shortest term up to 120 months at
 which an unlinked example track fits, with the tracks that do and their payments; else the largest
-loan that fits at the confirmed term (`largest_comfortable_loan`, at 84 months while no term is
+loan that fits at the confirmed term (`largest_comfortable_loan`, at 120 months while no term is
 confirmed), with the question whether to borrow less or put in more own capital; else that no loan
 the analyzer prices fits. A check with real offers is measured by its offers alone, and no term is
 named for a balloon on the whole loan, whose payment a longer term does not lower. The result tells

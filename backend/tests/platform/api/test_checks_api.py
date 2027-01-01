@@ -1753,9 +1753,9 @@ def test_put_term_with_a_ceiling_of_zero_is_422(world: World, client: TestClient
     assert world.checks.rows["c-rec"].term_months != 48
 
 
-def test_put_term_outside_6_to_84_is_422(world: World, client: TestClient) -> None:
+def test_put_term_outside_6_to_120_is_422(world: World, client: TestClient) -> None:
     seed_recommended_check(world)
-    for term in (5, 85):
+    for term in (5, 121):
         response = client.put("/api/checks/c-rec/term", json={"term_months": term})
         assert response.status_code == 422
 

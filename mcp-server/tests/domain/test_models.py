@@ -96,12 +96,12 @@ def test_balloon_amount_only_with_balloon_method() -> None:
 
 
 def test_term_and_principal_limits() -> None:
-    for months in (5, 85):
+    for months in (5, 121):
         with pytest.raises(ValidationError, match="term_months"):
             make_track(term_months=months)
-    for months in (6, 84):
+    for months in (6, 120):
         assert make_track(term_months=months).term_months == months
-    for months in (85, 360):
+    for months in (121, 360):
         assert make_track(term_months=months, mortgage=True).term_months == months
     with pytest.raises(ValidationError, match="term_months"):
         make_track(term_months=361, mortgage=True)

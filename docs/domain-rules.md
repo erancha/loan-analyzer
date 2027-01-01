@@ -138,10 +138,13 @@ next. A fixed track is priced as it is.
 ### Windows
 
 A window is a run of consecutive months of history as long as the term. Windows start only
-within the last 120 months of the series (`HISTORY_MONTHS`), so the period moves forward with the
-data: every month in that span that still has the whole term of history after it starts one
-window, and a 48-month track has 73 windows. When the term is longer than the history in that
-span, `NoHistoryWindowError` names the term and the months available.
+within a lookback that ends at the latest month of the series, so the period moves forward with
+the data. For a term of up to 84 months the lookback is the last 120 months (`HISTORY_MONTHS`).
+A longer term looks back as far as 37 windows need (`LONG_TERM_WINDOWS`), the term plus 36
+months, so a 120-month track looks back 156 months. Every month in the lookback that still has
+the whole term of history after it starts one window: a 48-month track has 73 windows, and a
+track of 84 months or more has 37. When the term is longer than the history in its lookback,
+`NoHistoryWindowError` names the term and the months available.
 
 What a window moves depends on the track:
 
@@ -184,14 +187,16 @@ Both series reach back to 1994, but the risk figure has to be one a person belie
 case named after a period the person lived through, such as the 2022 rate rise, is taken
 seriously; one named after the early 2000s reads as a story about a different economy and is
 dismissed. Ten years also keep out the 1990s, when inflation ran near 10% a year under a
-different monetary regime. An 84-month track, the longest the engine prices, still has 37
-windows.
+different monetary regime. An 84-month track still has 37 windows in the ten years. A longer
+track would have fewer, down to one at 120 months, and a worst case taken from a handful of
+windows says little; so it looks back as far as 37 windows need, 13 years at the longest term
+([ADR 0023](adr/0023-a-long-loan-looks-back-far-enough-for-37-windows.md)).
 
 ## Policy
 
 The limits and searches below are what the agent's term card, ceiling check and remedies rest
 on. Their values are constants in `domain/assumptions.py` and `domain/limits.py`. The engine
-prices a consumer loan of 10,000 to 10,000,000 ₪ and a term of 6 to 84 months, for every purpose;
+prices a consumer loan of 10,000 to 10,000,000 ₪ and a term of 6 to 120 months, for every purpose;
 a car loan may run past the usual 60 months, as a bridging loan does.
 
 A track of a mortgage, loaded into a mortgage folder from a plan or from a payoff statement, is a
@@ -199,7 +204,7 @@ check that prices one track, the whole amount on one rate. Its tracks are marked
 them:
 
 - the term runs from 1 to 360 months (`MIN_MORTGAGE_TERM`, `MAX_MORTGAGE_TERM` in
-  `domain/limits.py`), and the term searches below run up to 360 in place of 84, still starting
+  `domain/limits.py`), and the term searches below run up to 360 in place of 120, still starting
   at 6 months;
 - the principal starts at 1,000 ₪ (`MIN_MORTGAGE_PRINCIPAL`), since an existing mortgage often
   holds a small track near its end; a loan with any mortgage track takes this minimum;
@@ -480,16 +485,16 @@ the mortgage closer to the ceiling. A mortgage with no ceiling takes any change.
 
 The term card is a first calculation from a stated assumption, which the person tunes on the card; a
 real offer is later compared at the check's term. The agent chooses the term the same way for every
-purpose, from the engine's searches in 6-month steps up to 84 months:
+purpose, from the engine's searches in 6-month steps up to 120 months:
 
 - The card takes the shortest term at which both typical tracks fit the check's ceiling, stated
-  or derived (`shortest_comfortable_term`), else 84 months.
+  or derived (`shortest_comfortable_term`), else 120 months.
 - While the check has no ceiling, the card assumes a payment of 1,000 ₪ (`FIRST_PAYMENT_TARGET`
   in `backend/src/loan_agent/domain/models.py`) and searches it the same way, so typing 1,000 ₪
   as the ceiling confirms the term the card showed.
 
 The first payment shown on the card is the higher of the two tracks' first payments at that term.
-The card states which assumption it used, with its amount, and says so when even 84 months does
+The card states which assumption it used, with its amount, and says so when even 120 months does
 not keep the payment under it.
 
 ### Comparing terms
@@ -548,10 +553,10 @@ gives its first and last payments and the month from which every payment is with
 says the person may instead raise the ceiling to its highest payment, rounded up to the shekel. A
 check with examples only gets two searches that give the person something concrete:
 
-- The shortest term up to 84 months at which at least one typical track fits
+- The shortest term up to 120 months at which at least one typical track fits
   (`shortest_comfortable_term` with `any_track`).
 - When no term fits, the largest loan (`largest_comfortable_loan`), in whole 1,000 ₪ up to the
-  largest principal, on which at least one typical track fits at the confirmed term, or at 84
+  largest principal, on which at least one typical track fits at the confirmed term, or at 120
   months while the person has confirmed none; none when even 10,000 ₪ does not. A typical track
   has no fees, so its payment grows in proportion to the principal: the search scales the
   payment at 10,000 ₪ to the ceiling, then steps down by 1,000 ₪ until a track fits, which

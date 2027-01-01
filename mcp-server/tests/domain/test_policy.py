@@ -191,8 +191,8 @@ def test_a_ceiling_below_the_smallest_loan_carries_none() -> None:
     assert largest_comfortable_loan(Decimal(100), 60, FLAT) is None
 
 
-def test_max_term_is_84() -> None:
-    assert MAX_TERM == 84
+def test_max_term_is_120() -> None:
+    assert MAX_TERM == 120
 
 
 def _offer(term_months: int) -> Track:

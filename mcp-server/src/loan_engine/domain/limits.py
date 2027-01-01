@@ -13,7 +13,7 @@ MIN_TERM = 6
 MIN_MORTGAGE_TERM = 1
 # A consumer loan runs for MAX_TERM months at most, and a track of a mortgage for
 # MAX_MORTGAGE_TERM.
-MAX_TERM = 84
+MAX_TERM = 120
 MAX_MORTGAGE_TERM = 360
 # The days from a loan's payout to its first payment, when a lender counts them: up to three
 # months, the longest a first collection day is put off.
@@ -37,5 +37,5 @@ MAX_PRIME_PER_YEAR = 5
 MIN_PRIME_STEP = -5
 MAX_PRIME_STEP = 5
 # A movement "as in the last N years" looks back at most ten years, the span the historical replay
-# reads (HISTORY_MONTHS).
+# reads for a term of up to 84 months (HISTORY_MONTHS).
 MAX_LIKE_LAST_YEARS = 10

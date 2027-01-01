@@ -6,6 +6,8 @@ import { ApiException } from '../api/client.ts'
 import {
   CONTINUE,
   OPENING_AMOUNT_INVALID,
+  LARGE_LOAN_GO_ON,
+  LARGE_LOAN_WARNING,
   OPENING_AMOUNT_LABEL,
   GOAL_MAX_LENGTH,
   OPENING_GOAL_HINT,
@@ -529,6 +531,8 @@ test.each<[string, Partial<typeof PLAN>]>([
   ['seven years', { years: '7' }],
 ])('%s is within the limits', async (_, typed) => {
   await rollingCard({ ...PLAN, ...typed })
+  const largeSum = screen.queryByRole('checkbox', { name: LARGE_LOAN_GO_ON })
+  if (largeSum !== null) await userEvent.click(largeSum)
   expect(proceed()).toBeEnabled()
   expect(preview()).not.toBeNull()
 })
@@ -596,4 +600,47 @@ test('the rolling boxes and the goal cannot be edited while the plan is sent', a
   finish(false)
   await vi.waitFor(() => expect(proceed()).toBeEnabled())
   for (const box of boxes()) expect(box).toBeEnabled()
+})
+
+const goOn = () => screen.getByRole('checkbox', { name: LARGE_LOAN_GO_ON })
+
+test('a regular loan above 250,000 is warned of and sent only once the person ticks the box', async () => {
+  const onSubmit = card()
+  await userEvent.click(type('רגילה'))
+  await userEvent.type(loanBox(), '250,000')
+  expect(screen.queryByText(LARGE_LOAN_WARNING)).toBeNull()
+  expect(proceed()).toBeEnabled()
+
+  await userEvent.clear(loanBox())
+  await userEvent.type(loanBox(), '250,001')
+  expect(LARGE_LOAN_WARNING).toBe(
+    'גופים מממנים בדרך כלל לא נותנים יותר מ-250,000 ₪ בהלוואה ללא מישכון נכס.',
+  )
+  expect(screen.getByText(LARGE_LOAN_WARNING)).toBeInTheDocument()
+  expect(proceed()).toBeDisabled()
+
+  await userEvent.click(goOn())
+  expect(proceed()).toBeEnabled()
+  await userEvent.click(proceed())
+  expect(onSubmit).toHaveBeenCalledWith(null, '250001')
+})
+
+test('a rolling plan that borrows above 250,000 in all is warned of the same way', async () => {
+  const onRolling = await rollingCard({ ...PLAN, price: '350,000', sale_price: '200,000' })
+  expect(screen.getByText(LARGE_LOAN_WARNING)).toBeInTheDocument()
+  expect(proceed()).toBeDisabled()
+
+  await userEvent.click(goOn())
+  await userEvent.click(proceed())
+  expect(onRolling).toHaveBeenCalledOnce()
+})
+
+test('a tick for one large amount does not carry to a larger one typed after it', async () => {
+  card()
+  await userEvent.click(type('רגילה'))
+  await userEvent.type(loanBox(), '300,000')
+  await userEvent.click(goOn())
+  await userEvent.type(loanBox(), '0')
+  expect(goOn()).not.toBeChecked()
+  expect(proceed()).toBeDisabled()
 })

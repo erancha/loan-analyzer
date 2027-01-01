@@ -59,7 +59,9 @@ engine is a service of its own so that every figure comes from code any MCP clie
 [API endpoints](api.md#loan-engine-mcp-server-engine-service), its formulas in
 [Domain rules](domain-rules.md), its series in [Market data](market-data.md). A worst case replays
 every stretch of past months as long as the loan's term starting in the last ten years, so it names
-a period a borrower recalls ([ADR 0002](adr/0002-worst-case-is-a-ten-year-historical-replay.md)).
+a period a borrower recalls; a loan longer than 84 months looks back far enough for as many
+stretches as an 84-month one has
+([ADR 0023](adr/0023-a-long-loan-looks-back-far-enough-for-37-windows.md)).
 
 ## The agent
 

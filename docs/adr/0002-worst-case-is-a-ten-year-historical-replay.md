@@ -1,6 +1,6 @@
 # 0002. The worst case replays the last ten years of rates and inflation
 
-- Status: Accepted
+- Status: Superseded by 0023
 - Date: 2026-10-27
 
 ## Context

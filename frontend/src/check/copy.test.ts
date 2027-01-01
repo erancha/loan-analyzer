@@ -33,6 +33,7 @@ import {
   trackSkipped,
   takenAskDraft,
   takenConfirmLine,
+  historyLine,
 } from './copy.ts'
 import type { Reading, TrackSkipped } from '../api/types.ts'
 import { awaitingAvis, identifiedMax, rollingPlan, trackLoaded } from '../test/fixtures.ts'
@@ -168,7 +169,7 @@ test('a mortgage track that fits nothing names its own longest term', () => {
   const stated = termBasisLine({ kind: 'ceiling', amount: '700', fits: false }, '4553.64', 360)
   expect(stated).toContain('גם ב-360 חודשים')
   expect(termRange(true)).toEqual({ min: 1, max: 360 })
-  expect(termRange(false)).toEqual({ min: 6, max: 84 })
+  expect(termRange(false)).toEqual({ min: 6, max: 120 })
 })
 
 test('a term the person typed is said to be theirs', () => {
@@ -460,4 +461,12 @@ test('the line a loan is confirmed with says whether it started or will', () => 
 test('the line the taken chip fills names the one lender, or leaves it to the person', () => {
   expect(takenAskDraft('בנק לאומי')).toBe('לקחתי את ההלוואה מבנק לאומי.')
   expect(takenAskDraft(null)).toBe('לקחתי את ההלוואה של')
+})
+
+test('the range line names ten years up to 84 months, and the years a longer loan looks back', () => {
+  expect(historyLine(48)).toContain('בעשר השנים האחרונות')
+  expect(historyLine(84)).toContain('בעשר השנים האחרונות')
+  // 96 months look back 96 + 36 = 132 months, and 120 months look back 156.
+  expect(historyLine(96)).toContain('ב-11 השנים האחרונות')
+  expect(historyLine(120)).toContain('ב-13 השנים האחרונות')
 })

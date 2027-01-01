@@ -32,7 +32,7 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   payoff statement's PDF; each track becomes a check of its own, which may owe from 1,000 ₪, runs
   from 1 to 360 months and shows no worst case. A terms card proposes a term with its first payment
   (with a stated monthly limit, the shortest term that fits it; otherwise the shortest term whose
-  first payment is under 1,000 ₪, up to 84 months, or 360 for a mortgage), and the person confirms
+  first payment is under 1,000 ₪, up to 120 months, or 360 for a mortgage), and the person confirms
   it, changes it or leaves it for later. The offer form follows. An offer entered there is saved as
   it is; one described in words is read back in the analyzer's terms ("prime + 6.45%, which is 11.2%
   today"). When its words fit several loans and its payment does not tell them apart, the person
@@ -53,7 +53,8 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
   rolling one aside), archived and restored.
 - **Worst case, what-ifs and market data**: every option shows today's payment and its worst-case
   payment: the highest payment had rates and inflation moved as in any stretch of past months as
-  long as the loan's term, starting in the last ten years, and which stretch that was. A person who
+  long as the loan's term, starting in the last ten years (further back for a loan longer than 84
+  months), and which stretch that was. A person who
   asks what happens if the CPI or prime rises by a given amount each year gets every offer priced on
   that future, as a table in the chat beside its total today. The market data is refreshed daily
   from public sources: the Bank of Israel rate and its average rates on new consumer loans and on

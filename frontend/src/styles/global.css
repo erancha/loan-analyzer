@@ -507,6 +507,25 @@ fieldset.field.changed {
   margin: 0;
 }
 
+/* The warning of a sum above what lenders usually give with no collateral, and the box that
+   sends the check anyway. */
+.large-loan {
+  background: var(--amber-bg);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.large-loan p {
+  margin: 0 0 6px;
+}
+
+.large-loan label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+
 /* The two loans of a rolling plan, in green since its figures are within the limits. */
 .opening-preview {
   background: var(--green-bg);

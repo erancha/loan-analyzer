@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 # and the longest term of a consumer loan and of a mortgage track.
 MIN_TERM = 6
 MIN_MORTGAGE_TERM = 1
-MAX_TERM = 84
+MAX_TERM = 120
 MAX_MORTGAGE_TERM = 360
 # MIN_MORTGAGE_PRINCIPAL, MIN_ANNUAL_RATE, MAX_ANNUAL_RATE, MIN_PRIME_SPREAD and MAX_PRIME_SPREAD
 # of the engine's limits. The lowest spread is minus the engine's prime margin over the Bank of

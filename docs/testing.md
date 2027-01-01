@@ -27,7 +27,7 @@ pointing inwards and the loan arithmetic off the affordability module.
 **Domain** tests run on plain values: schedules for each repayment method with changing rates and
 CPI, the historical replay and its worst window, the payment ceiling, and the term and loan
 searches (the first-payment proposal, the comfortable terms with and without `any_track`, an
-offer's own maximum, the largest loan, and the 84-month limit), each against hand-computed figures
+offer's own maximum, the largest loan, and the 120-month limit), each against hand-computed figures
 from [domain-rules.md](domain-rules.md); the searches price the two unlinked examples, never the
 pension fund's linked one. The readings of an offer are proved on a flat history
 whose prime is 4.75%: each reading of a stated number with its first payment, the total-rate
@@ -80,7 +80,7 @@ answer's lines (an unchanged prime, a single change, a falling CPI), and the che
 refusal with the message the model reads. The loan and term tools prove the saved loan, an amount
 the engine does not price, the ceiling deciding a car's term, the same search for the assumed
 payment without one, the basis each card carries (the assumed payment or the ceiling, and whether
-the term fits it), a term outside 6 to 84 months, and that the term the last card showed is refused
+the term fits it), a term outside 6 to 120 months, and that the term the last card showed is refused
 as a new card while another term gets one. The comparison tests prove the classes of a gap (זניח,
 במקצת, ברור) on the figures of a real conversation, and that options of another term are not
 compared. The offer tests prove an open offer priced at the confirmed term or at its shorter
@@ -104,7 +104,7 @@ and a checked one within it, the option that fits over a cheaper one above the c
 sentence for each case, the person's choice kept while it fits and given up once it does not,
 `choose_option` refusing an option of another amount or term, an unknown one with the options it can
 choose, an option above the ceiling and empty words, and each answer when nothing fits: a
-recommendation presented above the ceiling with its remedy, a longer term, the largest loan when 84
+recommendation presented above the ceiling with its remedy, a longer term, the largest loan when 120
 months do not fit, and none for a ceiling too low for any loan; for a check with offers, the longer
 term an open offer allows or the turn to the lenders, with no example search; an offer that fits
 today and passes the ceiling only in the worst window fits it; and a balloon is judged on its
@@ -345,7 +345,7 @@ The term card opens on the maximum payment at the check's ceiling with no term b
 ההחזר", turns to the term on a confirm with the box empty, waits for three digits once an amount is
 typed, asks for a card from a new payment, confirms its term when the check's ceiling is left as it
 is, shows the term box at the card's term once the term is chosen, confirms a typed term, refuses
-one outside 6 to 84 months, and sends its own line when skipped. Its title leads with the payment,
+one outside 6 to 120 months, and sends its own line when skipped. Its title leads with the payment,
 is titled "הנחת עבודה ראשונית" only on the basis of the assumed payment, and "אפשר לקצר" with what
 it saves on a suggested shorter term, and its excess when a near miss, whose card opens on that
 payment and confirms its term with it as the new ceiling; a card stored without a basis shows its
@@ -397,8 +397,9 @@ amount box; that only the account's first check explains the card under its titl
 an amount are sent once, the amount as a decimal string, and a mortgage's amount makes a folder;
 that a missing goal or amount, or an amount outside 10,000 to 10,000,000 ₪, is marked and sends
 nothing; that a refused loan shows the card's own line and keeps the card; that a sent card stays
-disabled; and that an amount is grouped by thousands as it is typed and sent as plain digits, with
-the caret kept after a digit typed in its middle.
+disabled; that an amount is grouped by thousands as it is typed and sent as plain digits, with
+the caret kept after a digit typed in its middle; and that a regular loan or a rolling plan above
+250,000 ₪ is warned of and sent only once its box is ticked, a tick that another amount clears.
 
 **Rolling check.** `OpeningCard.test.tsx` proves the rolling type's four boxes, its limits, the
 preview of the two loans and that the plan is sent once; `events.test.ts` the plan and the

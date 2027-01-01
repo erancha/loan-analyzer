@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 
-from loan_engine.domain.assumptions import HISTORY_MONTHS, PRIME_MARGIN
+from loan_engine.domain.assumptions import HISTORY_MONTHS, LONG_TERM_WINDOWS, PRIME_MARGIN
 from loan_engine.domain.history import (
     MarketHistory,
     NoHistoryWindowError,
@@ -228,6 +228,28 @@ def test_windows_start_within_the_last_history_months() -> None:
     assert outcome.windows == HISTORY_MONTHS - 6 + 1
     assert outcome.worst is not None
     assert outcome.worst.start == history.months[2]
+
+
+def test_a_term_within_the_ten_years_keeps_its_count_whatever_the_history_holds() -> None:
+    history = make_history(["2"] * 240)
+    assert simulate(make_track(term_months=48), history).windows == HISTORY_MONTHS - 48 + 1
+    assert simulate(make_track(term_months=84), history).windows == LONG_TERM_WINDOWS
+
+
+@pytest.mark.parametrize("term", [85, 96, 120])
+def test_a_longer_term_looks_back_far_enough_for_as_many_windows_as_84_months_has(
+    term: int,
+) -> None:
+    history = make_history(["9"] * 100 + ["2"] * 140)
+    outcome = simulate(make_track(term_months=term), history)
+    assert outcome.windows == LONG_TERM_WINDOWS
+    assert outcome.worst is not None
+    assert outcome.worst.start >= history.months[240 - (term + LONG_TERM_WINDOWS - 1)]
+
+
+def test_a_long_term_with_too_little_history_names_its_own_lookback() -> None:
+    with pytest.raises(NoHistoryWindowError, match=r"120 months.*100 months.*last 156 months"):
+        simulate(make_track(term_months=120), make_history(["2"] * 100))
 
 
 def test_term_longer_than_history_raises() -> None:

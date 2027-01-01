@@ -100,7 +100,7 @@ time of the next allowed message in the body and in `Retry-After`
 - `PUT /api/checks/{check_id}/finances` — replaces the person's figures the body names (net fixed
   income, fixed expenses) and answers the check, with this check's ceiling derived once both are
   known; the person's other checks keep their ceilings.
-- `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 84 months (1 to
+- `PUT /api/checks/{check_id}/term` — the term confirmed on the term card, 6 to 120 months (1 to
   360 for a mortgage), with a ceiling typed beside it (204). 409 for a rolling check, whose
   loans run for its plan's years.
 - `PUT /api/checks/{check_id}/awaiting-offers/{awaiting_id}` — the reading the person confirms
@@ -243,7 +243,7 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
 - `simulate_loan` — a short text summary for the model; the full result, schedule included, as
   structured content. Every track borrows from 1,000 ₪ to 10,000,000 ₪. A loan with a track
   marked `mortgage` owes from 1,000 ₪ in all, and such a track may run 1 to 360 months and gets
-  no historical window; a consumer loan's tracks run 6 to 84 months and owe from 10,000 ₪ in all.
+  no historical window; a consumer loan's tracks run 6 to 120 months and owe from 10,000 ₪ in all.
   No loan owes more than 10,000,000 ₪ in all. Each
   track carries the published average its rate is shown beside (`average_rate`,
   `average_rate_month`) and how the rate stands against it (`against_average`). A fixed mortgage
@@ -279,14 +279,14 @@ same tools ([Try the engine with MCP Inspector](development.md#try-the-engine-wi
   fixed rate, unlinked and linked to the CPI, with their month and the rate over which a rate
   is above the unlinked one.
 - `propose_term` — the shortest term, in 6-month steps, at which the first payment of both
-  unlinked suggested tracks is below a limit, else 84 months, with the higher of the two first
+  unlinked suggested tracks is below a limit, else 120 months, with the higher of the two first
   payments at that term; with `mortgage`, up to 360 months.
 - `propose_offer_term` — the same search for one real offer, up to the longest term it allows.
 - `plan_mortgage` — a new mortgage for an amount as a few tracks, at a term or at the shortest
   term whose first payments together stay within a ceiling, or the longest when none does, with
   the tracks' first payments together
   ([domain rules](domain-rules.md#a-planned-mortgage)).
-- `shortest_comfortable_term` — the shortest term, in 6-month steps up to 84, at which the highest
+- `shortest_comfortable_term` — the shortest term, in 6-month steps up to 120, at which the highest
   payment of both unlinked suggested tracks in today's calculation is at or below a ceiling, or
   with `any_track` that of at least one; null when none is. The payment and the ceiling are
   compared in whole shekels ([domain rules](domain-rules.md#fits-the-ceiling)). With `mortgage`

@@ -425,7 +425,10 @@ valid moves to the next box, since a form with a disabled button takes no Enter.
 groups its digits by thousands as the person types (`check/GroupedAmountInput.tsx`), keeping the
 caret after the digit it followed. The card is as wide as the chat allows, up to 30rem. המשך is
 enabled only while the amount is valid: an amount outside 10,000 to 10,000,000 ₪ is marked once the
-person leaves its box. A valid card goes once to `POST /api/checks/<id>/opening` with the goal or
+person leaves its box. A regular loan above 250,000 ₪ (`LARGE_LOAN_AMOUNT`), or a rolling plan whose
+two loans together pass it, shows an amber panel saying lenders rarely give that much with no
+collateral, and המשך waits for its checkbox, "להמשיך בכל זאת בסכום הזה"; the tick holds for that
+amount alone. A valid card goes once to `POST /api/checks/<id>/opening` with the goal or
 null, the amount as a decimal string and the line "רכב: הלוואה בסך 45,000 ₪", or "הלוואה בסך 45,000
 ₪" with no goal; the agent saves the loan and answers with the term card. A refused loan shows the
 card's own Hebrew line and keeps the card; any other failure shows the page's notice. With the
@@ -535,32 +538,32 @@ answer and a skip only gets the question asked again. A closed question shows on
 
 The term card is a question of its own kind, a calculation the person tunes. Its title leads with
 the payment a term was worked out from, the figure most people come with, then the term ("החזר חודשי
-עד 1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at 84
-months, leads with the term and its first payment ("84 חודשים · החזר מ-1,150 ₪"). On the card of a
-term the person typed, and of a suggested shorter term, the payment is marked a working assumption,
-since the person chose no payment there ("60 חודשים · החזר (הנחת עבודה) 2,023 ₪"). It is titled
-"הנחת עבודה ראשונית" when the term was worked out from the analyzer's own assumed first payment, and
-"אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries what the
-term was worked out from, and a line under the title adds what the title does not say: none for the
-first calculation, that the term is the shortest that fits the person's ceiling, that even 84 months
-does not, the term a suggested shorter one replaces with its payment today and what it saves in
-total, or that the term is the one the person typed, and, while the check has no ceiling, that no
-maximum payment is set and the "החזר חודשי" chip or a message in the chat sets one. On a near miss,
-the line adds how far the payment passes the ceiling and that confirming raises the ceiling to it;
-the card's maximum payment box starts at that payment, and confirming sends the term with it as the
-new ceiling. When the person named no ceiling and 84 months cannot meet the assumed payment, the
-title and line name no assumed amount, since the person never chose one: the line says 84 months is
-the longest term and gives the payment it starts at. A card stored before the basis was sent shows
-the title alone. Beside its אישור button, where the person looks before confirming, a short note
-says the figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת להלוואות, 7.9%
-(בנק ישראל, 08/2026)", with the rate and month the question's `market` carries from the engine's
-market data; a window narrower than 600px shows a short form in smaller letters, "לא הצעה: חושב
-לפי" over "ממוצע בנק ישראל, 7.9%", at the far end of the buttons' row. A button beside אישור,
-"עדיין לא החלטתי" on two lines of smaller letters, closes the card with the term unset: its line,
-"אקבע החזר חודשי מרבי בהמשך.", goes to `POST /api/checks/<id>/unanswered`, which stores it and
-answers nothing, and the person goes on in the chat. An arc then sweeps the edge of the "החזר
-חודשי" chip for 2 seconds, when the check shows it, since that chip sets the maximum payment the
-line speaks of.
+עד 1,000 ₪ · 48 חודשים"); a term the person typed, or one that cannot keep to the payment even at
+120 months, leads with the term and its first payment ("120 חודשים · החזר מ-1,150 ₪"). On the card
+of a term the person typed, and of a suggested shorter term, the payment is marked a working
+assumption, since the person chose no payment there ("60 חודשים · החזר (הנחת עבודה) 2,023 ₪"). It is
+titled "הנחת עבודה ראשונית" when the term was worked out from the analyzer's own assumed first
+payment, and "אפשר לקצר" on a shorter term a recommendation suggests. The question's `basis` carries
+what the term was worked out from, and a line under the title adds what the title does not say: none
+for the first calculation, that the term is the shortest that fits the person's ceiling, that even
+120 months does not, the term a suggested shorter one replaces with its payment today and what it
+saves in total, or that the term is the one the person typed, and, while the check has no ceiling,
+that no maximum payment is set and the "החזר חודשי" chip or a message in the chat sets one. On a
+near miss, the line adds how far the payment passes the ceiling and that confirming raises the
+ceiling to it; the card's maximum payment box starts at that payment, and confirming sends the term
+with it as the new ceiling. When the person named no ceiling and 120 months cannot meet the assumed
+payment, the title and line name no assumed amount, since the person never chose one: the line says
+120 months is the longest term and gives the payment it starts at. A card stored before the basis
+was sent shows the title alone. Beside its אישור button, where the person looks before confirming, a
+short note says the figures are a calculation, not an offer: "לא הצעה: חישוב לפי הריבית הממוצעת
+להלוואות, 7.9% (בנק ישראל, 08/2026)", with the rate and month the question's `market` carries from
+the engine's market data; a window narrower than 600px shows a short form in smaller letters, "לא
+הצעה: חושב לפי" over "ממוצע בנק ישראל, 7.9%", at the far end of the buttons' row. A button beside
+אישור, "עדיין לא החלטתי" on two lines of smaller letters, closes the card with the term unset: its
+line, "אקבע החזר חודשי מרבי בהמשך.", goes to `POST /api/checks/<id>/unanswered`, which stores it and
+answers nothing, and the person goes on in the chat. An arc then sweeps the edge of the "החזר חודשי"
+chip for 2 seconds, when the check shows it, since that chip sets the maximum payment the line
+speaks of.
 
 The form asks "לפי מה לחשב בפועל?" with two choices, the opening card's choice buttons, and shows
 only the field of the chosen one, so the person never gives two figures that disagree. The maximum
@@ -576,7 +579,7 @@ name a payment asks in the chat, and the agent starts the help with the ceiling 
 
 - A new maximum payment goes with its line to `POST /api/checks/<id>/term-ceiling`, and decides
   the term with no second confirmation. The agent saves it as the stated ceiling, shows the card
-  worked out from it (the shortest term whose payment today fits the ceiling, or 84 months),
+  worked out from it (the shortest term whose payment today fits the ceiling, or 120 months),
   which the next question closes, and saves that term. A check with no offer goes on to the offer
   form with no model call; for one with offers the model recommends at the new term. A ceiling
   the person writes in the chat while the card is open does the same, through `set_ceiling`.
@@ -607,7 +610,7 @@ too, is headed "ריבית והצמדה לכל התקופה". No row is recommen
 current term's row carries the same label and every other row the same button, which confirms the
 term with no new ceiling.
 
-A term outside 6 to 84 months, or 1 to 360 for a mortgage check (`termRange` of `check/copy.ts`),
+A term outside 6 to 120 months, or 1 to 360 for a mortgage check (`termRange` of `check/copy.ts`),
 is refused in the bubble. The card's own term typed in the chat ("60" or "60 חודשים") while the card
 is open confirms it the same way; another number typed there goes to the model, which answers with a
 card for that term.

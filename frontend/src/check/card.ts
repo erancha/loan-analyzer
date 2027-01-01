@@ -49,7 +49,6 @@ import {
   CHIP_METHOD,
   NO_WORST_CASE_FOR_MORTGAGE,
   CPI_LINKED,
-  HISTORY_LINE,
   LABEL_ALTERNATIVE,
   LABEL_PREFERRED,
   METHOD,
@@ -69,6 +68,7 @@ import {
   balloonLine,
   chipText,
   dataDatesLine,
+  historyLine,
   gapAwaitingNote,
   graceNoteText,
   decisionText,
@@ -473,12 +473,19 @@ function priceOf(option: OptionData, track: Track, total: boolean): OptionCard['
   }
 }
 
+/** The longest term among the options whose range replays history: a mortgage track is priced
+ * on today's terms alone, so it counts as no term. */
+function longestReplayedTerm(shown: OptionSaved[]): number {
+  const replayed = shown.flatMap((o) => o.loan.tracks).filter((track) => track.mortgage !== true)
+  return Math.max(0, ...replayed.map((track) => track.term_months))
+}
+
 function assumptionsOf(dated: OptionSaved, shown: OptionSaved[]): string[] {
   const lines = [
     dataDatesLine(formatDate(dated.figures.rate_as_of), formatMonth(dated.figures.cpi_as_of)),
   ]
   if (shown.some((o) => o.source === 'example')) lines.push(PUBLISHED_RATE_LINE)
-  lines.push(HISTORY_LINE)
+  lines.push(historyLine(longestReplayedTerm(shown)))
   return lines
 }
 

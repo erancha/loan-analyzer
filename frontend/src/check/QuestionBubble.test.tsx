@@ -773,18 +773,18 @@ it('another term confirms that term', async () => {
   expect(onAnswer).toHaveBeenCalledWith({ line: 'אישור: 48 חודשים', term: 48, ceiling: null })
 })
 
-it('a term outside 6–84 is refused', async () => {
+it('a term outside 6–120 is refused', async () => {
   const user = userEvent.setup()
   const onAnswer = renderTerm()
   await chooseTerm(user)
-  for (const bad of ['5', '85', '12.5', 'abc', '']) {
+  for (const bad of ['5', '121', '12.5', 'abc', '']) {
     await user.clear(termBox())
     if (bad !== '') await user.type(termBox(), bad)
     await confirm(user)
-    expect(screen.getByText('אפשר להקליד מספר חודשים שלם בין 6 ל-84')).toBeInTheDocument()
+    expect(screen.getByText('אפשר להקליד מספר חודשים שלם בין 6 ל-120')).toBeInTheDocument()
   }
   expect(onAnswer).not.toHaveBeenCalled()
-  for (const edge of ['6', '84']) {
+  for (const edge of ['6', '120']) {
     await user.clear(termBox())
     await user.type(termBox(), edge)
     await confirm(user)
@@ -808,7 +808,7 @@ it('a mortgage track\'s term card confirms 3 months, which a loan\'s refuses', a
   await user.clear(termBox())
   await user.type(termBox(), '3')
   await confirm(user)
-  expect(screen.getByText('אפשר להקליד מספר חודשים שלם בין 6 ל-84')).toBeInTheDocument()
+  expect(screen.getByText('אפשר להקליד מספר חודשים שלם בין 6 ל-120')).toBeInTheDocument()
   expect(refused).not.toHaveBeenCalled()
 })
 

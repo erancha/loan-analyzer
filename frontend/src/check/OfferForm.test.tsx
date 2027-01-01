@@ -458,7 +458,7 @@ test('a period that is not a whole number of months in range is refused', async 
     tracks: [{ rate_kind: 'fixed', rate: '4', cpi_linked: false }],
     max_term_months: null,
   })
-  for (const months of ['5', '12.5', '85']) {
+  for (const months of ['5', '12.5', '121']) {
     await user.clear(monthsBox())
     await user.type(monthsBox(), months)
     await user.click(proceed())

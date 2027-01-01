@@ -399,7 +399,7 @@ async def test_set_loan_refuses_an_amount_that_is_not_a_positive_number(
     assert loan_of(await world.check()) is None
 
 
-@pytest.mark.parametrize(("found", "proposed"), [(66, 66), (None, 84)])
+@pytest.mark.parametrize(("found", "proposed"), [(66, 66), (None, 120)])
 async def test_ask_term_without_a_ceiling_searches_the_assumed_payment_as_one(
     world: World, found: int | None, proposed: int
 ) -> None:
@@ -448,7 +448,7 @@ async def test_a_ceiling_decides_a_cars_term_too(world: World) -> None:
     assert "comfortable_term" in [name for name, _ in world.engine.calls]
 
 
-@pytest.mark.parametrize(("found", "proposed"), [(72, 72), (None, 84)])
+@pytest.mark.parametrize(("found", "proposed"), [(72, 72), (None, 120)])
 async def test_ask_term_uses_the_worst_case_search_with_a_ceiling(
     world: World, found: int | None, proposed: int
 ) -> None:
@@ -589,13 +589,13 @@ async def test_set_term_stores_and_emits(world: World) -> None:
     assert "term_months: 60" in summary.splitlines()
 
 
-@pytest.mark.parametrize("term", [5, 85])
-async def test_set_term_refuses_a_term_outside_6_to_84(world: World, term: int) -> None:
+@pytest.mark.parametrize("term", [5, 121])
+async def test_set_term_refuses_a_term_outside_6_to_120(world: World, term: int) -> None:
     await world.tools.set_loan(None, "60000")
 
-    with pytest.raises(ToolError, match="between 6 and 84"):
+    with pytest.raises(ToolError, match="between 6 and 120"):
         await world.tools.set_term(term)
-    with pytest.raises(ToolError, match="between 6 and 84"):
+    with pytest.raises(ToolError, match="between 6 and 120"):
         await world.tools.ask_term(term)
 
     assert (await world.check()).term_months is None
@@ -2000,7 +2000,7 @@ async def test_choose_option_refuses_an_option_above_the_ceiling(world: World) -
     assert world.recommendations.rows == {}
 
 
-async def test_nothing_fits_even_at_84_months_names_the_largest_loan(world: World) -> None:
+async def test_nothing_fits_even_at_120_months_names_the_largest_loan(world: World) -> None:
     await ready_for_recommendation(world)
     await world.tools.set_ceiling("1000")
     world.engine.comfortable_terms = None
@@ -2008,7 +2008,7 @@ async def test_nothing_fits_even_at_84_months_names_the_largest_loan(world: Worl
 
     message = await world.tools.recommend()
 
-    assert "no term up to 84 months" in message
+    assert "no term up to 120 months" in message
     assert "45000" in message and "48 months" in message
     assert "borrow less or put in more own capital" in message
     assert ("largest_loan", {"payment_ceiling": Decimal(1000), "term_months": 48}) in (
@@ -2118,7 +2118,7 @@ async def test_a_larger_amount_puts_each_offer_to_its_lender(world: World) -> No
     )
     assert held.first_payment == PRIME_SIMULATION.figures.first_payment
     assert world.engine.calls == [
-        ("suggest", {"principal": Decimal(90000), "term_months": 84}),
+        ("suggest", {"principal": Decimal(90000), "term_months": 120}),
         (
             "offer_readings",
             {
@@ -4265,7 +4265,18 @@ async def test_compare_terms_of_a_whole_balloon_with_no_longest_term_reaches_the
 
     question = await terms_question(world, "longer")
 
-    assert [row["term_months"] for row in question["rows"]] == [12, 24, 36, 48, 60, 72, 84]
+    assert [row["term_months"] for row in question["rows"]] == [
+        12,
+        24,
+        36,
+        48,
+        60,
+        72,
+        84,
+        96,
+        108,
+        120,
+    ]
 
 
 async def test_compare_terms_refuses_a_whole_balloon_of_one_term(world: World) -> None:
@@ -5709,7 +5720,7 @@ async def test_a_mortgage_check_takes_a_term_of_months_a_consumer_check_refuses(
     await world.checks.add(new_check(consumer_id, PERSON, world.clock()))
     consumer = CheckTools(PERSON, consumer_id, tools._deps)
     await consumer.set_loan(None, "80000")
-    with pytest.raises(ToolError, match="between 6 and 84"):
+    with pytest.raises(ToolError, match="between 6 and 120"):
         await consumer.set_term(3)
 
 
