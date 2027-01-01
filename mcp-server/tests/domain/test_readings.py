@@ -162,6 +162,41 @@ def test_an_interest_only_reading_shows_the_whole_shekels_the_lender_quoted(
         assert shown(result.readings[0].first_payment) == payment
 
 
+def test_a_payment_on_a_million_takes_the_finer_rate_that_shows_it() -> None:
+    result = offer_readings(Decimal(1000000), 60, None, Decimal(18500), False, HISTORY)
+    assert result.payment_rate == Decimal("4.185")
+    assert shown(result.readings[0].first_payment) == 18500
+
+
+@pytest.mark.parametrize(
+    ("term_months", "mortgage"), [(6, False), (60, False), (84, False), (360, True)]
+)
+@pytest.mark.parametrize("principal", [10000, 40000, 123456, 250000, 1999999, 10000000])
+def test_an_equal_payments_reading_shows_the_whole_shekels_the_lender_quoted(
+    principal: int, term_months: int, mortgage: bool
+) -> None:
+    def payment_at(rate: int) -> Decimal:
+        result = offer_readings(
+            Decimal(principal), term_months, Decimal(rate), None, False, HISTORY, mortgage=mortgage
+        )
+        return next(r.first_payment for r in result.readings if r.kind == "fixed_unlinked")
+
+    # The whole shekels between the payments at the lowest and the highest priced rate.
+    lowest = int(payment_at(0)) + 1
+    highest = int(payment_at(30))
+    for payment in range(lowest, highest + 1, max(1, (highest - lowest) // 40)):
+        result = offer_readings(
+            Decimal(principal),
+            term_months,
+            None,
+            Decimal(payment),
+            False,
+            HISTORY,
+            mortgage=mortgage,
+        )
+        assert shown(result.readings[0].first_payment) == payment
+
+
 def test_an_interest_only_payment_no_rate_gives_has_no_reading() -> None:
     # The interest of 40,000 at the highest priced rate, 30%, is 1,000 a month.
     result = offer_readings(

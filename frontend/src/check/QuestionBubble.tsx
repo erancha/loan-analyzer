@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type ReactNode, useState } from 'react'
 import type {
   Finances,
   FormOffer,
@@ -48,6 +48,7 @@ import {
   TERM_CARD_SKIP,
   TERM_CARD_SKIP_LABEL,
   STAY_CHOICE,
+  LONGEST_TERM,
   termBasisLine,
   termMarketLine,
   termMarketShortLine,
@@ -282,6 +283,19 @@ export function ceilingReady(text: string): boolean {
  * person who can name neither yet skips the card, which closes it with the term unset, and goes
  * on in the conversation.
  */
+/** The term card's line with LONGEST_TERM set apart in colour, while the card's ceiling box is
+ * empty. */
+function longestTermMarked(note: string): ReactNode {
+  const [before, after] = note.split(LONGEST_TERM)
+  return (
+    <>
+      {withValues(before)}
+      <span className="longest-term">{LONGEST_TERM}</span>
+      {withValues(after)}
+    </>
+  )
+}
+
 function TermBubble({
   entry,
   live,
@@ -377,7 +391,13 @@ function TermBubble({
     <div className="bubble bubble-assistant bubble-question term-card">
       {entry.leadIn !== null && <p className="question-lead-in">{entry.leadIn}</p>}
       <p className="question-label">{withValues(questionText(entry.question))}</p>
-      {live && note !== null && <p className="card-note">{withValues(note)}</p>}
+      {live && note !== null && (
+        <p className="card-note">
+          {note.includes(LONGEST_TERM) && ceilingText.trim() === ''
+            ? longestTermMarked(note)
+            : withValues(note)}
+        </p>
+      )}
       {live && (
         <form className="term-form" onSubmit={(event) => void submit(event)}>
           <CalculateBy

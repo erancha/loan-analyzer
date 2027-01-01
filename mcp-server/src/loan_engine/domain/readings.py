@@ -28,18 +28,18 @@ from loan_engine.domain.schedule import schedule
 ReadingKind = Literal["prime_margin", "prime_total", "fixed_unlinked", "fixed_linked"]
 
 RATE_STEP = Decimal("0.01")
-# On a large interest-only loan a rate rounded to RATE_STEP starts with another payment than the
-# quoted one, so the rate takes the first of these steps whose payment reads as the quoted one in
-# whole shekels. The last misses by under half a shekel up to MAX_PRINCIPAL, so it gives back any
-# payment quoted in whole shekels.
-_INTEREST_ONLY_RATE_STEPS = (RATE_STEP, Decimal("0.001"), Decimal("0.0001"))
+# On a large loan a rate rounded to RATE_STEP starts with another payment than the quoted one, so
+# the rate takes the first of these steps whose payment reads as the quoted one in whole shekels.
+# The last misses by under half a shekel up to MAX_PRINCIPAL at every priced term, so it gives
+# back any payment quoted in whole shekels.
+_PAYMENT_RATE_STEPS = (RATE_STEP, Decimal("0.001"), Decimal("0.0001"))
 _AGORA = Decimal("0.01")
 _SHEKEL = Decimal(1)
 
 _PRIME_KINDS: frozenset[ReadingKind] = frozenset({"prime_margin", "prime_total"})
 
 # Each bisection halves the rate bracket, which starts as the whole priced range; 40 leave it
-# far below RATE_STEP.
+# far below the finest of _PAYMENT_RATE_STEPS.
 _BISECTIONS = 40
 
 
@@ -76,10 +76,10 @@ def rate_for_payment(
     mortgage: bool = False,
     interest_only: bool = False,
 ) -> Decimal | None:
-    """The annual percent at which a fixed unlinked track starts with the payment, to RATE_STEP,
-    or for interest_only to the first of _INTEREST_ONLY_RATE_STEPS that shows the payment in whole
-    shekels, the finest when agorot in the quote leave none that does; None when the payment is
-    below the payment at MIN_ANNUAL_RATE or above the one at MAX_ANNUAL_RATE."""
+    """The annual percent at which a fixed unlinked track starts with the payment, to the first
+    of _PAYMENT_RATE_STEPS that shows the payment in whole shekels, the finest when agorot in the
+    quote leave none that does; None when the payment is below the payment at MIN_ANNUAL_RATE or
+    above the one at MAX_ANNUAL_RATE."""
 
     def first_payment(rate: Decimal) -> Decimal:
         track = _track(principal, term_months, "fixed", rate, False, mortgage, interest_only)
@@ -94,9 +94,7 @@ def rate_for_payment(
             low = middle
         else:
             high = middle
-    if not interest_only:
-        return high.quantize(RATE_STEP, rounding=ROUND_HALF_UP)
-    rounded = (high.quantize(step, rounding=ROUND_HALF_UP) for step in _INTEREST_ONLY_RATE_STEPS)
+    rounded = (high.quantize(step, rounding=ROUND_HALF_UP) for step in _PAYMENT_RATE_STEPS)
     for rate in rounded:
         if _as_shown(first_payment(rate)) == _as_shown(payment):
             break

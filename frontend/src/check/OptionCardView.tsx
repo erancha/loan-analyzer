@@ -108,11 +108,11 @@ interface Props {
   standing?: { taken: { differs: string | null; onWithdraw: (() => void) | null } } | 'not-chosen'
 }
 
-/** The solid green chip that marks the loan the person took, on its card and in the checks
- * list, where a loan whose every payment fell due has a second check mark. */
+/** The solid purple chip that marks the loan the person took, on its card and in the checks
+ * list, where a loan whose every payment fell due is dark gray with a second check mark. */
 export function TakenChip({ text, ended = false }: { text: string; ended?: boolean }) {
   return (
-    <span className="chip chip-taken">
+    <span className={ended ? 'chip chip-taken chip-ended' : 'chip chip-taken'}>
       <Icon name="check" />
       {ended && <Icon name="check" />}
       {text}

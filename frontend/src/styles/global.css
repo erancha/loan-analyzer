@@ -22,6 +22,8 @@
   --amber-bg: #fdf0d9;
   --falling: #e0a800;
   --example: #5b3fa8;
+  --taken: #7a3db8;
+  --ended: #4a5361;
   --red: #b3261e;
   --rate-high: #8a1c15;
   --rate-very-high: #e02214;
@@ -62,6 +64,8 @@
     --amber-bg: #33260f;
     --falling: #f0c94a;
     --example: #7350c8;
+    --taken: #b79cf0;
+    --ended: #98a3b1;
     --red: #f2827a;
     --rate-high: #e0a39d;
     --rate-very-high: #ff5a4c;
@@ -796,6 +800,17 @@ fieldset.field.changed {
   margin: 6px 0 0;
   color: var(--mute);
   font-size: 0.9rem;
+}
+
+/* The term card's line runs to two rows, so it is set a pixel smaller than other cards' notes. */
+.term-card .card-note {
+  font-size: calc(0.9rem - 1px);
+}
+
+/* The longest term, while the term card's ceiling box is empty: the loan cannot be stretched
+   further, so a lower payment needs a ceiling. */
+.longest-term {
+  color: var(--rate-high);
 }
 
 .offer-form {
@@ -1815,9 +1830,14 @@ button.primary.looks-disabled,
 /* The loan the person took: a solid chip with a check mark, set apart from the light green chips
    that describe an option. */
 .chip-taken {
-  background: var(--green);
+  background: var(--taken);
   color: var(--panel);
   font-weight: 600;
+}
+
+/* A taken loan whose every payment fell due. */
+.chip-ended {
+  background: var(--ended);
 }
 
 .chip-taken .icon {
@@ -1826,6 +1846,12 @@ button.primary.looks-disabled,
   margin-inline-end: 4px;
   vertical-align: -0.1em;
   stroke-width: 3;
+}
+
+/* An ended loan's two check marks touch: the second moves back over the first's margin and the
+   empty sides of both drawings. */
+.chip-taken .icon + .icon {
+  margin-inline-start: calc(-4px - 0.3em);
 }
 
 /* A payment that falls every month: the green chip with a yellow border. */

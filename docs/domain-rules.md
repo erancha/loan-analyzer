@@ -737,14 +737,17 @@ The candidate readings:
   quoted payment at the same rate.
 
 The rate r is found by bisection between 0% and 30%: 40 halvings of the bracket, each keeping the
-half whose first payment holds the quoted payment, leave it far narrower than 0.01%, and the upper
-bound is rounded half up to 0.01%. A payment below the 0% payment or above the 30% one gives no rate
-and no reading. On a balloon the payment is the principal times r / 12, so 200 ₪ on 40,000 ₪ is 6%.
-There r is rounded to 0.01%, 0.001% or 0.0001%, the first whose payment is the quoted one in whole
-shekels: for a quote in whole shekels 0.01% always is on a loan up to 120,000 ₪, and 1,041 ₪ on
-250,000 ₪ is 4.997%, since 5% pays 1,041.67 ₪, shown as 1,042 ₪. When agorot in the quote leave none
-that is, 0.0001% stands, under half a shekel away. The rate of equal payments stays at 0.01%, so on
-a large loan its payment may differ from the quoted one by a shekel or more.
+half whose first payment holds the quoted payment, leave it far narrower than 0.0001%. A payment
+below the 0% payment or above the 30% one gives no rate and no reading. The upper bound is rounded
+half up to 0.01%, 0.001% or 0.0001%, the first whose payment is the quoted one in whole shekels, so
+a payment quoted in whole shekels shows back as quoted on a loan of any priced size: 969 ₪ on
+45,000 ₪ over 60 months is 10.58%, and 18,500 ₪ on 1,000,000 ₪ over 60 months is 4.185%, since 4.18%
+pays 18,497.86 ₪. When agorot in the quote leave no step whose payment is, 0.0001% stands, under
+half a shekel away. On a balloon the payment is the principal times r / 12, so 200 ₪ on 40,000 ₪
+is 6%. There 0.01% always gives back a quote in whole shekels on a loan up to 120,000 ₪, and
+1,041 ₪ on 250,000 ₪ is 4.997%, since 5% pays 1,041.67 ₪, shown as 1,042 ₪. Every figure of a
+reading (its total paid, its interest, its comparison with the market) is priced at that same
+rate.
 
 The decision, for an offer that states a number and quotes a payment: a reading fits when its
 first payment is within 1% of the quoted payment, the edge included.

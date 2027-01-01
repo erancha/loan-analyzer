@@ -715,7 +715,7 @@ export const MORTGAGE_PURPOSE = 'משכנתא'
 export const OPENING_TYPE_CHOICES = [REGULAR_TYPE, ROLLING_TYPE, MORTGAGE_PURPOSE]
 /** The hover tooltip of each loan type on the opening card. */
 export const OPENING_TYPE_HINTS: Record<string, string> = {
-  [REGULAR_TYPE]: 'הלוואה אחת, למטרה כלשהי: רכב, שיפוץ, חתונה ועוד.',
+  [REGULAR_TYPE]: 'הלוואה אחת, למטרה כלשהי: רכב, שיפוץ, חתונה ועוד, ללא מישכון נכס.',
   [ROLLING_TYPE]:
     'החלפת רכב כל כמה שנים: שתי הלוואות - אחת רגילה, ושניה בלון, שנפרעת ממכירת הרכב.',
   [MORTGAGE_PURPOSE]: 'תכנון משכנתא חדשה, או בדיקת המסלולים של משכנתא קיימת.',
@@ -964,8 +964,10 @@ const TYPED_TERM = 'זה החישוב למספר החודשים שבחרת.'
  * ceiling chip, or a message in the chat, sets a limit at any point. */
 const noCeilingSet = () =>
   `לא נקבע ${CEILING_LABEL}: אפשר לקבוע אותו בכל שלב, בכפתור "${CEILING_CHIP.label}" או ${IN_CHAT_BELOW}.`
-const longestTerm = (maxMonths: number) =>
-  `גם ב-${termText(maxMonths)}, התקופה הארוכה ביותר שהעוזר מחשב,`
+/** What the longest term of a regular loan is, as the term card's line names it; the card marks
+ * these words while its ceiling box is empty. */
+export const LONGEST_TERM = 'התקופה הארוכה ביותר שהעוזר מחשב בהלוואה רגילה'
+const longestTerm = (maxMonths: number) => `גם ב-${termText(maxMonths)}, ${LONGEST_TERM},`
 
 /**
  * The term card's line under its title: what the title alone does not say, or null when it says
@@ -995,7 +997,7 @@ export function termBasisLine(
   if (basis.kind === 'first_payment_target') {
     return basis.fits
       ? null
-      : `${termText(maxMonths)} היא התקופה הארוכה ביותר שהעוזר מחשב, וההחזר בה מתחיל` +
+      : `${termText(maxMonths)} היא ${LONGEST_TERM}, וההחזר בה מתחיל` +
           ` בכ-${formatShekels(firstPayment)}.`
   }
   return basis.fits
@@ -2010,15 +2012,19 @@ function primeSpread(reading: Reading): string {
   return String(spread)
 }
 
+/** The decimals the chat shows of a reading's rate. A lender states a rate to three, and a rate
+ * found from a typed payment on a large loan needs the third to give that payment back. */
+const RATE_DECIMALS = 3
+
 /** A margin over prime as a signed percent, "+ 5.83%"; a margin below prime reads "− 0.25%". */
 function marginText(spread: string): string {
   const below = spread.startsWith('-')
-  return `${below ? '−' : '+'} ${roundedPercent(below ? spread.slice(1) : spread, 2)}%`
+  return `${below ? '−' : '+'} ${roundedPercent(below ? spread.slice(1) : spread, RATE_DECIMALS)}%`
 }
 
 /** How a reading prices the loan, by its kind; a rate fixed by the payment alone is approximate. */
 export function readingText(reading: Reading): string {
-  const rate = roundedPercent(reading.total_rate, 2)
+  const rate = roundedPercent(reading.total_rate, RATE_DECIMALS)
   const about = reading.approximate ? 'כ-' : ''
   switch (reading.kind) {
     case 'prime_margin':
@@ -2037,7 +2043,7 @@ export function readingText(reading: Reading): string {
 export function readingChoiceText(reading: Reading, paymentRate: string | null): string {
   const stated =
     paymentRate !== null &&
-    roundedPercent(reading.total_rate, 2) === roundedPercent(paymentRate, 2)
+    roundedPercent(reading.total_rate, RATE_DECIMALS) === roundedPercent(paymentRate, RATE_DECIMALS)
   if (!stated) return readingText(reading)
   switch (reading.kind) {
     case 'fixed_unlinked':
@@ -2077,7 +2083,7 @@ function readingSentences(
     const sum = marginText(primeSpread(reading)).replace('%', '')
     sentences.push(
       `ריבית הפריים נכון ל-${formatDate(rateAsOf)} היא ${prime}%, כך שהריבית` +
-        ` הכוללת היום היא ${roundedPercent(reading.total_rate, 2)}% (${prime} ${sum}).`,
+        ` הכוללת היום היא ${roundedPercent(reading.total_rate, RATE_DECIMALS)}% (${prime} ${sum}).`,
     )
   }
   return sentences
@@ -2123,7 +2129,7 @@ export const OFFER_UNRECOGNIZED =
 
 /** What a payment with no stated rate is worth as a fixed annual rate today. */
 export function equivalentRateText(rate: string): string {
-  return `ההחזר הזה שקול לריבית של כ-${roundedPercent(rate, 1)}% לשנה.`
+  return `ההחזר הזה שקול לריבית של כ-${roundedPercent(rate, RATE_DECIMALS)}% לשנה.`
 }
 
 /** The flag beside a rate above the bank average on consumer loans; null for a usual rate. */

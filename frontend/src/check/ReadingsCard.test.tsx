@@ -95,7 +95,7 @@ const SHOWS_ALL =
 
 test(SHOWS_ALL, () => {
   renderCard()
-  expect(card()).toHaveTextContent('ההחזר הזה שקול לריבית של כ-10.6% לשנה.')
+  expect(card()).toHaveTextContent('ההחזר הזה שקול לריבית של כ-10.58% לשנה.')
   expect(card()).toHaveTextContent(
     'בגלל המילה "קבוע", סביר שההלוואה אינה צמודה למדד ושההחזר לא ישתנה. גורמים מממנים משתמשים במילה' +
       ' הזו גם כשרק הריבית קבועה וההחזר עדיין עולה עם המדד, ולכן כדאי לוודא זאת מול' +
@@ -475,7 +475,7 @@ test('a rate above the bank average is flagged once, in the colour of its level'
   expect(flag).toHaveTextContent('מעל הממוצע בבנקים, כ-7.9%.')
   expect(flag).toHaveClass('rate-high')
   expect(card().querySelectorAll('.rate-flag')).toHaveLength(1)
-  expect(card().querySelector('.reply-value.rate-high')).toHaveTextContent('10.6%')
+  expect(card().querySelector('.reply-value.rate-high')).toHaveTextContent('10.58%')
 })
 
 test('a rate of twice the bank average or more is flagged with how many times it is', () => {

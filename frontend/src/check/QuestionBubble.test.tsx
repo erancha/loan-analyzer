@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { ApiException } from '../api/client.ts'
 import type { Finances, Question, TermBasis } from '../api/types.ts'
-import { GOAL_MAX_LENGTH, PAYMENT_PLANNING, termRange, type TermRange } from './copy.ts'
+import {
+  GOAL_MAX_LENGTH,
+  LONGEST_TERM,
+  PAYMENT_PLANNING,
+  termRange,
+  type TermRange,
+} from './copy.ts'
+
 import { MARKET_RATES, finances } from '../test/fixtures.ts'
 import { wholeText } from '../test/wholeText.ts'
 import type { QuestionEntry } from './events.ts'
@@ -611,6 +618,20 @@ function termCard(basis: TermBasis) {
     />
   )
 }
+
+it('marks the longest term in colour while the ceiling box is empty', async () => {
+  const { container } = render(
+    termCard({ kind: 'first_payment_target', amount: '500', fits: false }),
+  )
+  expect(container.querySelector('.card-note')).toHaveTextContent(
+    `היא ${LONGEST_TERM}, וההחזר בה מתחיל בכ-812 ₪.`,
+  )
+  expect(container.querySelector('.longest-term')).toHaveTextContent(LONGEST_TERM)
+  await userEvent.click(screen.getByRole('radio', { name: 'החזר חודשי מרבי' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'החזר חודשי מרבי' }), '2000')
+  expect(container.querySelector('.card-note')).toHaveTextContent(LONGEST_TERM)
+  expect(container.querySelector('.longest-term')).toBeNull()
+})
 
 function renderTerm(
   ceiling: string | null = null,

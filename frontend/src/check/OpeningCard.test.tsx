@@ -137,7 +137,7 @@ test('each loan type explains itself in a hover tooltip', () => {
   card()
   expect(type('רגילה').closest('label')).toHaveAttribute(
     'title',
-    'הלוואה אחת, למטרה כלשהי: רכב, שיפוץ, חתונה ועוד.',
+    'הלוואה אחת, למטרה כלשהי: רכב, שיפוץ, חתונה ועוד, ללא מישכון נכס.',
   )
   expect(type('מתגלגלת').closest('label')).toHaveAttribute(
     'title',

@@ -151,11 +151,12 @@ test('a taken loan counts its months left, and one fully paid says only that it 
 
   const running = within(row(/^רצה /).closest('li')!)
   expect(running.getByText('הלוואה נלקחה')).toHaveClass('chip-taken')
+  expect(running.getByText('הלוואה נלקחה')).not.toHaveClass('chip-ended')
   expect(running.getByText(/^נותרו/)).toBeInTheDocument()
   expect(running.getByRole('button', { name: FINANCES_LINK })).toBeInTheDocument()
 
   const ended = within(row(/^תמה /).closest('li')!)
-  expect(ended.getByText('הלוואה הסתיימה')).toHaveClass('chip-taken')
+  expect(ended.getByText('הלוואה הסתיימה')).toHaveClass('chip-taken', 'chip-ended')
   expect(ended.getByText('הלוואה הסתיימה').querySelectorAll('.icon')).toHaveLength(2)
   expect(ended.queryByText(/נותרו/)).not.toBeInTheDocument()
   expect(ended.queryByRole('button', { name: FINANCES_LINK })).not.toBeInTheDocument()

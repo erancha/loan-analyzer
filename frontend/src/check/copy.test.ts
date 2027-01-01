@@ -117,7 +117,7 @@ test('with no payment from the person, the longest term states the lowest paymen
   // The first payment the analyzer aims at is its own starting point, never the person's, so
   // the card that cannot meet it says what the longest term gives and names no assumed amount.
   expect(termBasisLine({ kind: 'first_payment_target', amount: '1000', fits: false }, '1553.64', 84)).toBe(
-    '84 חודשים היא התקופה הארוכה ביותר שהעוזר מחשב, וההחזר בה מתחיל בכ-1,554 ₪.',
+    '84 חודשים היא התקופה הארוכה ביותר שהעוזר מחשב בהלוואה רגילה, וההחזר בה מתחיל בכ-1,554 ₪.',
   )
   expect(
     questionLabel({
@@ -301,7 +301,8 @@ test('"קבוע" and "צמוד" each explain what they suggest; no word suggests
 })
 
 test('the equivalent rate is rounded to one decimal', () => {
-  expect(equivalentRateText('10.58')).toBe('ההחזר הזה שקול לריבית של כ-10.6% לשנה.')
+  expect(equivalentRateText('10.58')).toBe('ההחזר הזה שקול לריבית של כ-10.58% לשנה.')
+  expect(equivalentRateText('4.185')).toBe('ההחזר הזה שקול לריבית של כ-4.185% לשנה.')
 })
 
 test('the opening line names the purpose and the amount', () => {
