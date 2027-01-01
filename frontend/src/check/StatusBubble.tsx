@@ -3,6 +3,7 @@ import { BubbleFoot } from './BubbleFoot.tsx'
 import { optionName, paymentOf, takenLines } from './card.ts'
 import { CheckThumb } from './CheckThumb.tsx'
 import { TAKEN_ASK_CHIP, TO_CARD_PANE, statusLines } from './copy.ts'
+import { withValues } from './emphasis.tsx'
 import type { CheckStatus } from './events.ts'
 import { TakenChip } from './OptionCardView.tsx'
 
@@ -32,8 +33,8 @@ interface Props {
 
 /**
  * Where the check stood when the person asked what to do now, or stands when they come back to
- * it, as an assistant bubble with the lines statusLines words, after the check's thumbnail when
- * the status has one. Under the bubble, a status of a check that had a recommendation leads to
+ * it, as an assistant bubble with the lines statusLines words, their amounts and months coloured
+ * as a reply's are, after the check's thumbnail when the status has one. Under the bubble, a status of a check that had a recommendation leads to
  * the recommendation card, while the check still has one, on the line that says when the status
  * was shown. A status that asks whether the loan was taken ends with the chip that asks it, and
  * a status of a check whose person confirmed the loan they took opens with that loan's mark.
@@ -77,7 +78,7 @@ export function StatusBubble({
           </p>
         )}
         {lines.map((line) => (
-          <p key={line}>{line}</p>
+          <p key={line}>{withValues(line)}</p>
         ))}
         {onAskTaken !== null && (
           <button type="button" className="sample-chip" onClick={onAskTaken}>

@@ -307,7 +307,7 @@ test('a status says what the check holds and the next step, with the way to the 
   const entries = [...exchange, { id: 's-9', role: 'status' as const, status: statusPrime }]
   const { rerender } = render(<Chat {...props} messages={entries} onShowCardPane={onShowCardPane} />)
 
-  const status = screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עדיין בלי הצעה אמיתית.').closest('.bubble')
+  const status = statusLine('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עדיין בלי הצעה אמיתית.').closest('.bubble')
   expect(status).not.toHaveTextContent('ההמלצה כרגע:')
   expect(status).toHaveTextContent('לכשתהיה הצעה מגורם מממן, אפשר לתאר אותה בצ\'אט למטה או ללחוץ על "קיבלתי הצעה".')
   expect(screen.queryByRole('button', { name: TO_CARD_PANE })).toBeNull()
@@ -353,7 +353,7 @@ test('a status counts an offer waiting on its lender as an offer the check holds
   const { rerender } = render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
 
   expect(
-    screen.getByText(
+    statusLine(
       'הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪ ל-36 חודשים, עם הצעה אחת שמחכה לתשובת הגורם המממן.',
     ),
   ).toBeInTheDocument()
@@ -370,7 +370,7 @@ test('a status with no term, while its term card takes an answer, says the next 
   const status = { ...statusPrime, term_months: null, recommended: null, payment_ceiling: '1900', term_card_open: true }
   render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
 
-  expect(screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים.')).toBeInTheDocument()
+  expect(statusLine('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים.')).toBeInTheDocument()
   expect(screen.getByText('הצעד הבא: לקבוע לכמה חודשים ההלוואה.')).toBeInTheDocument()
 })
 
@@ -380,7 +380,7 @@ test('a status with no term and no ceiling, once the term card was put aside, sa
   render(<Chat {...props} messages={[{ id: 's-1', role: 'status', status }]} />)
 
   expect(
-    screen.getByText('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים ובלי החזר חודשי מרבי.'),
+    statusLine('הבדיקה הנוכחית היא של הלוואה בסך 29,000 ₪, עדיין בלי מספר חודשים ובלי החזר חודשי מרבי.'),
   ).toBeInTheDocument()
   expect(
     screen.getByText('הצעד הבא: לקבוע החזר חודשי מרבי, בלחיצה על "החזר חודשי" או בצ\'אט למטה.'),
@@ -842,6 +842,13 @@ test('a cloned check ends with the handoff note, whose button opens the copy', a
   await userEvent.click(screen.getByRole('button', { name: 'מעבר לבדיקה החדשה' }))
   expect(onOpenCheck).toHaveBeenCalledWith('copy')
 })
+
+/** The line of a status that reads text, its values' spans read through. */
+function statusLine(text: string): Element {
+  const line = [...document.querySelectorAll('.status > p')].find((p) => p.textContent === text)
+  if (line === undefined) throw new Error(`no status line reads: ${text}`)
+  return line
+}
 
 /** The labels of the chips above the input, in their order. */
 function chipLabels(): string[] {

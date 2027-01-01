@@ -28,13 +28,17 @@ function takenStatus(startedOn: string) {
   return takenLines(taken, new Date())
 }
 
+/** The text of each line of the status, its values' spans read through. */
+function lineTexts(): (string | null)[] {
+  return [...document.querySelectorAll('.status > p')].map((line) => line.textContent)
+}
+
 test('a status of a taken loan tells the loan, not the comparison', () => {
   const { decision, standing } = takenStatus('2026-10-01')
 
   expect(screen.getByText('הלוואה נלקחה')).toHaveClass('chip-taken')
-  expect(screen.getByText(decision)).toBeInTheDocument()
-  if (standing === null) throw new Error('a loan with payments ahead has a standing line')
-  expect(screen.getByText(standing)).toBeInTheDocument()
+  expect(lineTexts()).toContain(decision)
+  expect(lineTexts()).toContain(standing)
   expect(screen.queryByText(/ההמלצה כרגע/)).not.toBeInTheDocument()
   expect(screen.queryByText(/לכשתהיה הצעה/)).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'לכרטיס ההמלצה' })).toBeNull()
@@ -44,8 +48,17 @@ test('a status of a loan whose payments all fell due carries the ended mark', ()
   const { decision, standing } = takenStatus('2010-10-01')
 
   expect(standing).toBeNull()
-  expect(screen.getByText(decision)).toBeInTheDocument()
+  expect(lineTexts()).toContain(decision)
   expect(screen.getByText('הלוואה הסתיימה')).toHaveClass('chip-taken', 'chip-ended')
   expect(document.querySelectorAll('.status > p')).toHaveLength(2)
   expect(screen.queryByText(/ההמלצה כרגע/)).not.toBeInTheDocument()
+})
+
+test('a status colours its amounts and months as the rest of the page does', () => {
+  takenStatus('2026-10-01')
+
+  const spans = [...document.querySelectorAll('.status > p .reply-value')]
+  const values = spans.map((span) => span.textContent)
+  expect(values.some((value) => value?.endsWith('₪'))).toBe(true)
+  expect(values.some((value) => /^\d+$/.test(value ?? ''))).toBe(true)
 })
