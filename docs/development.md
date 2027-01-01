@@ -44,7 +44,8 @@ it first on every run, and stops with a list of every setting it needs that is s
 - `params.sh` — this deployment's own settings that are no secret: `LLM_MODEL`,
   `GOOGLE_CLIENT_ID` ([Sign-in](sign-in.md) sets up the Google client), the per-person
   message limits, the admins (`ADMIN_EMAILS`), the retry model an admin's retry phrase reaches
-  (`LLM_RETRY_MODEL`), the license contact, the alert email's sending account and recipient
+  (`LLM_RETRY_MODEL`), how long the model thinks on a turn's later calls
+  (`LLM_FOLLOW_UP_EFFORT`), the license contact, the alert email's sending account and recipient
   (`SMTP_USER`, `EMAIL_TO`; [Alerts](metrics.md#alerts)), and `EC2_HOST_STACK`, which makes the
   stack a guest on another repo's instance ([The EC2 stack](#the-ec2-stack)).
 - `aws-config.sh` — the access key pair and region of the AWS account `deploy.sh --ec2`

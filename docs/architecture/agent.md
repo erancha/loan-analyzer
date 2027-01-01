@@ -207,7 +207,7 @@ lender, to produce a file or to send anything, and it asks a yes or no question 
 answers as `choices`, since the page draws a free question without choices as a text box.
 
 Of the inner layers, only `application/agent_graph.py` imports `langgraph` and `langchain_core`.
-The chat model is built from `LLM_MODEL` (`provider:model`, anthropic or openai) and
+The chat model is built from `LLM_MODEL` (`provider:model`, anthropic, openai or xai) and
 `LLM_API_KEY`. The graph runs on a Postgres checkpointer, so a conversation resumes from its last
 checkpoint after a restart. The person and the check come from the run configuration, never from
 the model's arguments, and no tool of the model touches a check other than the current one. Code
@@ -221,7 +221,8 @@ the conversation so far. Anthropic requests mark them for the provider's prompt 
 up to its latest message unasked, and reuses that entry only for a request that begins with all
 of it. The block of the check's state, which follows the instructions, changes whenever a tool
 changes the check, so the instructions carry a mark that gives them a cache entry of their own
-(`instructions_message`), and a call after such a change still reads them from the cache.
+(`instructions_message`), and a call after such a change still reads them from the cache. xAI
+caches the start of a request that repeats an earlier one's, unasked, with no mark to set.
 
 ## Tools
 
@@ -483,11 +484,13 @@ a line that opens with either of the two headings is discarded, and the model is
 it without a recommendation. The second reply stands. A discarded reply is only ever streamed live,
 never stored.
 
-Only a turn's first call reads what the person wrote; every later call acts on tool results
-already in the conversation. Those calls run on a model instance of their own, built with
-`LLM_FOLLOW_UP_EFFORT` (`none` in `stack-params.sh`): an OpenAI reasoning model thinks that long
-before it answers, while a turn's first call keeps the provider's default. A recommendation code
-made is no model call, so a turn that opens with one still reads the person on its first call.
+Only a turn's first call reads what the person wrote; every later call acts on tool results already
+in the conversation. Those calls run on a model instance of their own, built with
+`LLM_FOLLOW_UP_EFFORT` of `params.sh` (`none` for an OpenAI model): an OpenAI reasoning model thinks
+that long before it answers, while a turn's first call keeps the provider's default. An xAI model
+always thinks, so `none` is refused for one at startup and `params.sh` sets `low` or more. A
+recommendation code made is no model call, so a turn that opens with one still reads the person on
+its first call.
 
 The agent speaks only in answer to a message, so a reply that promises results later ("אעדכן",
 "אחזור אליך", "אחזור ו...", "רוצה שאחשב", "זה לוקח כמה שניות", "אני הולך ל...") leaves the person

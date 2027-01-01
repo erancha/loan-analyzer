@@ -109,6 +109,22 @@ async def test_an_openai_call_bills_the_prefix_it_writes_to_the_cache_at_the_wri
     assert call.cost == (3 * 1 + 56 * 5 + 21237 * Decimal("1.25")) / 1_000_000
 
 
+async def test_an_xai_call_bills_its_cached_prefix_at_the_cached_price() -> None:
+    usage = UsageMetadata(
+        input_tokens=1000,
+        output_tokens=50,
+        total_tokens=1050,
+        input_token_details={"cache_read": 800},
+        output_token_details={"reasoning": 30},
+    )
+    calls = Calls()
+    await answering("xai:grok-4.7", "turn", usage, calls).ainvoke("שלום", RUN)
+
+    [call] = calls.added
+    assert call.usage == Usage(200, 50, 800, 0, 30)
+    assert call.cost == (200 * 2 + 50 * 6 + 800 * Decimal("0.5")) / 1_000_000
+
+
 async def test_a_call_the_provider_fails_is_not_recorded() -> None:
     calls = Calls()
     model = GenericFakeChatModel(

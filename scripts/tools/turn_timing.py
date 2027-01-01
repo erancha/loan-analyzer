@@ -64,6 +64,7 @@ TURN_TIMEOUT_SECONDS = 300
 PROVIDER_REQUESTS = (
     "HTTP Request: POST https://api.anthropic.com/",
     "HTTP Request: POST https://api.openai.com/",
+    "HTTP Request: POST https://api.x.ai/",
 )
 
 

@@ -11,11 +11,12 @@ from decimal import Decimal
 from loan_agent.ports.model_calls import Usage
 
 # Dollars per million input, output, cache-read and cache-write tokens, keyed by the model id of a
-# provider:model setting, from the providers' price pages on 2026-11-21, and the GPT-6 models' on
-# 2026-12-12. A cache write costs 1.25 times the input price: Anthropic's for an entry that lives
-# five minutes, OpenAI's on the GPT-6 models for one that lives thirty; OpenAI charges nothing
-# to write on the GPT-5 models. Claude Haiku 5.5's prices hold for prompts up to 100K tokens, and
-# the GPT-6 models' for prompts up to 272K; a longer prompt is billed higher than its line says.
+# provider:model setting, from the providers' price pages on 2026-11-21, the GPT-6 models' on
+# 2026-12-12 and Grok's on 2027-01-01. A cache write costs 1.25 times the input price: Anthropic's
+# for an entry that lives five minutes, OpenAI's on the GPT-6 models for one that lives thirty;
+# OpenAI charges nothing to write on the GPT-5 models, and xAI lists no charge for a write. Claude
+# Haiku 5.5's prices hold for prompts up to 100K tokens, the GPT-6 models' for prompts up to 272K
+# and Grok 4.7's for prompts under 200K; a longer prompt is billed higher than its line says.
 PRICE_PER_MILLION = {
     model: tuple(Decimal(price) for price in prices)
     for model, prices in {
@@ -27,6 +28,7 @@ PRICE_PER_MILLION = {
         "gpt-6.1-terra": ("1", "5", "0.05", "1.25"),
         "gpt-5-mini": ("0.25", "2", "0.025", "0"),
         "gpt-5-nano": ("0.05", "0.40", "0.005", "0"),
+        "grok-4.7": ("2", "6", "0.5", "0"),
     }.items()
 }
 

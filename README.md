@@ -77,7 +77,7 @@ analyzer is used and how fast it answers, day by day, open to anyone with no sig
 - **Loan engine** — a Python MCP server (MCP SDK 2.x) over Streamable HTTP, with pure `Decimal`
   loan calculations
 - **Agent** — Python, FastAPI on uvicorn, LangGraph with the engine's tools through
-  `langchain-mcp-adapters`; Anthropic or OpenAI, chosen by one setting, `LLM_MODEL`
+  `langchain-mcp-adapters`; Anthropic, OpenAI or xAI (Grok), chosen by one setting, `LLM_MODEL`
 - **Storage** — Postgres 16 through SQLAlchemy and Alembic, with the LangGraph checkpoints; the
   engine keeps its market data in a Docker volume
 - **Page** — React and TypeScript built with Vite, served by the agent; React Aria for the
@@ -122,7 +122,7 @@ Needs Docker; the tests also need Python 3.12+ and Node.js 22.
 2. Run `./scripts/deploy.sh`. The first run creates the gitignored settings files under
    `scripts/lib/` from their `.example.sh` files, which explain each setting, with a generated
    bearer token and database password, then stops and names each setting left to fill in:
-   `LLM_MODEL` as `provider:model` (`anthropic` or `openai`) and the client id as
+   `LLM_MODEL` as `provider:model` (`anthropic`, `openai` or `xai`) and the client id as
    `GOOGLE_CLIENT_ID` in `params.sh`, and that provider's `LLM_API_KEY` in `secrets.sh`.
 3. Fill them in and run `./scripts/deploy.sh` again. It builds the images, starts the stack and
    returns once the agent answers.

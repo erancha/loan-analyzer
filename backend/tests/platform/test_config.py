@@ -96,9 +96,10 @@ def test_the_model_names_a_supported_provider(
         Settings()
 
 
-def test_openai_is_a_supported_provider(env: pytest.MonkeyPatch) -> None:
-    env.setenv("LLM_MODEL", "openai:gpt-5.4")
-    assert Settings().llm_model == "openai:gpt-5.4"
+@pytest.mark.parametrize("model", ["openai:gpt-5.4", "xai:grok-4.7"])
+def test_a_model_of_another_supported_provider_is_read(env: pytest.MonkeyPatch, model: str) -> None:
+    env.setenv("LLM_MODEL", model)
+    assert Settings().llm_model == model
 
 
 def test_the_retry_model_is_read(env: pytest.MonkeyPatch) -> None:

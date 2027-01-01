@@ -3,8 +3,8 @@
 # file to lib/params.sh (gitignored); fill it in there. Every line is a plain export KEY="value":
 # the scripts source the file, and the agent started on the host reads it too.
 
-# Required: provider:model of the chat model, for the provider anthropic or openai. Fill in by
-# hand, e.g. anthropic:claude-sonnet-5-5.
+# Required: provider:model of the chat model, for the provider anthropic, openai or xai (Grok).
+# Fill in by hand, e.g. anthropic:claude-sonnet-5-5.
 export LLM_MODEL=""
 
 # Optional: provider:model of a stronger model, of LLM_MODEL's provider since it calls with the
@@ -12,6 +12,15 @@ export LLM_MODEL=""
 # exclamation and question marks ignored) gets their last other message answered again by it,
 # over the whole conversation; the old reply stays.
 # export LLM_RETRY_MODEL="openai:gpt-6.2-astra"
+
+# Optional: how long LLM_MODEL thinks (none, minimal, low, medium or high; a model accepts some of
+# them and refuses a call that names another) on the model calls that act on tool results rather
+# than read the person's message, every call after a turn's first; blank keeps the provider's
+# default. A turn's first call, which reads what the person wrote, keeps the default. An OpenAI
+# model takes none; an xAI model always thinks, so low at the least; an Anthropic model takes no
+# effort, so leave it blank.
+# export LLM_FOLLOW_UP_EFFORT="none"
+
 # Optional: the Google accounts of the admins, comma-separated. An admin may use the retry phrase
 # above, and may enter in any chat the average margin on mortgage prime tracks that the Bank of
 # Israel publishes each month, which the engine cannot fetch. Production emails them a reminder

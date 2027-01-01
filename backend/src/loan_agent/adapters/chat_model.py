@@ -24,17 +24,19 @@ def build_chat_model(
     calls: ModelCallStore,
     reasoning_effort: str | None = None,
 ) -> BaseChatModel:
-    """spec: provider and model, e.g. anthropic:claude-haiku-5-5 or openai:gpt-6.1-terra, one whose
-    prices model_costs.py lists; kind: what its calls are for, the group docker-helper.sh --costs
-    sums them under; calls: where each answered call is recorded; reasoning_effort: how long an
-    OpenAI reasoning model thinks before it answers (none, minimal, low, medium or high), the
-    provider's default when None.
+    """spec: provider and model, e.g. anthropic:claude-haiku-5-5, openai:gpt-6.1-terra or
+    xai:grok-4.7, one whose prices model_costs.py lists; kind: what its calls are for, the group
+    docker-helper.sh --costs sums them under; calls: where each answered call is recorded;
+    reasoning_effort: how long an OpenAI or xAI reasoning model thinks before it answers (none,
+    minimal, low, medium or high), the provider's default when None. An xAI model always thinks,
+    so none is refused for it here rather than by its API on every call.
 
     Anthropic requests carry a top-level cache_control, which marks the request's last block, so
     the tools, the system prompt and the conversation so far are cached together: all of them
     repeat on every model call of a turn and every turn of a check. OpenAI caches a request up
     to its latest message without being asked; instructions_message adds the entry that outlives
-    a change in the middle of the request.
+    a change in the middle of the request. xAI caches the start of a request that repeats an
+    earlier one's, without being asked.
     """
     options: dict[str, Any] = {
         "api_key": api_key,
@@ -47,6 +49,11 @@ def build_chat_model(
                 f"{spec!r} takes no reasoning effort; leave LLM_FOLLOW_UP_EFFORT blank"
             )
     elif reasoning_effort is not None:
+        if spec.startswith("xai:") and reasoning_effort == "none":
+            raise ValueError(
+                f"{spec!r} cannot skip its thinking; set LLM_FOLLOW_UP_EFFORT to low, medium "
+                "or high, or leave it blank"
+            )
         options["reasoning_effort"] = reasoning_effort
     return init_chat_model(spec, **options)
 

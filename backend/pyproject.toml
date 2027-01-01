@@ -20,6 +20,7 @@ dependencies = [
     "langchain-core>=1.6.10",
     "langchain-anthropic>=1.7.6",
     "langchain-openai>=1.7.1",
+    "langchain-xai>=1.4.1",
     "langchain-mcp-adapters>=0.3.2,<0.4",
     "PyJWT[crypto]>=2.10",
     "opentelemetry-sdk>=1.46",
@@ -92,8 +93,8 @@ name = "Inner layers are framework free"
 type = "forbidden"
 source_modules = ["loan_agent.domain", "loan_agent.ports", "loan_agent.application"]
 forbidden_modules = ["fastapi", "starlette", "sqlalchemy", "psycopg", "langchain", "langchain_core",
-    "langchain_anthropic", "langchain_openai", "langchain_mcp_adapters", "langgraph", "mcp",
-    "httpx", "structlog", "jwt"]
+    "langchain_anthropic", "langchain_openai", "langchain_xai", "langchain_mcp_adapters",
+    "langgraph", "mcp", "httpx", "structlog", "jwt"]
 ignore_imports = [
     "loan_agent.application.agent_graph -> langgraph",
     "loan_agent.application.agent_graph -> langchain_core",

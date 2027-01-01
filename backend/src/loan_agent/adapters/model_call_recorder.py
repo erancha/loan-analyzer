@@ -38,7 +38,7 @@ class _Started:
 class ModelCallRecorder(AsyncCallbackHandler):
     """Attached to one chat model: each answered call is recorded under the kind given here, for
     the check and the person its run's metadata names, which every call of the agent's runs has.
-    LangChain counts a call's cached tokens inside input_tokens, for both providers, so they are
+    LangChain counts a call's cached tokens inside input_tokens, for every provider, so they are
     taken out of it to bill each at its own rate. A provider that fails a call bills nothing and
     leaves no record.
 
