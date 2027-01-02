@@ -283,12 +283,14 @@ function summaryOf(id: string, createdAt: string, events: StoredEvent[]): CheckS
 }
 
 /** A recorded track as the checks list shows it under its folder at position, made at createdAt:
- * its line's figures are those its check opened with and its one option was priced at. */
+ * its line's figures are those its check opened with and its one option was priced at.
+ * atAverages says the folder's plan was priced at the market's averages, with no bank's offer. */
 function trackSummaryOf(
   track: RecordedTrack,
   position: number,
   folderId: string,
   createdAt: string,
+  atAverages: boolean,
 ): TrackCheckSummary & { track: ListedTrack } {
   const loaded = latestOf(track.events, 'track.loaded')
   const priced = latestOf(track.events, 'recommendation.presented')?.data.preferred
@@ -303,6 +305,8 @@ function trackSummaryOf(
     kind: 'track',
     folder_id: folderId,
     track: { name, position, rate_kind, rate_today, cpi_linked, first_payment, total_paid },
+    // A recorded track holds its own loan as its one option.
+    recommends_plan_only: atAverages,
   }
 }
 
@@ -343,8 +347,10 @@ function folderListed(
   if (folder.kind !== 'folder') throw new Error(`the recorded check ${id} is no folder`)
   const lender = latestOf(tracks[0].events, 'track.loaded')?.data.lender ?? null
   const positions = positionsOf(tracks)
+  const planned = latestOf(events, 'mortgage.planned')
+  const atAverages = planned !== undefined && planned.data.offer === undefined
   const listed = tracks.map((track, index) =>
-    trackSummaryOf(track, positions[index], id, createdAt),
+    trackSummaryOf(track, positions[index], id, createdAt, atAverages),
   )
   const totals = {
     balance: sumAmounts(listed.map(({ loan }) => loan.amount)),

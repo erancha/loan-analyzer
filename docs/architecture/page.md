@@ -525,6 +525,9 @@ recommendation compares more than one option, "הצעה נבדקה" when its car
 or only the "דוגמא" chip while the recommendation rests on examples, which nobody can take. Both
 follow one rule, `comparesOptions` in `check/card.ts`, which the server mirrors as the checks list's
 `compares_options` and the demo backend computes from the replayed events.
+A track of a mortgage planned at the market's averages has no chip while its recommendation names
+the track alone (the list's `recommends_plan_only`): no bank offered it, so no offer was evaluated.
+A track of a plan priced at a bank's offer, or loaded from a statement, keeps the chip.
 
 ## The question bubble
 

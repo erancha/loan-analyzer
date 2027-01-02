@@ -60,7 +60,9 @@ time of the next allowed message in the body and in `Retry-After`
     its folder, and `track`, the track's `name` as the bank gives it (null when it has none), its
     `position` among its folder's tracks, its rate kind (`fixed`, `prime` or `changing`), rate
     today, CPI linkage, first month's payment and `total_paid`, everything it repays with its
-    interest (`track` is null when its stored figures hold no price).
+    interest (`track` is null when its stored figures hold no price); and
+    `recommends_plan_only`, whether its recommendation names only the track itself in a plan
+    priced at the market's averages, which no bank offered.
   - `rolling`, a check of one purchase financed by a regular loan and a balloon: `has_finances`;
     `purpose`, its goal or null; its `plan`, the figures the person gave (`price`, `own_capital`,
     `sale_price`, `months`), the amount of each loan (`regular`, `balloon`) and what the two

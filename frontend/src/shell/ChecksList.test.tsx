@@ -48,12 +48,12 @@ test('a check that is no folder has no tracks', () => {
 })
 
 /** The list with every fold open, so each check shows on its own row. */
-function renderList(checks: CheckSummary[]) {
-  render(
+function renderList(checks: CheckSummary[], selectedId: string | null = null) {
+  return render(
     <ChecksList
       checks={checks}
       archivedCount={checks.filter((check) => check.archived).length}
-      selectedId={null}
+      selectedId={selectedId}
       onSelect={vi.fn()}
       onCreate={vi.fn()}
       moreOpen
@@ -135,6 +135,31 @@ test("a rolling check's row counts its waiting offers and says what its card hol
   const evaluated = within(row(/^אחת .* הצעה נבדקה$/))
   expect(evaluated.getByText('1')).toHaveClass('check-awaiting')
   expect(row(/^שתיים .* המלצה מוכנה$/)).toBeInTheDocument()
+})
+
+test('a track a plan priced at the market averages has no chip until a bank offers it', () => {
+  const recommendation = {} as LoanCheckSummary['recommendation']
+  const tracks = [
+    folder,
+    listedTrack('planned', AT, 'folder', {
+      loan: MORTGAGE,
+      track: placed(1, null),
+      recommendation,
+      recommends_plan_only: true,
+    }),
+    listedTrack('offered', AT, 'folder', {
+      loan: MORTGAGE,
+      track: placed(2, null),
+      recommendation,
+    }),
+  ]
+  // A track shows its chip on its card, which it has while it is the selected check.
+  const offered = renderList(tracks, 'offered')
+  expect(screen.getByText('הצעה נבדקה')).toBeInTheDocument()
+  offered.unmount()
+
+  renderList(tracks, 'planned')
+  expect(screen.queryByText('הצעה נבדקה')).toBeNull()
 })
 
 test('a taken loan counts its months left, and one fully paid says only that it ended', () => {

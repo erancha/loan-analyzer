@@ -121,10 +121,18 @@ async def _listed_loan(deps: AppDeps, check: LoanCheck, held: Option | None) -> 
     track's check holds."""
     recommendation = await deps.recommendations.latest(check.id)
     track = None
+    recommends_plan_only = False
     if isinstance(check, TrackCheck) and held is not None:
         placed = await deps.plans.track(check.id)
         assert placed is not None, f"track {check.id} is in no plan"
         track = TrackSummary.of(held, placed)
+        plan = await deps.plans.of_folder(check.folder_id)
+        assert plan is not None, f"folder {check.folder_id} holds no plan"
+        recommends_plan_only = (
+            plan.terms.state == "planned"
+            and recommendation is not None
+            and recommendation.named_option_ids == (held.id,)
+        )
     return ListedLoan(
         recommendation=recommendation,
         recommends_examples_only=await _recommends_examples_only(deps, recommendation),
@@ -134,6 +142,7 @@ async def _listed_loan(deps: AppDeps, check: LoanCheck, held: Option | None) -> 
         ),
         awaiting=await deps.awaiting.list(check.id),
         track=track,
+        recommends_plan_only=recommends_plan_only,
         taken=(await deps.taken.confirmed([check.id])).get(check.id),
     )
 

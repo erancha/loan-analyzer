@@ -376,12 +376,18 @@ export function ChecksList({
     )
   }
 
-  /** The chip of a live check that holds a recommendation, and nothing for any other: the taken
-   * chip once the person confirmed the loan they took, which says the loan ended once every
-   * payment fell due. A rolling check's always names a real offer. */
-  const chips = (check: BorrowingSummary, id: (part: string) => string) =>
+  /** Whether a check's item has a chip: a live check that holds a recommendation has one,
+   * except a track whose recommendation names only the plan's own track, which no bank offered. */
+  const hasChip = (check: BorrowingSummary) =>
     check.recommendation !== null &&
-    !check.archived && (
+    !check.archived &&
+    !(check.kind === 'track' && check.recommends_plan_only)
+
+  /** The chip of a check that has one: the taken chip once the person confirmed the loan they
+   * took, which says the loan ended once every payment fell due. A rolling check's always names
+   * a real offer. */
+  const chips = (check: BorrowingSummary, id: (part: string) => string) =>
+    hasChip(check) && (
       <span id={id('chips')} className="check-chips">
         {check.kind === 'loan' && check.taken !== null ? (
           <TakenChip ended={takenEnded(check)} />
@@ -406,7 +412,7 @@ export function ChecksList({
     named: [
       ...first.named,
       ...(term !== null ? ['term'] : []),
-      ...(check.recommendation !== null && !check.archived ? ['chips'] : []),
+      ...(hasChip(check) ? ['chips'] : []),
     ],
     rows: (
       <>

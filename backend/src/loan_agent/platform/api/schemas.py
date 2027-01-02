@@ -302,6 +302,9 @@ class TrackCheckSummary(_ListedLoan):
     folder_id: str
     track: TrackSummary | None
     """The track's line under its folder; None when its stored figures hold no price."""
+    recommends_plan_only: bool
+    """The recommendation names only the track itself, which a plan priced at the market's
+    averages: no bank offered it, so the list marks no offer as evaluated."""
 
 
 class RollingCheckSummary(_Listed):
@@ -351,6 +354,8 @@ class ListedLoan:
     awaiting: list[AwaitingOffer]
     track: TrackSummary | None
     """Of a track's check; None for a check the person opened."""
+    recommends_plan_only: bool
+    """Of a track's check, as TrackCheckSummary states it; False for a check the person opened."""
     taken: TakenLoan | None
     """The loan the person confirmed taking; None while the check compares offers."""
 
@@ -418,7 +423,12 @@ def check_summary(
         awaiting_offers=[AwaitingSummary.of(offer) for offer in loan.awaiting],
     )
     if isinstance(check, TrackCheck):
-        return TrackCheckSummary(**dict(held), folder_id=check.folder_id, track=loan.track)
+        return TrackCheckSummary(
+            **dict(held),
+            folder_id=check.folder_id,
+            track=loan.track,
+            recommends_plan_only=loan.recommends_plan_only,
+        )
     return LoanCheckSummary(**dict(held))
 
 

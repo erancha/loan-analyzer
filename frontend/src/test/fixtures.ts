@@ -1032,6 +1032,7 @@ export function listedTrack(
     taken: null,
     recommends_examples_only: false,
     compares_options: false,
+    recommends_plan_only: false,
     awaiting_offers: [],
     ...fields,
   }

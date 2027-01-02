@@ -50,7 +50,9 @@ from loan_agent.domain.models import (
     PURPOSE_MAX_LENGTH,
     Finances,
     LoanRequest,
+    OfferRates,
     OptionSource,
+    PlanTerms,
     RollingCheck,
     whole_balloon,
 )
@@ -60,6 +62,7 @@ from loan_agent.ports.engine import EngineError, PlanRates, PrimeMargin, Simulat
 from pdf_files import page_stream, pdf
 
 TIMEOUT_SECONDS = 5.0
+BANK_RATES = OfferRates(Decimal("4.5"), Decimal("-0.5"), Decimal("3.2"))
 
 
 def test_create_answers_201_with_a_new_check_of_the_signed_in_person(
@@ -261,6 +264,35 @@ def test_list_shows_the_rate_of_a_track_loaded_in_a_folder(
         "first_payment": str(seeded.summary.first_payment),
         "total_paid": str(seeded.summary.total_paid),
     }
+
+
+@pytest.mark.parametrize(
+    ("terms", "named", "plan_only"),
+    [
+        (PlanTerms("planned", Decimal(1000000), None, 240, None), "o-held", True),
+        # A real offer the person added to the track's check is an offer that was evaluated.
+        (PlanTerms("planned", Decimal(1000000), None, 240, None), "o-bank", False),
+        (PlanTerms("offered", Decimal(1000000), None, 240, BANK_RATES), "o-held", False),
+        (HELD_TERMS, "o-held", False),
+    ],
+)
+def test_list_says_whether_a_tracks_recommendation_names_only_a_plan_no_bank_offered(
+    world: World, client: TestClient, terms: PlanTerms, named: str, plan_only: bool
+) -> None:
+    seed_recommended_check(world)
+    seeded = world.options.rows["c-rec"][0]
+    world.options.rows["c-rec"] = [
+        replace(seeded, id="o-held", existing=True),
+        replace(seeded, id="o-bank"),
+    ]
+    world.recommendations.rows["c-rec"] = replace(
+        world.recommendations.rows["c-rec"], preferred_option_id=named
+    )
+    asyncio.run(world.plans.load("c-folder", "plan-1", terms, NOW, [("c-rec", "מסלול 1")]))
+
+    [listed] = client.get("/api/account-data").json()["checks"]
+
+    assert listed["recommends_plan_only"] is plan_only
 
 
 def test_a_tracks_summary_carries_its_position(world: World, client: TestClient) -> None:

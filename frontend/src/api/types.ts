@@ -315,6 +315,9 @@ export interface TrackCheckSummary extends ListedLoan {
   folder_id: string
   /** The track's line under its folder; null when its stored figures hold no price. */
   track: ListedTrack | null
+  /** The recommendation names only the track itself, which a plan priced at the market's
+   * averages: no bank offered it, so the list marks no offer as evaluated. */
+  recommends_plan_only: boolean
 }
 
 /** The check of one purchase financed by a regular loan and a balloon. */
